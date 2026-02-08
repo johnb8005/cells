@@ -3,7 +3,7 @@ import { store } from '../engine/store';
 import { selection } from '../engine/selection';
 import { history } from '../engine/history';
 import { storage } from '../engine/storage';
-import { exportToXlsx, importFromXlsx } from '../engine/xlsx';
+import { exportToXlsx, importFromXlsx, exportToCsv, importFromCsv } from '../engine/xlsx';
 import { BarChart2 } from 'lucide-react';
 
 const styles = {
@@ -177,15 +177,29 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
     setFileMenuOpen(false);
   };
 
-  const handleExport = () => {
+  const handleExportXlsx = () => {
     exportToXlsx('eurosheets-export.xlsx');
     setFileMenuOpen(false);
   };
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExportCsv = () => {
+    exportToCsv('eurosheets-export.csv');
+    setFileMenuOpen(false);
+  };
+
+  const handleImportXlsx = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       await importFromXlsx(file);
+      e.target.value = '';
+    }
+    setFileMenuOpen(false);
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      await importFromCsv(file);
       e.target.value = '';
     }
     setFileMenuOpen(false);
@@ -317,9 +331,9 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <label
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'import' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'importXlsx' ? '#f1f3f4' : 'transparent',
               }}
-              onMouseEnter={() => setHoveredMenuItem('import')}
+              onMouseEnter={() => setHoveredMenuItem('importXlsx')}
               onMouseLeave={() => setHoveredMenuItem(null)}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -331,22 +345,56 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
                 type="file"
                 accept=".xlsx,.xls"
                 style={{ display: 'none' }}
-                onChange={handleImport}
+                onChange={handleImportXlsx}
               />
             </label>
+            <label
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'importCsv' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('importCsv')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/>
+              </svg>
+              Import CSV
+              <input
+                type="file"
+                accept=".csv"
+                style={{ display: 'none' }}
+                onChange={handleImportCsv}
+              />
+            </label>
+            <div style={styles.menuDivider} />
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'export' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'exportXlsx' ? '#f1f3f4' : 'transparent',
               }}
-              onMouseEnter={() => setHoveredMenuItem('export')}
+              onMouseEnter={() => setHoveredMenuItem('exportXlsx')}
               onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={handleExport}
+              onClick={handleExportXlsx}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
               </svg>
               Export XLSX
+            </button>
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'exportCsv' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('exportCsv')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={handleExportCsv}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+              </svg>
+              Export CSV
             </button>
           </div>
         )}
