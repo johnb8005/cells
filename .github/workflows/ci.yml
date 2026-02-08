@@ -89,9 +89,9 @@ jobs:
         run: |
           echo "=== Files in dist folder ==="
           ls -la dist/
-          echo "=== Creating zip ==="
-          cd dist && zip -r ../dist.zip . && cd ..
-          echo "=== Zip contents ==="
+          echo "=== Creating zip (with dist/ folder as expected by Nova Nexys) ==="
+          zip -r dist.zip dist
+          echo "=== Zip contents (should have dist/ prefix) ==="
           unzip -l dist.zip
           echo "=== Uploading to Nova Nexys ==="
           RESPONSE=$(curl -s -w "\n%{http_code}" -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=cells' https://deploy.nexys.io/upload)
