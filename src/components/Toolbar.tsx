@@ -4,6 +4,8 @@ import { selection } from '../engine/selection';
 import { history } from '../engine/history';
 import { storage } from '../engine/storage';
 import { exportToXlsx, importFromXlsx, exportToCsv, importFromCsv } from '../engine/xlsx';
+import { templates, Template } from '../templates';
+import { formulaEngine } from '../engine/formulas';
 import { BarChart2 } from 'lucide-react';
 
 const styles = {
@@ -151,9 +153,11 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
   const [hoveredMenuItem, setHoveredMenuItem] = useState<string | null>(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [borderMenuOpen, setBorderMenuOpen] = useState(false);
+  const [templatesMenuOpen, setTemplatesMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const borderMenuRef = useRef<HTMLDivElement>(null);
+  const templatesMenuRef = useRef<HTMLDivElement>(null);
 
   // Close menus when clicking outside (using mouseup to avoid race with button onClick)
   useEffect(() => {
@@ -163,6 +167,9 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
       }
       if (borderMenuRef.current && !borderMenuRef.current.contains(e.target as Node)) {
         setBorderMenuOpen(false);
+      }
+      if (templatesMenuRef.current && !templatesMenuRef.current.contains(e.target as Node)) {
+        setTemplatesMenuOpen(false);
       }
     };
     document.addEventListener('mouseup', handleClickOutside);
@@ -175,6 +182,23 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
     const newUrl = `${window.location.pathname}?id=${newId}`;
     window.open(newUrl, '_blank');
     setFileMenuOpen(false);
+  };
+
+  const handleLoadTemplate = (template: Template) => {
+    store.loadTemplate(template);
+    // Recalculate formulas for template cells
+    const sheet = store.getActiveSheet();
+    sheet.cells.forEach((cell, key) => {
+      const [row, col] = key.split(',').map(Number);
+      if (cell.formula) {
+        formulaEngine.setCellValue(row, col, cell.formula);
+        const computed = formulaEngine.getComputedValue(row, col);
+        cell.computedValue = computed;
+      } else if (cell.value !== null) {
+        formulaEngine.setCellValue(row, col, cell.value);
+      }
+    });
+    setTemplatesMenuOpen(false);
   };
 
   const handleExportXlsx = () => {
@@ -396,6 +420,46 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
               </svg>
               Export CSV
             </button>
+          </div>
+        )}
+      </div>
+
+      {/* Templates Menu */}
+      <div style={styles.menuContainer} ref={templatesMenuRef}>
+        <button
+          style={{
+            ...styles.menuButton,
+            background: templatesMenuOpen || hoveredBtn === 'templatesMenu' ? '#e8eaed' : 'transparent',
+          }}
+          onMouseEnter={() => setHoveredBtn('templatesMenu')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => setTemplatesMenuOpen(!templatesMenuOpen)}
+        >
+          Templates
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 10l5 5 5-5z"/>
+          </svg>
+        </button>
+        {templatesMenuOpen && (
+          <div style={styles.menuDropdown}>
+            {templates.map((template) => (
+              <button
+                key={template.id}
+                style={{
+                  ...styles.menuItem,
+                  background: hoveredMenuItem === `template-${template.id}` ? '#f1f3f4' : 'transparent',
+                }}
+                onMouseEnter={() => setHoveredMenuItem(`template-${template.id}`)}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => handleLoadTemplate(template)}
+              >
+                <span style={{ fontSize: '18px' }}>{template.icon}</span>
+                <div>
+                  <div style={{ fontWeight: 500 }}>{template.name}</div>
+                  <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>{template.description}</div>
+                </div>
+              </button>
+            ))}
           </div>
         )}
       </div>
