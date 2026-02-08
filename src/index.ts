@@ -6,6 +6,7 @@ const ironCalcWasm = Bun.file("./node_modules/@ironcalc/wasm/wasm_bg.wasm");
 const sqlJsWasm = Bun.file("./node_modules/sql.js/dist/sql-wasm.wasm");
 
 const server = serve({
+  port: 3001,
   routes: {
     // Serve IronCalc WASM file
     "/wasm_bg.wasm": async () => {

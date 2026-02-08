@@ -4,6 +4,7 @@ import { selection } from '../engine/selection';
 import { history } from '../engine/history';
 import { storage } from '../engine/storage';
 import { exportToXlsx, importFromXlsx } from '../engine/xlsx';
+import { BarChart2 } from 'lucide-react';
 
 const styles = {
   toolbar: {
@@ -139,9 +140,10 @@ const styles = {
 interface ToolbarProps {
   onToggleSidebar: () => void;
   sidebarOpen: boolean;
+  onOpenCharts?: () => void;
 }
 
-export function Toolbar({ onToggleSidebar, sidebarOpen }: ToolbarProps) {
+export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarProps) {
   const [textColor, setTextColor] = useState('#000000');
   const [bgColor, setBgColor] = useState('#ffff00');
   const [borderColor, setBorderColor] = useState('#000000');
@@ -176,7 +178,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen }: ToolbarProps) {
   };
 
   const handleExport = () => {
-    exportToXlsx('cells-export.xlsx');
+    exportToXlsx('eurosheets-export.xlsx');
     setFileMenuOpen(false);
   };
 
@@ -649,6 +651,25 @@ export function Toolbar({ onToggleSidebar, sidebarOpen }: ToolbarProps) {
           }}
         />
       </label>
+
+      <span style={styles.sep} />
+
+      {/* Charts Button */}
+      <button
+        style={{
+          ...styles.menuButton,
+          background: hoveredBtn === 'charts' ? '#e8eaed' : 'transparent',
+          color: '#1a73e8',
+          fontWeight: 600,
+        }}
+        onMouseEnter={() => setHoveredBtn('charts')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={onOpenCharts}
+        title="Create Chart"
+      >
+        <BarChart2 size={18} />
+        Charts
+      </button>
     </div>
   );
 }

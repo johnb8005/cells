@@ -6,6 +6,7 @@ import { CellEditor } from './components/Grid/Editor';
 import { SheetTabs } from './components/SheetTabs';
 import { StatusBar } from './components/StatusBar';
 import { Sidebar } from './components/Sidebar';
+import { ChartPanel } from './charts/ChartPanel';
 import { store } from './engine/store';
 import { selection } from './engine/selection';
 import { formulaEngine } from './engine/formulas';
@@ -18,6 +19,7 @@ export function App() {
   const [editingValue, setEditingValue] = useState('');
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showChartPanel, setShowChartPanel] = useState(false);
 
   // Check if currently editing a formula
   const isEditingFormula = editingCell !== null && editingValue.startsWith('=');
@@ -212,11 +214,15 @@ export function App() {
         setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
       }} />
       <div className="app">
-        <Toolbar onToggleSidebar={() => {
-          setSidebarOpen(!sidebarOpen);
-          // Trigger resize for canvas to recalculate
-          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
-        }} sidebarOpen={sidebarOpen} />
+        <Toolbar
+          onToggleSidebar={() => {
+            setSidebarOpen(!sidebarOpen);
+            // Trigger resize for canvas to recalculate
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+          }}
+          sidebarOpen={sidebarOpen}
+          onOpenCharts={() => setShowChartPanel(true)}
+        />
         <FormulaBar
           editingValue={editingValue}
           isEditing={editingCell !== null}
@@ -248,6 +254,9 @@ export function App() {
         <SheetTabs />
         <StatusBar />
       </div>
+      {showChartPanel && (
+        <ChartPanel onClose={() => setShowChartPanel(false)} />
+      )}
     </div>
   );
 }
