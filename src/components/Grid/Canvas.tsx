@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { store } from '../../engine/store';
 import { selection } from '../../engine/selection';
 import { formulaEngine } from '../../engine/formulas';
+import { history } from '../../engine/history';
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
@@ -630,6 +631,78 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
     setScrollY((prev) => Math.max(0, prev + e.deltaY));
   }, []);
 
+  // Handle paste when not in edit mode
+  const handlePaste = useCallback((e: ClipboardEvent) => {
+    // Skip if we're in an input/textarea (edit mode handles its own paste)
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      return;
+    }
+
+    const text = e.clipboardData?.getData('text');
+    if (!text) return;
+
+    e.preventDefault();
+
+    const activeCell = selection.getActiveCell();
+    const startRow = activeCell.row;
+    const startCol = activeCell.col;
+
+    // Parse rows and columns from pasted text
+    const rows = text.split(/\r?\n/);
+
+    // Calculate the range that will be affected
+    let maxRow = startRow;
+    let maxCol = startCol;
+    rows.forEach((rowText, rIdx) => {
+      if (rowText.trim() === '' && rIdx === rows.length - 1) return; // Skip trailing empty row
+      const cols = rowText.split('\t');
+      cols.forEach((_, cIdx) => {
+        maxRow = Math.max(maxRow, startRow + rIdx);
+        maxCol = Math.max(maxCol, startCol + cIdx);
+      });
+    });
+
+    const range = {
+      start: { row: startRow, col: startCol },
+      end: { row: maxRow, col: maxCol }
+    };
+
+    history.startCapture(range);
+
+    rows.forEach((rowText, rIdx) => {
+      if (rowText.trim() === '' && rIdx === rows.length - 1) return; // Skip trailing empty row
+      const cols = rowText.split('\t');
+      cols.forEach((cellValue, cIdx) => {
+        const targetRow = startRow + rIdx;
+        const targetCol = startCol + cIdx;
+        const trimmed = cellValue.trim();
+
+        if (trimmed === '') {
+          // Don't clear cells for empty values in paste
+          return;
+        }
+
+        // Try to parse as number
+        const num = Number(trimmed);
+        if (!isNaN(num) && trimmed !== '') {
+          store.setCell(targetRow, targetCol, num);
+          formulaEngine.setCellValue(targetRow, targetCol, num);
+        } else {
+          store.setCell(targetRow, targetCol, trimmed);
+          formulaEngine.setCellValue(targetRow, targetCol, trimmed);
+        }
+      });
+    });
+
+    history.endCapture(range);
+
+    // Extend selection to cover pasted area
+    selection.setSelection({
+      start: { row: startRow, col: startCol },
+      end: { row: maxRow, col: maxCol }
+    });
+  }, []);
+
   // Global keyboard handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -692,8 +765,12 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onCellEdit]);
+    window.addEventListener('paste', handlePaste);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('paste', handlePaste);
+    };
+  }, [onCellEdit, handlePaste]);
 
   return (
     <div

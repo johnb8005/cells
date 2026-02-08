@@ -94,6 +94,12 @@ class SelectionManager {
     this.notify();
   }
 
+  setSelection(range: CellRange): void {
+    this.activeCell = { row: range.start.row, col: range.start.col };
+    this.selectionRange = range;
+    this.notify();
+  }
+
   selectRow(row: number): void {
     this.activeCell = { row, col: 0 };
     this.selectionRange = {

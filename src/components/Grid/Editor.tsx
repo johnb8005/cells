@@ -128,8 +128,9 @@ export function CellEditor({
       if (text.includes('\t') || text.includes('\n')) {
         e.preventDefault();
 
-        const rows = text.split('\n');
+        const rows = text.split(/\r?\n/);
         rows.forEach((rowText, rIdx) => {
+          if (rowText.trim() === '' && rIdx === rows.length - 1) return; // Skip trailing empty row
           const cols = rowText.split('\t');
           cols.forEach((cellValue, cIdx) => {
             const trimmed = cellValue.trim();
@@ -139,8 +140,10 @@ export function CellEditor({
               const num = Number(trimmed);
               if (!isNaN(num) && trimmed !== '') {
                 store.setCell(targetRow, targetCol, num);
+                formulaEngine.setCellValue(targetRow, targetCol, num);
               } else {
                 store.setCell(targetRow, targetCol, trimmed);
+                formulaEngine.setCellValue(targetRow, targetCol, trimmed);
               }
             }
           });
