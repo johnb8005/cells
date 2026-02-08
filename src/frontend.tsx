@@ -16,6 +16,7 @@ import "./components/FormulaBar.css";
 import "./components/SheetTabs.css";
 import "./components/Grid/Canvas.css";
 import "./components/Grid/Editor.css";
+import "./components/WelcomeModal.css";
 
 const elem = document.getElementById("root")!;
 const app = (
