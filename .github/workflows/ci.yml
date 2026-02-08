@@ -77,7 +77,10 @@ jobs:
           echo "export const APP_VERSION = '$SHORT_SHA';" > src/version.ts
 
       - name: Build
-        run: bun build src/index.html --outdir=./dist
+        run: |
+          bun build src/index.html --outdir=./dist
+          cp node_modules/@ironcalc/wasm/wasm_bg.wasm dist/
+          cp node_modules/sql.js/dist/sql-wasm.wasm dist/
 
       - name: Deploy to Nova Nexys
         run: |
