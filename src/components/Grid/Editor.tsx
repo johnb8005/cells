@@ -16,7 +16,9 @@ interface CellEditorProps {
   scrollY: number;
   onClose: () => void;
   onValueChange: (value: string) => void;
+  onCursorChange?: (position: number) => void;
   value: string;
+  cursorPosition?: number;
   formulaRefs?: FormulaReference[];
 }
 
@@ -27,7 +29,9 @@ export function CellEditor({
   scrollY,
   onClose,
   onValueChange,
+  onCursorChange,
   value,
+  cursorPosition,
   formulaRefs = [],
 }: CellEditorProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -66,14 +70,21 @@ export function CellEditor({
     }
   }, []);
 
-  // Keep cursor at end when value changes externally (e.g., cell reference inserted)
+  // Update cursor position when it changes externally (e.g., cell reference inserted)
   useEffect(() => {
-    if (value.startsWith('=') && inputRef.current) {
-      const len = value.length;
-      inputRef.current.setSelectionRange(len, len);
+    if (value.startsWith('=') && inputRef.current && cursorPosition !== undefined) {
+      inputRef.current.setSelectionRange(cursorPosition, cursorPosition);
       inputRef.current.focus();
     }
-  }, [value]);
+  }, [value, cursorPosition]);
+
+  // Report cursor position changes
+  const handleSelectionChange = useCallback(() => {
+    if (inputRef.current && onCursorChange) {
+      const pos = inputRef.current.selectionStart ?? 0;
+      onCursorChange(pos);
+    }
+  }, [onCursorChange]);
 
   const commitValue = useCallback(() => {
     const range = { start: { row, col }, end: { row, col } };
@@ -296,8 +307,14 @@ export function CellEditor({
         ref={inputRef}
         className="cell-editor-input"
         value={value}
-        onChange={(e) => onValueChange(e.target.value)}
+        onChange={(e) => {
+          onValueChange(e.target.value);
+          handleSelectionChange();
+        }}
         onKeyDown={handleKeyDown}
+        onKeyUp={handleSelectionChange}
+        onClick={handleSelectionChange}
+        onSelect={handleSelectionChange}
         onPaste={handlePaste}
         onBlur={handleBlur}
         style={{

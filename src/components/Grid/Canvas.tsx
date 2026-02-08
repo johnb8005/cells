@@ -18,13 +18,29 @@ interface CanvasGridProps {
   onCellEdit: (row: number, col: number) => void;
   onSelectionChange: () => void;
   onCellClick?: (row: number, col: number) => void;
+  onRangeSelect?: (startRow: number, startCol: number, endRow: number, endCol: number) => void;
+  onRangeSelectEnd?: () => void;
   isEditingFormula?: boolean;
   formulaRefs?: FormulaReference[];
+  formulaSelectingRange?: { startRow: number; startCol: number; endRow: number; endCol: number } | null;
 }
 
-export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditingFormula, formulaRefs = [] }: CanvasGridProps) {
+export function CanvasGrid({
+  onCellEdit,
+  onSelectionChange,
+  onCellClick,
+  onRangeSelect,
+  onRangeSelectEnd,
+  isEditingFormula,
+  formulaRefs = [],
+  formulaSelectingRange,
+}: CanvasGridProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Track formula range selection (for drag-to-select ranges while editing formulas)
+  const [formulaRangeStart, setFormulaRangeStart] = useState<{ row: number; col: number } | null>(null);
+  const [isSelectingFormulaRange, setIsSelectingFormulaRange] = useState(false);
   const [scrollX, setScrollX] = useState(0);
   const [scrollY, setScrollY] = useState(0);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
@@ -489,17 +505,62 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
         refHeight += store.getRowHeight(r);
       }
 
-      // Draw colored fill (very light)
-      ctx.fillStyle = color + '20'; // 20 = ~12% opacity
+      // Draw colored fill (semi-transparent)
+      ctx.fillStyle = color + '30'; // 30 = ~19% opacity
       ctx.fillRect(refX, refY, refWidth, refHeight);
 
-      // Draw colored border
+      // Draw colored border (thicker, more prominent)
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.setLineDash([]);
-      ctx.strokeRect(refX + 1, refY + 1, refWidth - 2, refHeight - 2);
+      ctx.strokeRect(refX + 1.5, refY + 1.5, refWidth - 3, refHeight - 3);
+
+      // Draw corner handles for each reference (Google Sheets style)
+      const handleSize = 6;
+      ctx.fillStyle = color;
+      // Bottom-right corner handle
+      ctx.fillRect(refX + refWidth - handleSize, refY + refHeight - handleSize, handleSize, handleSize);
     }
-  }, [dimensions, scrollX, scrollY, getColX, getRowY, version, formulaRefs]);
+
+    // Draw formula selecting range (live preview while dragging)
+    if (formulaSelectingRange) {
+      const { startRow, startCol, endRow, endCol } = formulaSelectingRange;
+      const minRow = Math.min(startRow, endRow);
+      const maxRow = Math.max(startRow, endRow);
+      const minCol = Math.min(startCol, endCol);
+      const maxCol = Math.max(startCol, endCol);
+
+      const rangeX = getColX(minCol) - scrollX;
+      const rangeY = getRowY(minRow) - scrollY;
+      let rangeWidth = 0;
+      let rangeHeight = 0;
+
+      for (let c = minCol; c <= maxCol; c++) {
+        rangeWidth += store.getColumnWidth(c);
+      }
+      for (let r = minRow; r <= maxRow; r++) {
+        rangeHeight += store.getRowHeight(r);
+      }
+
+      // Draw dashed border for live selection
+      ctx.strokeStyle = '#1a73e8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(rangeX + 1, rangeY + 1, rangeWidth - 2, rangeHeight - 2);
+      ctx.setLineDash([]);
+
+      // Semi-transparent fill
+      ctx.fillStyle = 'rgba(26, 115, 232, 0.15)';
+      ctx.fillRect(rangeX, rangeY, rangeWidth, rangeHeight);
+    }
+
+    // Draw formula mode indicator
+    if (isEditingFormula) {
+      ctx.fillStyle = 'rgba(26, 115, 232, 0.1)';
+      ctx.fillRect(0, 0, HEADER_WIDTH, height);
+      ctx.fillRect(0, 0, width, HEADER_HEIGHT);
+    }
+  }, [dimensions, scrollX, scrollY, getColX, getRowY, version, formulaRefs, formulaSelectingRange, isEditingFormula]);
 
   // Redraw on any change
   useEffect(() => {
@@ -542,9 +603,13 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
       const cell = getCellAtPosition(x, y);
 
       if (cell) {
-        // If editing a formula, insert cell reference instead of changing selection
-        if (isEditingFormula && onCellClick) {
-          onCellClick(cell.row, cell.col);
+        // If editing a formula, start range selection for cell reference
+        if (isEditingFormula) {
+          setFormulaRangeStart(cell);
+          setIsSelectingFormulaRange(true);
+          if (onCellClick) {
+            onCellClick(cell.row, cell.col);
+          }
           return;
         }
 
@@ -586,8 +651,19 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
         setCursor('col-resize');
       } else if (rowResize !== null) {
         setCursor('row-resize');
+      } else if (isEditingFormula) {
+        setCursor('cell');
       } else {
         setCursor('default');
+      }
+
+      // Handle formula range selection (dragging to select range like A1:B5)
+      if (isSelectingFormulaRange && formulaRangeStart && onRangeSelect) {
+        const cell = getCellAtPosition(x, y);
+        if (cell) {
+          onRangeSelect(formulaRangeStart.row, formulaRangeStart.col, cell.row, cell.col);
+        }
+        return;
       }
 
       // Handle selection
@@ -597,7 +673,7 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
         selection.extendSelection(cell.row, cell.col);
       }
     },
-    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, resizing]
+    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, resizing, isEditingFormula, isSelectingFormulaRange, formulaRangeStart, onRangeSelect]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -605,8 +681,17 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
       setResizing(null);
       return;
     }
+    // End formula range selection
+    if (isSelectingFormulaRange) {
+      setIsSelectingFormulaRange(false);
+      setFormulaRangeStart(null);
+      if (onRangeSelectEnd) {
+        onRangeSelectEnd();
+      }
+      return;
+    }
     selection.endSelection();
-  }, [resizing]);
+  }, [resizing, isSelectingFormulaRange, onRangeSelectEnd]);
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
