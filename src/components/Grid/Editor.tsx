@@ -120,6 +120,39 @@ export function CellEditor({
     [commitValue, onClose]
   );
 
+  const handlePaste = useCallback(
+    (e: React.ClipboardEvent) => {
+      const text = e.clipboardData.getData('text');
+
+      // Check if pasted content has tabs or multiple lines
+      if (text.includes('\t') || text.includes('\n')) {
+        e.preventDefault();
+
+        const rows = text.split('\n');
+        rows.forEach((rowText, rIdx) => {
+          const cols = rowText.split('\t');
+          cols.forEach((cellValue, cIdx) => {
+            const trimmed = cellValue.trim();
+            if (trimmed !== '') {
+              const targetRow = row + rIdx;
+              const targetCol = col + cIdx;
+              const num = Number(trimmed);
+              if (!isNaN(num) && trimmed !== '') {
+                store.setCell(targetRow, targetCol, num);
+              } else {
+                store.setCell(targetRow, targetCol, trimmed);
+              }
+            }
+          });
+        });
+
+        onClose();
+      }
+      // If no tabs/newlines, let default paste behavior work (paste into current cell)
+    },
+    [row, col, onClose]
+  );
+
   const handleBlur = useCallback((e: React.FocusEvent) => {
     // Don't commit if clicking on the grid (for formula cell picking)
     const relatedTarget = e.relatedTarget as HTMLElement;
@@ -262,6 +295,7 @@ export function CellEditor({
         value={value}
         onChange={(e) => onValueChange(e.target.value)}
         onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
         onBlur={handleBlur}
         style={{
           position: 'relative',
