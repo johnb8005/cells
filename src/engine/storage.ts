@@ -2,6 +2,7 @@ import initSqlJs, { Database } from 'sql.js';
 import { store } from './store';
 import { formulaEngine } from './formulas';
 import { Cell, CellFormat } from './types';
+import { assetPath } from '../config';
 
 // Persist SQL instance across HMR using globalThis
 declare global {
@@ -34,7 +35,7 @@ class StorageEngine {
         let SQL = globalThis.__sqlInstance;
         if (!SQL) {
           SQL = await initSqlJs({
-            locateFile: () => `/sql-wasm.wasm`,
+            locateFile: () => assetPath('sql-wasm.wasm'),
           });
           globalThis.__sqlInstance = SQL;
         }

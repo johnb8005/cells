@@ -1,6 +1,7 @@
 import init, { Model, getTokens, MarkedToken } from '@ironcalc/wasm';
 import { store } from './store';
 import { parseCellKey } from './types';
+import { assetPath } from '../config';
 
 class FormulaEngine {
   private model: Model | null = null;
@@ -13,8 +14,8 @@ class FormulaEngine {
 
     this.initPromise = (async () => {
       try {
-        // Initialize WASM with the correct path
-        await init('/wasm_bg.wasm');
+        // Initialize WASM with the correct path (handles subdirectory deployments)
+        await init(assetPath('wasm_bg.wasm'));
         // Create a new model with default settings
         // IronCalc uses 1-based indices for rows/columns
         // Locale format: "en", timezone: "UTC", language: "en"
