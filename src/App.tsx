@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Toolbar } from './components/Toolbar';
 import { FormulaBar } from './components/FormulaBar';
 import { CanvasGrid } from './components/Grid/Canvas';
@@ -48,7 +48,15 @@ export function App() {
   const [lastRefInsertPos, setLastRefInsertPos] = useState<{ start: number; end: number } | null>(null);
 
   // Track cursor position for inserting cell references at the right place
+  // Use both state (for passing to children) and ref (for immediate access in callbacks)
   const [cursorPosition, setCursorPosition] = useState<number>(0);
+  const cursorPosRef = useRef<number>(0);
+
+  // Update both state and ref when cursor changes
+  const updateCursorPosition = useCallback((pos: number) => {
+    cursorPosRef.current = pos;
+    setCursorPosition(pos);
+  }, []);
 
   // Check if currently editing a formula
   const isEditingFormula = editingCell !== null && editingValue.startsWith('=');
@@ -61,9 +69,9 @@ export function App() {
     const value = cell?.formula || String(cell?.value ?? '');
     setEditingValue(value);
     setEditingCell({ row, col });
-    setCursorPosition(value.length); // Start cursor at end
+    updateCursorPosition(value.length); // Start cursor at end
     setLastRefInsertPos(null); // Reset insert position tracking
-  }, []);
+  }, [updateCursorPosition]);
 
   const handleEditorClose = useCallback(() => {
     setEditingCell(null);
@@ -86,20 +94,61 @@ export function App() {
     return `${cellAddressToString(minRow, minCol)}:${cellAddressToString(maxRow, maxCol)}`;
   }, []);
 
+  // Check if character at position is an operator or delimiter where cell ref can be inserted
+  const isInsertionPoint = useCallback((formula: string, pos: number): boolean => {
+    if (pos === 0) return false;
+    const charBefore = formula[pos - 1];
+    return /[=+\-*\/(<>,^&: ]/.test(charBefore);
+  }, []);
+
+  // Find if cursor is inside an existing cell reference and return its bounds
+  const findReferenceAtCursor = useCallback((formula: string, pos: number): { start: number; end: number } | null => {
+    // Match cell references like A1, B2, AA10, or ranges like A1:B5
+    const regex = /([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/gi;
+    let match;
+    while ((match = regex.exec(formula)) !== null) {
+      if (pos >= match.index && pos <= match.index + match[0].length) {
+        return { start: match.index, end: match.index + match[0].length };
+      }
+    }
+    return null;
+  }, []);
+
   // Handle clicking a cell while editing a formula - insert cell reference
   const handleCellClick = useCallback((row: number, col: number) => {
     if (isEditingFormula) {
       const ref = cellAddressToString(row, col);
-      // Insert at cursor position
-      const insertPos = cursorPosition;
+      // Use ref for immediate cursor position (state might be stale)
+      const pos = cursorPosRef.current;
+
+      // Check if we're inside an existing reference - if so, replace it
+      const existingRef = findReferenceAtCursor(editingValue, pos);
+
+      let insertPos: number;
+      let deleteEnd: number;
+
+      if (existingRef) {
+        // Replace existing reference
+        insertPos = existingRef.start;
+        deleteEnd = existingRef.end;
+      } else if (isInsertionPoint(editingValue, pos)) {
+        // Insert at cursor (after operator/paren)
+        insertPos = pos;
+        deleteEnd = pos;
+      } else {
+        // Default: insert at end
+        insertPos = editingValue.length;
+        deleteEnd = editingValue.length;
+      }
+
       setLastRefInsertPos({ start: insertPos, end: insertPos + ref.length });
-      setEditingValue(prev => prev.substring(0, insertPos) + ref + prev.substring(insertPos));
+      setEditingValue(prev => prev.substring(0, insertPos) + ref + prev.substring(deleteEnd));
       // Update cursor position to after the inserted reference
-      setCursorPosition(insertPos + ref.length);
+      updateCursorPosition(insertPos + ref.length);
       // Start tracking range selection
       setFormulaSelectingRange({ startRow: row, startCol: col, endRow: row, endCol: col });
     }
-  }, [isEditingFormula, cursorPosition]);
+  }, [isEditingFormula, editingValue, findReferenceAtCursor, isInsertionPoint, updateCursorPosition]);
 
   // Handle range selection (drag) while editing a formula
   const handleRangeSelect = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
@@ -119,9 +168,9 @@ export function App() {
       // Update the end position for the new range string
       setLastRefInsertPos(prev => prev ? { start: prev.start, end: prev.start + rangeStr.length } : null);
       // Update cursor position
-      setCursorPosition(lastRefInsertPos.start + rangeStr.length);
+      updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
     }
-  }, [isEditingFormula, lastRefInsertPos, buildRangeString]);
+  }, [isEditingFormula, lastRefInsertPos, buildRangeString, updateCursorPosition]);
 
   // Handle end of range selection
   const handleRangeSelectEnd = useCallback(() => {
@@ -135,10 +184,10 @@ export function App() {
       const cell = store.getCell(active.row, active.col);
       const value = cell?.formula || String(cell?.value ?? '');
       setEditingValue(value);
-      setCursorPosition(value.length); // Start cursor at end
+      updateCursorPosition(value.length); // Start cursor at end
       setLastRefInsertPos(null); // Reset insert position tracking
     }
-  }, [editingCell]);
+  }, [editingCell, updateCursorPosition]);
 
   const handleFormulaBarValueChange = useCallback((value: string) => {
     setEditingValue(value);
@@ -310,7 +359,7 @@ export function App() {
           isEditing={editingCell !== null}
           onStartEdit={handleFormulaBarStartEdit}
           onValueChange={handleFormulaBarValueChange}
-          onCursorChange={setCursorPosition}
+          onCursorChange={updateCursorPosition}
           onCommit={handleFormulaBarCommit}
           formulaRefs={formulaRefs}
         />
@@ -333,7 +382,7 @@ export function App() {
               scrollY={scrollPos.y}
               onClose={handleEditorClose}
               onValueChange={setEditingValue}
-              onCursorChange={setCursorPosition}
+              onCursorChange={updateCursorPosition}
               value={editingValue}
               cursorPosition={cursorPosition}
               formulaRefs={formulaRefs}

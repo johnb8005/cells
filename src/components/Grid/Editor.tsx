@@ -173,9 +173,25 @@ export function CellEditor({
     if (relatedTarget?.closest('.canvas-grid-container')) {
       return;
     }
+    // When editing a formula, use a small delay to allow cell click events to fire first
+    // This handles the case where canvas (non-focusable) is clicked
+    if (value.startsWith('=')) {
+      setTimeout(() => {
+        // Check if the input is still blurred (user didn't click back)
+        if (document.activeElement !== inputRef.current) {
+          // Check if focus went somewhere else meaningful
+          const active = document.activeElement as HTMLElement;
+          if (!active?.closest('.canvas-grid-container') && !active?.closest('.formula-bar')) {
+            commitValue();
+            onClose();
+          }
+        }
+      }, 100);
+      return;
+    }
     commitValue();
     onClose();
-  }, [commitValue, onClose]);
+  }, [commitValue, onClose, value]);
 
   const cell = store.getCell(row, col);
 
