@@ -7,6 +7,7 @@ import { SheetTabs } from './components/SheetTabs';
 import { StatusBar } from './components/StatusBar';
 import { Sidebar } from './components/Sidebar';
 import { ChartPanel } from './charts/ChartPanel';
+import { WelcomeModal } from './components/WelcomeModal';
 import { store } from './engine/store';
 import { selection } from './engine/selection';
 import { formulaEngine } from './engine/formulas';
@@ -14,12 +15,26 @@ import { history } from './engine/history';
 import { storage } from './engine/storage';
 import { cellAddressToString, parseFormulaReferences, FormulaReference } from './engine/types';
 
+const WELCOME_MODAL_KEY = 'eurosheets-welcome-dismissed';
+
 export function App() {
   const [editingCell, setEditingCell] = useState<{ row: number; col: number } | null>(null);
   const [editingValue, setEditingValue] = useState('');
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showChartPanel, setShowChartPanel] = useState(false);
+  const [showWelcomeModal, setShowWelcomeModal] = useState(() => {
+    // Check if user has dismissed the welcome modal before
+    return !localStorage.getItem(WELCOME_MODAL_KEY);
+  });
+
+  const handleWelcomeClose = useCallback(() => {
+    setShowWelcomeModal(false);
+  }, []);
+
+  const handleWelcomeDontShowAgain = useCallback(() => {
+    localStorage.setItem(WELCOME_MODAL_KEY, 'true');
+  }, []);
 
   // Check if currently editing a formula
   const isEditingFormula = editingCell !== null && editingValue.startsWith('=');
@@ -256,6 +271,12 @@ export function App() {
       </div>
       {showChartPanel && (
         <ChartPanel onClose={() => setShowChartPanel(false)} />
+      )}
+      {showWelcomeModal && (
+        <WelcomeModal
+          onClose={handleWelcomeClose}
+          onDontShowAgain={handleWelcomeDontShowAgain}
+        />
       )}
     </div>
   );
