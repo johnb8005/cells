@@ -10,6 +10,7 @@ import {
   DEFAULT_ROW_HEIGHT,
   generateUUID,
 } from './types';
+import { Template } from '../templates';
 
 export type StoreListener = () => void;
 
@@ -242,6 +243,36 @@ class SpreadsheetStore {
   clearAllCells(): void {
     const sheet = this.getActiveSheet();
     sheet.cells.clear();
+    this.notify();
+  }
+
+  loadTemplate(template: Template): void {
+    // Create a new workbook with the template name as sheet name
+    const sheetId = generateUUID();
+    const sheet: Sheet = {
+      id: sheetId,
+      name: template.name,
+      cells: new Map(),
+      columnWidths: template.columnWidths ? new Map(template.columnWidths) : new Map(),
+      rowHeights: new Map(),
+    };
+
+    // Populate cells from template
+    for (const cellData of template.cells) {
+      const key = cellKey(cellData.row, cellData.col);
+      sheet.cells.set(key, {
+        value: cellData.value,
+        formula: cellData.formula,
+        format: cellData.format,
+      });
+    }
+
+    this.workbook = {
+      id: generateUUID(),
+      sheets: [sheet],
+      activeSheetId: sheetId,
+    };
+
     this.notify();
   }
 }
