@@ -45,11 +45,11 @@ class StorageEngine {
           try {
             this.db = new SQL.Database(savedData);
             // Check if schema is compatible (workbooks table should exist)
-            const tables = this.db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='workbooks'");
+            const tables = this.db!.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='workbooks'");
             if (tables.length === 0 || tables[0].values.length === 0) {
               // Old schema, recreate database
               console.log('Migrating to new schema...');
-              this.db.close();
+              this.db!.close();
               this.db = new SQL.Database();
               this.createTables();
               await this.clearIndexedDB();

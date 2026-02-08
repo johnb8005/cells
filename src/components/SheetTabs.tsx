@@ -17,11 +17,11 @@ export function SheetTabs() {
     store.addSheet();
   };
 
-  const handleSelectSheet = (id: number) => {
+  const handleSelectSheet = (id: string) => {
     store.setActiveSheet(id);
   };
 
-  const handleDoubleClick = (id: number) => {
+  const handleDoubleClick = (id: string) => {
     const newName = prompt('Enter sheet name:', workbook.sheets.find(s => s.id === id)?.name);
     if (newName) {
       store.renameSheet(id, newName);
