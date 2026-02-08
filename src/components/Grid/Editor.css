@@ -1,0 +1,17 @@
+.cell-editor-container {
+  z-index: 100;
+}
+
+.cell-editor-highlight {
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.cell-editor-input {
+  line-height: 1.4;
+  overflow: hidden;
+}
+
+.cell-editor-input:focus {
+  outline: none;
+}

@@ -1,0 +1,483 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { store } from '../engine/store';
+import { selection } from '../engine/selection';
+import { history } from '../engine/history';
+import { storage } from '../engine/storage';
+import { exportToXlsx, importFromXlsx } from '../engine/xlsx';
+
+const styles = {
+  toolbar: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    padding: '8px 16px',
+    background: 'linear-gradient(to bottom, #ffffff, #f8f9fa)',
+    borderBottom: '1px solid #e0e0e0',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontSize: '13px',
+    minHeight: '44px',
+    flexShrink: 0,
+  } as React.CSSProperties,
+  logo: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    fontWeight: 500,
+    fontSize: '18px',
+    color: '#202124',
+    marginRight: '16px',
+    letterSpacing: '-0.3px',
+  } as React.CSSProperties,
+  logoIcon: {
+    width: '24px',
+    height: '24px',
+    borderRadius: '4px',
+    background: 'linear-gradient(135deg, #34a853 0%, #0f9d58 100%)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#fff',
+    fontSize: '14px',
+    fontWeight: 700,
+  } as React.CSSProperties,
+  sep: {
+    width: '1px',
+    height: '24px',
+    background: '#dadce0',
+    margin: '0 8px',
+  } as React.CSSProperties,
+  button: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '32px',
+    height: '32px',
+    padding: '0 8px',
+    border: 'none',
+    background: 'transparent',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '14px',
+    color: '#444',
+  } as React.CSSProperties,
+  formatBtn: {
+    width: '32px',
+    padding: 0,
+    fontSize: '15px',
+    fontWeight: 400,
+  } as React.CSSProperties,
+  btnGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    background: '#f1f3f4',
+    borderRadius: '4px',
+    padding: '2px',
+    gap: '2px',
+  } as React.CSSProperties,
+  colorBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 10px',
+    background: 'transparent',
+    border: 'none',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '13px',
+    color: '#444',
+    position: 'relative' as const,
+  } as React.CSSProperties,
+  colorInput: {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0,
+    cursor: 'pointer',
+    width: '100%',
+    height: '100%',
+  } as React.CSSProperties,
+  colorSwatch: {
+    width: '16px',
+    height: '16px',
+    borderRadius: '3px',
+    border: '1px solid rgba(0, 0, 0, 0.2)',
+    flexShrink: 0,
+  } as React.CSSProperties,
+  menuContainer: {
+    position: 'relative' as const,
+  } as React.CSSProperties,
+  menuButton: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+    padding: '6px 12px',
+    border: 'none',
+    background: 'transparent',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '13px',
+    color: '#444',
+    fontWeight: 500,
+  } as React.CSSProperties,
+  menuDropdown: {
+    position: 'absolute' as const,
+    top: '100%',
+    left: 0,
+    marginTop: '4px',
+    background: '#fff',
+    borderRadius: '8px',
+    boxShadow: '0 2px 10px rgba(0,0,0,0.15), 0 0 1px rgba(0,0,0,0.1)',
+    minWidth: '200px',
+    padding: '8px 0',
+    zIndex: 1000,
+  } as React.CSSProperties,
+  menuItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    padding: '8px 16px',
+    border: 'none',
+    background: 'transparent',
+    width: '100%',
+    textAlign: 'left' as const,
+    cursor: 'pointer',
+    fontSize: '13px',
+    color: '#202124',
+  } as React.CSSProperties,
+  menuItemShortcut: {
+    marginLeft: 'auto',
+    color: '#5f6368',
+    fontSize: '12px',
+  } as React.CSSProperties,
+  menuDivider: {
+    height: '1px',
+    background: '#e0e0e0',
+    margin: '8px 0',
+  } as React.CSSProperties,
+};
+
+export function Toolbar() {
+  const [textColor, setTextColor] = useState('#000000');
+  const [bgColor, setBgColor] = useState('#ffff00');
+  const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
+  const [hoveredMenuItem, setHoveredMenuItem] = useState<string | null>(null);
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setFileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleNewWorkbook = async () => {
+    store.reset();
+    const workbook = store.getWorkbook();
+    const newUrl = `${window.location.pathname}?id=${workbook.id}`;
+    window.history.pushState({}, '', newUrl);
+    await storage.save();
+    setFileMenuOpen(false);
+  };
+
+  const handleExport = () => {
+    exportToXlsx('eurosheets-export.xlsx');
+    setFileMenuOpen(false);
+  };
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      await importFromXlsx(file);
+      e.target.value = '';
+    }
+    setFileMenuOpen(false);
+  };
+
+  const applyFormat = (format: Record<string, any>) => {
+    const range = selection.getEffectiveRange();
+    store.setRangeFormat(range, format);
+  };
+
+  const getCell = () => store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
+
+  const btnStyle = (id: string): React.CSSProperties => ({
+    ...styles.button,
+    background: hoveredBtn === id ? '#e8eaed' : 'transparent',
+  });
+
+  const formatBtnStyle = (id: string): React.CSSProperties => ({
+    ...styles.button,
+    ...styles.formatBtn,
+    background: hoveredBtn === id ? '#e8eaed' : 'transparent',
+  });
+
+  return (
+    <div style={styles.toolbar}>
+      <div style={styles.logo}>
+        <div style={styles.logoIcon}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z"/>
+          </svg>
+        </div>
+        <span>EuroSheets</span>
+      </div>
+
+      {/* File Menu */}
+      <div style={styles.menuContainer} ref={menuRef}>
+        <button
+          style={{
+            ...styles.menuButton,
+            background: fileMenuOpen || hoveredBtn === 'fileMenu' ? '#e8eaed' : 'transparent',
+          }}
+          onMouseEnter={() => setHoveredBtn('fileMenu')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => setFileMenuOpen(!fileMenuOpen)}
+        >
+          File
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 10l5 5 5-5z"/>
+          </svg>
+        </button>
+        {fileMenuOpen && (
+          <div style={styles.menuDropdown}>
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'new' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('new')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={handleNewWorkbook}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z"/>
+              </svg>
+              New Workbook
+            </button>
+            <div style={styles.menuDivider} />
+            <label
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'import' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('import')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/>
+              </svg>
+              Import XLSX
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls"
+                style={{ display: 'none' }}
+                onChange={handleImport}
+              />
+            </label>
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'export' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('export')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={handleExport}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+              </svg>
+              Export XLSX
+            </button>
+          </div>
+        )}
+      </div>
+
+      <span style={styles.sep} />
+
+      <button
+        style={btnStyle('undo')}
+        onMouseEnter={() => setHoveredBtn('undo')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => history.undo()}
+        title="Undo (Ctrl+Z)"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/>
+        </svg>
+      </button>
+      <button
+        style={btnStyle('redo')}
+        onMouseEnter={() => setHoveredBtn('redo')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => history.redo()}
+        title="Redo (Ctrl+Y)"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/>
+        </svg>
+      </button>
+
+      <span style={styles.sep} />
+
+      <button
+        style={formatBtnStyle('bold')}
+        onMouseEnter={() => setHoveredBtn('bold')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => applyFormat({ bold: !getCell()?.format?.bold })}
+        title="Bold (Ctrl+B)"
+      >
+        <strong>B</strong>
+      </button>
+      <button
+        style={formatBtnStyle('italic')}
+        onMouseEnter={() => setHoveredBtn('italic')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => applyFormat({ italic: !getCell()?.format?.italic })}
+        title="Italic (Ctrl+I)"
+      >
+        <em style={{ fontFamily: 'Georgia, serif' }}>I</em>
+      </button>
+      <button
+        style={formatBtnStyle('underline')}
+        onMouseEnter={() => setHoveredBtn('underline')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => applyFormat({ underline: !getCell()?.format?.underline })}
+        title="Underline (Ctrl+U)"
+      >
+        <span style={{ textDecoration: 'underline' }}>U</span>
+      </button>
+
+      <span style={styles.sep} />
+
+      <div style={styles.btnGroup}>
+        <button
+          style={btnStyle('alignL')}
+          onMouseEnter={() => setHoveredBtn('alignL')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ horizontalAlign: 'left' })}
+          title="Align Left"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M15 15H3v2h12v-2zm0-8H3v2h12V7zM3 13h18v-2H3v2zm0 8h18v-2H3v2zM3 3v2h18V3H3z"/>
+          </svg>
+        </button>
+        <button
+          style={btnStyle('alignC')}
+          onMouseEnter={() => setHoveredBtn('alignC')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ horizontalAlign: 'center' })}
+          title="Align Center"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 15v2h10v-2H7zm-4 6h18v-2H3v2zm0-8h18v-2H3v2zm4-6v2h10V7H7zM3 3v2h18V3H3z"/>
+          </svg>
+        </button>
+        <button
+          style={btnStyle('alignR')}
+          onMouseEnter={() => setHoveredBtn('alignR')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ horizontalAlign: 'right' })}
+          title="Align Right"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 21h18v-2H3v2zm6-4h12v-2H9v2zm-6-4h18v-2H3v2zm6-4h12V7H9v2zM3 3v2h18V3H3z"/>
+          </svg>
+        </button>
+      </div>
+
+      <span style={styles.sep} />
+
+      {/* Number formatting */}
+      <button
+        style={formatBtnStyle('currency')}
+        onMouseEnter={() => setHoveredBtn('currency')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => applyFormat({ numberFormat: 'currency' })}
+        title="Format as Currency"
+      >
+        <span style={{ fontSize: '14px', fontWeight: 500 }}>$</span>
+      </button>
+      <button
+        style={formatBtnStyle('percent')}
+        onMouseEnter={() => setHoveredBtn('percent')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => applyFormat({ numberFormat: 'percent' })}
+        title="Format as Percentage"
+      >
+        <span style={{ fontSize: '13px' }}>%</span>
+      </button>
+      <button
+        style={formatBtnStyle('decimalInc')}
+        onMouseEnter={() => setHoveredBtn('decimalInc')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => applyFormat({ numberFormat: 'decimal2' })}
+        title="Increase Decimal Places"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M4 17h4v-4H4v4zm4-10H4v4h4V7zm4 10h4v-4h-4v4zm-4 0h4v-4H8v4zm4-10h-4v4h4V7zm4 10h4v-4h-4v4zm0-10v4h4V7h-4zm-8 4h4v-4H8v4z" opacity="0.3"/>
+          <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z"/>
+          <text x="8" y="16" fontSize="10" fontWeight="bold">.0</text>
+        </svg>
+      </button>
+
+      <span style={styles.sep} />
+
+      <label
+        style={{
+          ...styles.colorBtn,
+          background: hoveredBtn === 'textColor' ? '#e8eaed' : 'transparent',
+        }}
+        onMouseEnter={() => setHoveredBtn('textColor')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        title="Text Color"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M11 2L5.5 16h2.25l1.12-3h6.25l1.12 3h2.25L13 2h-2zm-1.38 9L12 4.67 14.38 11H9.62z"/>
+        </svg>
+        <span style={{ ...styles.colorSwatch, background: textColor }} />
+        <input
+          type="color"
+          style={styles.colorInput}
+          value={textColor}
+          onChange={(e) => {
+            setTextColor(e.target.value);
+            applyFormat({ textColor: e.target.value });
+          }}
+        />
+      </label>
+
+      <label
+        style={{
+          ...styles.colorBtn,
+          background: hoveredBtn === 'bgColor' ? '#e8eaed' : 'transparent',
+        }}
+        onMouseEnter={() => setHoveredBtn('bgColor')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        title="Fill Color"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M16.56 8.94L7.62 0 6.21 1.41l2.38 2.38-5.15 5.15c-.59.59-.59 1.54 0 2.12l5.5 5.5c.29.29.68.44 1.06.44s.77-.15 1.06-.44l5.5-5.5c.59-.58.59-1.53 0-2.12zM5.21 10L10 5.21 14.79 10H5.21zM19 11.5s-2 2.17-2 3.5c0 1.1.9 2 2 2s2-.9 2-2c0-1.33-2-3.5-2-3.5z"/>
+        </svg>
+        <span style={{ ...styles.colorSwatch, background: bgColor }} />
+        <input
+          type="color"
+          style={styles.colorInput}
+          value={bgColor}
+          onChange={(e) => {
+            setBgColor(e.target.value);
+            applyFormat({ backgroundColor: e.target.value });
+          }}
+        />
+      </label>
+    </div>
+  );
+}

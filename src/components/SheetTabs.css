@@ -1,0 +1,51 @@
+.sheet-tabs {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  background: #f8f9fa;
+  border-top: 1px solid #e0e0e0;
+  padding: 0 8px;
+  gap: 4px;
+}
+
+.sheet-tabs-list {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.sheet-tab-add {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 18px;
+  color: #5f6368;
+}
+
+.sheet-tab-add:hover {
+  background: #e8eaed;
+}
+
+.sheet-tab {
+  padding: 4px 16px;
+  border: none;
+  background: transparent;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+  font-size: 13px;
+  color: #5f6368;
+  white-space: nowrap;
+}
+
+.sheet-tab:hover {
+  background: #e8eaed;
+}
+
+.sheet-tab.active {
+  background: #fff;
+  color: #1a73e8;
+  border-bottom: 2px solid #1a73e8;
+}
