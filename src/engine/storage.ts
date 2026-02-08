@@ -206,92 +206,102 @@ class StorageEngine {
     }
   }
 
-  // Load workbook from SQLite
-  async load(): Promise<void> {
+  // Load workbook from SQLite by ID (or first available if no ID specified)
+  async load(workbookId?: string): Promise<boolean> {
     if (!this.db) {
       console.warn('SQLite not initialized');
-      return;
+      return false;
     }
 
     try {
-      // Get first workbook
-      const workbooks = this.db.exec('SELECT id, name FROM workbooks LIMIT 1');
-      if (workbooks.length === 0 || workbooks[0].values.length === 0) {
-        return;
+      // Get workbook by ID or first available
+      let targetWorkbookId: string;
+      if (workbookId) {
+        const stmt = this.db.prepare('SELECT id, name FROM workbooks WHERE id = ?');
+        stmt.bind([workbookId]);
+        if (stmt.step()) {
+          const row = stmt.get();
+          targetWorkbookId = row[0] as string;
+        } else {
+          stmt.free();
+          return false;
+        }
+        stmt.free();
+      } else {
+        const workbooks = this.db.exec('SELECT id, name FROM workbooks LIMIT 1');
+        if (workbooks.length === 0 || workbooks[0].values.length === 0) {
+          return false;
+        }
+        targetWorkbookId = workbooks[0].values[0][0] as string;
       }
 
-      const [workbookId] = workbooks[0].values[0] as [string, string];
-
       // Get all sheets for this workbook
-      const sheetsResult = this.db.exec(
-        'SELECT id, name FROM sheets WHERE workbook_id = ?',
-        [workbookId]
-      );
+      const sheetsStmt = this.db.prepare('SELECT id, name FROM sheets WHERE workbook_id = ?');
+      sheetsStmt.bind([targetWorkbookId]);
 
-      if (sheetsResult.length === 0 || sheetsResult[0].values.length === 0) {
-        return;
+      const sheetRows: Array<[string, string]> = [];
+      while (sheetsStmt.step()) {
+        const row = sheetsStmt.get();
+        sheetRows.push([row[0] as string, row[1] as string]);
+      }
+      sheetsStmt.free();
+
+      if (sheetRows.length === 0) {
+        return false;
       }
 
       // Build the workbook
       const sheets: any[] = [];
 
-      for (const sheetRow of sheetsResult[0].values) {
-        const [sheetId, sheetName] = sheetRow as [string, string];
+      for (const [sheetId, sheetName] of sheetRows) {
         const cells = new Map();
         const columnWidths = new Map();
         const rowHeights = new Map();
 
         // Load cells for this sheet
-        const cellsResult = this.db.exec(
-          'SELECT row, col, value, formula, format FROM cells WHERE sheet_id = ?',
-          [sheetId]
-        );
+        const cellsStmt = this.db.prepare('SELECT row, col, value, formula, format FROM cells WHERE sheet_id = ?');
+        cellsStmt.bind([sheetId]);
+        while (cellsStmt.step()) {
+          const row = cellsStmt.get();
+          const [r, c, value, formula, formatJson] = row as [number, number, string | null, string | null, string | null];
+          const format: CellFormat | undefined = formatJson ? JSON.parse(formatJson) : undefined;
+          const key = `${r},${c}`;
 
-        if (cellsResult.length > 0) {
-          for (const row of cellsResult[0].values) {
-            const [r, c, value, formula, formatJson] = row as [number, number, string | null, string | null, string | null];
-            const format: CellFormat | undefined = formatJson ? JSON.parse(formatJson) : undefined;
-            const key = `${r},${c}`;
-
-            let cellValue: string | number | null = value;
-            if (value !== null && !formula) {
-              const numValue = Number(value);
-              if (!isNaN(numValue) && value !== '') {
-                cellValue = numValue;
-              }
+          let cellValue: string | number | null = value;
+          if (value !== null && !formula) {
+            const numValue = Number(value);
+            if (!isNaN(numValue) && value !== '') {
+              cellValue = numValue;
             }
-
-            cells.set(key, {
-              value: cellValue,
-              formula: formula || undefined,
-              format,
-            });
           }
+
+          cells.set(key, {
+            value: cellValue,
+            formula: formula || undefined,
+            format,
+          });
         }
+        cellsStmt.free();
 
         // Load column widths
-        const colWidthsResult = this.db.exec(
-          'SELECT col, width FROM column_widths WHERE sheet_id = ?',
-          [sheetId]
-        );
-        if (colWidthsResult.length > 0) {
-          for (const row of colWidthsResult[0].values) {
-            const [col, width] = row as [number, number];
-            columnWidths.set(col, width);
-          }
+        const colWidthsStmt = this.db.prepare('SELECT col, width FROM column_widths WHERE sheet_id = ?');
+        colWidthsStmt.bind([sheetId]);
+        while (colWidthsStmt.step()) {
+          const row = colWidthsStmt.get();
+          const [col, width] = row as [number, number];
+          columnWidths.set(col, width);
         }
+        colWidthsStmt.free();
 
         // Load row heights
-        const rowHeightsResult = this.db.exec(
-          'SELECT row, height FROM row_heights WHERE sheet_id = ?',
-          [sheetId]
-        );
-        if (rowHeightsResult.length > 0) {
-          for (const row of rowHeightsResult[0].values) {
-            const [r, height] = row as [number, number];
-            rowHeights.set(r, height);
-          }
+        const rowHeightsStmt = this.db.prepare('SELECT row, height FROM row_heights WHERE sheet_id = ?');
+        rowHeightsStmt.bind([sheetId]);
+        while (rowHeightsStmt.step()) {
+          const row = rowHeightsStmt.get();
+          const [r, height] = row as [number, number];
+          rowHeights.set(r, height);
         }
+        rowHeightsStmt.free();
 
         sheets.push({
           id: sheetId,
@@ -305,7 +315,7 @@ class StorageEngine {
       // Load the workbook into the store
       const firstSheetId = sheets[0]?.id || '';
       store.loadWorkbook({
-        id: workbookId,
+        id: targetWorkbookId,
         sheets,
         activeSheetId: firstSheetId,
       });
@@ -332,8 +342,11 @@ class StorageEngine {
           }
         }
       }
+
+      return true;
     } catch (error) {
       console.error('Error loading from SQLite:', error);
+      return false;
     }
   }
 

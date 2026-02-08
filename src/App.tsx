@@ -4,6 +4,8 @@ import { FormulaBar } from './components/FormulaBar';
 import { CanvasGrid } from './components/Grid/Canvas';
 import { CellEditor } from './components/Grid/Editor';
 import { SheetTabs } from './components/SheetTabs';
+import { StatusBar } from './components/StatusBar';
+import { Sidebar } from './components/Sidebar';
 import { store } from './engine/store';
 import { selection } from './engine/selection';
 import { formulaEngine } from './engine/formulas';
@@ -15,6 +17,7 @@ export function App() {
   const [editingCell, setEditingCell] = useState<{ row: number; col: number } | null>(null);
   const [editingValue, setEditingValue] = useState('');
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Check if currently editing a formula
   const isEditingFormula = editingCell !== null && editingValue.startsWith('=');
@@ -95,17 +98,27 @@ export function App() {
     (async () => {
       try {
         await storage.initialize();
-        await storage.load();
 
-        // Get workbook ID from URL or use current workbook's ID
+        // Get workbook ID from URL
         const params = new URLSearchParams(window.location.search);
         const urlWorkbookId = params.get('id');
-        const currentWorkbook = store.getWorkbook();
 
-        // Update URL with workbook ID if not present
-        if (!urlWorkbookId && currentWorkbook?.id) {
-          const newUrl = `${window.location.pathname}?id=${currentWorkbook.id}`;
-          window.history.replaceState({}, '', newUrl);
+        if (urlWorkbookId) {
+          // Try to load specific workbook by ID
+          const loaded = await storage.load(urlWorkbookId);
+          if (!loaded) {
+            // Workbook not found, create new one with this ID
+            store.createNewWorkbook(urlWorkbookId);
+          }
+        } else {
+          // No URL ID - try to load any existing workbook
+          const loaded = await storage.load();
+          const currentWorkbook = store.getWorkbook();
+          // Update URL with workbook ID
+          if (currentWorkbook?.id) {
+            const newUrl = `${window.location.pathname}?id=${currentWorkbook.id}`;
+            window.history.replaceState({}, '', newUrl);
+          }
         }
 
         // Save on every change (debounced to avoid too many writes)
@@ -144,6 +157,47 @@ export function App() {
         e.preventDefault();
         const cell = store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
         store.setRangeFormat(selection.getEffectiveRange(), { italic: !cell?.format?.italic });
+      } else if (ctrlKey && e.key === 'c') {
+        // Copy
+        e.preventDefault();
+        const range = selection.getEffectiveRange();
+        const minRow = Math.min(range.start.row, range.end.row);
+        const maxRow = Math.max(range.start.row, range.end.row);
+        const minCol = Math.min(range.start.col, range.end.col);
+        const maxCol = Math.max(range.start.col, range.end.col);
+
+        const rows: string[] = [];
+        for (let r = minRow; r <= maxRow; r++) {
+          const cols: string[] = [];
+          for (let c = minCol; c <= maxCol; c++) {
+            const cell = store.getCell(r, c);
+            const value = cell?.computedValue ?? cell?.value ?? '';
+            cols.push(String(value));
+          }
+          rows.push(cols.join('\t'));
+        }
+        navigator.clipboard.writeText(rows.join('\n'));
+      } else if (ctrlKey && e.key === 'v') {
+        // Paste
+        e.preventDefault();
+        navigator.clipboard.readText().then(text => {
+          const active = selection.getActiveCell();
+          const rows = text.split('\n');
+          rows.forEach((row, rIdx) => {
+            const cols = row.split('\t');
+            cols.forEach((value, cIdx) => {
+              const trimmed = value.trim();
+              if (trimmed !== '') {
+                const num = Number(trimmed);
+                if (!isNaN(num)) {
+                  store.setCell(active.row + rIdx, active.col + cIdx, num);
+                } else {
+                  store.setCell(active.row + rIdx, active.col + cIdx, trimmed);
+                }
+              }
+            });
+          });
+        });
       }
     };
 
@@ -152,37 +206,48 @@ export function App() {
   }, []);
 
   return (
-    <div className="app">
-      <Toolbar />
-      <FormulaBar
-        editingValue={editingValue}
-        isEditing={editingCell !== null}
-        onStartEdit={handleFormulaBarStartEdit}
-        onValueChange={handleFormulaBarValueChange}
-        onCommit={handleFormulaBarCommit}
-      />
-      <div className="grid-wrapper">
-        <CanvasGrid
-          onCellEdit={handleCellEdit}
-          onSelectionChange={handleSelectionChange}
-          onCellClick={handleCellClick}
-          isEditingFormula={isEditingFormula}
-          formulaRefs={formulaRefs}
+    <div style={{ display: 'flex', height: '100%', width: '100%' }}>
+      <Sidebar isOpen={sidebarOpen} onClose={() => {
+        setSidebarOpen(false);
+        setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+      }} />
+      <div className="app">
+        <Toolbar onToggleSidebar={() => {
+          setSidebarOpen(!sidebarOpen);
+          // Trigger resize for canvas to recalculate
+          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+        }} sidebarOpen={sidebarOpen} />
+        <FormulaBar
+          editingValue={editingValue}
+          isEditing={editingCell !== null}
+          onStartEdit={handleFormulaBarStartEdit}
+          onValueChange={handleFormulaBarValueChange}
+          onCommit={handleFormulaBarCommit}
         />
-        {editingCell && (
-          <CellEditor
-            row={editingCell.row}
-            col={editingCell.col}
-            scrollX={scrollPos.x}
-            scrollY={scrollPos.y}
-            onClose={handleEditorClose}
-            onValueChange={setEditingValue}
-            value={editingValue}
+        <div className="grid-wrapper">
+          <CanvasGrid
+            onCellEdit={handleCellEdit}
+            onSelectionChange={handleSelectionChange}
+            onCellClick={handleCellClick}
+            isEditingFormula={isEditingFormula}
             formulaRefs={formulaRefs}
           />
-        )}
+          {editingCell && (
+            <CellEditor
+              row={editingCell.row}
+              col={editingCell.col}
+              scrollX={scrollPos.x}
+              scrollY={scrollPos.y}
+              onClose={handleEditorClose}
+              onValueChange={setEditingValue}
+              value={editingValue}
+              formulaRefs={formulaRefs}
+            />
+          )}
+        </div>
+        <SheetTabs />
+        <StatusBar />
       </div>
-      <SheetTabs />
     </div>
   );
 }

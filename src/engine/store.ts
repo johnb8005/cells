@@ -21,10 +21,10 @@ class SpreadsheetStore {
     this.workbook = this.createEmptyWorkbook();
   }
 
-  private createEmptyWorkbook(): Workbook {
+  private createEmptyWorkbook(workbookId?: string): Workbook {
     const sheetId = generateUUID();
     return {
-      id: generateUUID(),
+      id: workbookId || generateUUID(),
       sheets: [this.createEmptySheet(sheetId, 'Sheet1')],
       activeSheetId: sheetId,
     };
@@ -228,8 +228,14 @@ class SpreadsheetStore {
     this.notify();
   }
 
-  reset(): void {
-    this.workbook = this.createEmptyWorkbook();
+  reset(workbookId?: string): void {
+    this.workbook = this.createEmptyWorkbook(workbookId);
+    this.notify();
+  }
+
+  // Create a new workbook with a specific ID (for URL-based navigation)
+  createNewWorkbook(workbookId: string): void {
+    this.workbook = this.createEmptyWorkbook(workbookId);
     this.notify();
   }
 

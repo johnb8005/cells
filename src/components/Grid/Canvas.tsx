@@ -231,10 +231,45 @@ export function CanvasGrid({ onCellEdit, onSelectionChange, onCellClick, isEditi
           ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
         }
 
-        // Cell border
+        // Default cell border (grid lines)
         ctx.strokeStyle = '#e0e0e0';
         ctx.lineWidth = 1;
         ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth, cellHeight);
+
+        // Custom cell borders (user-defined)
+        if (cell?.format && (cell.format.borderTop || cell.format.borderBottom || cell.format.borderLeft || cell.format.borderRight)) {
+          const fmt = cell.format;
+          ctx.lineWidth = 2;
+
+          if (fmt.borderTop) {
+            ctx.strokeStyle = fmt.borderTop;
+            ctx.beginPath();
+            ctx.moveTo(cellX, cellY + 1);
+            ctx.lineTo(cellX + cellWidth, cellY + 1);
+            ctx.stroke();
+          }
+          if (fmt.borderBottom) {
+            ctx.strokeStyle = fmt.borderBottom;
+            ctx.beginPath();
+            ctx.moveTo(cellX, cellY + cellHeight - 1);
+            ctx.lineTo(cellX + cellWidth, cellY + cellHeight - 1);
+            ctx.stroke();
+          }
+          if (fmt.borderLeft) {
+            ctx.strokeStyle = fmt.borderLeft;
+            ctx.beginPath();
+            ctx.moveTo(cellX + 1, cellY);
+            ctx.lineTo(cellX + 1, cellY + cellHeight);
+            ctx.stroke();
+          }
+          if (fmt.borderRight) {
+            ctx.strokeStyle = fmt.borderRight;
+            ctx.beginPath();
+            ctx.moveTo(cellX + cellWidth - 1, cellY);
+            ctx.lineTo(cellX + cellWidth - 1, cellY + cellHeight);
+            ctx.stroke();
+          }
+        }
 
         // Cell value
         if (cell) {

@@ -18,28 +18,6 @@ const styles = {
     minHeight: '44px',
     flexShrink: 0,
   } as React.CSSProperties,
-  logo: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-    fontWeight: 500,
-    fontSize: '18px',
-    color: '#202124',
-    marginRight: '16px',
-    letterSpacing: '-0.3px',
-  } as React.CSSProperties,
-  logoIcon: {
-    width: '24px',
-    height: '24px',
-    borderRadius: '4px',
-    background: 'linear-gradient(135deg, #34a853 0%, #0f9d58 100%)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: '#fff',
-    fontSize: '14px',
-    fontWeight: 700,
-  } as React.CSSProperties,
   sep: {
     width: '1px',
     height: '24px',
@@ -158,37 +136,47 @@ const styles = {
   } as React.CSSProperties,
 };
 
-export function Toolbar() {
+interface ToolbarProps {
+  onToggleSidebar: () => void;
+  sidebarOpen: boolean;
+}
+
+export function Toolbar({ onToggleSidebar, sidebarOpen }: ToolbarProps) {
   const [textColor, setTextColor] = useState('#000000');
   const [bgColor, setBgColor] = useState('#ffff00');
+  const [borderColor, setBorderColor] = useState('#000000');
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
   const [hoveredMenuItem, setHoveredMenuItem] = useState<string | null>(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [borderMenuOpen, setBorderMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const borderMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close menu when clicking outside
+  // Close menus when clicking outside (using mouseup to avoid race with button onClick)
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setFileMenuOpen(false);
       }
+      if (borderMenuRef.current && !borderMenuRef.current.contains(e.target as Node)) {
+        setBorderMenuOpen(false);
+      }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('mouseup', handleClickOutside);
+    return () => document.removeEventListener('mouseup', handleClickOutside);
   }, []);
 
-  const handleNewWorkbook = async () => {
-    store.reset();
-    const workbook = store.getWorkbook();
-    const newUrl = `${window.location.pathname}?id=${workbook.id}`;
-    window.history.pushState({}, '', newUrl);
-    await storage.save();
+  const handleNewWorkbook = () => {
+    // Generate a new UUID and open in new window
+    const newId = crypto.randomUUID();
+    const newUrl = `${window.location.pathname}?id=${newId}`;
+    window.open(newUrl, '_blank');
     setFileMenuOpen(false);
   };
 
   const handleExport = () => {
-    exportToXlsx('eurosheets-export.xlsx');
+    exportToXlsx('cells-export.xlsx');
     setFileMenuOpen(false);
   };
 
@@ -206,6 +194,51 @@ export function Toolbar() {
     store.setRangeFormat(range, format);
   };
 
+  const applyBorder = (type: string) => {
+    const color = borderColor;
+    switch (type) {
+      case 'all':
+        applyFormat({ borderTop: color, borderBottom: color, borderLeft: color, borderRight: color });
+        break;
+      case 'outer':
+        // Apply outer borders to selection range
+        const range = selection.getEffectiveRange();
+        const minRow = Math.min(range.start.row, range.end.row);
+        const maxRow = Math.max(range.start.row, range.end.row);
+        const minCol = Math.min(range.start.col, range.end.col);
+        const maxCol = Math.max(range.start.col, range.end.col);
+        for (let r = minRow; r <= maxRow; r++) {
+          for (let c = minCol; c <= maxCol; c++) {
+            const fmt: Record<string, string> = {};
+            if (r === minRow) fmt.borderTop = color;
+            if (r === maxRow) fmt.borderBottom = color;
+            if (c === minCol) fmt.borderLeft = color;
+            if (c === maxCol) fmt.borderRight = color;
+            if (Object.keys(fmt).length > 0) {
+              store.setCellFormat(r, c, fmt);
+            }
+          }
+        }
+        break;
+      case 'none':
+        applyFormat({ borderTop: undefined, borderBottom: undefined, borderLeft: undefined, borderRight: undefined });
+        break;
+      case 'bottom':
+        applyFormat({ borderBottom: color });
+        break;
+      case 'top':
+        applyFormat({ borderTop: color });
+        break;
+      case 'left':
+        applyFormat({ borderLeft: color });
+        break;
+      case 'right':
+        applyFormat({ borderRight: color });
+        break;
+    }
+    setBorderMenuOpen(false);
+  };
+
   const getCell = () => store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
 
   const btnStyle = (id: string): React.CSSProperties => ({
@@ -221,14 +254,30 @@ export function Toolbar() {
 
   return (
     <div style={styles.toolbar}>
-      <div style={styles.logo}>
-        <div style={styles.logoIcon}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z"/>
-          </svg>
-        </div>
-        <span>EuroSheets</span>
-      </div>
+      {/* AI Sidebar Toggle */}
+      <button
+        style={{
+          ...styles.button,
+          background: sidebarOpen || hoveredBtn === 'aiToggle' ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' : hoveredBtn === 'aiToggle' ? '#e8eaed' : 'transparent',
+          color: sidebarOpen ? '#fff' : '#444',
+          gap: '6px',
+          paddingLeft: '10px',
+          paddingRight: '12px',
+          fontWeight: 500,
+          fontSize: '13px',
+        }}
+        onMouseEnter={() => setHoveredBtn('aiToggle')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={onToggleSidebar}
+        title="Toggle AI Assistant"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+        </svg>
+        AI
+      </button>
+
+      <span style={styles.sep} />
 
       {/* File Menu */}
       <div style={styles.menuContainer} ref={menuRef}>
@@ -392,6 +441,128 @@ export function Toolbar() {
             <path d="M3 21h18v-2H3v2zm6-4h12v-2H9v2zm-6-4h18v-2H3v2zm6-4h12V7H9v2zM3 3v2h18V3H3z"/>
           </svg>
         </button>
+      </div>
+
+      {/* Border Menu */}
+      <div style={styles.menuContainer} ref={borderMenuRef}>
+        <button
+          style={{
+            ...styles.button,
+            background: borderMenuOpen || hoveredBtn === 'borderMenu' ? '#e8eaed' : 'transparent',
+          }}
+          onMouseEnter={() => setHoveredBtn('borderMenu')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => setBorderMenuOpen(!borderMenuOpen)}
+          title="Borders"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z"/>
+            <path d="M7 7h10v2H7zM7 11h10v2H7zM7 15h10v2H7z" opacity="0.5"/>
+          </svg>
+        </button>
+        {borderMenuOpen && (
+          <div style={styles.menuDropdown}>
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'borderAll' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('borderAll')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={() => applyBorder('all')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 3v18h18V3H3zm2 2h6v6H5V5zm8 0h6v6h-6V5zm-8 8h6v6H5v-6zm8 0h6v6h-6v-6z"/>
+              </svg>
+              All borders
+            </button>
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'borderOuter' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('borderOuter')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={() => applyBorder('outer')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z"/>
+              </svg>
+              Outside borders
+            </button>
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'borderNone' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('borderNone')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={() => applyBorder('none')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z" opacity="0.3"/>
+              </svg>
+              No borders
+            </button>
+            <div style={styles.menuDivider} />
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'borderBottom' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('borderBottom')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={() => applyBorder('bottom')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 3v18h18V3H3zm16 14H5V5h14v12zM5 19h14v2H5z"/>
+              </svg>
+              Bottom border
+            </button>
+            <button
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'borderTop' ? '#f1f3f4' : 'transparent',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('borderTop')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+              onClick={() => applyBorder('top')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 3h18v2H3zM3 7v14h18V7H3zm16 12H5V9h14v10z"/>
+              </svg>
+              Top border
+            </button>
+            <div style={styles.menuDivider} />
+            <label
+              style={{
+                ...styles.menuItem,
+                background: hoveredMenuItem === 'borderColor' ? '#f1f3f4' : 'transparent',
+                position: 'relative',
+                cursor: 'pointer',
+              }}
+              onMouseEnter={() => setHoveredMenuItem('borderColor')}
+              onMouseLeave={() => setHoveredMenuItem(null)}
+            >
+              <span style={{ ...styles.colorSwatch, background: borderColor, width: '18px', height: '18px' }} />
+              Border color
+              <input
+                type="color"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: '100%',
+                  opacity: 0,
+                  cursor: 'pointer',
+                }}
+                value={borderColor}
+                onChange={(e) => setBorderColor(e.target.value)}
+              />
+            </label>
+          </div>
+        )}
       </div>
 
       <span style={styles.sep} />
