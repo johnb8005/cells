@@ -17,6 +17,13 @@
   font-size: 12px;
   font-weight: 500;
   text-align: center;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.formula-bar-address.formula-mode {
+  background: #e8f0fe;
+  border-color: #1a73e8;
+  color: #1a73e8;
 }
 
 .formula-bar-fx {
@@ -24,17 +31,59 @@
   font-style: italic;
   font-size: 13px;
   padding: 0 8px;
+  transition: color 0.15s;
+}
+
+.formula-bar-fx.formula-mode {
+  color: #1a73e8;
+}
+
+.formula-bar-input-wrapper {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+
+.formula-bar-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px;
+  font-size: 13px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+  color: #000;
 }
 
 .formula-bar-input {
-  flex: 1;
+  position: relative;
+  width: 100%;
   border: none;
   outline: none;
   font-size: 13px;
   padding: 4px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: transparent;
+}
+
+.formula-bar-input.has-highlights {
+  color: transparent;
+  caret-color: #000;
 }
 
 .formula-bar-input:focus {
+  background: rgba(232, 240, 254, 0.5);
+}
+
+.formula-bar-input.has-highlights:focus {
+  background: transparent;
+}
+
+.formula-bar-input-wrapper:focus-within {
   background: #e8f0fe;
+  border-radius: 2px;
 }

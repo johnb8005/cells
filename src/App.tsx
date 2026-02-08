@@ -13,7 +13,7 @@ import { selection } from './engine/selection';
 import { formulaEngine } from './engine/formulas';
 import { history } from './engine/history';
 import { storage } from './engine/storage';
-import { cellAddressToString, parseFormulaReferences, FormulaReference } from './engine/types';
+import { cellAddressToString, parseFormulaReferences, FormulaReference, colToLetter } from './engine/types';
 
 const WELCOME_MODAL_KEY = 'eurosheets-welcome-dismissed';
 
@@ -36,6 +36,20 @@ export function App() {
     localStorage.setItem(WELCOME_MODAL_KEY, 'true');
   }, []);
 
+  // Track formula range selection (for drag-to-select)
+  const [formulaSelectingRange, setFormulaSelectingRange] = useState<{
+    startRow: number;
+    startCol: number;
+    endRow: number;
+    endCol: number;
+  } | null>(null);
+
+  // Track the last inserted reference position for replacement
+  const [lastRefInsertPos, setLastRefInsertPos] = useState<{ start: number; end: number } | null>(null);
+
+  // Track cursor position for inserting cell references at the right place
+  const [cursorPosition, setCursorPosition] = useState<number>(0);
+
   // Check if currently editing a formula
   const isEditingFormula = editingCell !== null && editingValue.startsWith('=');
 
@@ -44,8 +58,11 @@ export function App() {
 
   const handleCellEdit = useCallback((row: number, col: number) => {
     const cell = store.getCell(row, col);
-    setEditingValue(cell?.formula || String(cell?.value ?? ''));
+    const value = cell?.formula || String(cell?.value ?? '');
+    setEditingValue(value);
     setEditingCell({ row, col });
+    setCursorPosition(value.length); // Start cursor at end
+    setLastRefInsertPos(null); // Reset insert position tracking
   }, []);
 
   const handleEditorClose = useCallback(() => {
@@ -56,20 +73,70 @@ export function App() {
     // Could update formula bar here if needed
   }, []);
 
+  // Build a range string like "A1:B5" or just "A1" if single cell
+  const buildRangeString = useCallback((startRow: number, startCol: number, endRow: number, endCol: number): string => {
+    const minRow = Math.min(startRow, endRow);
+    const maxRow = Math.max(startRow, endRow);
+    const minCol = Math.min(startCol, endCol);
+    const maxCol = Math.max(startCol, endCol);
+
+    if (minRow === maxRow && minCol === maxCol) {
+      return cellAddressToString(minRow, minCol);
+    }
+    return `${cellAddressToString(minRow, minCol)}:${cellAddressToString(maxRow, maxCol)}`;
+  }, []);
+
   // Handle clicking a cell while editing a formula - insert cell reference
   const handleCellClick = useCallback((row: number, col: number) => {
     if (isEditingFormula) {
       const ref = cellAddressToString(row, col);
-      setEditingValue(prev => prev + ref);
+      // Insert at cursor position
+      const insertPos = cursorPosition;
+      setLastRefInsertPos({ start: insertPos, end: insertPos + ref.length });
+      setEditingValue(prev => prev.substring(0, insertPos) + ref + prev.substring(insertPos));
+      // Update cursor position to after the inserted reference
+      setCursorPosition(insertPos + ref.length);
+      // Start tracking range selection
+      setFormulaSelectingRange({ startRow: row, startCol: col, endRow: row, endCol: col });
     }
-  }, [isEditingFormula]);
+  }, [isEditingFormula, cursorPosition]);
+
+  // Handle range selection (drag) while editing a formula
+  const handleRangeSelect = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
+    if (!isEditingFormula) return;
+
+    // Update live preview
+    setFormulaSelectingRange({ startRow, startCol, endRow, endCol });
+
+    // Build the range string
+    const rangeStr = buildRangeString(startRow, startCol, endRow, endCol);
+
+    // Replace the last inserted reference with the new range
+    if (lastRefInsertPos) {
+      setEditingValue(prev =>
+        prev.substring(0, lastRefInsertPos.start) + rangeStr + prev.substring(lastRefInsertPos.end)
+      );
+      // Update the end position for the new range string
+      setLastRefInsertPos(prev => prev ? { start: prev.start, end: prev.start + rangeStr.length } : null);
+      // Update cursor position
+      setCursorPosition(lastRefInsertPos.start + rangeStr.length);
+    }
+  }, [isEditingFormula, lastRefInsertPos, buildRangeString]);
+
+  // Handle end of range selection
+  const handleRangeSelectEnd = useCallback(() => {
+    setFormulaSelectingRange(null);
+  }, []);
 
   const handleFormulaBarStartEdit = useCallback(() => {
     const active = selection.getActiveCell();
     if (!editingCell) {
       setEditingCell(active);
       const cell = store.getCell(active.row, active.col);
-      setEditingValue(cell?.formula || String(cell?.value ?? ''));
+      const value = cell?.formula || String(cell?.value ?? '');
+      setEditingValue(value);
+      setCursorPosition(value.length); // Start cursor at end
+      setLastRefInsertPos(null); // Reset insert position tracking
     }
   }, [editingCell]);
 
@@ -243,15 +310,20 @@ export function App() {
           isEditing={editingCell !== null}
           onStartEdit={handleFormulaBarStartEdit}
           onValueChange={handleFormulaBarValueChange}
+          onCursorChange={setCursorPosition}
           onCommit={handleFormulaBarCommit}
+          formulaRefs={formulaRefs}
         />
         <div className="grid-wrapper">
           <CanvasGrid
             onCellEdit={handleCellEdit}
             onSelectionChange={handleSelectionChange}
             onCellClick={handleCellClick}
+            onRangeSelect={handleRangeSelect}
+            onRangeSelectEnd={handleRangeSelectEnd}
             isEditingFormula={isEditingFormula}
             formulaRefs={formulaRefs}
+            formulaSelectingRange={formulaSelectingRange}
           />
           {editingCell && (
             <CellEditor
@@ -261,7 +333,9 @@ export function App() {
               scrollY={scrollPos.y}
               onClose={handleEditorClose}
               onValueChange={setEditingValue}
+              onCursorChange={setCursorPosition}
               value={editingValue}
+              cursorPosition={cursorPosition}
               formulaRefs={formulaRefs}
             />
           )}
