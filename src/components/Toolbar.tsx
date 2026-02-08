@@ -3,6 +3,7 @@ import { store } from '../engine/store';
 import { selection } from '../engine/selection';
 import { history } from '../engine/history';
 import { storage } from '../engine/storage';
+import { featureFlags } from '../engine/features';
 import { exportToXlsx, importFromXlsx, exportToCsv, importFromCsv } from '../engine/xlsx';
 import { templates, Template } from '../templates';
 import { formulaEngine } from '../engine/formulas';
@@ -154,10 +155,18 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [borderMenuOpen, setBorderMenuOpen] = useState(false);
   const [templatesMenuOpen, setTemplatesMenuOpen] = useState(false);
+  const [biEnabled, setBiEnabled] = useState(featureFlags.isBIEnabled());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const borderMenuRef = useRef<HTMLDivElement>(null);
   const templatesMenuRef = useRef<HTMLDivElement>(null);
+
+  // Subscribe to feature flag changes
+  useEffect(() => {
+    return featureFlags.subscribe(() => {
+      setBiEnabled(featureFlags.isBIEnabled());
+    });
+  }, []);
 
   // Close menus when clicking outside (using mouseup to avoid race with button onClick)
   useEffect(() => {
@@ -764,24 +773,28 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         />
       </label>
 
-      <span style={styles.sep} />
-
-      {/* Charts Button */}
-      <button
-        style={{
-          ...styles.menuButton,
-          background: hoveredBtn === 'charts' ? '#e8eaed' : 'transparent',
-          color: '#1a73e8',
-          fontWeight: 600,
-        }}
-        onMouseEnter={() => setHoveredBtn('charts')}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={onOpenCharts}
-        title="Create Chart"
-      >
-        <BarChart2 size={18} />
-        Charts
-      </button>
+      {/* Charts Button - Hidden behind BI feature flag */}
+      {/* Enable with: ?bi=true in URL, or Ctrl+Shift+B */}
+      {biEnabled && (
+        <>
+          <span style={styles.sep} />
+          <button
+            style={{
+              ...styles.menuButton,
+              background: hoveredBtn === 'charts' ? '#e8eaed' : 'transparent',
+              color: '#1a73e8',
+              fontWeight: 600,
+            }}
+            onMouseEnter={() => setHoveredBtn('charts')}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={onOpenCharts}
+            title="Create Chart (BI Layer)"
+          >
+            <BarChart2 size={18} />
+            Charts
+          </button>
+        </>
+      )}
     </div>
   );
 }
