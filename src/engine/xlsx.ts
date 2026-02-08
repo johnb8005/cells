@@ -365,3 +365,145 @@ export async function importFromXlsx(file: File): Promise<void> {
     reader.readAsArrayBuffer(file);
   });
 }
+
+// CSV Import/Export functions
+export async function importFromCsv(file: File): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = (e) => {
+      try {
+        const text = e.target?.result as string;
+        const rows = parseCSV(text);
+
+        // Clear current data
+        store.clearAllCells();
+
+        // Import cells
+        rows.forEach((row, rowIndex) => {
+          row.forEach((value, colIndex) => {
+            const trimmed = value.trim();
+            if (trimmed !== '') {
+              const num = Number(trimmed);
+              if (!isNaN(num) && trimmed !== '') {
+                store.setCell(rowIndex, colIndex, num);
+              } else {
+                store.setCell(rowIndex, colIndex, trimmed);
+              }
+            }
+          });
+        });
+
+        console.log(`Imported CSV with ${rows.length} rows`);
+        resolve();
+      } catch (error) {
+        console.error('Error importing CSV:', error);
+        reject(error);
+      }
+    };
+
+    reader.onerror = reject;
+    reader.readAsText(file);
+  });
+}
+
+export function exportToCsv(filename: string = 'spreadsheet.csv'): void {
+  const sheet = store.getActiveSheet();
+  if (!sheet) {
+    console.error('No active sheet');
+    return;
+  }
+
+  // Find data extent
+  let maxRow = 0;
+  let maxCol = 0;
+  sheet.cells.forEach((_, key) => {
+    const { row, col } = parseCellKey(key);
+    maxRow = Math.max(maxRow, row);
+    maxCol = Math.max(maxCol, col);
+  });
+
+  // Build CSV rows
+  const rows: string[] = [];
+  for (let r = 0; r <= maxRow; r++) {
+    const cols: string[] = [];
+    for (let c = 0; c <= maxCol; c++) {
+      const cell = store.getCell(r, c);
+      const value = cell?.computedValue ?? cell?.value ?? '';
+      cols.push(escapeCSV(String(value)));
+    }
+    rows.push(cols.join(','));
+  }
+
+  // Generate and download
+  const csv = rows.join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+
+  console.log(`Exported to ${filename}`);
+}
+
+// Helper function to parse CSV with proper handling of quoted fields
+function parseCSV(text: string): string[][] {
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentField = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const nextChar = text[i + 1];
+
+    if (inQuotes) {
+      if (char === '"' && nextChar === '"') {
+        // Escaped quote
+        currentField += '"';
+        i++;
+      } else if (char === '"') {
+        // End of quoted field
+        inQuotes = false;
+      } else {
+        currentField += char;
+      }
+    } else {
+      if (char === '"') {
+        // Start of quoted field
+        inQuotes = true;
+      } else if (char === ',') {
+        // End of field
+        currentRow.push(currentField);
+        currentField = '';
+      } else if (char === '\n' || (char === '\r' && nextChar === '\n')) {
+        // End of row
+        currentRow.push(currentField);
+        rows.push(currentRow);
+        currentRow = [];
+        currentField = '';
+        if (char === '\r') i++; // Skip \n in \r\n
+      } else if (char !== '\r') {
+        currentField += char;
+      }
+    }
+  }
+
+  // Don't forget the last field/row
+  if (currentField !== '' || currentRow.length > 0) {
+    currentRow.push(currentField);
+    rows.push(currentRow);
+  }
+
+  return rows;
+}
+
+// Helper function to escape CSV fields
+function escapeCSV(value: string): string {
+  if (value.includes(',') || value.includes('"') || value.includes('\n') || value.includes('\r')) {
+    return '"' + value.replace(/"/g, '""') + '"';
+  }
+  return value;
+}
