@@ -1,0 +1,29 @@
+// Base path detection for static deployments
+// The app may be deployed at a subdirectory (e.g., /cells/)
+
+function detectBasePath(): string {
+  // Check if we're in a browser environment
+  if (typeof window === 'undefined') {
+    return '/';
+  }
+
+  // Get the pathname and detect if we're in a subdirectory
+  const pathname = window.location.pathname;
+
+  // If the path starts with /cells/, use that as base
+  if (pathname.startsWith('/cells/') || pathname === '/cells') {
+    return '/cells/';
+  }
+
+  // Default to root for local development
+  return '/';
+}
+
+export const BASE_PATH = detectBasePath();
+
+// Helper to get asset URLs with the correct base path
+export function assetPath(path: string): string {
+  // Remove leading slash from path if present
+  const cleanPath = path.startsWith('/') ? path.slice(1) : path;
+  return `${BASE_PATH}${cleanPath}`;
+}
