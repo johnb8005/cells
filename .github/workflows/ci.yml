@@ -4,6 +4,8 @@ on:
   push:
     branches: ['*']
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   typecheck:
@@ -74,6 +76,6 @@ jobs:
 
       - name: Deploy to Nova Nexys
         run: |
-          zip -r dist.zip dist
+          cd dist && zip -r ../dist.zip . && cd ..
           curl -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=cells' https://deploy.nexys.io/upload
           rm dist.zip
