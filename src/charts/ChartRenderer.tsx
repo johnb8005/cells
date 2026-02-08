@@ -356,7 +356,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
               cx="50%"
               cy="50%"
               outerRadius={100}
-              label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
+              label={({ name, percent }) => `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`}
               labelLine={{ stroke: '#999', strokeWidth: 1 }}
             >
               {data.map((entry, index) => (
@@ -379,7 +379,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
               cy="50%"
               innerRadius={60}
               outerRadius={100}
-              label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
+              label={({ name, percent }) => `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`}
               labelLine={{ stroke: '#999', strokeWidth: 1 }}
             >
               {data.map((entry, index) => (

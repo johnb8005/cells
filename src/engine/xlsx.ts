@@ -259,7 +259,7 @@ export async function importFromXlsx(file: File): Promise<void> {
         // Try ExcelJS first for chart support
         try {
           const workbook = new ExcelJS.Workbook();
-          await workbook.xlsx.load(data);
+          await workbook.xlsx.load(data.buffer as ArrayBuffer);
 
           // Get first visible sheet
           let worksheet: ExcelJS.Worksheet | undefined;
