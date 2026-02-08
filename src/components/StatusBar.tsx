@@ -1,6 +1,7 @@
 import React from 'react';
 
-const VERSION = '0.1.0';
+declare const __APP_VERSION__: string;
+const VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
 
 const styles = {
   statusBar: {
