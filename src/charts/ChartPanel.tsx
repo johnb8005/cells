@@ -5,9 +5,10 @@ import { colToLetter, parseCellKey } from '../engine/types';
 import { ChartRenderer } from './ChartRenderer';
 import { exportChartAsPNG, copyChartToClipboard } from './export';
 import { chartStore } from './chartStore';
+import { analyzeAndSuggest, MagicSuggestion } from './magic';
 import type { ChartConfig, ColumnData, ColumnType, ChartType, ColorSchemeName } from './types';
 import { COLOR_SCHEMES } from './types';
-import { X, RefreshCw, BarChart2, LineChart, PieChart, TrendingUp, Layers, Save, Check } from 'lucide-react';
+import { X, RefreshCw, BarChart2, LineChart, PieChart, TrendingUp, Layers, Save, Check, Sparkles, Lightbulb } from 'lucide-react';
 
 interface ChartPanelProps {
   onClose: () => void;
@@ -49,6 +50,8 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
   const [colorScheme, setColorScheme] = useState<ColorSchemeName>('default');
   const [saved, setSaved] = useState(false);
   const [savedChartId, setSavedChartId] = useState<string | null>(null);
+  const [magicSuggestion, setMagicSuggestion] = useState<MagicSuggestion | null>(null);
+  const [showInsights, setShowInsights] = useState(false);
 
   // Extract data from sheet
   const { columns, rowCount } = useMemo(() => {
@@ -178,6 +181,25 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
     setTimeout(() => setSaved(false), 2000);
   }, [config, savedChartId]);
 
+  // Magic BI Analysis - auto-detect best visualization
+  const handleMagicAnalyze = useCallback(() => {
+    if (columns.length === 0) return;
+
+    const suggestion = analyzeAndSuggest(columns, rowCount);
+    setMagicSuggestion(suggestion);
+    setShowInsights(true);
+
+    // Apply the suggestion
+    setChartType(suggestion.chartType);
+    if (suggestion.config.title) setTitle(suggestion.config.title);
+    if (suggestion.config.xAxis) setXAxis(suggestion.config.xAxis);
+    if (suggestion.config.yAxes) setYAxes(suggestion.config.yAxes);
+    if (suggestion.config.yAxis) setYAxes([suggestion.config.yAxis]);
+    if (suggestion.config.category) setCategory(suggestion.config.category);
+    if (suggestion.config.value) setValue(suggestion.config.value);
+    if (suggestion.config.colorScheme) setColorScheme(suggestion.config.colorScheme as ColorSchemeName);
+  }, [columns, rowCount]);
+
   // Reset saved state when config changes
   useEffect(() => {
     if (savedChartId) {
@@ -217,31 +239,54 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <BarChart2 size={20} style={{ color: '#1a73e8' }} />
-          <span style={{ fontWeight: 600, fontSize: '15px' }}>Create Chart</span>
+          <span style={{ fontWeight: 600, fontSize: '15px' }}>BI Layer</span>
         </div>
         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
           {columns.length > 0 && (
-            <button
-              onClick={handleSaveChart}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 12px',
-                border: 'none',
-                borderRadius: '4px',
-                background: saved ? '#34a853' : '#1a73e8',
-                cursor: 'pointer',
-                color: '#fff',
-                fontSize: '12px',
-                fontWeight: 500,
-                transition: 'background 0.2s',
-              }}
-              title="Save chart for XLSX export"
-            >
-              {saved ? <Check size={14} /> : <Save size={14} />}
-              {saved ? 'Saved!' : 'Save'}
-            </button>
+            <>
+              <button
+                onClick={handleMagicAnalyze}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 12px',
+                  border: 'none',
+                  borderRadius: '4px',
+                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                  cursor: 'pointer',
+                  color: '#fff',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  transition: 'transform 0.2s',
+                }}
+                title="Auto-analyze data and suggest best visualization"
+              >
+                <Sparkles size={14} />
+                Magic
+              </button>
+              <button
+                onClick={handleSaveChart}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 12px',
+                  border: 'none',
+                  borderRadius: '4px',
+                  background: saved ? '#34a853' : '#1a73e8',
+                  cursor: 'pointer',
+                  color: '#fff',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  transition: 'background 0.2s',
+                }}
+                title="Save chart for XLSX export"
+              >
+                {saved ? <Check size={14} /> : <Save size={14} />}
+                {saved ? 'Saved!' : 'Save'}
+              </button>
+            </>
           )}
           <button
             onClick={() => setRefreshKey(k => k + 1)}
@@ -292,6 +337,76 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
         </div>
       ) : (
         <div style={{ flex: 1, overflow: 'auto' }}>
+          {/* Magic Insights Panel */}
+          {showInsights && magicSuggestion && (
+            <div style={{
+              margin: '12px 16px',
+              padding: '12px 16px',
+              background: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)',
+              borderRadius: '12px',
+              border: '1px solid #c4b5fd',
+            }}>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: '10px',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Lightbulb size={16} style={{ color: '#7c3aed' }} />
+                  <span style={{ fontWeight: 600, fontSize: '13px', color: '#5b21b6' }}>
+                    BI Insights
+                  </span>
+                </div>
+                <button
+                  onClick={() => setShowInsights(false)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: '#7c3aed',
+                    padding: '2px',
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <p style={{ fontSize: '12px', color: '#6b21a8', margin: '0 0 8px 0' }}>
+                {magicSuggestion.reason}
+              </p>
+              {magicSuggestion.insights.length > 0 && (
+                <div style={{ fontSize: '11px', color: '#7c3aed' }}>
+                  {magicSuggestion.insights.map((insight, i) => (
+                    <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginTop: '4px' }}>
+                      <span>•</span>
+                      <span>{insight.description}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{
+                marginTop: '10px',
+                fontSize: '11px',
+                color: '#8b5cf6',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}>
+                <span style={{
+                  background: '#8b5cf6',
+                  color: '#fff',
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  fontSize: '10px',
+                  fontWeight: 600,
+                }}>
+                  {Math.round(magicSuggestion.confidence * 100)}%
+                </span>
+                confidence
+              </div>
+            </div>
+          )}
+
           {/* Chart Type Selector */}
           <div style={{ padding: '12px 16px', borderBottom: '1px solid #f0f0f0' }}>
             <div style={{ fontSize: '11px', fontWeight: 600, color: '#666', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
