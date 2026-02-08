@@ -81,9 +81,26 @@ jobs:
           bun build src/index.html --outdir=./dist
           cp node_modules/@ironcalc/wasm/wasm_bg.wasm dist/
           cp node_modules/sql.js/dist/sql-wasm.wasm dist/
+          cp src/manifest.json dist/
+          cp src/icon-192.svg dist/
+          cp src/icon-512.svg dist/
 
       - name: Deploy to Nova Nexys
         run: |
+          echo "=== Files in dist folder ==="
+          ls -la dist/
+          echo "=== Creating zip ==="
           cd dist && zip -r ../dist.zip . && cd ..
-          curl -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=cells' https://deploy.nexys.io/upload
+          echo "=== Zip contents ==="
+          unzip -l dist.zip
+          echo "=== Uploading to Nova Nexys ==="
+          RESPONSE=$(curl -s -w "\n%{http_code}" -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=cells' https://deploy.nexys.io/upload)
+          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+          BODY=$(echo "$RESPONSE" | head -n -1)
+          echo "Response: $BODY"
+          echo "HTTP Code: $HTTP_CODE"
           rm dist.zip
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "Deploy failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
