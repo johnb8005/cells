@@ -1,7 +1,8 @@
 import React from 'react';
 
-declare const __APP_VERSION__: string;
-const VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
+// Version is injected at build time via src/version.ts
+import { APP_VERSION } from '../version';
+const VERSION = APP_VERSION;
 
 const styles = {
   statusBar: {
