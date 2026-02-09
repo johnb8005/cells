@@ -608,6 +608,7 @@ export function CanvasGrid({
       if (cell) {
         // If editing a formula, start range selection for cell reference
         if (isEditingFormula) {
+          e.preventDefault(); // Prevent focus loss from editor
           setFormulaRangeStart(cell);
           setIsSelectingFormulaRange(true);
           if (onCellClick) {
