@@ -193,10 +193,26 @@ export function App() {
     setEditingValue(value);
   }, []);
 
+  // Auto-close unbalanced parentheses in formulas (like Google Sheets)
+  const autoCloseParens = useCallback((formula: string): string => {
+    if (!formula.startsWith('=')) return formula;
+
+    let openCount = 0;
+    for (const char of formula) {
+      if (char === '(') openCount++;
+      if (char === ')') openCount--;
+    }
+
+    if (openCount > 0) {
+      return formula + ')'.repeat(openCount);
+    }
+    return formula;
+  }, []);
+
   const handleFormulaBarCommit = useCallback(() => {
     if (editingCell) {
       const { row, col } = editingCell;
-      const trimmed = editingValue.trim();
+      let trimmed = editingValue.trim();
 
       const range = { start: { row, col }, end: { row, col } };
       history.startCapture(range);
@@ -204,6 +220,8 @@ export function App() {
       if (trimmed === '') {
         store.clearCell(row, col);
       } else if (trimmed.startsWith('=')) {
+        // Auto-close parentheses before committing
+        trimmed = autoCloseParens(trimmed);
         formulaEngine.setCellValue(row, col, trimmed);
         const computed = formulaEngine.getComputedValue(row, col);
         store.setCellWithComputed(row, col, null, trimmed, computed);
@@ -221,7 +239,7 @@ export function App() {
       history.endCapture(range);
     }
     setEditingCell(null);
-  }, [editingCell, editingValue]);
+  }, [editingCell, editingValue, autoCloseParens]);
 
   // Initialize storage engine and handle URL params
   useEffect(() => {

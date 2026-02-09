@@ -153,14 +153,33 @@ export function CellEditor({
     });
   }, [autocompletePos, value, onValueChange, onCursorChange]);
 
+  // Auto-close unbalanced parentheses in formulas (like Google Sheets)
+  const autoCloseParens = useCallback((formula: string): string => {
+    if (!formula.startsWith('=')) return formula;
+
+    let openCount = 0;
+    for (const char of formula) {
+      if (char === '(') openCount++;
+      if (char === ')') openCount--;
+    }
+
+    // Add missing closing parens
+    if (openCount > 0) {
+      return formula + ')'.repeat(openCount);
+    }
+    return formula;
+  }, []);
+
   const commitValue = useCallback(() => {
     const range = { start: { row, col }, end: { row, col } };
     history.startCapture(range);
 
-    const trimmed = value.trim();
+    let trimmed = value.trim();
     if (trimmed === '') {
       store.clearCell(row, col);
     } else if (trimmed.startsWith('=')) {
+      // Auto-close parentheses before committing
+      trimmed = autoCloseParens(trimmed);
       formulaEngine.setCellValue(row, col, trimmed);
       const computed = formulaEngine.getComputedValue(row, col);
       store.setCellWithComputed(row, col, null, trimmed, computed);
@@ -176,7 +195,7 @@ export function CellEditor({
     }
 
     history.endCapture(range);
-  }, [row, col, value]);
+  }, [row, col, value, autoCloseParens]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
