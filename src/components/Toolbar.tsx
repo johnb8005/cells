@@ -146,6 +146,20 @@ interface ToolbarProps {
   onOpenCharts?: () => void;
 }
 
+const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 36, 48, 72];
+const FONT_FAMILIES = [
+  { value: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', label: 'System Default' },
+  { value: 'Arial, sans-serif', label: 'Arial' },
+  { value: 'Helvetica, sans-serif', label: 'Helvetica' },
+  { value: '"Times New Roman", Times, serif', label: 'Times New Roman' },
+  { value: 'Georgia, serif', label: 'Georgia' },
+  { value: '"Courier New", Courier, monospace', label: 'Courier New' },
+  { value: 'Verdana, sans-serif', label: 'Verdana' },
+  { value: '"Trebuchet MS", sans-serif', label: 'Trebuchet MS' },
+  { value: '"Comic Sans MS", cursive', label: 'Comic Sans MS' },
+  { value: 'Impact, sans-serif', label: 'Impact' },
+];
+
 export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarProps) {
   const [textColor, setTextColor] = useState('#000000');
   const [bgColor, setBgColor] = useState('#ffff00');
@@ -155,11 +169,15 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [borderMenuOpen, setBorderMenuOpen] = useState(false);
   const [templatesMenuOpen, setTemplatesMenuOpen] = useState(false);
+  const [fontSizeMenuOpen, setFontSizeMenuOpen] = useState(false);
+  const [fontFamilyMenuOpen, setFontFamilyMenuOpen] = useState(false);
   const [biEnabled, setBiEnabled] = useState(featureFlags.isBIEnabled());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const borderMenuRef = useRef<HTMLDivElement>(null);
   const templatesMenuRef = useRef<HTMLDivElement>(null);
+  const fontSizeMenuRef = useRef<HTMLDivElement>(null);
+  const fontFamilyMenuRef = useRef<HTMLDivElement>(null);
 
   // Subscribe to feature flag changes
   useEffect(() => {
@@ -179,6 +197,12 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
       }
       if (templatesMenuRef.current && !templatesMenuRef.current.contains(e.target as Node)) {
         setTemplatesMenuOpen(false);
+      }
+      if (fontSizeMenuRef.current && !fontSizeMenuRef.current.contains(e.target as Node)) {
+        setFontSizeMenuOpen(false);
+      }
+      if (fontFamilyMenuRef.current && !fontFamilyMenuRef.current.contains(e.target as Node)) {
+        setFontFamilyMenuOpen(false);
       }
     };
     document.addEventListener('mouseup', handleClickOutside);
@@ -564,6 +588,133 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <path d="M3 21h18v-2H3v2zm6-4h12v-2H9v2zm-6-4h18v-2H3v2zm6-4h12V7H9v2zM3 3v2h18V3H3z"/>
           </svg>
         </button>
+      </div>
+
+      {/* Vertical Alignment */}
+      <div style={styles.btnGroup}>
+        <button
+          style={btnStyle('alignTop')}
+          onMouseEnter={() => setHoveredBtn('alignTop')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ verticalAlign: 'top' })}
+          title="Align Top"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z"/>
+          </svg>
+        </button>
+        <button
+          style={btnStyle('alignMiddle')}
+          onMouseEnter={() => setHoveredBtn('alignMiddle')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ verticalAlign: 'middle' })}
+          title="Align Middle"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 19h3v4h2v-4h3l-4-4-4 4zm8-14h-3V1h-2v4H8l4 4 4-4zM4 11v2h16v-2H4z"/>
+          </svg>
+        </button>
+        <button
+          style={btnStyle('alignBottom')}
+          onMouseEnter={() => setHoveredBtn('alignBottom')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ verticalAlign: 'bottom' })}
+          title="Align Bottom"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z"/>
+          </svg>
+        </button>
+      </div>
+
+      <span style={styles.sep} />
+
+      {/* Font Size Menu */}
+      <div style={styles.menuContainer} ref={fontSizeMenuRef}>
+        <button
+          style={{
+            ...styles.menuButton,
+            background: fontSizeMenuOpen || hoveredBtn === 'fontSizeMenu' ? '#e8eaed' : 'transparent',
+            minWidth: '50px',
+          }}
+          onMouseEnter={() => setHoveredBtn('fontSizeMenu')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => setFontSizeMenuOpen(!fontSizeMenuOpen)}
+          title="Font Size"
+        >
+          {getCell()?.format?.fontSize || 13}
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 10l5 5 5-5z"/>
+          </svg>
+        </button>
+        {fontSizeMenuOpen && (
+          <div style={{ ...styles.menuDropdown, maxHeight: '300px', overflowY: 'auto' }}>
+            {FONT_SIZES.map((size) => (
+              <button
+                key={size}
+                style={{
+                  ...styles.menuItem,
+                  background: hoveredMenuItem === `fontSize-${size}` ? '#f1f3f4' : 'transparent',
+                  fontWeight: getCell()?.format?.fontSize === size ? 600 : 400,
+                }}
+                onMouseEnter={() => setHoveredMenuItem(`fontSize-${size}`)}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => {
+                  applyFormat({ fontSize: size });
+                  setFontSizeMenuOpen(false);
+                }}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Font Family Menu */}
+      <div style={styles.menuContainer} ref={fontFamilyMenuRef}>
+        <button
+          style={{
+            ...styles.menuButton,
+            background: fontFamilyMenuOpen || hoveredBtn === 'fontFamilyMenu' ? '#e8eaed' : 'transparent',
+            maxWidth: '120px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+          onMouseEnter={() => setHoveredBtn('fontFamilyMenu')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => setFontFamilyMenuOpen(!fontFamilyMenuOpen)}
+          title="Font Family"
+        >
+          {FONT_FAMILIES.find(f => f.value === getCell()?.format?.fontFamily)?.label || 'Arial'}
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0 }}>
+            <path d="M7 10l5 5 5-5z"/>
+          </svg>
+        </button>
+        {fontFamilyMenuOpen && (
+          <div style={{ ...styles.menuDropdown, minWidth: '180px' }}>
+            {FONT_FAMILIES.map((font) => (
+              <button
+                key={font.value}
+                style={{
+                  ...styles.menuItem,
+                  background: hoveredMenuItem === `fontFamily-${font.label}` ? '#f1f3f4' : 'transparent',
+                  fontFamily: font.value,
+                  fontWeight: getCell()?.format?.fontFamily === font.value ? 600 : 400,
+                }}
+                onMouseEnter={() => setHoveredMenuItem(`fontFamily-${font.label}`)}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => {
+                  applyFormat({ fontFamily: font.value });
+                  setFontFamilyMenuOpen(false);
+                }}
+              >
+                {font.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Border Menu */}
