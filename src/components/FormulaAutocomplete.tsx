@@ -34,13 +34,21 @@ export function FormulaAutocomplete({
     : {};
 
   return (
-    <div className="formula-autocomplete" style={style} ref={listRef}>
+    <div
+      className="formula-autocomplete"
+      style={style}
+      ref={listRef}
+      onMouseDown={(e) => e.preventDefault()} // Prevent blur on input
+    >
       {suggestions.map((fn, index) => (
         <div
           key={fn.name}
           ref={index === selectedIndex ? selectedRef : null}
           className={`autocomplete-item ${index === selectedIndex ? 'selected' : ''}`}
-          onClick={() => onSelect(fn)}
+          onMouseDown={(e) => {
+            e.preventDefault(); // Prevent blur
+            onSelect(fn);
+          }}
           onMouseEnter={() => onNavigate(index - selectedIndex)}
         >
           <div className="autocomplete-name">{fn.name}</div>

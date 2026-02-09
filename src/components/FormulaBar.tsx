@@ -110,22 +110,23 @@ export function FormulaBar({
     const before = editingValue.substring(0, autocompletePos.start);
     const after = editingValue.substring(autocompletePos.start + autocompletePos.name.length);
     const newValue = before + fn.name + '(' + after;
+    const newPos = autocompletePos.start + fn.name.length + 1;
 
-    onValueChange(newValue);
+    // Update local state first
+    setCursorPos(newPos);
     setSuggestions([]);
 
-    // Move cursor after the opening paren
-    const newPos = autocompletePos.start + fn.name.length + 1;
-    setCursorPos(newPos);
+    // Then update parent
+    onValueChange(newValue);
     onCursorChange?.(newPos);
 
-    // Focus input and set cursor position
-    setTimeout(() => {
+    // Ensure focus returns to input after React re-renders
+    requestAnimationFrame(() => {
       if (inputRef.current) {
         inputRef.current.focus();
         inputRef.current.setSelectionRange(newPos, newPos);
       }
-    }, 0);
+    });
   }, [autocompletePos, editingValue, onValueChange, onCursorChange]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

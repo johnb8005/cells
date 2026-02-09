@@ -105,13 +105,18 @@ export function CellEditor({
     }
   }, []);
 
-  // Update cursor position when it changes externally (e.g., cell reference inserted)
+  // Update cursor position when it changes externally (e.g., cell reference inserted from canvas click)
+  // Skip if autocomplete is active (it handles its own cursor positioning)
   useEffect(() => {
-    if (value.startsWith('=') && inputRef.current && cursorPosition !== undefined) {
-      inputRef.current.setSelectionRange(cursorPosition, cursorPosition);
-      inputRef.current.focus();
+    if (value.startsWith('=') && inputRef.current && cursorPosition !== undefined && suggestions.length === 0) {
+      // Only update if cursor position differs from local to avoid loops
+      if (cursorPosition !== localCursorPos) {
+        inputRef.current.setSelectionRange(cursorPosition, cursorPosition);
+        inputRef.current.focus();
+        setLocalCursorPos(cursorPosition);
+      }
     }
-  }, [value, cursorPosition]);
+  }, [value, cursorPosition, suggestions.length, localCursorPos]);
 
   // Report cursor position changes
   const handleSelectionChange = useCallback(() => {
@@ -129,20 +134,23 @@ export function CellEditor({
     const before = value.substring(0, autocompletePos.start);
     const after = value.substring(autocompletePos.start + autocompletePos.name.length);
     const newValue = before + fn.name + '(' + after;
+    const newPos = autocompletePos.start + fn.name.length + 1;
 
-    onValueChange(newValue);
+    // Update local state first
+    setLocalCursorPos(newPos);
     setSuggestions([]);
 
-    const newPos = autocompletePos.start + fn.name.length + 1;
-    setLocalCursorPos(newPos);
+    // Then update parent
+    onValueChange(newValue);
     onCursorChange?.(newPos);
 
-    setTimeout(() => {
+    // Ensure focus returns to input after React re-renders
+    requestAnimationFrame(() => {
       if (inputRef.current) {
         inputRef.current.focus();
         inputRef.current.setSelectionRange(newPos, newPos);
       }
-    }, 0);
+    });
   }, [autocompletePos, value, onValueChange, onCursorChange]);
 
   const commitValue = useCallback(() => {
@@ -250,11 +258,16 @@ export function CellEditor({
   );
 
   const handleBlur = useCallback((e: React.FocusEvent) => {
-    // Don't commit if clicking on the grid (for formula cell picking)
     const relatedTarget = e.relatedTarget as HTMLElement;
-    if (relatedTarget?.closest('.canvas-grid-container')) {
+
+    // Don't commit if clicking on interactive elements
+    if (relatedTarget?.closest('.canvas-grid-container') ||
+        relatedTarget?.closest('.formula-autocomplete') ||
+        relatedTarget?.closest('.parameter-hint') ||
+        relatedTarget?.closest('.cell-editor-container')) {
       return;
     }
+
     // When editing a formula, use a small delay to allow cell click events to fire first
     // This handles the case where canvas (non-focusable) is clicked
     if (value.startsWith('=')) {
@@ -263,12 +276,15 @@ export function CellEditor({
         if (document.activeElement !== inputRef.current) {
           // Check if focus went somewhere else meaningful
           const active = document.activeElement as HTMLElement;
-          if (!active?.closest('.canvas-grid-container') && !active?.closest('.formula-bar')) {
+          if (!active?.closest('.canvas-grid-container') &&
+              !active?.closest('.formula-bar') &&
+              !active?.closest('.formula-autocomplete') &&
+              !active?.closest('.cell-editor-container')) {
             commitValue();
             onClose();
           }
         }
-      }, 100);
+      }, 150); // Slightly longer delay for smoother UX
       return;
     }
     commitValue();
