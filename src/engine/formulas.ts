@@ -114,6 +114,7 @@ class FormulaEngine {
   }
 
   // Validate a formula and return error info if invalid
+  // Note: Missing closing parentheses are allowed (we auto-close them on commit)
   validateFormula(formula: string): { valid: boolean; error?: string; errorType?: string } {
     if (!formula.startsWith('=')) {
       return { valid: true };
@@ -127,7 +128,7 @@ class FormulaEngine {
       return { valid: false, error: 'Formula is empty', errorType: 'SYNTAX' };
     }
 
-    // Check for unbalanced parentheses
+    // Check for too many closing parentheses (can't auto-fix)
     let parenCount = 0;
     for (const char of content) {
       if (char === '(') parenCount++;
@@ -136,17 +137,15 @@ class FormulaEngine {
         return { valid: false, error: 'Unmatched closing parenthesis', errorType: 'SYNTAX' };
       }
     }
-    if (parenCount > 0) {
-      return { valid: false, error: 'Unmatched opening parenthesis', errorType: 'SYNTAX' };
-    }
+    // Missing closing parens are OK - we auto-close them on Enter
 
     // Check for trailing operators
     if (/[+\-*\/^&]$/.test(content.trim())) {
       return { valid: false, error: 'Formula ends with an operator', errorType: 'SYNTAX' };
     }
 
-    // Check for double operators
-    if (/[+\-*\/^&]{2,}/.test(content.replace(/--/g, '+').replace(/\+\+/g, '+'))) {
+    // Check for double operators (but allow -- for negation)
+    if (/[+*\/^&]{2,}/.test(content)) {
       return { valid: false, error: 'Invalid operator sequence', errorType: 'SYNTAX' };
     }
 
