@@ -87,3 +87,55 @@
   background: #e8f0fe;
   border-radius: 2px;
 }
+
+/* Validation error styles */
+.formula-bar-address.has-error {
+  background: #fce8e6;
+  border-color: #d93025;
+  color: #d93025;
+}
+
+.formula-bar-fx.has-error {
+  color: #d93025;
+}
+
+.formula-bar-input-wrapper.has-error {
+  background: #fce8e6;
+  border-radius: 2px;
+}
+
+.formula-bar-input-wrapper.has-error:focus-within {
+  background: #fce8e6;
+}
+
+.formula-validation-error {
+  position: absolute;
+  z-index: 1001;
+  background: #d93025;
+  color: #fff;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 2px 8px rgba(217, 48, 37, 0.3);
+}
+
+.formula-validation-error .error-icon {
+  background: #fff;
+  color: #d93025;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.formula-validation-error .error-message {
+  line-height: 1.3;
+}

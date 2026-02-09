@@ -1,0 +1,131 @@
+.formula-autocomplete {
+  position: absolute;
+  z-index: 1000;
+  background: #fff;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  max-height: 240px;
+  overflow-y: auto;
+  min-width: 280px;
+  max-width: 400px;
+}
+
+.autocomplete-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid #f1f3f4;
+}
+
+.autocomplete-item:last-child {
+  border-bottom: none;
+}
+
+.autocomplete-item:hover,
+.autocomplete-item.selected {
+  background: #e8f0fe;
+}
+
+.autocomplete-item.selected {
+  background: #d2e3fc;
+}
+
+.autocomplete-name {
+  font-weight: 600;
+  font-size: 13px;
+  color: #1a73e8;
+  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+}
+
+.autocomplete-description {
+  font-size: 12px;
+  color: #5f6368;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Parameter hint tooltip */
+.parameter-hint {
+  position: absolute;
+  z-index: 1001;
+  background: #fff;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  padding: 10px 14px;
+  min-width: 280px;
+  max-width: 450px;
+}
+
+.parameter-hint-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.parameter-hint-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: #1a73e8;
+  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+}
+
+.parameter-hint-category {
+  font-size: 11px;
+  color: #5f6368;
+  background: #f1f3f4;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.parameter-hint-syntax {
+  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+  font-size: 12px;
+  color: #202124;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  background: #f8f9fa;
+  border-radius: 4px;
+}
+
+.parameter-hint-syntax .current-param {
+  font-weight: 700;
+  color: #1a73e8;
+  background: #e8f0fe;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.parameter-hint-syntax .optional-param {
+  color: #5f6368;
+}
+
+.parameter-hint-description {
+  font-size: 12px;
+  color: #202124;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+
+.parameter-hint-description strong {
+  color: #1a73e8;
+}
+
+.parameter-hint-example {
+  font-size: 11px;
+  color: #5f6368;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #e8eaed;
+}
+
+.parameter-hint-example code {
+  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+  background: #f1f3f4;
+  padding: 2px 4px;
+  border-radius: 3px;
+  color: #202124;
+}
