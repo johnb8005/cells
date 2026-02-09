@@ -6,6 +6,8 @@ export interface CellFormat {
   backgroundColor?: string;
   horizontalAlign?: 'left' | 'center' | 'right';
   verticalAlign?: 'top' | 'middle' | 'bottom';
+  fontSize?: number;
+  fontFamily?: string;
   numberFormat?: string;
   borderTop?: string;
   borderRight?: string;

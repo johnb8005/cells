@@ -303,7 +303,9 @@ export function CanvasGrid({
             let fontStyle = '';
             if (cell.format?.bold) fontStyle += 'bold ';
             if (cell.format?.italic) fontStyle += 'italic ';
-            ctx.font = `${fontStyle}${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+            const fontSize = cell.format?.fontSize || DEFAULT_FONT_SIZE;
+            const fontFamily = cell.format?.fontFamily || DEFAULT_FONT_FAMILY;
+            ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
 
             ctx.textAlign = (cell.format?.horizontalAlign as CanvasTextAlign) || 'left';
 
@@ -314,17 +316,32 @@ export function CanvasGrid({
                 ? cellX + cellWidth - 4
                 : cellX + 4;
 
+            // Vertical alignment
+            const verticalAlign = cell.format?.verticalAlign || 'middle';
+            let alignY: number;
+            if (verticalAlign === 'top') {
+              ctx.textBaseline = 'top';
+              alignY = cellY + 4;
+            } else if (verticalAlign === 'bottom') {
+              ctx.textBaseline = 'bottom';
+              alignY = cellY + cellHeight - 4;
+            } else {
+              ctx.textBaseline = 'middle';
+              alignY = cellY + cellHeight / 2;
+            }
+
             // Clip text to cell
             ctx.save();
             ctx.beginPath();
             ctx.rect(cellX, cellY, cellWidth, cellHeight);
             ctx.clip();
-            ctx.fillText(displayValue, alignX, cellY + cellHeight / 2);
+            ctx.fillText(displayValue, alignX, alignY);
             ctx.restore();
 
-            // Reset font
+            // Reset font and baseline
             ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
             ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
           }
         }
       }
@@ -425,7 +442,9 @@ export function CanvasGrid({
         let fontStyle = '';
         if (activeCellData.format?.bold) fontStyle += 'bold ';
         if (activeCellData.format?.italic) fontStyle += 'italic ';
-        ctx.font = `${fontStyle}${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+        const fontSize = activeCellData.format?.fontSize || DEFAULT_FONT_SIZE;
+        const fontFamily = activeCellData.format?.fontFamily || DEFAULT_FONT_FAMILY;
+        ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
         ctx.textAlign = (activeCellData.format?.horizontalAlign as CanvasTextAlign) || 'left';
         const alignX =
           activeCellData.format?.horizontalAlign === 'center'
@@ -433,14 +452,30 @@ export function CanvasGrid({
             : activeCellData.format?.horizontalAlign === 'right'
             ? activeCellX + activeCellWidth - 4
             : activeCellX + 4;
+
+        // Vertical alignment
+        const verticalAlign = activeCellData.format?.verticalAlign || 'middle';
+        let alignY: number;
+        if (verticalAlign === 'top') {
+          ctx.textBaseline = 'top';
+          alignY = activeCellY + 4;
+        } else if (verticalAlign === 'bottom') {
+          ctx.textBaseline = 'bottom';
+          alignY = activeCellY + activeCellHeight - 4;
+        } else {
+          ctx.textBaseline = 'middle';
+          alignY = activeCellY + activeCellHeight / 2;
+        }
+
         ctx.save();
         ctx.beginPath();
         ctx.rect(activeCellX, activeCellY, activeCellWidth, activeCellHeight);
         ctx.clip();
-        ctx.fillText(displayValue, alignX, activeCellY + activeCellHeight / 2);
+        ctx.fillText(displayValue, alignX, alignY);
         ctx.restore();
         ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
         ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
       }
     }
 
@@ -713,11 +748,19 @@ export function CanvasGrid({
     [getCellAtPosition, onCellEdit]
   );
 
-  // Wheel handler for scrolling
-  const handleWheel = useCallback((e: React.WheelEvent) => {
-    e.preventDefault();
-    setScrollX((prev) => Math.max(0, prev + e.deltaX));
-    setScrollY((prev) => Math.max(0, prev + e.deltaY));
+  // Wheel handler for scrolling (using native listener to avoid passive event warning)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setScrollX((prev) => Math.max(0, prev + e.deltaX));
+      setScrollY((prev) => Math.max(0, prev + e.deltaY));
+    };
+
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleWheel);
   }, []);
 
   // Handle paste when not in edit mode
@@ -880,7 +923,6 @@ export function CanvasGrid({
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
         onDoubleClick={handleDoubleClick}
-        onWheel={handleWheel}
       />
     </div>
   );
