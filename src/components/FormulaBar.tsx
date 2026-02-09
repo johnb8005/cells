@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { store } from '../engine/store';
 import { selection } from '../engine/selection';
 import { cellAddressToString, FormulaReference } from '../engine/types';
+import { getFunctionSuggestions, extractFunctionAtCursor, findCurrentFunction, FunctionDef } from '../engine/functions';
+import { formulaEngine } from '../engine/formulas';
+import { FormulaAutocomplete, ParameterHint } from './FormulaAutocomplete';
 import './FormulaBar.css';
 
 interface FormulaBarProps {
@@ -25,11 +28,61 @@ export function FormulaBar({
 }: FormulaBarProps) {
   const [, forceUpdate] = useState({});
   const inputRef = useRef<HTMLInputElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // Autocomplete state
+  const [suggestions, setSuggestions] = useState<FunctionDef[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [autocompletePos, setAutocompletePos] = useState<{ start: number; name: string } | null>(null);
+  const [cursorPos, setCursorPos] = useState(0);
+
+  // Parameter hint state
+  const [paramHint, setParamHint] = useState<{ fn: FunctionDef; paramIndex: number } | null>(null);
+
+  // Validation state
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = selection.subscribe(() => forceUpdate({}));
     return unsub;
   }, []);
+
+  // Validate formula in real-time
+  useEffect(() => {
+    if (!isEditing || !editingValue.startsWith('=')) {
+      setValidationError(null);
+      return;
+    }
+
+    const validation = formulaEngine.validateFormula(editingValue);
+    setValidationError(validation.valid ? null : validation.error || 'Invalid formula');
+  }, [editingValue, isEditing]);
+
+  // Update autocomplete when editing value or cursor changes
+  useEffect(() => {
+    if (!isEditing || !editingValue.startsWith('=')) {
+      setSuggestions([]);
+      setParamHint(null);
+      return;
+    }
+
+    // Check for function being typed
+    const fnAtCursor = extractFunctionAtCursor(editingValue, cursorPos);
+    if (fnAtCursor && fnAtCursor.name.length > 0) {
+      const matches = getFunctionSuggestions(fnAtCursor.name);
+      setSuggestions(matches);
+      setSelectedIndex(0);
+      setAutocompletePos(fnAtCursor);
+      setParamHint(null);
+    } else {
+      setSuggestions([]);
+      setAutocompletePos(null);
+
+      // Check for parameter hints
+      const currentFn = findCurrentFunction(editingValue, cursorPos);
+      setParamHint(currentFn);
+    }
+  }, [editingValue, cursorPos, isEditing]);
 
   const activeCell = selection.getActiveCell();
   const cell = store.getCell(activeCell.row, activeCell.col);
@@ -42,17 +95,66 @@ export function FormulaBar({
 
   // Report cursor position changes
   const handleSelectionChange = useCallback(() => {
-    if (inputRef.current && onCursorChange) {
+    if (inputRef.current) {
       const pos = inputRef.current.selectionStart ?? 0;
-      onCursorChange(pos);
+      setCursorPos(pos);
+      onCursorChange?.(pos);
     }
   }, [onCursorChange]);
 
+  // Handle autocomplete selection
+  const handleSelectFunction = useCallback((fn: FunctionDef) => {
+    if (!autocompletePos) return;
+
+    // Replace the partial function name with the full name + opening paren
+    const before = editingValue.substring(0, autocompletePos.start);
+    const after = editingValue.substring(autocompletePos.start + autocompletePos.name.length);
+    const newValue = before + fn.name + '(' + after;
+
+    onValueChange(newValue);
+    setSuggestions([]);
+
+    // Move cursor after the opening paren
+    const newPos = autocompletePos.start + fn.name.length + 1;
+    setCursorPos(newPos);
+    onCursorChange?.(newPos);
+
+    // Focus input and set cursor position
+    setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.setSelectionRange(newPos, newPos);
+      }
+    }, 0);
+  }, [autocompletePos, editingValue, onValueChange, onCursorChange]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Handle autocomplete navigation
+    if (suggestions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedIndex(prev => Math.min(prev + 1, suggestions.length - 1));
+        return;
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedIndex(prev => Math.max(prev - 1, 0));
+        return;
+      } else if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        handleSelectFunction(suggestions[selectedIndex]);
+        return;
+      } else if (e.key === 'Escape') {
+        setSuggestions([]);
+        return;
+      }
+    }
+
     if (e.key === 'Enter') {
       onCommit();
       e.preventDefault();
     } else if (e.key === 'Escape') {
+      setSuggestions([]);
+      setParamHint(null);
       onCommit();
     }
   };
@@ -96,11 +198,11 @@ export function FormulaBar({
 
   return (
     <div className="formula-bar">
-      <div className={`formula-bar-address ${isEditing && isFormula ? 'formula-mode' : ''}`}>
+      <div className={`formula-bar-address ${isEditing && isFormula ? 'formula-mode' : ''} ${validationError ? 'has-error' : ''}`}>
         {cellAddress}
       </div>
-      <div className={`formula-bar-fx ${isEditing && isFormula ? 'formula-mode' : ''}`}>fx</div>
-      <div className="formula-bar-input-wrapper">
+      <div className={`formula-bar-fx ${isEditing && isFormula ? 'formula-mode' : ''} ${validationError ? 'has-error' : ''}`}>fx</div>
+      <div className={`formula-bar-input-wrapper ${validationError ? 'has-error' : ''}`} ref={wrapperRef}>
         {/* Highlight layer for colored references */}
         <div className="formula-bar-highlight">
           {renderHighlightedFormula()}
@@ -121,6 +223,31 @@ export function FormulaBar({
           onSelect={handleSelectionChange}
           onBlur={onCommit}
         />
+        {/* Autocomplete dropdown */}
+        {suggestions.length > 0 && (
+          <FormulaAutocomplete
+            suggestions={suggestions}
+            selectedIndex={selectedIndex}
+            onSelect={handleSelectFunction}
+            onNavigate={(delta) => setSelectedIndex(prev => Math.max(0, Math.min(suggestions.length - 1, prev + delta)))}
+            position={{ top: 32, left: 0 }}
+          />
+        )}
+        {/* Parameter hints */}
+        {paramHint && suggestions.length === 0 && !validationError && (
+          <ParameterHint
+            fn={paramHint.fn}
+            paramIndex={paramHint.paramIndex}
+            position={{ top: 32, left: 0 }}
+          />
+        )}
+        {/* Validation error tooltip */}
+        {validationError && (
+          <div className="formula-validation-error" style={{ top: 32, left: 0 }}>
+            <span className="error-icon">!</span>
+            <span className="error-message">{validationError}</span>
+          </div>
+        )}
       </div>
     </div>
   );

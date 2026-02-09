@@ -1,9 +1,11 @@
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { store } from '../../engine/store';
 import { selection } from '../../engine/selection';
 import { formulaEngine } from '../../engine/formulas';
 import { history } from '../../engine/history';
 import { DEFAULT_FONT_SIZE, DEFAULT_FONT_FAMILY, FormulaReference } from '../../engine/types';
+import { getFunctionSuggestions, extractFunctionAtCursor, findCurrentFunction, FunctionDef } from '../../engine/functions';
+import { FormulaAutocomplete, ParameterHint } from '../FormulaAutocomplete';
 import './Editor.css';
 
 const HEADER_HEIGHT = 24;
@@ -35,6 +37,39 @@ export function CellEditor({
   formulaRefs = [],
 }: CellEditorProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Autocomplete state
+  const [suggestions, setSuggestions] = useState<FunctionDef[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [autocompletePos, setAutocompletePos] = useState<{ start: number; name: string } | null>(null);
+  const [localCursorPos, setLocalCursorPos] = useState(value.length);
+
+  // Parameter hint state
+  const [paramHint, setParamHint] = useState<{ fn: FunctionDef; paramIndex: number } | null>(null);
+
+  // Update autocomplete when value or cursor changes
+  useEffect(() => {
+    if (!value.startsWith('=')) {
+      setSuggestions([]);
+      setParamHint(null);
+      return;
+    }
+
+    const fnAtCursor = extractFunctionAtCursor(value, localCursorPos);
+    if (fnAtCursor && fnAtCursor.name.length > 0) {
+      const matches = getFunctionSuggestions(fnAtCursor.name);
+      setSuggestions(matches);
+      setSelectedIndex(0);
+      setAutocompletePos(fnAtCursor);
+      setParamHint(null);
+    } else {
+      setSuggestions([]);
+      setAutocompletePos(null);
+
+      const currentFn = findCurrentFunction(value, localCursorPos);
+      setParamHint(currentFn);
+    }
+  }, [value, localCursorPos]);
 
   // Calculate position
   const getColX = (c: number): number => {
@@ -80,11 +115,35 @@ export function CellEditor({
 
   // Report cursor position changes
   const handleSelectionChange = useCallback(() => {
-    if (inputRef.current && onCursorChange) {
+    if (inputRef.current) {
       const pos = inputRef.current.selectionStart ?? 0;
-      onCursorChange(pos);
+      setLocalCursorPos(pos);
+      onCursorChange?.(pos);
     }
   }, [onCursorChange]);
+
+  // Handle autocomplete selection
+  const handleSelectFunction = useCallback((fn: FunctionDef) => {
+    if (!autocompletePos) return;
+
+    const before = value.substring(0, autocompletePos.start);
+    const after = value.substring(autocompletePos.start + autocompletePos.name.length);
+    const newValue = before + fn.name + '(' + after;
+
+    onValueChange(newValue);
+    setSuggestions([]);
+
+    const newPos = autocompletePos.start + fn.name.length + 1;
+    setLocalCursorPos(newPos);
+    onCursorChange?.(newPos);
+
+    setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.setSelectionRange(newPos, newPos);
+      }
+    }, 0);
+  }, [autocompletePos, value, onValueChange, onCursorChange]);
 
   const commitValue = useCallback(() => {
     const range = { start: { row, col }, end: { row, col } };
@@ -113,6 +172,27 @@ export function CellEditor({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      // Handle autocomplete navigation
+      if (suggestions.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSelectedIndex(prev => Math.min(prev + 1, suggestions.length - 1));
+          return;
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSelectedIndex(prev => Math.max(prev - 1, 0));
+          return;
+        } else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+          e.preventDefault();
+          handleSelectFunction(suggestions[selectedIndex]);
+          return;
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          setSuggestions([]);
+          return;
+        }
+      }
+
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         commitValue();
@@ -125,10 +205,12 @@ export function CellEditor({
         onClose();
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        setSuggestions([]);
+        setParamHint(null);
         onClose();
       }
     },
-    [commitValue, onClose]
+    [commitValue, onClose, suggestions, selectedIndex, handleSelectFunction]
   );
 
   const handlePaste = useCallback(
@@ -352,6 +434,24 @@ export function CellEditor({
           boxSizing: 'border-box',
         }}
       />
+      {/* Autocomplete dropdown */}
+      {suggestions.length > 0 && (
+        <FormulaAutocomplete
+          suggestions={suggestions}
+          selectedIndex={selectedIndex}
+          onSelect={handleSelectFunction}
+          onNavigate={(delta) => setSelectedIndex(prev => Math.max(0, Math.min(suggestions.length - 1, prev + delta)))}
+          position={{ top: cellHeight + 4, left: 0 }}
+        />
+      )}
+      {/* Parameter hints */}
+      {paramHint && suggestions.length === 0 && (
+        <ParameterHint
+          fn={paramHint.fn}
+          paramIndex={paramHint.paramIndex}
+          position={{ top: cellHeight + 4, left: 0 }}
+        />
+      )}
     </div>
   );
 }

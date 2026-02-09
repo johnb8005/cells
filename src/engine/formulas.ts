@@ -87,16 +87,102 @@ class FormulaEngine {
     try {
       const formatted = this.model.getFormattedCellValue(0, ironRow, ironCol);
 
+      // Return formatted value (IronCalc returns #ERROR!, #REF!, #DIV/0! etc for errors)
+      if (!formatted) return null;
+
+      // Check if it's an error value
+      if (formatted.startsWith('#')) {
+        return formatted; // Return error string as-is
+      }
+
       // Try to parse as number if it looks like one
-      if (formatted && !isNaN(Number(formatted)) && formatted.trim() !== '') {
+      if (!isNaN(Number(formatted)) && formatted.trim() !== '') {
         return Number(formatted);
       }
 
-      return formatted || null;
+      return formatted;
     } catch (error) {
       console.error(`Error getting cell value (${row}, ${col}):`, error);
-      return null;
+      return '#ERROR!';
     }
+  }
+
+  // Check if a value is a formula error
+  isErrorValue(value: string | number | null | undefined): boolean {
+    if (typeof value !== 'string') return false;
+    return value.startsWith('#') && value.endsWith('!');
+  }
+
+  // Validate a formula and return error info if invalid
+  validateFormula(formula: string): { valid: boolean; error?: string; errorType?: string } {
+    if (!formula.startsWith('=')) {
+      return { valid: true };
+    }
+
+    // Basic syntax checks
+    const content = formula.substring(1);
+
+    // Check for empty formula
+    if (content.trim() === '') {
+      return { valid: false, error: 'Formula is empty', errorType: 'SYNTAX' };
+    }
+
+    // Check for unbalanced parentheses
+    let parenCount = 0;
+    for (const char of content) {
+      if (char === '(') parenCount++;
+      if (char === ')') parenCount--;
+      if (parenCount < 0) {
+        return { valid: false, error: 'Unmatched closing parenthesis', errorType: 'SYNTAX' };
+      }
+    }
+    if (parenCount > 0) {
+      return { valid: false, error: 'Unmatched opening parenthesis', errorType: 'SYNTAX' };
+    }
+
+    // Check for trailing operators
+    if (/[+\-*\/^&]$/.test(content.trim())) {
+      return { valid: false, error: 'Formula ends with an operator', errorType: 'SYNTAX' };
+    }
+
+    // Check for double operators
+    if (/[+\-*\/^&]{2,}/.test(content.replace(/--/g, '+').replace(/\+\+/g, '+'))) {
+      return { valid: false, error: 'Invalid operator sequence', errorType: 'SYNTAX' };
+    }
+
+    // Use IronCalc's tokenizer for deeper validation
+    try {
+      const tokens = getTokens(formula);
+      // Check for illegal tokens
+      for (const token of tokens) {
+        if (token.token === 'Illegal') {
+          return { valid: false, error: 'Invalid character in formula', errorType: 'SYNTAX' };
+        }
+      }
+    } catch (error) {
+      return { valid: false, error: 'Invalid formula syntax', errorType: 'SYNTAX' };
+    }
+
+    return { valid: true };
+  }
+
+  // Get a user-friendly error message for an error value
+  getErrorDescription(errorValue: string): string {
+    const errorDescriptions: Record<string, string> = {
+      '#DIV/0!': 'Division by zero. Check that the divisor is not zero.',
+      '#VALUE!': 'Wrong type of argument. Check that all values are the correct type.',
+      '#REF!': 'Invalid cell reference. A referenced cell may have been deleted.',
+      '#NAME?': 'Unrecognized formula name. Check the spelling of the function.',
+      '#NUM!': 'Invalid numeric value. The number is too large, small, or invalid.',
+      '#N/A': 'Value not available. The lookup value was not found.',
+      '#NULL!': 'Incorrect range operator. Check the intersection of ranges.',
+      '#ERROR!': 'General error. Check the formula syntax.',
+      '#CIRC!': 'Circular reference detected. The formula refers to itself.',
+      '#SPILL!': 'Spill range is blocked. Clear the cells where results should appear.',
+      '#CALC!': 'Calculation error. The formula cannot be computed.',
+    };
+
+    return errorDescriptions[errorValue] || 'Unknown error. Check the formula syntax.';
   }
 
   // Get the raw cell content (formula or value)

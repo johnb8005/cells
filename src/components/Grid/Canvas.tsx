@@ -290,13 +290,15 @@ export function CanvasGrid({
 
         // Cell value
         if (cell) {
-          const displayValue =
-            cell.formula && cell.computedValue !== undefined
-              ? formulaEngine.formatValue(cell.computedValue, cell.format?.numberFormat)
-              : formulaEngine.formatValue(cell.value, cell.format?.numberFormat);
+          const rawValue = cell.formula && cell.computedValue !== undefined
+            ? cell.computedValue
+            : cell.value;
+          const displayValue = formulaEngine.formatValue(rawValue, cell.format?.numberFormat);
+          const isError = formulaEngine.isErrorValue(rawValue);
 
           if (displayValue) {
-            ctx.fillStyle = cell.format?.textColor || '#000';
+            // Error values shown in red
+            ctx.fillStyle = isError ? '#d93025' : (cell.format?.textColor || '#000');
 
             let fontStyle = '';
             if (cell.format?.bold) fontStyle += 'bold ';
@@ -412,13 +414,14 @@ export function CanvasGrid({
 
     // Redraw active cell content
     if (activeCellData) {
-      const displayValue =
-        activeCellData.formula && activeCellData.computedValue !== undefined
-          ? formulaEngine.formatValue(activeCellData.computedValue, activeCellData.format?.numberFormat)
-          : formulaEngine.formatValue(activeCellData.value, activeCellData.format?.numberFormat);
+      const activeRawValue = activeCellData.formula && activeCellData.computedValue !== undefined
+        ? activeCellData.computedValue
+        : activeCellData.value;
+      const displayValue = formulaEngine.formatValue(activeRawValue, activeCellData.format?.numberFormat);
+      const isActiveError = formulaEngine.isErrorValue(activeRawValue);
 
       if (displayValue) {
-        ctx.fillStyle = activeCellData.format?.textColor || '#000';
+        ctx.fillStyle = isActiveError ? '#d93025' : (activeCellData.format?.textColor || '#000');
         let fontStyle = '';
         if (activeCellData.format?.bold) fontStyle += 'bold ';
         if (activeCellData.format?.italic) fontStyle += 'italic ';
