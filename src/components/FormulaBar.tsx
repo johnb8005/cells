@@ -129,6 +129,36 @@ export function FormulaBar({
     });
   }, [autocompletePos, editingValue, onValueChange, onCursorChange]);
 
+  // Handle blur - don't commit if clicking on interactive elements
+  const handleBlur = useCallback((e: React.FocusEvent) => {
+    const relatedTarget = e.relatedTarget as HTMLElement;
+
+    // Don't commit if clicking on interactive elements
+    if (relatedTarget?.closest('.canvas-grid-container') ||
+        relatedTarget?.closest('.formula-autocomplete') ||
+        relatedTarget?.closest('.parameter-hint') ||
+        relatedTarget?.closest('.cell-editor-container') ||
+        relatedTarget?.closest('.formula-bar')) {
+      return;
+    }
+
+    // When editing a formula, use a delay to allow cell click events to fire
+    if (editingValue.startsWith('=')) {
+      setTimeout(() => {
+        if (document.activeElement !== inputRef.current) {
+          const active = document.activeElement as HTMLElement;
+          if (!active?.closest('.canvas-grid-container') &&
+              !active?.closest('.formula-autocomplete') &&
+              !active?.closest('.cell-editor-container')) {
+            onCommit();
+          }
+        }
+      }, 150);
+      return;
+    }
+    onCommit();
+  }, [editingValue, onCommit]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // Handle autocomplete navigation
     if (suggestions.length > 0) {
@@ -222,7 +252,7 @@ export function FormulaBar({
           onKeyUp={handleSelectionChange}
           onClick={handleSelectionChange}
           onSelect={handleSelectionChange}
-          onBlur={onCommit}
+          onBlur={handleBlur}
         />
         {/* Autocomplete dropdown */}
         {suggestions.length > 0 && (

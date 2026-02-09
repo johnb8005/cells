@@ -97,13 +97,46 @@ export const FUNCTIONS: FunctionDef[] = [
   {
     name: 'STDEV',
     category: 'Statistics',
-    description: 'Estimates standard deviation based on a sample',
+    description: 'Estimates standard deviation based on a sample (same as STDEV.S)',
     syntax: 'STDEV(number1, [number2], ...)',
     params: [
       { name: 'number1', description: 'First number or range' },
       { name: 'number2', description: 'Additional numbers or ranges', optional: true },
     ],
     example: '=STDEV(A1:A10)',
+  },
+  {
+    name: 'STDEV.S',
+    category: 'Statistics',
+    description: 'Estimates standard deviation based on a sample',
+    syntax: 'STDEV.S(number1, [number2], ...)',
+    params: [
+      { name: 'number1', description: 'First number or range' },
+      { name: 'number2', description: 'Additional numbers or ranges', optional: true },
+    ],
+    example: '=STDEV.S(A1:A10)',
+  },
+  {
+    name: 'STDEV.P',
+    category: 'Statistics',
+    description: 'Calculates standard deviation based on the entire population',
+    syntax: 'STDEV.P(number1, [number2], ...)',
+    params: [
+      { name: 'number1', description: 'First number or range' },
+      { name: 'number2', description: 'Additional numbers or ranges', optional: true },
+    ],
+    example: '=STDEV.P(A1:A10)',
+  },
+  {
+    name: 'STDEVP',
+    category: 'Statistics',
+    description: 'Calculates standard deviation based on the entire population (same as STDEV.P)',
+    syntax: 'STDEVP(number1, [number2], ...)',
+    params: [
+      { name: 'number1', description: 'First number or range' },
+      { name: 'number2', description: 'Additional numbers or ranges', optional: true },
+    ],
+    example: '=STDEVP(A1:A10)',
   },
   {
     name: 'VAR',
@@ -943,11 +976,20 @@ export function extractFunctionAtCursor(formula: string, cursorPos: number): { n
   // Extract the function name
   const name = formula.substring(start, cursorPos);
 
-  // Only return if we have at least one character and we're not inside a completed function
-  if (name.length > 0 && /^[A-Za-z]+$/.test(name)) {
+  // Only return if we have at least 2 characters (to avoid matching single letters like cell refs A, B, etc.)
+  // and we're not inside a completed function
+  if (name.length >= 2 && /^[A-Za-z]+$/.test(name)) {
     // Check if next char is not '(' - if it is, function is already complete
     if (cursorPos < formula.length && formula[cursorPos] === '(') {
       return null;
+    }
+    // Don't match if preceded by a cell reference pattern (letter followed by digit)
+    // This prevents matching "A9" as a function when it's part of a cell reference
+    if (start > 1) {
+      const beforeStart = formula[start - 1];
+      if (/[0-9:]/.test(beforeStart)) {
+        return null; // Part of a cell reference like A1 or range like A1:B
+      }
     }
     return { name, start };
   }
