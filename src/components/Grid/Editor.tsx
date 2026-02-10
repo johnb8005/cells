@@ -19,9 +19,11 @@ interface CellEditorProps {
   onClose: () => void;
   onValueChange: (value: string) => void;
   onCursorChange?: (position: number) => void;
+  onCancelRangeSelect?: () => void;
   value: string;
   cursorPosition?: number;
   formulaRefs?: FormulaReference[];
+  isSelectingRange?: boolean;
 }
 
 export function CellEditor({
@@ -32,9 +34,11 @@ export function CellEditor({
   onClose,
   onValueChange,
   onCursorChange,
+  onCancelRangeSelect,
   value,
   cursorPosition,
   formulaRefs = [],
+  isSelectingRange = false,
 }: CellEditorProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -234,10 +238,15 @@ export function CellEditor({
         e.preventDefault();
         setSuggestions([]);
         setParamHint(null);
-        onClose();
+        // If selecting a range, cancel it instead of closing editor
+        if (isSelectingRange && onCancelRangeSelect) {
+          onCancelRangeSelect();
+        } else {
+          onClose();
+        }
       }
     },
-    [commitValue, onClose, suggestions, selectedIndex, handleSelectFunction]
+    [commitValue, onClose, suggestions, selectedIndex, handleSelectFunction, isSelectingRange, onCancelRangeSelect]
   );
 
   const handlePaste = useCallback(

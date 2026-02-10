@@ -17,9 +17,10 @@ const HEADER_WIDTH = 50;
 interface CanvasGridProps {
   onCellEdit: (row: number, col: number) => void;
   onSelectionChange: () => void;
-  onCellClick?: (row: number, col: number) => void;
+  onCellClick?: (row: number, col: number, shiftKey?: boolean) => void;
   onRangeSelect?: (startRow: number, startCol: number, endRow: number, endCol: number) => void;
   onRangeSelectEnd?: () => void;
+  onCancelRangeSelect?: () => void;
   isEditingFormula?: boolean;
   formulaRefs?: FormulaReference[];
   formulaSelectingRange?: { startRow: number; startCol: number; endRow: number; endCol: number } | null;
@@ -31,6 +32,7 @@ export function CanvasGrid({
   onCellClick,
   onRangeSelect,
   onRangeSelectEnd,
+  onCancelRangeSelect,
   isEditingFormula,
   formulaRefs = [],
   formulaSelectingRange,
@@ -647,7 +649,7 @@ export function CanvasGrid({
           setFormulaRangeStart(cell);
           setIsSelectingFormulaRange(true);
           if (onCellClick) {
-            onCellClick(cell.row, cell.col);
+            onCellClick(cell.row, cell.col, e.shiftKey);
           }
           return;
         }
