@@ -97,6 +97,11 @@ export function ParameterHint({ fn, paramIndex, position }: ParameterHintProps) 
           Example: <code>{fn.example}</code>
         </div>
       )}
+      <div className="parameter-hint-shortcuts">
+        <span><kbd>F4</kbd> toggle $</span>
+        <span><kbd>Tab</kbd> next cell</span>
+        <span><kbd>Enter</kbd> confirm</span>
+      </div>
     </div>
   );
 }

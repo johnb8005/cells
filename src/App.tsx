@@ -115,8 +115,26 @@ export function App() {
   }, []);
 
   // Handle clicking a cell while editing a formula - insert cell reference
-  const handleCellClick = useCallback((row: number, col: number) => {
+  const handleCellClick = useCallback((row: number, col: number, shiftKey?: boolean) => {
     if (isEditingFormula) {
+      // Shift+click extends the current range instead of starting a new one
+      if (shiftKey && lastRefInsertPos && formulaSelectingRange) {
+        // Extend the current range to include the new cell
+        const newStartRow = Math.min(formulaSelectingRange.startRow, row);
+        const newEndRow = Math.max(formulaSelectingRange.startRow, row);
+        const newStartCol = Math.min(formulaSelectingRange.startCol, col);
+        const newEndCol = Math.max(formulaSelectingRange.startCol, col);
+
+        const rangeStr = buildRangeString(newStartRow, newStartCol, newEndRow, newEndCol);
+        setEditingValue(prev =>
+          prev.substring(0, lastRefInsertPos.start) + rangeStr + prev.substring(lastRefInsertPos.end)
+        );
+        setLastRefInsertPos(prev => prev ? { start: prev.start, end: prev.start + rangeStr.length } : null);
+        setFormulaSelectingRange({ startRow: formulaSelectingRange.startRow, startCol: formulaSelectingRange.startCol, endRow: row, endCol: col });
+        updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
+        return;
+      }
+
       const ref = cellAddressToString(row, col);
       // Use ref for immediate cursor position (state might be stale)
       const pos = cursorPosRef.current;
@@ -148,7 +166,7 @@ export function App() {
       // Start tracking range selection
       setFormulaSelectingRange({ startRow: row, startCol: col, endRow: row, endCol: col });
     }
-  }, [isEditingFormula, editingValue, findReferenceAtCursor, isInsertionPoint, updateCursorPosition]);
+  }, [isEditingFormula, editingValue, findReferenceAtCursor, isInsertionPoint, updateCursorPosition, lastRefInsertPos, formulaSelectingRange, buildRangeString]);
 
   // Handle range selection (drag) while editing a formula
   const handleRangeSelect = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
@@ -176,6 +194,19 @@ export function App() {
   const handleRangeSelectEnd = useCallback(() => {
     setFormulaSelectingRange(null);
   }, []);
+
+  // Handle canceling range selection (e.g., pressing Escape)
+  const handleCancelRangeSelect = useCallback(() => {
+    if (lastRefInsertPos && formulaSelectingRange) {
+      // Remove the last inserted reference
+      setEditingValue(prev =>
+        prev.substring(0, lastRefInsertPos.start) + prev.substring(lastRefInsertPos.end)
+      );
+      updateCursorPosition(lastRefInsertPos.start);
+      setLastRefInsertPos(null);
+      setFormulaSelectingRange(null);
+    }
+  }, [lastRefInsertPos, formulaSelectingRange, updateCursorPosition]);
 
   const handleFormulaBarStartEdit = useCallback(() => {
     const active = selection.getActiveCell();
@@ -388,6 +419,7 @@ export function App() {
             onCellClick={handleCellClick}
             onRangeSelect={handleRangeSelect}
             onRangeSelectEnd={handleRangeSelectEnd}
+            onCancelRangeSelect={handleCancelRangeSelect}
             isEditingFormula={isEditingFormula}
             formulaRefs={formulaRefs}
             formulaSelectingRange={formulaSelectingRange}
@@ -401,9 +433,11 @@ export function App() {
               onClose={handleEditorClose}
               onValueChange={setEditingValue}
               onCursorChange={updateCursorPosition}
+              onCancelRangeSelect={handleCancelRangeSelect}
               value={editingValue}
               cursorPosition={cursorPosition}
               formulaRefs={formulaRefs}
+              isSelectingRange={!!formulaSelectingRange}
             />
           )}
         </div>
