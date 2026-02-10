@@ -11,6 +11,7 @@ import {
 } from '../../engine/types';
 import { themeStore } from '../../theme/themeStore';
 import { localeStore } from '../../engine/localeStore';
+import { ContextMenu, ContextMenuPosition } from '../ContextMenu';
 import './Canvas.css';
 
 const HEADER_HEIGHT = 24;
@@ -77,6 +78,13 @@ export function CanvasGrid({
 
   // Theme colors
   const [themeColors, setThemeColors] = useState(getThemeColors);
+
+  // Context menu state
+  const [contextMenu, setContextMenu] = useState<{
+    position: ContextMenuPosition;
+    row: number;
+    col: number;
+  } | null>(null);
 
   // Subscribe to theme changes
   useEffect(() => {
@@ -943,6 +951,73 @@ export function CanvasGrid({
     };
   }, [onCellEdit, handlePaste]);
 
+  // Context menu handler
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const cell = getCellAtPosition(x, y);
+
+      if (cell) {
+        // Select the cell if not already selected
+        if (!selection.isCellSelected(cell.row, cell.col)) {
+          selection.setActiveCell(cell.row, cell.col);
+        }
+        setContextMenu({
+          position: { x: e.clientX, y: e.clientY },
+          row: cell.row,
+          col: cell.col,
+        });
+      }
+    },
+    [getCellAtPosition]
+  );
+
+  // Context menu actions
+  const handleInsertRowAbove = useCallback(() => {
+    if (contextMenu) {
+      store.insertRow(contextMenu.row);
+    }
+  }, [contextMenu]);
+
+  const handleInsertRowBelow = useCallback(() => {
+    if (contextMenu) {
+      store.insertRow(contextMenu.row + 1);
+    }
+  }, [contextMenu]);
+
+  const handleDeleteRow = useCallback(() => {
+    if (contextMenu) {
+      store.deleteRow(contextMenu.row);
+    }
+  }, [contextMenu]);
+
+  const handleInsertColumnLeft = useCallback(() => {
+    if (contextMenu) {
+      store.insertColumn(contextMenu.col);
+    }
+  }, [contextMenu]);
+
+  const handleInsertColumnRight = useCallback(() => {
+    if (contextMenu) {
+      store.insertColumn(contextMenu.col + 1);
+    }
+  }, [contextMenu]);
+
+  const handleDeleteColumn = useCallback(() => {
+    if (contextMenu) {
+      store.deleteColumn(contextMenu.col);
+    }
+  }, [contextMenu]);
+
+  const handleClearContents = useCallback(() => {
+    store.clearRange(selection.getEffectiveRange());
+  }, []);
+
   return (
     <div
       ref={containerRef}
@@ -962,7 +1037,23 @@ export function CanvasGrid({
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
         onDoubleClick={handleDoubleClick}
+        onContextMenu={handleContextMenu}
       />
+      {contextMenu && (
+        <ContextMenu
+          position={contextMenu.position}
+          row={contextMenu.row}
+          col={contextMenu.col}
+          onClose={() => setContextMenu(null)}
+          onInsertRowAbove={handleInsertRowAbove}
+          onInsertRowBelow={handleInsertRowBelow}
+          onDeleteRow={handleDeleteRow}
+          onInsertColumnLeft={handleInsertColumnLeft}
+          onInsertColumnRight={handleInsertColumnRight}
+          onDeleteColumn={handleDeleteColumn}
+          onClearContents={handleClearContents}
+        />
+      )}
     </div>
   );
 }

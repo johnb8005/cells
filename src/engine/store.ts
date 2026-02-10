@@ -246,6 +246,142 @@ class SpreadsheetStore {
     this.notify();
   }
 
+  // Insert a row at the specified position, shifting all rows below down
+  insertRow(atRow: number): void {
+    const sheet = this.getActiveSheet();
+    const newCells = new Map<string, Cell>();
+    const newRowHeights = new Map<number, number>();
+
+    // Shift all cells
+    sheet.cells.forEach((cell, key) => {
+      const [r, c] = key.split(',').map(Number);
+      if (r >= atRow) {
+        // Shift down
+        newCells.set(cellKey(r + 1, c), cell);
+      } else {
+        newCells.set(key, cell);
+      }
+    });
+
+    // Shift row heights
+    sheet.rowHeights.forEach((height, row) => {
+      if (row >= atRow) {
+        newRowHeights.set(row + 1, height);
+      } else {
+        newRowHeights.set(row, height);
+      }
+    });
+
+    sheet.cells = newCells;
+    sheet.rowHeights = newRowHeights;
+    this.notify();
+  }
+
+  // Delete a row, shifting all rows below up
+  deleteRow(atRow: number): void {
+    const sheet = this.getActiveSheet();
+    const newCells = new Map<string, Cell>();
+    const newRowHeights = new Map<number, number>();
+
+    // Shift all cells
+    sheet.cells.forEach((cell, key) => {
+      const [r, c] = key.split(',').map(Number);
+      if (r === atRow) {
+        // Delete this row's cells
+        return;
+      } else if (r > atRow) {
+        // Shift up
+        newCells.set(cellKey(r - 1, c), cell);
+      } else {
+        newCells.set(key, cell);
+      }
+    });
+
+    // Shift row heights
+    sheet.rowHeights.forEach((height, row) => {
+      if (row === atRow) {
+        // Skip deleted row
+        return;
+      } else if (row > atRow) {
+        newRowHeights.set(row - 1, height);
+      } else {
+        newRowHeights.set(row, height);
+      }
+    });
+
+    sheet.cells = newCells;
+    sheet.rowHeights = newRowHeights;
+    this.notify();
+  }
+
+  // Insert a column at the specified position, shifting all columns right
+  insertColumn(atCol: number): void {
+    const sheet = this.getActiveSheet();
+    const newCells = new Map<string, Cell>();
+    const newColumnWidths = new Map<number, number>();
+
+    // Shift all cells
+    sheet.cells.forEach((cell, key) => {
+      const [r, c] = key.split(',').map(Number);
+      if (c >= atCol) {
+        // Shift right
+        newCells.set(cellKey(r, c + 1), cell);
+      } else {
+        newCells.set(key, cell);
+      }
+    });
+
+    // Shift column widths
+    sheet.columnWidths.forEach((width, col) => {
+      if (col >= atCol) {
+        newColumnWidths.set(col + 1, width);
+      } else {
+        newColumnWidths.set(col, width);
+      }
+    });
+
+    sheet.cells = newCells;
+    sheet.columnWidths = newColumnWidths;
+    this.notify();
+  }
+
+  // Delete a column, shifting all columns left
+  deleteColumn(atCol: number): void {
+    const sheet = this.getActiveSheet();
+    const newCells = new Map<string, Cell>();
+    const newColumnWidths = new Map<number, number>();
+
+    // Shift all cells
+    sheet.cells.forEach((cell, key) => {
+      const [r, c] = key.split(',').map(Number);
+      if (c === atCol) {
+        // Delete this column's cells
+        return;
+      } else if (c > atCol) {
+        // Shift left
+        newCells.set(cellKey(r, c - 1), cell);
+      } else {
+        newCells.set(key, cell);
+      }
+    });
+
+    // Shift column widths
+    sheet.columnWidths.forEach((width, col) => {
+      if (col === atCol) {
+        // Skip deleted column
+        return;
+      } else if (col > atCol) {
+        newColumnWidths.set(col - 1, width);
+      } else {
+        newColumnWidths.set(col, width);
+      }
+    });
+
+    sheet.cells = newCells;
+    sheet.columnWidths = newColumnWidths;
+    this.notify();
+  }
+
   loadTemplate(template: Template): void {
     // Create a new workbook with the template name as sheet name
     const sheetId = generateUUID();
