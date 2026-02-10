@@ -8,8 +8,9 @@ import { exportToXlsx, importFromXlsx, exportToCsv, importFromCsv } from '../eng
 import { templates, Template } from '../templates';
 import { formulaEngine } from '../engine/formulas';
 import { localeStore } from '../engine/localeStore';
-import { BarChart2, Moon, Sun } from 'lucide-react';
+import { BarChart2, Moon, Sun, Cloud, User } from 'lucide-react';
 import { useTheme } from '../theme/useTheme';
+import { authStore, User as AuthUser } from '../auth/authStore';
 
 const styles = {
   toolbar: {
@@ -147,6 +148,9 @@ interface ToolbarProps {
   onToggleSidebar: () => void;
   sidebarOpen: boolean;
   onOpenCharts?: () => void;
+  onToggleCloud?: () => void;
+  cloudOpen?: boolean;
+  onShowLogin?: () => void;
 }
 
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 36, 48, 72];
@@ -163,8 +167,9 @@ const FONT_FAMILIES = [
   { value: 'Impact, sans-serif', label: 'Impact' },
 ];
 
-export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarProps) {
+export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts, onToggleCloud, cloudOpen, onShowLogin }: ToolbarProps) {
   const [textColor, setTextColor] = useState('#000000');
+  const [user, setUser] = useState<AuthUser | null>(authStore.getUser());
   const [bgColor, setBgColor] = useState('#ffff00');
   const [borderColor, setBorderColor] = useState('#000000');
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
@@ -188,6 +193,11 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
     return featureFlags.subscribe(() => {
       setBiEnabled(featureFlags.isBIEnabled());
     });
+  }, []);
+
+  // Subscribe to auth changes
+  useEffect(() => {
+    return authStore.subscribe(setUser);
   }, []);
 
   // Close menus when clicking outside (using mouseup to avoid race with button onClick)
@@ -980,8 +990,104 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         </>
       )}
 
-      {/* Spacer to push theme toggle to right */}
+      {/* Spacer to push right buttons */}
       <div style={{ flex: 1 }} />
+
+      <span style={styles.sep} />
+
+      {/* Cloud Storage Toggle */}
+      <button
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '6px',
+          padding: '6px 14px',
+          border: cloudOpen ? 'none' : '1px solid var(--border-primary)',
+          background: cloudOpen ? 'linear-gradient(135deg, #217346 0%, #1a5c38 100%)' : hoveredBtn === 'cloud' ? 'var(--bg-hover)' : 'var(--bg-primary)',
+          color: cloudOpen ? '#fff' : 'var(--text-primary)',
+          borderRadius: '20px',
+          cursor: 'pointer',
+          fontWeight: 500,
+          fontSize: '13px',
+          transition: 'all 0.15s ease',
+          boxShadow: cloudOpen ? '0 2px 8px rgba(33, 115, 70, 0.3)' : 'none',
+        }}
+        onMouseEnter={() => setHoveredBtn('cloud')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={onToggleCloud}
+        title="Cloud Storage"
+      >
+        <Cloud size={16} />
+        Cloud
+      </button>
+
+      {/* User Avatar/Button */}
+      {user ? (
+        <button
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '4px 4px 4px 12px',
+            border: '1px solid var(--border-primary)',
+            background: hoveredBtn === 'user' ? 'var(--bg-hover)' : 'var(--bg-primary)',
+            borderRadius: '20px',
+            cursor: 'pointer',
+            fontSize: '13px',
+            color: 'var(--text-primary)',
+            transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={() => setHoveredBtn('user')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={onToggleCloud}
+          title={user.username}
+        >
+          <span style={{ fontWeight: 500 }}>{user.username}</span>
+          <span style={{
+            width: '28px',
+            height: '28px',
+            borderRadius: '50%',
+            background: 'linear-gradient(135deg, #217346 0%, #1a5c38 100%)',
+            color: '#fff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '12px',
+            fontWeight: 600,
+            textTransform: 'uppercase',
+          }}>
+            {user.username.charAt(0)}
+          </span>
+        </button>
+      ) : (
+        <button
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            padding: '6px 14px',
+            border: '1px solid var(--border-primary)',
+            background: hoveredBtn === 'user' ? 'var(--bg-hover)' : 'var(--bg-primary)',
+            color: 'var(--text-primary)',
+            borderRadius: '20px',
+            cursor: 'pointer',
+            fontWeight: 500,
+            fontSize: '13px',
+            transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={() => setHoveredBtn('user')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={onShowLogin}
+          title="Sign in"
+        >
+          <User size={16} />
+          Sign in
+        </button>
+      )}
+
+      <span style={styles.sep} />
 
       {/* Theme Toggle */}
       <button

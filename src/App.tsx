@@ -6,6 +6,8 @@ import { CellEditor } from './components/Grid/Editor';
 import { SheetTabs } from './components/SheetTabs';
 import { StatusBar } from './components/StatusBar';
 import { Sidebar } from './components/Sidebar';
+import { CloudSidebar } from './components/cloud/CloudSidebar';
+import { LoginModal } from './components/auth/LoginModal';
 import { ChartPanel } from './charts/ChartPanel';
 import { WelcomeModal } from './components/WelcomeModal';
 import { store } from './engine/store';
@@ -13,6 +15,8 @@ import { selection } from './engine/selection';
 import { formulaEngine } from './engine/formulas';
 import { history } from './engine/history';
 import { storage } from './engine/storage';
+import { cloudStore } from './cloud/cloudStore';
+import { CloudFile } from './cloud/types';
 import { cellAddressToString, parseFormulaReferences, FormulaReference, colToLetter } from './engine/types';
 
 const WELCOME_MODAL_KEY = 'eurosheets-welcome-dismissed';
@@ -22,6 +26,8 @@ export function App() {
   const [editingValue, setEditingValue] = useState('');
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
   const [showChartPanel, setShowChartPanel] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(() => {
     // Check if user has dismissed the welcome modal before
@@ -35,6 +41,18 @@ export function App() {
   const handleWelcomeDontShowAgain = useCallback(() => {
     localStorage.setItem(WELCOME_MODAL_KEY, 'true');
   }, []);
+
+  // Handle opening a file from cloud storage
+  const handleOpenCloudFile = useCallback((file: CloudFile) => {
+    // For now, just update URL and reload
+    // In production, this would load from actual cloud storage
+    const newUrl = `${window.location.pathname}?id=${file.id}`;
+    window.location.href = newUrl;
+  }, []);
+
+  // Get current workbook info for cloud save
+  const currentWorkbookId = store.getWorkbook().id;
+  const currentWorkbookName = store.getActiveSheet().name;
 
   // Track formula range selection (for drag-to-select)
   const [formulaSelectingRange, setFormulaSelectingRange] = useState<{
@@ -393,6 +411,17 @@ export function App() {
         setSidebarOpen(false);
         setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
       }} />
+      <CloudSidebar
+        isOpen={cloudSidebarOpen}
+        onClose={() => {
+          setCloudSidebarOpen(false);
+          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+        }}
+        currentWorkbookId={currentWorkbookId}
+        currentWorkbookName={currentWorkbookName}
+        onOpenFile={handleOpenCloudFile}
+        onShowLogin={() => setShowLoginModal(true)}
+      />
       <div className="app">
         <Toolbar
           onToggleSidebar={() => {
@@ -402,6 +431,12 @@ export function App() {
           }}
           sidebarOpen={sidebarOpen}
           onOpenCharts={() => setShowChartPanel(true)}
+          onToggleCloud={() => {
+            setCloudSidebarOpen(!cloudSidebarOpen);
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+          }}
+          cloudOpen={cloudSidebarOpen}
+          onShowLogin={() => setShowLoginModal(true)}
         />
         <FormulaBar
           editingValue={editingValue}
@@ -452,6 +487,9 @@ export function App() {
           onClose={handleWelcomeClose}
           onDontShowAgain={handleWelcomeDontShowAgain}
         />
+      )}
+      {showLoginModal && (
+        <LoginModal onClose={() => setShowLoginModal(false)} />
       )}
     </div>
   );
