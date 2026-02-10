@@ -8,7 +8,8 @@ import { chartStore } from './chartStore';
 import { analyzeAndSuggest, MagicSuggestion } from './magic';
 import type { ChartConfig, ColumnData, ColumnType, ChartType, ColorSchemeName } from './types';
 import { COLOR_SCHEMES } from './types';
-import { X, RefreshCw, BarChart2, LineChart, PieChart, TrendingUp, Layers, Save, Check, Sparkles, Lightbulb } from 'lucide-react';
+import { X, RefreshCw, BarChart2, LineChart, PieChart, TrendingUp, Layers, Save, Check, Sparkles, Lightbulb, Circle, ScatterChart, Activity } from 'lucide-react';
+import { ToastContainer, useToast } from '../components/Toast';
 
 interface ChartPanelProps {
   onClose: () => void;
@@ -16,10 +17,14 @@ interface ChartPanelProps {
 
 const CHART_TYPES: { value: ChartType; label: string; icon: React.ReactNode }[] = [
   { value: 'bar', label: 'Bar', icon: <BarChart2 size={18} /> },
+  { value: 'stacked-bar', label: 'Stacked Bar', icon: <Layers size={18} /> },
   { value: 'line', label: 'Line', icon: <LineChart size={18} /> },
   { value: 'area', label: 'Area', icon: <TrendingUp size={18} /> },
+  { value: 'stacked-area', label: 'Stacked Area', icon: <Activity size={18} /> },
   { value: 'pie', label: 'Pie', icon: <PieChart size={18} /> },
-  { value: 'stacked-bar', label: 'Stacked', icon: <Layers size={18} /> },
+  { value: 'donut', label: 'Donut', icon: <Circle size={18} /> },
+  { value: 'scatter', label: 'Scatter', icon: <ScatterChart size={18} /> },
+  { value: 'kpi-card', label: 'KPI', icon: <span style={{ fontWeight: 700, fontSize: 16 }}>#</span> },
 ];
 
 function detectColumnType(values: (string | number | null)[]): ColumnType {
@@ -52,6 +57,7 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
   const [savedChartId, setSavedChartId] = useState<string | null>(null);
   const [magicSuggestion, setMagicSuggestion] = useState<MagicSuggestion | null>(null);
   const [showInsights, setShowInsights] = useState(false);
+  const { toasts, addToast, dismissToast } = useToast();
 
   // Extract data from sheet
   const { columns, rowCount } = useMemo(() => {
@@ -152,17 +158,25 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
     try {
       if (format === 'png') {
         await exportChartAsPNG(chartElement, `${config.title || 'chart'}.png`);
+        addToast('success', 'Chart downloaded as PNG');
       } else {
-        await copyChartToClipboard(chartElement);
+        const result = await copyChartToClipboard(chartElement);
+        if (result.success) {
+          addToast('success', result.message);
+        } else {
+          addToast('error', result.message);
+        }
       }
     } catch (error) {
       console.error('Export error:', error);
+      addToast('error', 'Failed to export chart');
     }
-  }, [config.title]);
+  }, [config.title, addToast]);
 
   const handleSaveChart = useCallback(() => {
     const sheet = store.getActiveSheet();
     const chartId = savedChartId || crypto.randomUUID();
+    const isNew = !savedChartId;
 
     chartStore.addChart({
       id: chartId,
@@ -178,8 +192,9 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
 
     setSavedChartId(chartId);
     setSaved(true);
+    addToast('success', isNew ? 'Chart saved! Will be included in XLSX export.' : 'Chart updated!');
     setTimeout(() => setSaved(false), 2000);
-  }, [config, savedChartId]);
+  }, [config, savedChartId, addToast]);
 
   // Magic BI Analysis - auto-detect best visualization
   const handleMagicAnalyze = useCallback(() => {
@@ -412,18 +427,17 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
             <div style={{ fontSize: '11px', fontWeight: 600, color: '#666', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
               Chart Type
             </div>
-            <div style={{ display: 'flex', gap: '4px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
               {CHART_TYPES.map(type => (
                 <button
                   key={type.value}
                   onClick={() => setChartType(type.value)}
                   style={{
-                    flex: 1,
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '4px',
-                    padding: '10px 8px',
+                    gap: '3px',
+                    padding: '8px 4px',
                     border: chartType === type.value ? '2px solid #1a73e8' : '1px solid #e0e0e0',
                     borderRadius: '8px',
                     background: chartType === type.value ? '#e8f0fe' : '#fff',
@@ -431,9 +445,10 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
                     color: chartType === type.value ? '#1a73e8' : '#444',
                     transition: 'all 0.15s',
                   }}
+                  title={type.label}
                 >
                   {type.icon}
-                  <span style={{ fontSize: '11px', fontWeight: 500 }}>{type.label}</span>
+                  <span style={{ fontSize: '9px', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{type.label}</span>
                 </button>
               ))}
             </div>
@@ -635,6 +650,7 @@ export function ChartPanel({ onClose }: ChartPanelProps) {
           </div>
         </div>
       )}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }
