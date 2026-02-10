@@ -10,6 +10,7 @@ import {
   FormulaReference,
 } from '../../engine/types';
 import { themeStore } from '../../theme/themeStore';
+import { localeStore } from '../../engine/localeStore';
 import './Canvas.css';
 
 const HEADER_HEIGHT = 24;
@@ -81,6 +82,11 @@ export function CanvasGrid({
   useEffect(() => {
     const updateColors = () => setThemeColors(getThemeColors());
     return themeStore.subscribe(updateColors);
+  }, []);
+
+  // Subscribe to locale changes (re-render to update number formatting)
+  useEffect(() => {
+    return localeStore.subscribe(() => setVersion(v => v + 1));
   }, []);
 
   // Subscribe to store and selection changes

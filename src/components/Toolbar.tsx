@@ -7,6 +7,7 @@ import { featureFlags } from '../engine/features';
 import { exportToXlsx, importFromXlsx, exportToCsv, importFromCsv } from '../engine/xlsx';
 import { templates, Template } from '../templates';
 import { formulaEngine } from '../engine/formulas';
+import { localeStore } from '../engine/localeStore';
 import { BarChart2, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../theme/useTheme';
 
@@ -850,9 +851,13 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         onMouseEnter={() => setHoveredBtn('currency')}
         onMouseLeave={() => setHoveredBtn(null)}
         onClick={() => applyFormat({ numberFormat: 'currency' })}
-        title="Format as Currency"
+        title={`Format as Currency (${localeStore.getCurrency()})`}
       >
-        <span style={{ fontSize: '14px', fontWeight: 500 }}>$</span>
+        <span style={{ fontSize: '14px', fontWeight: 500 }}>
+          {new Intl.NumberFormat(localeStore.getLocale(), { style: 'currency', currency: localeStore.getCurrency() })
+            .formatToParts(0)
+            .find(p => p.type === 'currency')?.value || '$'}
+        </span>
       </button>
       <button
         style={formatBtnStyle('percent')}
@@ -867,13 +872,38 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         style={formatBtnStyle('decimalInc')}
         onMouseEnter={() => setHoveredBtn('decimalInc')}
         onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => applyFormat({ numberFormat: 'decimal2' })}
+        onClick={() => {
+          const cell = getCell();
+          const currentFormat = cell?.format?.numberFormat || '';
+          const currentDecimals = currentFormat.startsWith('decimal:')
+            ? parseInt(currentFormat.split(':')[1], 10)
+            : 2;
+          applyFormat({ numberFormat: `decimal:${Math.min(10, currentDecimals + 1)}` });
+        }}
         title="Increase Decimal Places"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M4 17h4v-4H4v4zm4-10H4v4h4V7zm4 10h4v-4h-4v4zm-4 0h4v-4H8v4zm4-10h-4v4h4V7zm4 10h4v-4h-4v4zm0-10v4h4V7h-4zm-8 4h4v-4H8v4z" opacity="0.3"/>
-          <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z"/>
-          <text x="8" y="16" fontSize="10" fontWeight="bold">.0</text>
+          <text x="3" y="16" fontSize="12" fontWeight="500">.0</text>
+          <text x="14" y="12" fontSize="10" fontWeight="bold">+</text>
+        </svg>
+      </button>
+      <button
+        style={formatBtnStyle('decimalDec')}
+        onMouseEnter={() => setHoveredBtn('decimalDec')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={() => {
+          const cell = getCell();
+          const currentFormat = cell?.format?.numberFormat || '';
+          const currentDecimals = currentFormat.startsWith('decimal:')
+            ? parseInt(currentFormat.split(':')[1], 10)
+            : 2;
+          applyFormat({ numberFormat: `decimal:${Math.max(0, currentDecimals - 1)}` });
+        }}
+        title="Decrease Decimal Places"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <text x="3" y="16" fontSize="12" fontWeight="500">.0</text>
+          <text x="14" y="12" fontSize="10" fontWeight="bold">−</text>
         </svg>
       </button>
 

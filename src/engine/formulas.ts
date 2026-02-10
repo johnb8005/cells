@@ -2,6 +2,7 @@ import init, { Model, getTokens, MarkedToken } from '@ironcalc/wasm';
 import { store } from './store';
 import { parseCellKey } from './types';
 import { assetPath } from '../config';
+import { localeStore } from './localeStore';
 
 class FormulaEngine {
   private model: Model | null = null;
@@ -223,18 +224,29 @@ class FormulaEngine {
     if (typeof value === 'number') {
       // Apply number format if specified
       if (numberFormat === 'currency') {
-        return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+        return localeStore.formatCurrency(value);
       }
       if (numberFormat === 'percent') {
-        return new Intl.NumberFormat('en-US', { style: 'percent', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value / 100);
+        return localeStore.formatPercent(value);
       }
       if (numberFormat === 'decimal2') {
-        return value.toFixed(2);
+        return localeStore.formatNumber(value, { decimals: 2 });
+      }
+      // Check if format specifies decimal places (e.g., 'decimal:3')
+      if (numberFormat?.startsWith('decimal:')) {
+        const decimals = parseInt(numberFormat.split(':')[1], 10);
+        return localeStore.formatNumber(value, { decimals });
       }
       if (Number.isInteger(value)) {
-        return value.toString();
+        return localeStore.formatNumber(value, { decimals: 0 });
       }
-      return value.toFixed(2).replace(/\.?0+$/, '');
+      // Default: use locale decimal setting but trim trailing zeros
+      const formatted = localeStore.formatNumber(value);
+      // Remove trailing zeros after decimal point but keep locale formatting
+      return formatted.replace(/([,.])\d*?0+$/, (match) => {
+        const cleaned = match.replace(/0+$/, '');
+        return cleaned.length === 1 ? '' : cleaned;
+      });
     }
     return String(value);
   }

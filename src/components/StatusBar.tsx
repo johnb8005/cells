@@ -1,18 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './StatusBar.css';
+import { localeStore } from '../engine/localeStore';
 
 // Version is injected at build time via src/version.ts
 import { APP_VERSION } from '../version';
 const VERSION = APP_VERSION;
 
-const LOCALE_STORAGE_KEY = 'eurosheets-locale';
-
 const AVAILABLE_LOCALES = [
   { code: 'en-US', label: 'English (US)', region: 'US' },
   { code: 'en-GB', label: 'English (UK)', region: 'GB' },
   { code: 'de-DE', label: 'Deutsch', region: 'DE' },
+  { code: 'de-CH', label: 'Deutsch (CH)', region: 'CH' },
   { code: 'fr-FR', label: 'Français', region: 'FR' },
+  { code: 'fr-CH', label: 'Français (CH)', region: 'CH' },
   { code: 'es-ES', label: 'Español', region: 'ES' },
   { code: 'it-IT', label: 'Italiano', region: 'IT' },
   { code: 'pt-BR', label: 'Português (BR)', region: 'BR' },
@@ -24,11 +25,15 @@ const AVAILABLE_LOCALES = [
 
 export function StatusBar() {
   const [showDropdown, setShowDropdown] = useState(false);
-  const [selectedLocale, setSelectedLocale] = useState(() => {
-    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
-    return saved || navigator.language || 'en-US';
-  });
+  const [selectedLocale, setSelectedLocale] = useState(localeStore.getLocale());
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Subscribe to locale changes
+  useEffect(() => {
+    return localeStore.subscribe(() => {
+      setSelectedLocale(localeStore.getLocale());
+    });
+  }, []);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -44,8 +49,7 @@ export function StatusBar() {
   }, [showDropdown]);
 
   const handleLocaleChange = (code: string) => {
-    setSelectedLocale(code);
-    localStorage.setItem(LOCALE_STORAGE_KEY, code);
+    localeStore.setLocale(code);
     setShowDropdown(false);
   };
 
@@ -60,8 +64,25 @@ export function StatusBar() {
     }
   };
 
+  // Get currency symbol for a locale
+  const getCurrencySymbol = (localeCode: string) => {
+    const currencies: Record<string, string> = {
+      'en-US': 'USD', 'en-GB': 'GBP', 'de-DE': 'EUR', 'de-CH': 'CHF',
+      'fr-FR': 'EUR', 'fr-CH': 'CHF', 'es-ES': 'EUR', 'it-IT': 'EUR',
+      'pt-BR': 'BRL', 'nl-NL': 'EUR', 'ja-JP': 'JPY', 'zh-CN': 'CNY', 'ko-KR': 'KRW',
+    };
+    const currency = currencies[localeCode] || 'USD';
+    try {
+      return new Intl.NumberFormat(localeCode, { style: 'currency', currency })
+        .formatToParts(0)
+        .find(p => p.type === 'currency')?.value || currency;
+    } catch {
+      return currency;
+    }
+  };
+
   const regionName = getRegionName(selectedLocale);
-  const currentLocaleInfo = AVAILABLE_LOCALES.find(l => l.code === selectedLocale);
+  const currentCurrency = getCurrencySymbol(selectedLocale);
 
   return (
     <div className="status-bar">
@@ -82,7 +103,7 @@ export function StatusBar() {
                 onClick={() => handleLocaleChange(locale.code)}
               >
                 <span className="locale-label">{locale.label}</span>
-                <span className="locale-region">{getRegionName(locale.code)}</span>
+                <span className="locale-currency">{getCurrencySymbol(locale.code)}</span>
               </button>
             ))}
           </div>
