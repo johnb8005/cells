@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { store } from '../engine/store';
 import { selection } from '../engine/selection';
 import { cellAddressToString, FormulaReference } from '../engine/types';
-import { getFunctionSuggestions, extractFunctionAtCursor, findCurrentFunction, FunctionDef } from '../engine/functions';
+import { getFunctionSuggestions, extractFunctionAtCursor, findCurrentFunction, FunctionDef, getAllFunctions } from '../engine/functions';
 import { formulaEngine } from '../engine/formulas';
 import { FormulaAutocomplete, ParameterHint } from './FormulaAutocomplete';
+import { Check, X, ChevronDown, ChevronUp, FunctionSquare } from 'lucide-react';
 import './FormulaBar.css';
 
 interface FormulaBarProps {
@@ -14,6 +15,7 @@ interface FormulaBarProps {
   onValueChange: (value: string) => void;
   onCursorChange?: (position: number) => void;
   onCommit: () => void;
+  onCancel?: () => void;
   formulaRefs?: FormulaReference[];
 }
 
@@ -24,6 +26,7 @@ export function FormulaBar({
   onValueChange,
   onCursorChange,
   onCommit,
+  onCancel,
   formulaRefs = [],
 }: FormulaBarProps) {
   const [, forceUpdate] = useState({});
@@ -42,10 +45,61 @@ export function FormulaBar({
   // Validation state
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  // Expand state for long formulas
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  // Function dropdown state
+  const [showFnDropdown, setShowFnDropdown] = useState(false);
+  const fnDropdownRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const unsub = selection.subscribe(() => forceUpdate({}));
     return unsub;
   }, []);
+
+  // Close function dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (fnDropdownRef.current && !fnDropdownRef.current.contains(e.target as Node)) {
+        setShowFnDropdown(false);
+      }
+    };
+    if (showFnDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showFnDropdown]);
+
+  // Handle cancel
+  const handleCancel = useCallback(() => {
+    setSuggestions([]);
+    setParamHint(null);
+    setIsExpanded(false);
+    if (onCancel) {
+      onCancel();
+    } else {
+      onCommit();
+    }
+  }, [onCancel, onCommit]);
+
+  // Insert function from dropdown
+  const handleInsertFunction = useCallback((fn: FunctionDef) => {
+    onStartEdit();
+    const newValue = `=${fn.name}(`;
+    onValueChange(newValue);
+    setShowFnDropdown(false);
+
+    // Focus input and position cursor
+    requestAnimationFrame(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        const pos = newValue.length;
+        inputRef.current.setSelectionRange(pos, pos);
+        setCursorPos(pos);
+        onCursorChange?.(pos);
+      }
+    });
+  }, [onStartEdit, onValueChange, onCursorChange]);
 
   // Validate formula in real-time
   useEffect(() => {
@@ -247,12 +301,12 @@ export function FormulaBar({
     }
 
     if (e.key === 'Enter') {
+      setIsExpanded(false);
       onCommit();
       e.preventDefault();
     } else if (e.key === 'Escape') {
-      setSuggestions([]);
-      setParamHint(null);
-      onCommit();
+      handleCancel();
+      e.preventDefault();
     }
   };
 
@@ -293,58 +347,142 @@ export function FormulaBar({
     return parts;
   };
 
+  // Get grouped functions for dropdown
+  const groupedFunctions = React.useMemo(() => {
+    const fns = getAllFunctions();
+    const grouped: Record<string, FunctionDef[]> = {};
+    for (const fn of fns) {
+      const cat = fn.category || 'Other';
+      if (!grouped[cat]) grouped[cat] = [];
+      grouped[cat].push(fn);
+    }
+    return grouped;
+  }, []);
+
   return (
-    <div className="formula-bar">
-      <div className={`formula-bar-address ${isEditing && isFormula ? 'formula-mode' : ''} ${validationError ? 'has-error' : ''}`}>
+    <div className={`formula-bar ${isExpanded ? 'expanded' : ''}`}>
+      {/* Name Box (cell address) */}
+      <div
+        className={`formula-bar-address ${isEditing && isFormula ? 'formula-mode' : ''} ${validationError ? 'has-error' : ''}`}
+        title="Name Box"
+      >
         {cellAddress}
       </div>
-      <div className={`formula-bar-fx ${isEditing && isFormula ? 'formula-mode' : ''} ${validationError ? 'has-error' : ''}`}>fx</div>
-      <div className={`formula-bar-input-wrapper ${validationError ? 'has-error' : ''}`} ref={wrapperRef}>
-        {/* Highlight layer for colored references */}
-        <div className="formula-bar-highlight">
-          {renderHighlightedFormula()}
+
+      <div className="formula-bar-separator" />
+
+      {/* fx button / function insert */}
+      <div style={{ position: 'relative' }} ref={fnDropdownRef}>
+        <div
+          className={`formula-bar-fx ${isEditing && isFormula ? 'formula-mode' : ''} ${validationError ? 'has-error' : ''}`}
+          onClick={() => setShowFnDropdown(!showFnDropdown)}
+          title="Insert Function"
+        >
+          <FunctionSquare size={16} />
         </div>
-        {/* Actual input */}
-        <input
-          ref={inputRef}
-          className={`formula-bar-input ${isFormula ? 'has-highlights' : ''}`}
-          value={displayValue}
-          onChange={(e) => {
-            onValueChange(e.target.value);
-            handleSelectionChange();
-          }}
-          onFocus={onStartEdit}
-          onKeyDown={handleKeyDown}
-          onKeyUp={handleSelectionChange}
-          onClick={handleSelectionChange}
-          onSelect={handleSelectionChange}
-          onBlur={handleBlur}
-        />
-        {/* Autocomplete dropdown */}
-        {suggestions.length > 0 && (
-          <FormulaAutocomplete
-            suggestions={suggestions}
-            selectedIndex={selectedIndex}
-            onSelect={handleSelectFunction}
-            onNavigate={(delta) => setSelectedIndex(prev => Math.max(0, Math.min(suggestions.length - 1, prev + delta)))}
-            position={{ top: 32, left: 0 }}
-          />
-        )}
-        {/* Parameter hints */}
-        {paramHint && suggestions.length === 0 && !validationError && (
-          <ParameterHint
-            fn={paramHint.fn}
-            paramIndex={paramHint.paramIndex}
-            position={{ top: 32, left: 0 }}
-          />
-        )}
-        {/* Validation error tooltip */}
-        {validationError && (
-          <div className="formula-validation-error" style={{ top: 32, left: 0 }}>
-            <span className="error-icon">!</span>
-            <span className="error-message">{validationError}</span>
+        {showFnDropdown && (
+          <div className="formula-bar-fn-dropdown">
+            {Object.entries(groupedFunctions).map(([category, fns]) => (
+              <div key={category}>
+                <div className="formula-bar-fn-category">{category}</div>
+                {fns.slice(0, 5).map((fn) => (
+                  <div
+                    key={fn.name}
+                    className="formula-bar-fn-item"
+                    onClick={() => handleInsertFunction(fn)}
+                  >
+                    <span className="formula-bar-fn-name">{fn.name}</span>
+                    <span className="formula-bar-fn-desc">{fn.description}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
         )}
+      </div>
+
+      {/* Input wrapper with actions */}
+      <div className={`formula-bar-input-wrapper ${validationError ? 'has-error' : ''}`} ref={wrapperRef}>
+        <div className="formula-bar-input-container">
+          {/* Highlight layer for colored references */}
+          <div className="formula-bar-highlight">
+            {renderHighlightedFormula()}
+          </div>
+          {/* Actual input */}
+          <input
+            ref={inputRef}
+            className={`formula-bar-input ${isFormula ? 'has-highlights' : ''}`}
+            value={displayValue}
+            placeholder="Enter value or formula (start with =)"
+            onChange={(e) => {
+              onValueChange(e.target.value);
+              handleSelectionChange();
+            }}
+            onFocus={onStartEdit}
+            onKeyDown={handleKeyDown}
+            onKeyUp={handleSelectionChange}
+            onClick={handleSelectionChange}
+            onSelect={handleSelectionChange}
+            onBlur={handleBlur}
+          />
+          {/* Autocomplete dropdown */}
+          {suggestions.length > 0 && (
+            <FormulaAutocomplete
+              suggestions={suggestions}
+              selectedIndex={selectedIndex}
+              onSelect={handleSelectFunction}
+              onNavigate={(delta) => setSelectedIndex(prev => Math.max(0, Math.min(suggestions.length - 1, prev + delta)))}
+              position={{ top: 40, left: 0 }}
+            />
+          )}
+          {/* Parameter hints */}
+          {paramHint && suggestions.length === 0 && !validationError && (
+            <ParameterHint
+              fn={paramHint.fn}
+              paramIndex={paramHint.paramIndex}
+              position={{ top: 40, left: 0 }}
+            />
+          )}
+          {/* Validation error tooltip */}
+          {validationError && (
+            <div className="formula-validation-error" style={{ top: 40, left: 0 }}>
+              <span className="error-icon">!</span>
+              <span className="error-message">{validationError}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Action buttons */}
+        <div className="formula-bar-actions">
+          {isEditing && (
+            <>
+              <button
+                className="formula-bar-action-btn cancel"
+                onClick={handleCancel}
+                title="Cancel (Esc)"
+              >
+                <X size={16} />
+              </button>
+              <button
+                className="formula-bar-action-btn confirm"
+                onClick={() => { setIsExpanded(false); onCommit(); }}
+                title="Confirm (Enter)"
+              >
+                <Check size={16} />
+              </button>
+            </>
+          )}
+          {/* Expand/collapse button for long formulas */}
+          {(displayValue.length > 50 || isExpanded) && (
+            <button
+              className="formula-bar-action-btn expand"
+              onClick={() => setIsExpanded(!isExpanded)}
+              title={isExpanded ? 'Collapse' : 'Expand'}
+            >
+              {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

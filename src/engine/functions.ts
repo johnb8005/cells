@@ -940,6 +940,11 @@ export const FUNCTION_MAP = new Map<string, FunctionDef>(
   FUNCTIONS.map(f => [f.name, f])
 );
 
+// Get all available functions
+export function getAllFunctions(): FunctionDef[] {
+  return FUNCTIONS;
+}
+
 // Get function suggestions based on partial input
 export function getFunctionSuggestions(input: string, limit = 8): FunctionDef[] {
   const search = input.toUpperCase();
