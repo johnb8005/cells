@@ -90,12 +90,14 @@
   font-weight: 500;
 }
 
-.status-bar-locale-item .locale-region {
+.status-bar-locale-item .locale-currency {
   font-size: 11px;
   color: var(--text-tertiary);
+  font-weight: 600;
+  min-width: 24px;
+  text-align: right;
 }
 
-.status-bar-locale-item.selected .locale-region {
+.status-bar-locale-item.selected .locale-currency {
   color: var(--accent-primary);
-  opacity: 0.7;
 }
