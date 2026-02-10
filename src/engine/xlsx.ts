@@ -38,15 +38,19 @@ export async function exportToXlsx(filename: string = 'spreadsheet.xlsx'): Promi
 
     // Apply formatting
     if (cell.format) {
-      if (cell.format.bold || cell.format.italic || cell.format.underline || cell.format.textColor) {
-        wsCell.font = {
-          bold: cell.format.bold || false,
-          italic: cell.format.italic || false,
-          underline: cell.format.underline || false,
-          color: cell.format.textColor ? { argb: cell.format.textColor.replace('#', 'FF') } : undefined,
-        };
+      // Font styling
+      const fontProps: any = {};
+      if (cell.format.bold) fontProps.bold = true;
+      if (cell.format.italic) fontProps.italic = true;
+      if (cell.format.underline) fontProps.underline = true;
+      if (cell.format.textColor) fontProps.color = { argb: cell.format.textColor.replace('#', 'FF') };
+      if (cell.format.fontSize) fontProps.size = cell.format.fontSize;
+      if (cell.format.fontFamily) fontProps.name = cell.format.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+      if (Object.keys(fontProps).length > 0) {
+        wsCell.font = fontProps;
       }
 
+      // Background color
       if (cell.format.backgroundColor) {
         wsCell.fill = {
           type: 'pattern',
@@ -55,8 +59,12 @@ export async function exportToXlsx(filename: string = 'spreadsheet.xlsx'): Promi
         };
       }
 
-      if (cell.format.horizontalAlign) {
-        wsCell.alignment = { horizontal: cell.format.horizontalAlign };
+      // Alignment
+      const alignProps: any = {};
+      if (cell.format.horizontalAlign) alignProps.horizontal = cell.format.horizontalAlign;
+      if (cell.format.verticalAlign) alignProps.vertical = cell.format.verticalAlign;
+      if (Object.keys(alignProps).length > 0) {
+        wsCell.alignment = alignProps;
       }
     }
   });
@@ -65,6 +73,15 @@ export async function exportToXlsx(filename: string = 'spreadsheet.xlsx'): Promi
   for (let c = 0; c <= maxCol; c++) {
     const width = store.getColumnWidth(c);
     worksheet.getColumn(c + 1).width = Math.round(width / 7);
+  }
+
+  // Set row heights
+  for (let r = 0; r <= maxRow; r++) {
+    const height = store.getRowHeight(r);
+    // Only set if non-default (default is ~21)
+    if (height !== 21) {
+      worksheet.getRow(r + 1).height = height * 0.75; // Excel uses points
+    }
   }
 
   // Get charts and store config for re-import
@@ -127,28 +144,91 @@ export async function importFromXlsx(file: File): Promise<void> {
         store.clearAllCells();
         chartStore.clearCharts();
 
-        // Import cells
+        // Import column widths
+        worksheet.columns.forEach((col, index) => {
+          if (col.width && col.width > 0) {
+            store.setColumnWidth(index, Math.round(col.width * 7));
+          }
+        });
+
+        // Import cells with formatting
         worksheet.eachRow((row, rowNumber) => {
+          const r = rowNumber - 1; // Convert to 0-indexed
+
+          // Import row height
+          if (row.height && row.height > 0) {
+            store.setRowHeight(r, Math.round(row.height / 0.75));
+          }
+
           row.eachCell((cell, colNumber) => {
-            const r = rowNumber - 1; // Convert to 0-indexed
             const c = colNumber - 1;
 
+            // Handle value - check formula first
             let value: any;
+
+            // ExcelJS stores formula in cell.formula property
             if (cell.formula) {
               value = '=' + cell.formula;
             } else if (cell.value !== null && cell.value !== undefined) {
               // Handle different cell value types
-              if (typeof cell.value === 'object' && 'result' in cell.value) {
-                value = cell.value.result;
-              } else if (typeof cell.value === 'object' && 'richText' in cell.value) {
-                value = (cell.value as any).richText.map((r: any) => r.text).join('');
+              const cellValue = cell.value as any;
+
+              if (typeof cellValue === 'object') {
+                // Formula object with result
+                if ('formula' in cellValue) {
+                  value = '=' + cellValue.formula;
+                } else if ('result' in cellValue) {
+                  value = cellValue.result;
+                } else if ('richText' in cellValue) {
+                  value = cellValue.richText.map((rt: any) => rt.text).join('');
+                } else if ('text' in cellValue) {
+                  value = cellValue.text;
+                } else if (cellValue instanceof Date) {
+                  value = cellValue;
+                } else {
+                  value = String(cellValue);
+                }
               } else {
-                value = cell.value;
+                value = cellValue;
               }
             }
 
             if (value !== undefined && value !== null && value !== '') {
               store.setCell(r, c, value);
+            }
+
+            // Import formatting
+            const format: Record<string, any> = {};
+
+            // Font properties
+            if (cell.font) {
+              if (cell.font.bold) format.bold = true;
+              if (cell.font.italic) format.italic = true;
+              if (cell.font.underline) format.underline = true;
+              if (cell.font.size) format.fontSize = cell.font.size;
+              if (cell.font.name) format.fontFamily = cell.font.name + ', sans-serif';
+              if (cell.font.color?.argb) {
+                format.textColor = '#' + cell.font.color.argb.substring(2);
+              }
+            }
+
+            // Background color
+            if (cell.fill && (cell.fill as any).type === 'pattern') {
+              const fill = cell.fill as any;
+              if (fill.fgColor?.argb) {
+                format.backgroundColor = '#' + fill.fgColor.argb.substring(2);
+              }
+            }
+
+            // Alignment
+            if (cell.alignment) {
+              if (cell.alignment.horizontal) format.horizontalAlign = cell.alignment.horizontal;
+              if (cell.alignment.vertical) format.verticalAlign = cell.alignment.vertical;
+            }
+
+            // Apply formatting if any
+            if (Object.keys(format).length > 0) {
+              store.setCellFormat(r, c, format);
             }
           });
         });
