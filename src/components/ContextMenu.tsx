@@ -1,0 +1,172 @@
+import React, { useEffect, useRef } from 'react';
+import {
+  Plus,
+  Minus,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Trash2,
+  Copy,
+  Clipboard,
+  Scissors
+} from 'lucide-react';
+import './ContextMenu.css';
+
+export interface ContextMenuPosition {
+  x: number;
+  y: number;
+}
+
+export interface ContextMenuProps {
+  position: ContextMenuPosition;
+  row: number;
+  col: number;
+  onClose: () => void;
+  onInsertRowAbove: () => void;
+  onInsertRowBelow: () => void;
+  onDeleteRow: () => void;
+  onInsertColumnLeft: () => void;
+  onInsertColumnRight: () => void;
+  onDeleteColumn: () => void;
+  onCut?: () => void;
+  onCopy?: () => void;
+  onPaste?: () => void;
+  onClearContents?: () => void;
+}
+
+export function ContextMenu({
+  position,
+  row,
+  col,
+  onClose,
+  onInsertRowAbove,
+  onInsertRowBelow,
+  onDeleteRow,
+  onInsertColumnLeft,
+  onInsertColumnRight,
+  onDeleteColumn,
+  onCut,
+  onCopy,
+  onPaste,
+  onClearContents,
+}: ContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close on click outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
+
+  // Adjust position to keep menu in viewport
+  useEffect(() => {
+    if (menuRef.current) {
+      const rect = menuRef.current.getBoundingClientRect();
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+
+      if (rect.right > viewportWidth) {
+        menuRef.current.style.left = `${position.x - rect.width}px`;
+      }
+      if (rect.bottom > viewportHeight) {
+        menuRef.current.style.top = `${position.y - rect.height}px`;
+      }
+    }
+  }, [position]);
+
+  const handleAction = (action: () => void) => {
+    action();
+    onClose();
+  };
+
+  return (
+    <div
+      ref={menuRef}
+      className="context-menu"
+      style={{ left: position.x, top: position.y }}
+    >
+      {/* Clipboard actions */}
+      {onCut && (
+        <button className="context-menu-item" onClick={() => handleAction(onCut)}>
+          <Scissors size={16} />
+          <span>Cut</span>
+          <span className="shortcut">Ctrl+X</span>
+        </button>
+      )}
+      {onCopy && (
+        <button className="context-menu-item" onClick={() => handleAction(onCopy)}>
+          <Copy size={16} />
+          <span>Copy</span>
+          <span className="shortcut">Ctrl+C</span>
+        </button>
+      )}
+      {onPaste && (
+        <button className="context-menu-item" onClick={() => handleAction(onPaste)}>
+          <Clipboard size={16} />
+          <span>Paste</span>
+          <span className="shortcut">Ctrl+V</span>
+        </button>
+      )}
+
+      {(onCut || onCopy || onPaste) && <div className="context-menu-divider" />}
+
+      {/* Row actions */}
+      <button className="context-menu-item" onClick={() => handleAction(onInsertRowAbove)}>
+        <ArrowUp size={16} />
+        <span>Insert row above</span>
+      </button>
+      <button className="context-menu-item" onClick={() => handleAction(onInsertRowBelow)}>
+        <ArrowDown size={16} />
+        <span>Insert row below</span>
+      </button>
+      <button className="context-menu-item danger" onClick={() => handleAction(onDeleteRow)}>
+        <Minus size={16} />
+        <span>Delete row</span>
+      </button>
+
+      <div className="context-menu-divider" />
+
+      {/* Column actions */}
+      <button className="context-menu-item" onClick={() => handleAction(onInsertColumnLeft)}>
+        <ArrowLeft size={16} />
+        <span>Insert column left</span>
+      </button>
+      <button className="context-menu-item" onClick={() => handleAction(onInsertColumnRight)}>
+        <ArrowRight size={16} />
+        <span>Insert column right</span>
+      </button>
+      <button className="context-menu-item danger" onClick={() => handleAction(onDeleteColumn)}>
+        <Minus size={16} />
+        <span>Delete column</span>
+      </button>
+
+      {onClearContents && (
+        <>
+          <div className="context-menu-divider" />
+          <button className="context-menu-item" onClick={() => handleAction(onClearContents)}>
+            <Trash2 size={16} />
+            <span>Clear contents</span>
+            <span className="shortcut">Del</span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
