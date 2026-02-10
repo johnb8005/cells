@@ -1,0 +1,144 @@
+/* Theme CSS Variables */
+:root {
+  /* Background colors */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f8f9fa;
+  --bg-tertiary: #f1f3f4;
+  --bg-hover: #e8eaed;
+  --bg-active: #e8f0fe;
+  --bg-selected: #d2e3fc;
+
+  /* Surface colors (panels, modals, cards) */
+  --surface-primary: #ffffff;
+  --surface-elevated: #ffffff;
+
+  /* Text colors */
+  --text-primary: #202124;
+  --text-secondary: #5f6368;
+  --text-tertiary: #80868b;
+  --text-disabled: #bdc1c6;
+  --text-on-accent: #ffffff;
+
+  /* Border colors */
+  --border-primary: #dadce0;
+  --border-secondary: #e8eaed;
+  --border-light: #f1f3f4;
+
+  /* Accent colors */
+  --accent-primary: #1a73e8;
+  --accent-primary-hover: #1967d2;
+  --accent-secondary: #e8f0fe;
+  --accent-success: #34a853;
+  --accent-warning: #fbbc04;
+  --accent-error: #ea4335;
+
+  /* Grid colors */
+  --grid-bg: #ffffff;
+  --grid-line: #e2e2e2;
+  --grid-header-bg: #f8f9fa;
+  --grid-header-text: #5f6368;
+  --grid-cell-selected: rgba(26, 115, 232, 0.1);
+  --grid-cell-highlight: #e8f0fe;
+
+  /* Toolbar */
+  --toolbar-bg: #f8f9fa;
+  --toolbar-border: #e8eaed;
+  --toolbar-button-hover: #e8eaed;
+  --toolbar-button-active: #d2e3fc;
+
+  /* Formula bar */
+  --formula-bg: #ffffff;
+  --formula-border: #e8eaed;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.15);
+
+  /* Scrollbar */
+  --scrollbar-bg: #f1f3f4;
+  --scrollbar-thumb: #dadce0;
+  --scrollbar-thumb-hover: #bdc1c6;
+}
+
+/* Dark theme */
+[data-theme="dark"] {
+  /* Background colors */
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #252526;
+  --bg-tertiary: #2d2d2d;
+  --bg-hover: #3c3c3c;
+  --bg-active: #37373d;
+  --bg-selected: #094771;
+
+  /* Surface colors */
+  --surface-primary: #252526;
+  --surface-elevated: #2d2d2d;
+
+  /* Text colors */
+  --text-primary: #e4e4e4;
+  --text-secondary: #a0a0a0;
+  --text-tertiary: #808080;
+  --text-disabled: #5a5a5a;
+  --text-on-accent: #ffffff;
+
+  /* Border colors */
+  --border-primary: #404040;
+  --border-secondary: #333333;
+  --border-light: #2d2d2d;
+
+  /* Accent colors */
+  --accent-primary: #4dabf7;
+  --accent-primary-hover: #74c0fc;
+  --accent-secondary: #1c3a5e;
+  --accent-success: #51cf66;
+  --accent-warning: #fcc419;
+  --accent-error: #ff6b6b;
+
+  /* Grid colors */
+  --grid-bg: #1e1e1e;
+  --grid-line: #333333;
+  --grid-header-bg: #252526;
+  --grid-header-text: #a0a0a0;
+  --grid-cell-selected: rgba(77, 171, 247, 0.15);
+  --grid-cell-highlight: #1c3a5e;
+
+  /* Toolbar */
+  --toolbar-bg: #252526;
+  --toolbar-border: #333333;
+  --toolbar-button-hover: #3c3c3c;
+  --toolbar-button-active: #094771;
+
+  /* Formula bar */
+  --formula-bg: #1e1e1e;
+  --formula-border: #333333;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+  /* Scrollbar */
+  --scrollbar-bg: #2d2d2d;
+  --scrollbar-thumb: #4a4a4a;
+  --scrollbar-thumb-hover: #5a5a5a;
+}
+
+/* Custom scrollbar styling */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}

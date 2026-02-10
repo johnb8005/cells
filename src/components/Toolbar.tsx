@@ -7,7 +7,8 @@ import { featureFlags } from '../engine/features';
 import { exportToXlsx, importFromXlsx, exportToCsv, importFromCsv } from '../engine/xlsx';
 import { templates, Template } from '../templates';
 import { formulaEngine } from '../engine/formulas';
-import { BarChart2 } from 'lucide-react';
+import { BarChart2, Moon, Sun } from 'lucide-react';
+import { useTheme } from '../theme/useTheme';
 
 const styles = {
   toolbar: {
@@ -172,6 +173,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
   const [fontSizeMenuOpen, setFontSizeMenuOpen] = useState(false);
   const [fontFamilyMenuOpen, setFontFamilyMenuOpen] = useState(false);
   const [biEnabled, setBiEnabled] = useState(featureFlags.isBIEnabled());
+  const { isDark, toggleTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const borderMenuRef = useRef<HTMLDivElement>(null);
@@ -946,6 +948,24 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
           </button>
         </>
       )}
+
+      {/* Spacer to push theme toggle to right */}
+      <div style={{ flex: 1 }} />
+
+      {/* Theme Toggle */}
+      <button
+        style={{
+          ...styles.button,
+          background: hoveredBtn === 'theme' ? 'var(--toolbar-button-hover)' : 'transparent',
+          color: 'var(--text-primary)',
+        }}
+        onMouseEnter={() => setHoveredBtn('theme')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={toggleTheme}
+        title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      >
+        {isDark ? <Sun size={18} /> : <Moon size={18} />}
+      </button>
     </div>
   );
 }
