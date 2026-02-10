@@ -37,3 +37,51 @@ body {
   overflow: hidden;
   min-height: 0;
 }
+
+/* Print Styles */
+@media print {
+  /* Hide all UI chrome */
+  .toolbar,
+  .formula-bar,
+  .sheet-tabs,
+  .status-bar,
+  .welcome-modal,
+  .context-menu,
+  .formula-autocomplete {
+    display: none !important;
+  }
+
+  /* Reset body for printing */
+  html, body, #root {
+    height: auto;
+    overflow: visible;
+    background: white !important;
+  }
+
+  .app {
+    height: auto;
+    background: white !important;
+  }
+
+  .grid-wrapper {
+    overflow: visible;
+    height: auto;
+  }
+
+  /* Make canvas print nicely */
+  .canvas-grid-container {
+    overflow: visible;
+    height: auto !important;
+  }
+
+  .canvas-grid {
+    max-width: 100%;
+    height: auto !important;
+  }
+
+  /* Ensure good contrast for printing */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
