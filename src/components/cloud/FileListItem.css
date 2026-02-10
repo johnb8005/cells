@@ -1,0 +1,193 @@
+.file-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin: 0 -12px;
+  border-radius: 8px;
+  transition: background 0.1s ease;
+}
+
+.file-list-item:hover {
+  background: var(--bg-hover, #f1f3f4);
+}
+
+.file-list-item.current {
+  background: var(--accent-secondary, #e8f0fe);
+}
+
+.file-item-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--bg-secondary, #f8f9fa);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #217346;
+  flex-shrink: 0;
+}
+
+.file-list-item.current .file-item-icon {
+  background: rgba(33, 115, 70, 0.15);
+}
+
+.file-item-info {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.file-item-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #202124);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-tertiary, #80868b);
+}
+
+.file-current-badge {
+  padding: 1px 6px;
+  background: #217346;
+  color: white;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+/* Share Toggle */
+.file-share-toggle {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary, #80868b);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.file-share-toggle:hover {
+  background: var(--bg-tertiary, #e8eaed);
+  color: var(--text-primary, #202124);
+}
+
+.file-share-toggle.shared {
+  color: #217346;
+  background: rgba(33, 115, 70, 0.1);
+}
+
+.file-share-toggle.shared:hover {
+  background: rgba(33, 115, 70, 0.2);
+}
+
+/* Copy Link */
+.file-copy-link {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: none;
+  background: var(--bg-tertiary, #e8eaed);
+  color: var(--text-secondary, #5f6368);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.file-copy-link:hover {
+  background: var(--bg-hover, #dadce0);
+}
+
+.copied-text {
+  color: #217346;
+  font-weight: 500;
+}
+
+/* Menu */
+.file-menu-container {
+  position: relative;
+}
+
+.file-menu-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary, #80868b);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.file-menu-btn:hover {
+  background: var(--bg-tertiary, #e8eaed);
+  color: var(--text-primary, #202124);
+}
+
+.file-menu-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 99;
+}
+
+.file-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  background: var(--surface-elevated, #fff);
+  border: 1px solid var(--border-primary, #e0e0e0);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg, 0 4px 12px rgba(0, 0, 0, 0.15));
+  z-index: 100;
+  min-width: 120px;
+  overflow: hidden;
+}
+
+.file-menu-dropdown button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  color: var(--text-primary, #202124);
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.file-menu-dropdown button:hover {
+  background: var(--bg-hover, #f1f3f4);
+}
+
+.file-menu-dropdown button.danger {
+  color: var(--accent-error, #ea4335);
+}
+
+.file-menu-dropdown button.danger:hover {
+  background: rgba(234, 67, 53, 0.1);
+}

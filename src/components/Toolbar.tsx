@@ -8,8 +8,9 @@ import { exportToXlsx, importFromXlsx, exportToCsv, importFromCsv } from '../eng
 import { templates, Template } from '../templates';
 import { formulaEngine } from '../engine/formulas';
 import { localeStore } from '../engine/localeStore';
-import { BarChart2, Moon, Sun } from 'lucide-react';
+import { BarChart2, Moon, Sun, Cloud, User } from 'lucide-react';
 import { useTheme } from '../theme/useTheme';
+import { authStore, User as AuthUser } from '../auth/authStore';
 
 const styles = {
   toolbar: {
@@ -147,6 +148,9 @@ interface ToolbarProps {
   onToggleSidebar: () => void;
   sidebarOpen: boolean;
   onOpenCharts?: () => void;
+  onToggleCloud?: () => void;
+  cloudOpen?: boolean;
+  onShowLogin?: () => void;
 }
 
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 36, 48, 72];
@@ -163,8 +167,9 @@ const FONT_FAMILIES = [
   { value: 'Impact, sans-serif', label: 'Impact' },
 ];
 
-export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarProps) {
+export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts, onToggleCloud, cloudOpen, onShowLogin }: ToolbarProps) {
   const [textColor, setTextColor] = useState('#000000');
+  const [user, setUser] = useState<AuthUser | null>(authStore.getUser());
   const [bgColor, setBgColor] = useState('#ffff00');
   const [borderColor, setBorderColor] = useState('#000000');
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
@@ -188,6 +193,11 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
     return featureFlags.subscribe(() => {
       setBiEnabled(featureFlags.isBIEnabled());
     });
+  }, []);
+
+  // Subscribe to auth changes
+  useEffect(() => {
+    return authStore.subscribe(setUser);
   }, []);
 
   // Close menus when clicking outside (using mouseup to avoid race with button onClick)
@@ -980,8 +990,50 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         </>
       )}
 
-      {/* Spacer to push theme toggle to right */}
+      {/* Spacer to push right buttons */}
       <div style={{ flex: 1 }} />
+
+      {/* Cloud Storage Toggle */}
+      <button
+        style={{
+          ...styles.button,
+          background: cloudOpen || hoveredBtn === 'cloud' ? 'linear-gradient(135deg, #217346 0%, #1a5c38 100%)' : hoveredBtn === 'cloud' ? 'var(--toolbar-button-hover)' : 'transparent',
+          color: cloudOpen ? '#fff' : 'var(--text-primary)',
+          gap: '6px',
+          paddingLeft: '10px',
+          paddingRight: '12px',
+          fontWeight: 500,
+          fontSize: '13px',
+        }}
+        onMouseEnter={() => setHoveredBtn('cloud')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={onToggleCloud}
+        title="Cloud Storage"
+      >
+        <Cloud size={18} />
+        Cloud
+      </button>
+
+      {/* User Button */}
+      <button
+        style={{
+          ...styles.button,
+          background: hoveredBtn === 'user' ? 'var(--toolbar-button-hover)' : 'transparent',
+          color: 'var(--text-primary)',
+          gap: '6px',
+          paddingLeft: '10px',
+          paddingRight: '12px',
+        }}
+        onMouseEnter={() => setHoveredBtn('user')}
+        onMouseLeave={() => setHoveredBtn(null)}
+        onClick={user ? onToggleCloud : onShowLogin}
+        title={user ? user.username : 'Sign in'}
+      >
+        <User size={18} />
+        {user ? user.username : 'Sign in'}
+      </button>
+
+      <span style={styles.sep} />
 
       {/* Theme Toggle */}
       <button
