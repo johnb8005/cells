@@ -993,45 +993,99 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts, onToggleCl
       {/* Spacer to push right buttons */}
       <div style={{ flex: 1 }} />
 
+      <span style={styles.sep} />
+
       {/* Cloud Storage Toggle */}
       <button
         style={{
-          ...styles.button,
-          background: cloudOpen || hoveredBtn === 'cloud' ? 'linear-gradient(135deg, #217346 0%, #1a5c38 100%)' : hoveredBtn === 'cloud' ? 'var(--toolbar-button-hover)' : 'transparent',
-          color: cloudOpen ? '#fff' : 'var(--text-primary)',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           gap: '6px',
-          paddingLeft: '10px',
-          paddingRight: '12px',
+          padding: '6px 14px',
+          border: cloudOpen ? 'none' : '1px solid var(--border-primary)',
+          background: cloudOpen ? 'linear-gradient(135deg, #217346 0%, #1a5c38 100%)' : hoveredBtn === 'cloud' ? 'var(--bg-hover)' : 'var(--bg-primary)',
+          color: cloudOpen ? '#fff' : 'var(--text-primary)',
+          borderRadius: '20px',
+          cursor: 'pointer',
           fontWeight: 500,
           fontSize: '13px',
+          transition: 'all 0.15s ease',
+          boxShadow: cloudOpen ? '0 2px 8px rgba(33, 115, 70, 0.3)' : 'none',
         }}
         onMouseEnter={() => setHoveredBtn('cloud')}
         onMouseLeave={() => setHoveredBtn(null)}
         onClick={onToggleCloud}
         title="Cloud Storage"
       >
-        <Cloud size={18} />
+        <Cloud size={16} />
         Cloud
       </button>
 
-      {/* User Button */}
-      <button
-        style={{
-          ...styles.button,
-          background: hoveredBtn === 'user' ? 'var(--toolbar-button-hover)' : 'transparent',
-          color: 'var(--text-primary)',
-          gap: '6px',
-          paddingLeft: '10px',
-          paddingRight: '12px',
-        }}
-        onMouseEnter={() => setHoveredBtn('user')}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={user ? onToggleCloud : onShowLogin}
-        title={user ? user.username : 'Sign in'}
-      >
-        <User size={18} />
-        {user ? user.username : 'Sign in'}
-      </button>
+      {/* User Avatar/Button */}
+      {user ? (
+        <button
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '4px 4px 4px 12px',
+            border: '1px solid var(--border-primary)',
+            background: hoveredBtn === 'user' ? 'var(--bg-hover)' : 'var(--bg-primary)',
+            borderRadius: '20px',
+            cursor: 'pointer',
+            fontSize: '13px',
+            color: 'var(--text-primary)',
+            transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={() => setHoveredBtn('user')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={onToggleCloud}
+          title={user.username}
+        >
+          <span style={{ fontWeight: 500 }}>{user.username}</span>
+          <span style={{
+            width: '28px',
+            height: '28px',
+            borderRadius: '50%',
+            background: 'linear-gradient(135deg, #217346 0%, #1a5c38 100%)',
+            color: '#fff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '12px',
+            fontWeight: 600,
+            textTransform: 'uppercase',
+          }}>
+            {user.username.charAt(0)}
+          </span>
+        </button>
+      ) : (
+        <button
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            padding: '6px 14px',
+            border: '1px solid var(--border-primary)',
+            background: hoveredBtn === 'user' ? 'var(--bg-hover)' : 'var(--bg-primary)',
+            color: 'var(--text-primary)',
+            borderRadius: '20px',
+            cursor: 'pointer',
+            fontWeight: 500,
+            fontSize: '13px',
+            transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={() => setHoveredBtn('user')}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={onShowLogin}
+          title="Sign in"
+        >
+          <User size={16} />
+          Sign in
+        </button>
+      )}
 
       <span style={styles.sep} />
 
