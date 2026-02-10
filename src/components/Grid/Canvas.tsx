@@ -9,10 +9,32 @@ import {
   colToLetter,
   FormulaReference,
 } from '../../engine/types';
+import { themeStore } from '../../theme/themeStore';
 import './Canvas.css';
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 50;
+
+// Get CSS variable value from computed style
+function getCSSVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+// Get all theme colors at once for efficient canvas rendering
+function getThemeColors() {
+  return {
+    bgPrimary: getCSSVar('--bg-primary') || '#ffffff',
+    bgSecondary: getCSSVar('--bg-secondary') || '#f8f9fa',
+    gridLine: getCSSVar('--grid-line') || '#e2e2e2',
+    gridHeaderBg: getCSSVar('--grid-header-bg') || '#f8f9fa',
+    gridHeaderText: getCSSVar('--grid-header-text') || '#5f6368',
+    textPrimary: getCSSVar('--text-primary') || '#202124',
+    accentPrimary: getCSSVar('--accent-primary') || '#1a73e8',
+    accentSecondary: getCSSVar('--accent-secondary') || '#e8f0fe',
+    accentError: getCSSVar('--accent-error') || '#ea4335',
+    selectionBg: getCSSVar('--grid-cell-selected') || 'rgba(26, 115, 232, 0.15)',
+  };
+}
 
 interface CanvasGridProps {
   onCellEdit: (row: number, col: number) => void;
@@ -51,6 +73,15 @@ export function CanvasGrid({
   // Resize state
   const [resizing, setResizing] = useState<{ type: 'col' | 'row'; index: number; startPos: number; startSize: number } | null>(null);
   const [cursor, setCursor] = useState('default');
+
+  // Theme colors
+  const [themeColors, setThemeColors] = useState(getThemeColors);
+
+  // Subscribe to theme changes
+  useEffect(() => {
+    const updateColors = () => setThemeColors(getThemeColors());
+    return themeStore.subscribe(updateColors);
+  }, []);
 
   // Subscribe to store and selection changes
   useEffect(() => {
@@ -191,7 +222,7 @@ export function CanvasGrid({
     ctx.scale(dpr, dpr);
 
     // Clear
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = themeColors.bgPrimary;
     ctx.fillRect(0, 0, width, height);
 
     // Calculate visible range
@@ -246,12 +277,12 @@ export function CanvasGrid({
         }
         // Draw selection fill (light blue) for selected cells
         if (isSelected && !isActive) {
-          ctx.fillStyle = 'rgba(26, 115, 232, 0.15)';
+          ctx.fillStyle = themeColors.selectionBg;
           ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
         }
 
         // Default cell border (grid lines)
-        ctx.strokeStyle = '#e0e0e0';
+        ctx.strokeStyle = themeColors.gridLine;
         ctx.lineWidth = 1;
         ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth, cellHeight);
 
@@ -300,7 +331,7 @@ export function CanvasGrid({
 
           if (displayValue) {
             // Error values shown in red
-            ctx.fillStyle = isError ? '#d93025' : (cell.format?.textColor || '#000');
+            ctx.fillStyle = isError ? themeColors.accentError : (cell.format?.textColor || themeColors.textPrimary);
 
             let fontStyle = '';
             if (cell.format?.bold) fontStyle += 'bold ';
@@ -357,7 +388,7 @@ export function CanvasGrid({
     const selMaxCol = selRange ? Math.max(selRange.start.col, selRange.end.col) : -1;
 
     // Draw row headers
-    ctx.fillStyle = '#f8f9fa';
+    ctx.fillStyle = themeColors.gridHeaderBg;
     ctx.fillRect(0, HEADER_HEIGHT, HEADER_WIDTH, height - HEADER_HEIGHT);
     ctx.textAlign = 'center';
 
@@ -368,23 +399,23 @@ export function CanvasGrid({
 
       // Highlight header if row is selected
       if (isRowSelected) {
-        ctx.fillStyle = '#e8f0fe';
+        ctx.fillStyle = themeColors.accentSecondary;
         ctx.fillRect(0, rowY, HEADER_WIDTH, rowHeight);
       } else {
-        ctx.fillStyle = '#f8f9fa';
+        ctx.fillStyle = themeColors.gridHeaderBg;
         ctx.fillRect(0, rowY, HEADER_WIDTH, rowHeight);
       }
 
-      ctx.strokeStyle = '#e0e0e0';
+      ctx.strokeStyle = themeColors.gridLine;
       ctx.strokeRect(0.5, rowY + 0.5, HEADER_WIDTH, rowHeight);
 
-      ctx.fillStyle = isRowSelected ? '#1a73e8' : '#5f6368';
+      ctx.fillStyle = isRowSelected ? themeColors.accentPrimary : themeColors.gridHeaderText;
       ctx.font = isRowSelected ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}` : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
       ctx.fillText(String(row + 1), HEADER_WIDTH / 2, rowY + rowHeight / 2);
     }
 
     // Draw column headers
-    ctx.fillStyle = '#f8f9fa';
+    ctx.fillStyle = themeColors.gridHeaderBg;
     ctx.fillRect(HEADER_WIDTH, 0, width - HEADER_WIDTH, HEADER_HEIGHT);
 
     for (let col = startCol; col <= endCol; col++) {
@@ -394,17 +425,17 @@ export function CanvasGrid({
 
       // Highlight header if column is selected
       if (isColSelected) {
-        ctx.fillStyle = '#e8f0fe';
+        ctx.fillStyle = themeColors.accentSecondary;
         ctx.fillRect(colX, 0, colWidth, HEADER_HEIGHT);
       } else {
-        ctx.fillStyle = '#f8f9fa';
+        ctx.fillStyle = themeColors.gridHeaderBg;
         ctx.fillRect(colX, 0, colWidth, HEADER_HEIGHT);
       }
 
-      ctx.strokeStyle = '#e0e0e0';
+      ctx.strokeStyle = themeColors.gridLine;
       ctx.strokeRect(colX + 0.5, 0.5, colWidth, HEADER_HEIGHT);
 
-      ctx.fillStyle = isColSelected ? '#1a73e8' : '#5f6368';
+      ctx.fillStyle = isColSelected ? themeColors.accentPrimary : themeColors.gridHeaderText;
       ctx.font = isColSelected ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}` : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
       ctx.fillText(colToLetter(col), colX + colWidth / 2, HEADER_HEIGHT / 2);
     }
@@ -413,9 +444,9 @@ export function CanvasGrid({
     ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
 
     // Draw header corner
-    ctx.fillStyle = '#f8f9fa';
+    ctx.fillStyle = themeColors.gridHeaderBg;
     ctx.fillRect(0, 0, HEADER_WIDTH, HEADER_HEIGHT);
-    ctx.strokeStyle = '#e0e0e0';
+    ctx.strokeStyle = themeColors.gridLine;
     ctx.strokeRect(0.5, 0.5, HEADER_WIDTH, HEADER_HEIGHT);
 
     // Draw active cell with white background (to stand out from selection)
@@ -424,10 +455,10 @@ export function CanvasGrid({
     const activeCellWidth = store.getColumnWidth(activeCell.col);
     const activeCellHeight = store.getRowHeight(activeCell.row);
 
-    // White background for active cell if it doesn't have a custom background
+    // Background for active cell if it doesn't have a custom background
     const activeCellData = store.getCell(activeCell.row, activeCell.col);
     if (!activeCellData?.format?.backgroundColor) {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = themeColors.bgPrimary;
       ctx.fillRect(activeCellX, activeCellY, activeCellWidth, activeCellHeight);
     }
 
@@ -440,7 +471,7 @@ export function CanvasGrid({
       const isActiveError = formulaEngine.isErrorValue(activeRawValue);
 
       if (displayValue) {
-        ctx.fillStyle = isActiveError ? '#d93025' : (activeCellData.format?.textColor || '#000');
+        ctx.fillStyle = isActiveError ? themeColors.accentError : (activeCellData.format?.textColor || themeColors.textPrimary);
         let fontStyle = '';
         if (activeCellData.format?.bold) fontStyle += 'bold ';
         if (activeCellData.format?.italic) fontStyle += 'italic ';
@@ -501,21 +532,21 @@ export function CanvasGrid({
       }
 
       // Selection border
-      ctx.strokeStyle = '#1a73e8';
+      ctx.strokeStyle = themeColors.accentPrimary;
       ctx.lineWidth = 2;
       ctx.strokeRect(selX + 1, selY + 1, selWidth - 2, selHeight - 2);
 
       // Fill handle (small blue square at bottom-right)
       const handleSize = 8;
-      ctx.fillStyle = '#1a73e8';
+      ctx.fillStyle = themeColors.accentPrimary;
       ctx.fillRect(
         selX + selWidth - handleSize / 2 - 1,
         selY + selHeight - handleSize / 2 - 1,
         handleSize,
         handleSize
       );
-      // White border on fill handle
-      ctx.strokeStyle = '#ffffff';
+      // Border on fill handle
+      ctx.strokeStyle = themeColors.bgPrimary;
       ctx.lineWidth = 1;
       ctx.strokeRect(
         selX + selWidth - handleSize / 2 - 1,
@@ -526,7 +557,7 @@ export function CanvasGrid({
     }
 
     // Draw active cell border (thicker, on top)
-    ctx.strokeStyle = '#1a73e8';
+    ctx.strokeStyle = themeColors.accentPrimary;
     ctx.lineWidth = 3;
     ctx.strokeRect(activeCellX + 0.5, activeCellY + 0.5, activeCellWidth - 1, activeCellHeight - 1);
 
@@ -583,24 +614,24 @@ export function CanvasGrid({
       }
 
       // Draw dashed border for live selection
-      ctx.strokeStyle = '#1a73e8';
+      ctx.strokeStyle = themeColors.accentPrimary;
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 3]);
       ctx.strokeRect(rangeX + 1, rangeY + 1, rangeWidth - 2, rangeHeight - 2);
       ctx.setLineDash([]);
 
       // Semi-transparent fill
-      ctx.fillStyle = 'rgba(26, 115, 232, 0.15)';
+      ctx.fillStyle = themeColors.selectionBg;
       ctx.fillRect(rangeX, rangeY, rangeWidth, rangeHeight);
     }
 
     // Draw formula mode indicator
     if (isEditingFormula) {
-      ctx.fillStyle = 'rgba(26, 115, 232, 0.1)';
+      ctx.fillStyle = themeColors.selectionBg;
       ctx.fillRect(0, 0, HEADER_WIDTH, height);
       ctx.fillRect(0, 0, width, HEADER_HEIGHT);
     }
-  }, [dimensions, scrollX, scrollY, getColX, getRowY, version, formulaRefs, formulaSelectingRange, isEditingFormula]);
+  }, [dimensions, scrollX, scrollY, getColX, getRowY, version, formulaRefs, formulaSelectingRange, isEditingFormula, themeColors]);
 
   // Redraw on any change
   useEffect(() => {

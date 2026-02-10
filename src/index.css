@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./theme/theme.css";
 
 * {
   box-sizing: border-box;
@@ -16,7 +17,9 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #fff;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  transition: background-color 0.2s, color 0.2s;
 }
 
 .app {
@@ -25,7 +28,7 @@ body {
   height: 100%;
   flex: 1;
   min-width: 0;
-  background: #fff;
+  background: var(--bg-primary);
 }
 
 .grid-wrapper {
