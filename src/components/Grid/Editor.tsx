@@ -201,8 +201,74 @@ export function CellEditor({
     history.endCapture(range);
   }, [row, col, value, autoCloseParens]);
 
+  // F4 toggle absolute/relative reference (A1 -> $A$1 -> A$1 -> $A1 -> A1)
+  const toggleAbsoluteReference = useCallback(() => {
+    if (!value.startsWith('=')) return;
+
+    const pos = localCursorPos;
+    // Match cell references including $ markers
+    const refRegex = /(\$?)([A-Z]+)(\$?)(\d+)/gi;
+    let match;
+    let foundRef: { start: number; end: number; col$: boolean; col: string; row$: boolean; row: string } | null = null;
+
+    while ((match = refRegex.exec(value)) !== null) {
+      // Check if cursor is within or immediately after this reference
+      if (pos >= match.index && pos <= match.index + match[0].length) {
+        foundRef = {
+          start: match.index,
+          end: match.index + match[0].length,
+          col$: match[1] === '$',
+          col: match[2],
+          row$: match[3] === '$',
+          row: match[4],
+        };
+        break;
+      }
+    }
+
+    if (!foundRef) return;
+
+    // Cycle through: relative -> both absolute -> row absolute -> col absolute -> relative
+    let newRef: string;
+    if (!foundRef.col$ && !foundRef.row$) {
+      // A1 -> $A$1
+      newRef = `$${foundRef.col}$${foundRef.row}`;
+    } else if (foundRef.col$ && foundRef.row$) {
+      // $A$1 -> A$1
+      newRef = `${foundRef.col}$${foundRef.row}`;
+    } else if (!foundRef.col$ && foundRef.row$) {
+      // A$1 -> $A1
+      newRef = `$${foundRef.col}${foundRef.row}`;
+    } else {
+      // $A1 -> A1
+      newRef = `${foundRef.col}${foundRef.row}`;
+    }
+
+    const newValue = value.substring(0, foundRef.start) + newRef + value.substring(foundRef.end);
+    onValueChange(newValue);
+
+    // Keep cursor at the end of the reference
+    const newCursorPos = foundRef.start + newRef.length;
+    setLocalCursorPos(newCursorPos);
+    if (onCursorChange) onCursorChange(newCursorPos);
+
+    // Update input cursor position after state update
+    setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.setSelectionRange(newCursorPos, newCursorPos);
+      }
+    }, 0);
+  }, [value, localCursorPos, onValueChange, onCursorChange]);
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      // F4 toggles absolute/relative reference
+      if (e.key === 'F4') {
+        e.preventDefault();
+        toggleAbsoluteReference();
+        return;
+      }
+
       // Handle autocomplete navigation
       if (suggestions.length > 0) {
         if (e.key === 'ArrowDown') {
@@ -246,7 +312,7 @@ export function CellEditor({
         }
       }
     },
-    [commitValue, onClose, suggestions, selectedIndex, handleSelectFunction, isSelectingRange, onCancelRangeSelect]
+    [commitValue, onClose, suggestions, selectedIndex, handleSelectFunction, isSelectingRange, onCancelRangeSelect, toggleAbsoluteReference]
   );
 
   const handlePaste = useCallback(
