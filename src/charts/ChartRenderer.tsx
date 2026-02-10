@@ -75,7 +75,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         return aggregated.map(d => ({
           name: String(d.key),
           value: d.value,
-        })).slice(0, 500);
+        })).slice(0, 5000);
       }
 
       const categoryCol = dataColumns.find(c => c.name === config.category);
@@ -92,7 +92,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
 
       return Array.from(dataMap.entries())
         .map(([name, value]) => ({ name, value }))
-        .slice(0, 500);
+        .slice(0, 5000);
     }
 
     if ((config.type === 'line' || config.type === 'bar' || config.type === 'area' || config.type === 'stacked-bar' || config.type === 'stacked-area') && config.yAxes && config.yAxes.length > 0) {
@@ -118,7 +118,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
           return dataPoint;
         })
         .filter(d => d.x !== null && d.x !== undefined)
-        .slice(0, 500);
+        .slice(0, 5000);
     }
 
     if (!config.xAxis || !config.yAxis) return [];
@@ -134,7 +134,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
       return aggregated.map(d => ({
         x: d.key,
         y: d.value,
-      })).slice(0, 500);
+      })).slice(0, 5000);
     }
 
     const xCol = dataColumns.find(c => c.name === config.xAxis);
@@ -148,7 +148,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         y: parseFloat(yCol.values[idx]) || 0,
       }))
       .filter(d => d.x !== null && d.x !== undefined && !isNaN(d.y))
-      .slice(0, 500);
+      .slice(0, 5000);
   };
 
   const data = prepareData();
@@ -401,6 +401,66 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
             {config.showLegend && <Legend />}
             <Scatter name={`${config.yAxis} vs ${config.xAxis}`} data={data} fill={colors[0]} />
           </ScatterChart>
+        );
+
+      case 'kpi-card':
+        // KPI card shows a single large metric value
+        const kpiValue = data.length > 0 ? (data[0].y ?? data[0].value ?? 0) : 0;
+        const kpiLabel = config.yAxis || config.value || 'Value';
+
+        // Calculate change if we have multiple data points
+        const prevValue = data.length > 1 ? (data[1].y ?? data[1].value ?? 0) : null;
+        const change = prevValue !== null ? ((kpiValue - prevValue) / Math.abs(prevValue || 1)) * 100 : null;
+
+        // Format the value
+        const formatValue = (val: number) => {
+          if (Math.abs(val) >= 1000000) return `${(val / 1000000).toFixed(1)}M`;
+          if (Math.abs(val) >= 1000) return `${(val / 1000).toFixed(1)}K`;
+          return val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+        };
+
+        return (
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100%',
+            padding: '20px',
+            textAlign: 'center',
+          }}>
+            <div style={{
+              fontSize: '48px',
+              fontWeight: 700,
+              color: colors[0],
+              lineHeight: 1.2,
+            }}>
+              {formatValue(kpiValue)}
+            </div>
+            <div style={{
+              fontSize: '14px',
+              color: '#666',
+              marginTop: '8px',
+              fontWeight: 500,
+            }}>
+              {kpiLabel}
+            </div>
+            {change !== null && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                marginTop: '12px',
+                fontSize: '13px',
+                fontWeight: 600,
+                color: change >= 0 ? '#34a853' : '#ea4335',
+              }}>
+                <span>{change >= 0 ? '↑' : '↓'}</span>
+                <span>{Math.abs(change).toFixed(1)}%</span>
+                <span style={{ color: '#999', fontWeight: 400 }}>vs previous</span>
+              </div>
+            )}
+          </div>
         );
 
       default:
