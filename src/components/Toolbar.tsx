@@ -16,8 +16,8 @@ const styles = {
     alignItems: 'center',
     gap: '4px',
     padding: '8px 16px',
-    background: 'linear-gradient(to bottom, #ffffff, #f8f9fa)',
-    borderBottom: '1px solid #e0e0e0',
+    background: 'var(--toolbar-bg)',
+    borderBottom: '1px solid var(--toolbar-border)',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     fontSize: '13px',
     minHeight: '44px',
@@ -26,7 +26,7 @@ const styles = {
   sep: {
     width: '1px',
     height: '24px',
-    background: '#dadce0',
+    background: 'var(--border-primary)',
     margin: '0 8px',
   } as React.CSSProperties,
   button: {
@@ -41,7 +41,7 @@ const styles = {
     borderRadius: '4px',
     cursor: 'pointer',
     fontSize: '14px',
-    color: '#444',
+    color: 'var(--text-primary)',
   } as React.CSSProperties,
   formatBtn: {
     width: '32px',
@@ -52,7 +52,7 @@ const styles = {
   btnGroup: {
     display: 'flex',
     alignItems: 'center',
-    background: '#f1f3f4',
+    background: 'var(--bg-tertiary)',
     borderRadius: '4px',
     padding: '2px',
     gap: '2px',
@@ -67,7 +67,7 @@ const styles = {
     borderRadius: '4px',
     cursor: 'pointer',
     fontSize: '13px',
-    color: '#444',
+    color: 'var(--text-primary)',
     position: 'relative' as const,
   } as React.CSSProperties,
   colorInput: {
@@ -85,7 +85,7 @@ const styles = {
     width: '16px',
     height: '16px',
     borderRadius: '3px',
-    border: '1px solid rgba(0, 0, 0, 0.2)',
+    border: '1px solid var(--border-primary)',
     flexShrink: 0,
   } as React.CSSProperties,
   menuContainer: {
@@ -101,7 +101,7 @@ const styles = {
     borderRadius: '4px',
     cursor: 'pointer',
     fontSize: '13px',
-    color: '#444',
+    color: 'var(--text-primary)',
     fontWeight: 500,
   } as React.CSSProperties,
   menuDropdown: {
@@ -109,9 +109,10 @@ const styles = {
     top: '100%',
     left: 0,
     marginTop: '4px',
-    background: '#fff',
+    background: 'var(--surface-elevated)',
     borderRadius: '8px',
-    boxShadow: '0 2px 10px rgba(0,0,0,0.15), 0 0 1px rgba(0,0,0,0.1)',
+    boxShadow: 'var(--shadow-lg)',
+    border: '1px solid var(--border-primary)',
     minWidth: '200px',
     padding: '8px 0',
     zIndex: 1000,
@@ -127,16 +128,16 @@ const styles = {
     textAlign: 'left' as const,
     cursor: 'pointer',
     fontSize: '13px',
-    color: '#202124',
+    color: 'var(--text-primary)',
   } as React.CSSProperties,
   menuItemShortcut: {
     marginLeft: 'auto',
-    color: '#5f6368',
+    color: 'var(--text-secondary)',
     fontSize: '12px',
   } as React.CSSProperties,
   menuDivider: {
     height: '1px',
-    background: '#e0e0e0',
+    background: 'var(--border-primary)',
     margin: '8px 0',
   } as React.CSSProperties,
 };
@@ -318,13 +319,13 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
 
   const btnStyle = (id: string): React.CSSProperties => ({
     ...styles.button,
-    background: hoveredBtn === id ? '#e8eaed' : 'transparent',
+    background: hoveredBtn === id ? 'var(--toolbar-button-hover)' : 'transparent',
   });
 
   const formatBtnStyle = (id: string): React.CSSProperties => ({
     ...styles.button,
     ...styles.formatBtn,
-    background: hoveredBtn === id ? '#e8eaed' : 'transparent',
+    background: hoveredBtn === id ? 'var(--toolbar-button-hover)' : 'transparent',
   });
 
   return (
@@ -333,7 +334,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
       <button
         style={{
           ...styles.button,
-          background: sidebarOpen || hoveredBtn === 'aiToggle' ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' : hoveredBtn === 'aiToggle' ? '#e8eaed' : 'transparent',
+          background: sidebarOpen || hoveredBtn === 'aiToggle' ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' : hoveredBtn === 'aiToggle' ? 'var(--toolbar-button-hover)' : 'transparent',
           color: sidebarOpen ? '#fff' : '#444',
           gap: '6px',
           paddingLeft: '10px',
@@ -359,7 +360,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         <button
           style={{
             ...styles.menuButton,
-            background: fileMenuOpen || hoveredBtn === 'fileMenu' ? '#e8eaed' : 'transparent',
+            background: fileMenuOpen || hoveredBtn === 'fileMenu' ? 'var(--toolbar-button-hover)' : 'transparent',
           }}
           onMouseEnter={() => setHoveredBtn('fileMenu')}
           onMouseLeave={() => setHoveredBtn(null)}
@@ -375,7 +376,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'new' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'new' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('new')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -390,7 +391,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <label
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'importXlsx' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'importXlsx' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('importXlsx')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -410,7 +411,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <label
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'importCsv' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'importCsv' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('importCsv')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -430,7 +431,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'exportXlsx' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'exportXlsx' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('exportXlsx')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -444,7 +445,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'exportCsv' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'exportCsv' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('exportCsv')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -464,7 +465,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         <button
           style={{
             ...styles.menuButton,
-            background: templatesMenuOpen || hoveredBtn === 'templatesMenu' ? '#e8eaed' : 'transparent',
+            background: templatesMenuOpen || hoveredBtn === 'templatesMenu' ? 'var(--toolbar-button-hover)' : 'transparent',
           }}
           onMouseEnter={() => setHoveredBtn('templatesMenu')}
           onMouseLeave={() => setHoveredBtn(null)}
@@ -482,7 +483,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
                 key={template.id}
                 style={{
                   ...styles.menuItem,
-                  background: hoveredMenuItem === `template-${template.id}` ? '#f1f3f4' : 'transparent',
+                  background: hoveredMenuItem === `template-${template.id}` ? 'var(--bg-hover)' : 'transparent',
                 }}
                 onMouseEnter={() => setHoveredMenuItem(`template-${template.id}`)}
                 onMouseLeave={() => setHoveredMenuItem(null)}
@@ -636,7 +637,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         <button
           style={{
             ...styles.menuButton,
-            background: fontSizeMenuOpen || hoveredBtn === 'fontSizeMenu' ? '#e8eaed' : 'transparent',
+            background: fontSizeMenuOpen || hoveredBtn === 'fontSizeMenu' ? 'var(--toolbar-button-hover)' : 'transparent',
             minWidth: '50px',
           }}
           onMouseEnter={() => setHoveredBtn('fontSizeMenu')}
@@ -656,7 +657,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
                 key={size}
                 style={{
                   ...styles.menuItem,
-                  background: hoveredMenuItem === `fontSize-${size}` ? '#f1f3f4' : 'transparent',
+                  background: hoveredMenuItem === `fontSize-${size}` ? 'var(--bg-hover)' : 'transparent',
                   fontWeight: getCell()?.format?.fontSize === size ? 600 : 400,
                 }}
                 onMouseEnter={() => setHoveredMenuItem(`fontSize-${size}`)}
@@ -678,7 +679,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         <button
           style={{
             ...styles.menuButton,
-            background: fontFamilyMenuOpen || hoveredBtn === 'fontFamilyMenu' ? '#e8eaed' : 'transparent',
+            background: fontFamilyMenuOpen || hoveredBtn === 'fontFamilyMenu' ? 'var(--toolbar-button-hover)' : 'transparent',
             maxWidth: '120px',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -701,7 +702,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
                 key={font.value}
                 style={{
                   ...styles.menuItem,
-                  background: hoveredMenuItem === `fontFamily-${font.label}` ? '#f1f3f4' : 'transparent',
+                  background: hoveredMenuItem === `fontFamily-${font.label}` ? 'var(--bg-hover)' : 'transparent',
                   fontFamily: font.value,
                   fontWeight: getCell()?.format?.fontFamily === font.value ? 600 : 400,
                 }}
@@ -724,7 +725,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
         <button
           style={{
             ...styles.button,
-            background: borderMenuOpen || hoveredBtn === 'borderMenu' ? '#e8eaed' : 'transparent',
+            background: borderMenuOpen || hoveredBtn === 'borderMenu' ? 'var(--toolbar-button-hover)' : 'transparent',
           }}
           onMouseEnter={() => setHoveredBtn('borderMenu')}
           onMouseLeave={() => setHoveredBtn(null)}
@@ -741,7 +742,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'borderAll' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'borderAll' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('borderAll')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -755,7 +756,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'borderOuter' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'borderOuter' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('borderOuter')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -769,7 +770,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'borderNone' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'borderNone' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('borderNone')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -784,7 +785,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'borderBottom' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'borderBottom' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('borderBottom')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -798,7 +799,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <button
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'borderTop' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'borderTop' ? 'var(--bg-hover)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredMenuItem('borderTop')}
               onMouseLeave={() => setHoveredMenuItem(null)}
@@ -813,7 +814,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
             <label
               style={{
                 ...styles.menuItem,
-                background: hoveredMenuItem === 'borderColor' ? '#f1f3f4' : 'transparent',
+                background: hoveredMenuItem === 'borderColor' ? 'var(--bg-hover)' : 'transparent',
                 position: 'relative',
                 cursor: 'pointer',
               }}
@@ -881,7 +882,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
       <label
         style={{
           ...styles.colorBtn,
-          background: hoveredBtn === 'textColor' ? '#e8eaed' : 'transparent',
+          background: hoveredBtn === 'textColor' ? 'var(--toolbar-button-hover)' : 'transparent',
         }}
         onMouseEnter={() => setHoveredBtn('textColor')}
         onMouseLeave={() => setHoveredBtn(null)}
@@ -905,7 +906,7 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
       <label
         style={{
           ...styles.colorBtn,
-          background: hoveredBtn === 'bgColor' ? '#e8eaed' : 'transparent',
+          background: hoveredBtn === 'bgColor' ? 'var(--toolbar-button-hover)' : 'transparent',
         }}
         onMouseEnter={() => setHoveredBtn('bgColor')}
         onMouseLeave={() => setHoveredBtn(null)}
@@ -934,8 +935,8 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts }: ToolbarP
           <button
             style={{
               ...styles.menuButton,
-              background: hoveredBtn === 'charts' ? '#e8eaed' : 'transparent',
-              color: '#1a73e8',
+              background: hoveredBtn === 'charts' ? 'var(--toolbar-button-hover)' : 'transparent',
+              color: 'var(--accent-primary)',
               fontWeight: 600,
             }}
             onMouseEnter={() => setHoveredBtn('charts')}
