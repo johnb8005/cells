@@ -204,13 +204,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.3);
   border: none;
   border-radius: 50%;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: all 0.15s ease;
   color: #fff;
   z-index: 10;
+  pointer-events: auto;
 }
 
 .docs-welcome-close:hover {
