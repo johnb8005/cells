@@ -164,9 +164,9 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
 
     // Initialize content
     useEffect(() => {
-      if (!initializedRef.current) {
+      if (!initializedRef.current && editorRef.current) {
         const stored = documentStore.getContent();
-        if (stored && editorRef.current) {
+        if (stored) {
           // Check if content is HTML or markdown
           if (stored.startsWith('<') || stored.includes('</')) {
             editorRef.current.innerHTML = stored;
@@ -176,8 +176,14 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
           setMarkdownContent(stored);
         }
         initializedRef.current = true;
-        onReady?.();
       }
+    }, []);
+
+    // Notify parent when ready (after useImperativeHandle has run)
+    useEffect(() => {
+      // Small delay to ensure useImperativeHandle has completed
+      const timer = setTimeout(() => onReady?.(), 10);
+      return () => clearTimeout(timer);
     }, [onReady]);
 
     // Execute a formatting command
