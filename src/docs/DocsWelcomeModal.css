@@ -1,0 +1,250 @@
+.docs-welcome-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: docs-fadeIn 0.2s ease-out;
+}
+
+@keyframes docs-fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes docs-slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.docs-welcome-modal {
+  background: var(--bg-primary);
+  border-radius: 16px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  max-width: 700px;
+  width: 90%;
+  max-height: 90vh;
+  overflow-y: auto;
+  position: relative;
+  animation: docs-slideUp 0.3s ease-out;
+}
+
+.docs-welcome-header {
+  text-align: center;
+  padding: 32px 32px 24px;
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  border-radius: 16px 16px 0 0;
+  color: #fff;
+}
+
+.docs-welcome-logo {
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: center;
+}
+
+.docs-welcome-logo svg {
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.2));
+}
+
+.docs-welcome-header h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.docs-welcome-subtitle {
+  margin: 0;
+  opacity: 0.9;
+  font-size: 16px;
+}
+
+.docs-welcome-body {
+  padding: 24px 32px;
+}
+
+.docs-welcome-body h2 {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.docs-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.docs-template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 16px;
+  background: var(--bg-secondary);
+  border: 2px solid var(--border-color);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.docs-template-card:hover {
+  border-color: #8b5cf6;
+  background: var(--bg-tertiary);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.15);
+}
+
+.docs-template-card:active {
+  transform: translateY(0);
+}
+
+.docs-template-icon {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+
+.docs-template-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.docs-template-description {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.docs-welcome-divider {
+  display: flex;
+  align-items: center;
+  margin: 24px 0;
+}
+
+.docs-welcome-divider::before,
+.docs-welcome-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-color);
+}
+
+.docs-welcome-divider span {
+  padding: 0 16px;
+  color: var(--text-tertiary);
+  font-size: 14px;
+}
+
+.docs-blank-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 24px;
+  background: var(--bg-primary);
+  border: 2px dashed var(--border-color);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.docs-blank-button:hover {
+  border-color: #8b5cf6;
+  color: #8b5cf6;
+  background: var(--bg-tertiary);
+}
+
+.docs-blank-button svg {
+  opacity: 0.7;
+}
+
+.docs-welcome-footer {
+  padding: 16px 32px 24px;
+  text-align: center;
+  border-top: 1px solid var(--border-color);
+}
+
+.docs-dont-show-button {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 8px 16px;
+  transition: color 0.15s ease;
+}
+
+.docs-dont-show-button:hover {
+  color: var(--text-secondary);
+}
+
+.docs-welcome-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  color: #fff;
+}
+
+.docs-welcome-close:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Responsive adjustments */
+@media (max-width: 480px) {
+  .docs-welcome-modal {
+    width: 95%;
+    margin: 16px;
+  }
+
+  .docs-welcome-header {
+    padding: 24px 20px 16px;
+  }
+
+  .docs-welcome-header h1 {
+    font-size: 22px;
+  }
+
+  .docs-welcome-body {
+    padding: 20px;
+  }
+
+  .docs-template-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .docs-template-card {
+    padding: 16px 12px;
+  }
+
+  .docs-template-icon {
+    font-size: 28px;
+  }
+}

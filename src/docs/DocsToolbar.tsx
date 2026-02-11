@@ -28,15 +28,17 @@ import { documentStore } from './documentStore';
 import { themeStore } from '../theme/themeStore';
 import { useTheme } from '../theme/useTheme';
 import { authStore } from '../auth/authStore';
+import { EditorCommands } from './DocumentEditor';
 import './DocsToolbar.css';
 
 interface DocsToolbarProps {
+  editorCommands?: EditorCommands | null;
   onToggleCloud?: () => void;
   cloudOpen?: boolean;
   onShowLogin?: () => void;
 }
 
-export function DocsToolbar({ onToggleCloud, cloudOpen, onShowLogin }: DocsToolbarProps) {
+export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLogin }: DocsToolbarProps) {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
@@ -235,6 +237,37 @@ export function DocsToolbar({ onToggleCloud, cloudOpen, onShowLogin }: DocsToolb
     themeStore.toggleTheme();
   };
 
+  // Insert menu handlers
+  const handleInsertTable = () => {
+    editorCommands?.insertTable();
+    setInsertMenuOpen(false);
+  };
+
+  const handleInsertImage = () => {
+    editorCommands?.insertImage();
+    setInsertMenuOpen(false);
+  };
+
+  const handleInsertLink = () => {
+    editorCommands?.insertLink();
+    setInsertMenuOpen(false);
+  };
+
+  const handleInsertHr = () => {
+    editorCommands?.insertHorizontalRule();
+    setInsertMenuOpen(false);
+  };
+
+  const handleInsertCodeBlock = () => {
+    editorCommands?.insertCodeBlock();
+    setInsertMenuOpen(false);
+  };
+
+  const handleInsertBlockquote = () => {
+    editorCommands?.toggleBlockquote();
+    setInsertMenuOpen(false);
+  };
+
   return (
     <div className="docs-toolbar">
       <div className="toolbar-left">
@@ -300,28 +333,28 @@ export function DocsToolbar({ onToggleCloud, cloudOpen, onShowLogin }: DocsToolb
           </button>
           {insertMenuOpen && (
             <div className="toolbar-dropdown">
-              <button onClick={() => setInsertMenuOpen(false)}>
+              <button onClick={handleInsertTable}>
                 <Table size={16} />
                 Table
               </button>
-              <button onClick={() => setInsertMenuOpen(false)}>
+              <button onClick={handleInsertImage}>
                 <Image size={16} />
                 Image
               </button>
-              <button onClick={() => setInsertMenuOpen(false)}>
+              <button onClick={handleInsertLink}>
                 <Link2 size={16} />
                 Link
               </button>
               <div className="dropdown-divider" />
-              <button onClick={() => setInsertMenuOpen(false)}>
+              <button onClick={handleInsertHr}>
                 <Minus size={16} />
                 Horizontal Rule
               </button>
-              <button onClick={() => setInsertMenuOpen(false)}>
+              <button onClick={handleInsertCodeBlock}>
                 <Code size={16} />
                 Code Block
               </button>
-              <button onClick={() => setInsertMenuOpen(false)}>
+              <button onClick={handleInsertBlockquote}>
                 <Quote size={16} />
                 Block Quote
               </button>
@@ -331,15 +364,47 @@ export function DocsToolbar({ onToggleCloud, cloudOpen, onShowLogin }: DocsToolb
       </div>
 
       <div className="toolbar-center">
+        {/* Undo/Redo */}
+        <div className="toolbar-group">
+          <button
+            className="toolbar-btn"
+            title="Undo (Ctrl+Z)"
+            onClick={() => editorCommands?.undo()}
+          >
+            <Undo2 size={18} />
+          </button>
+          <button
+            className="toolbar-btn"
+            title="Redo (Ctrl+Y)"
+            onClick={() => editorCommands?.redo()}
+          >
+            <Redo2 size={18} />
+          </button>
+        </div>
+
+        <div className="toolbar-separator" />
+
         {/* Formatting buttons */}
         <div className="toolbar-group">
-          <button className="toolbar-btn" title="Bold (Ctrl+B)">
+          <button
+            className="toolbar-btn"
+            title="Bold (Ctrl+B)"
+            onClick={() => editorCommands?.toggleBold()}
+          >
             <Bold size={18} />
           </button>
-          <button className="toolbar-btn" title="Italic (Ctrl+I)">
+          <button
+            className="toolbar-btn"
+            title="Italic (Ctrl+I)"
+            onClick={() => editorCommands?.toggleItalic()}
+          >
             <Italic size={18} />
           </button>
-          <button className="toolbar-btn" title="Strikethrough">
+          <button
+            className="toolbar-btn"
+            title="Strikethrough"
+            onClick={() => editorCommands?.toggleStrikethrough()}
+          >
             <Strikethrough size={18} />
           </button>
         </div>
@@ -347,13 +412,25 @@ export function DocsToolbar({ onToggleCloud, cloudOpen, onShowLogin }: DocsToolb
         <div className="toolbar-separator" />
 
         <div className="toolbar-group">
-          <button className="toolbar-btn" title="Bullet List">
+          <button
+            className="toolbar-btn"
+            title="Bullet List"
+            onClick={() => editorCommands?.toggleBulletList()}
+          >
             <List size={18} />
           </button>
-          <button className="toolbar-btn" title="Numbered List">
+          <button
+            className="toolbar-btn"
+            title="Numbered List"
+            onClick={() => editorCommands?.toggleOrderedList()}
+          >
             <ListOrdered size={18} />
           </button>
-          <button className="toolbar-btn" title="Task List">
+          <button
+            className="toolbar-btn"
+            title="Task List"
+            onClick={() => editorCommands?.toggleTaskList()}
+          >
             <CheckSquare size={18} />
           </button>
         </div>
@@ -361,13 +438,25 @@ export function DocsToolbar({ onToggleCloud, cloudOpen, onShowLogin }: DocsToolb
         <div className="toolbar-separator" />
 
         <div className="toolbar-group">
-          <button className="toolbar-btn" title="Block Quote">
+          <button
+            className="toolbar-btn"
+            title="Block Quote"
+            onClick={() => editorCommands?.toggleBlockquote()}
+          >
             <Quote size={18} />
           </button>
-          <button className="toolbar-btn" title="Code">
+          <button
+            className="toolbar-btn"
+            title="Code"
+            onClick={() => editorCommands?.toggleCode()}
+          >
             <Code size={18} />
           </button>
-          <button className="toolbar-btn" title="Link">
+          <button
+            className="toolbar-btn"
+            title="Link"
+            onClick={() => editorCommands?.insertLink()}
+          >
             <Link2 size={18} />
           </button>
         </div>

@@ -1,16 +1,35 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { DocsToolbar } from './DocsToolbar';
-import { DocumentEditor } from './DocumentEditor';
+import { DocumentEditor, EditorCommands } from './DocumentEditor';
 import { DocsStatusBar } from './DocsStatusBar';
+import { DocsWelcomeModal } from './DocsWelcomeModal';
 import { CloudSidebar } from '../components/cloud/CloudSidebar';
 import { LoginModal } from '../components/auth/LoginModal';
 import { documentStore } from './documentStore';
 import './DocsApp.css';
 
+const STORAGE_KEY = 'letters-hide-welcome';
+
 export function DocsApp() {
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [title, setTitle] = useState(documentStore.getTitle());
+  const [editorCommands, setEditorCommands] = useState<EditorCommands | null>(null);
+  const editorRef = useRef<EditorCommands>(null);
+
+  // Check if we should show welcome modal on mount
+  useEffect(() => {
+    const hideWelcome = localStorage.getItem(STORAGE_KEY);
+    const hasContent = documentStore.getContent().trim().length > 0;
+
+    // Show welcome modal if:
+    // 1. User hasn't opted out
+    // 2. Document is empty or has default content
+    if (!hideWelcome && !hasContent) {
+      setShowWelcomeModal(true);
+    }
+  }, []);
 
   useEffect(() => {
     return documentStore.subscribe(() => {
@@ -30,6 +49,22 @@ export function DocsApp() {
     window.location.href = newUrl;
   }, []);
 
+  const handleEditorReady = useCallback(() => {
+    if (editorRef.current) {
+      setEditorCommands(editorRef.current);
+    }
+  }, []);
+
+  const handleCloseWelcome = useCallback(() => {
+    setShowWelcomeModal(false);
+    // Reload to apply template content
+    window.location.reload();
+  }, []);
+
+  const handleDontShowAgain = useCallback(() => {
+    localStorage.setItem(STORAGE_KEY, 'true');
+  }, []);
+
   return (
     <div className="docs-app-container">
       <CloudSidebar
@@ -42,6 +77,7 @@ export function DocsApp() {
       />
       <div className="docs-app">
         <DocsToolbar
+          editorCommands={editorCommands}
           onToggleCloud={() => setCloudSidebarOpen(!cloudSidebarOpen)}
           cloudOpen={cloudSidebarOpen}
           onShowLogin={() => setShowLoginModal(true)}
@@ -55,11 +91,20 @@ export function DocsApp() {
             className="docs-title-input"
           />
         </div>
-        <DocumentEditor />
+        <DocumentEditor
+          ref={editorRef}
+          onReady={handleEditorReady}
+        />
         <DocsStatusBar />
       </div>
       {showLoginModal && (
         <LoginModal onClose={() => setShowLoginModal(false)} />
+      )}
+      {showWelcomeModal && (
+        <DocsWelcomeModal
+          onClose={handleCloseWelcome}
+          onDontShowAgain={handleDontShowAgain}
+        />
       )}
     </div>
   );
