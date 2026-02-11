@@ -83,9 +83,8 @@ export function Terms({ onNavigate }: TermsProps) {
         <section>
           <h2>5. Intellectual Property</h2>
           <p>
-            Desk is open source software released under the MIT License. You retain full ownership
-            of all content you create using the Service. We claim no rights to your documents,
-            spreadsheets, or any other user-generated content.
+            You retain full ownership of all content you create using the Service. We claim no
+            rights to your documents, spreadsheets, or any other user-generated content.
           </p>
         </section>
 

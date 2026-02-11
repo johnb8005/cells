@@ -49,7 +49,7 @@ export function Home({ onNavigate }: HomeProps) {
       <section className={`home-hero ${mounted ? 'mounted' : ''}`}>
         <div className="hero-badge">
           <span className="hero-badge-dot" />
-          Open Source & Privacy-First
+          Privacy-First
         </div>
         <h1>
           Your productivity.<br />
@@ -159,8 +159,8 @@ export function Home({ onNavigate }: HomeProps) {
             <div className="feature-icon">
               <Code size={24} />
             </div>
-            <h3>Open Source</h3>
-            <p>MIT licensed. Audit the code, self-host, or contribute to the project.</p>
+            <h3>Full Control</h3>
+            <p>Export your data anytime. No vendor lock-in, no data hostage situations.</p>
           </div>
         </div>
       </section>
