@@ -210,6 +210,7 @@
   cursor: pointer;
   transition: background 0.15s ease;
   color: #fff;
+  z-index: 10;
 }
 
 .docs-welcome-close:hover {
