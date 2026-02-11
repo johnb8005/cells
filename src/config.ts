@@ -10,9 +10,9 @@ function detectBasePath(): string {
   // Get the pathname and detect if we're in a subdirectory
   const pathname = window.location.pathname;
 
-  // If the path starts with /cells/, use that as base
-  if (pathname.startsWith('/cells/') || pathname === '/cells') {
-    return '/cells/';
+  // If the path starts with /desk/, use that as base (production deployment)
+  if (pathname.startsWith('/desk/') || pathname === '/desk') {
+    return '/desk/';
   }
 
   // Default to root for local development

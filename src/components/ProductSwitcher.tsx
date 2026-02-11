@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronUp, FileSpreadsheet, FileText } from 'lucide-react';
+import { BASE_PATH } from '../router/Router';
 import './ProductSwitcher.css';
 
 interface Product {
@@ -10,8 +11,8 @@ interface Product {
 }
 
 const PRODUCTS: Product[] = [
-  { id: 'cells', name: 'Cells', path: '/cells', icon: <FileSpreadsheet size={14} /> },
-  { id: 'letters', name: 'Letters', path: '/docs', icon: <FileText size={14} /> },
+  { id: 'cells', name: 'Cells', path: `${BASE_PATH}/cells`, icon: <FileSpreadsheet size={14} /> },
+  { id: 'letters', name: 'Letters', path: `${BASE_PATH}/docs`, icon: <FileText size={14} /> },
 ];
 
 interface ProductSwitcherProps {

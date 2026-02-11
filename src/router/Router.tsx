@@ -8,9 +8,23 @@ const DocsApp = lazy(() => import('../docs/DocsApp').then(m => ({ default: m.Doc
 
 type Route = 'home' | 'cells' | 'docs';
 
+// Detect base path for subdirectory deployments (e.g., /desk/)
+function getBasePath(): string {
+  const path = window.location.pathname;
+  // Check for known deployment paths
+  if (path.startsWith('/desk')) return '/desk';
+  if (path.startsWith('/cells') && !path.startsWith('/cells/')) return ''; // /cells is a route, not base
+  return '';
+}
+
+const BASE_PATH = getBasePath();
+
 function getRouteFromPath(path: string): Route {
-  if (path.startsWith('/cells')) return 'cells';
-  if (path.startsWith('/docs')) return 'docs';
+  // Remove base path prefix for route matching
+  const routePath = BASE_PATH ? path.replace(BASE_PATH, '') : path;
+
+  if (routePath.startsWith('/cells')) return 'cells';
+  if (routePath.startsWith('/docs')) return 'docs';
   return 'home';
 }
 
@@ -36,8 +50,9 @@ export function Router() {
   }, []);
 
   const navigate = (path: string) => {
-    window.history.pushState({}, '', path);
-    setRoute(getRouteFromPath(path));
+    const fullPath = BASE_PATH + path;
+    window.history.pushState({}, '', fullPath);
+    setRoute(getRouteFromPath(fullPath));
   };
 
   return (
@@ -48,3 +63,6 @@ export function Router() {
     </Suspense>
   );
 }
+
+// Export for use by other components (e.g., ProductSwitcher)
+export { BASE_PATH };

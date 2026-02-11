@@ -95,7 +95,7 @@ jobs:
           echo "=== Zip contents (should have dist/ prefix) ==="
           unzip -l dist.zip
           echo "=== Uploading to Nova Nexys ==="
-          RESPONSE=$(curl -s -w "\n%{http_code}" -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=cells' https://deploy.nexys.io/upload)
+          RESPONSE=$(curl -s -w "\n%{http_code}" -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=desk' https://deploy.nexys.io/upload)
           HTTP_CODE=$(echo "$RESPONSE" | tail -1)
           BODY=$(echo "$RESPONSE" | head -n -1)
           echo "Response: $BODY"
