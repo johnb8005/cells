@@ -30,6 +30,8 @@ import {
   AlignCenter,
   AlignRight,
   AlignJustify,
+  IndentIncrease,
+  IndentDecrease,
 } from 'lucide-react';
 import { documentStore } from './documentStore';
 import { themeStore } from '../theme/themeStore';
@@ -557,6 +559,26 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
             onClick={() => editorCommands?.alignJustify()}
           >
             <AlignJustify size={18} />
+          </button>
+        </div>
+
+        <div className="toolbar-separator" />
+
+        {/* Indentation */}
+        <div className="toolbar-group">
+          <button
+            className="toolbar-btn"
+            title="Decrease Indent (Shift+Tab)"
+            onClick={() => editorCommands?.outdent()}
+          >
+            <IndentDecrease size={18} />
+          </button>
+          <button
+            className="toolbar-btn"
+            title="Increase Indent (Tab)"
+            onClick={() => editorCommands?.indent()}
+          >
+            <IndentIncrease size={18} />
           </button>
         </div>
 

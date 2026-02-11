@@ -24,6 +24,10 @@ export interface EditorCommands {
   alignRight: () => void;
   alignJustify: () => void;
 
+  // Indentation
+  indent: () => void;
+  outdent: () => void;
+
   // Font controls
   setFontFamily: (font: string) => void;
   setFontSize: (size: string) => void;
@@ -263,6 +267,19 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
 
     // Keyboard shortcuts in WYSIWYG mode
     const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+      // Tab key for indentation
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          // Shift+Tab: outdent
+          execCommand('outdent');
+        } else {
+          // Tab: indent
+          execCommand('indent');
+        }
+        return;
+      }
+
       if (e.metaKey || e.ctrlKey) {
         switch (e.key.toLowerCase()) {
           case 'b':
@@ -324,6 +341,10 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
       alignCenter: () => execCommand('justifyCenter'),
       alignRight: () => execCommand('justifyRight'),
       alignJustify: () => execCommand('justifyFull'),
+
+      // Indentation
+      indent: () => execCommand('indent'),
+      outdent: () => execCommand('outdent'),
 
       // Font controls
       setFontFamily: (font: string) => execCommand('fontName', font),
