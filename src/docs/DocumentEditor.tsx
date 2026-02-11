@@ -19,6 +19,8 @@ export interface EditorCommands {
   undo: () => void;
   redo: () => void;
   setContent: (content: string) => void;
+  toggleSource: () => void;
+  isSourceView: () => boolean;
 }
 
 interface DocumentEditorProps {
@@ -89,8 +91,10 @@ function markdownToHtml(md: string): string {
 export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
   function DocumentEditor({ onContentChange, onReady }, ref) {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const previewRef = useRef<HTMLDivElement>(null);
     const [content, setContent] = useState(documentStore.getContent());
     const [preview, setPreview] = useState('');
+    const [showSource, setShowSource] = useState(false);
     const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] });
 
     // Update preview when content changes
@@ -177,54 +181,6 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
       }, 0);
     }, [content, updateContent]);
 
-    // Expose commands
-    useImperativeHandle(ref, () => ({
-      toggleBold: () => wrapSelection('**', '**', 'bold text'),
-      toggleItalic: () => wrapSelection('*', '*', 'italic text'),
-      toggleStrikethrough: () => wrapSelection('~~', '~~', 'strikethrough'),
-      toggleBulletList: () => insertAtLineStart('- '),
-      toggleOrderedList: () => insertAtLineStart('1. '),
-      toggleTaskList: () => insertAtLineStart('- [ ] '),
-      toggleBlockquote: () => insertAtLineStart('> '),
-      toggleCode: () => wrapSelection('`', '`', 'code'),
-      insertLink: () => {
-        const url = prompt('Enter URL:');
-        if (url) wrapSelection('[', `](${url})`, 'link text');
-      },
-      insertHorizontalRule: () => insertAtCursor('\n\n---\n\n'),
-      insertTable: () => insertAtCursor('\n\n| Header 1 | Header 2 | Header 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n\n'),
-      insertImage: () => {
-        const url = prompt('Enter image URL:');
-        if (url) {
-          const alt = prompt('Enter alt text:') || 'Image';
-          insertAtCursor(`![${alt}](${url})`);
-        }
-      },
-      insertCodeBlock: () => {
-        const lang = prompt('Enter language (optional):') || '';
-        insertAtCursor(`\n\n\`\`\`${lang}\ncode here\n\`\`\`\n\n`);
-      },
-      undo: () => {
-        if (historyRef.current.past.length > 0) {
-          const previous = historyRef.current.past.pop()!;
-          historyRef.current.future.push(content);
-          setContent(previous);
-          documentStore.setContent(previous);
-        }
-      },
-      redo: () => {
-        if (historyRef.current.future.length > 0) {
-          const next = historyRef.current.future.pop()!;
-          historyRef.current.past.push(content);
-          setContent(next);
-          documentStore.setContent(next);
-        }
-      },
-      setContent: (newContent: string) => {
-        updateContent(newContent, false);
-      },
-    }), [content, wrapSelection, insertAtLineStart, insertAtCursor, updateContent]);
-
     // Keyboard shortcuts
     const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.metaKey || e.ctrlKey) {
@@ -270,13 +226,70 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
       }
     }, [content, wrapSelection, insertAtCursor]);
 
+    // Toggle source view
+    const toggleSource = useCallback(() => {
+      setShowSource(prev => !prev);
+      if (!showSource) {
+        // Switching to source - focus textarea
+        setTimeout(() => textareaRef.current?.focus(), 0);
+      }
+    }, [showSource]);
+
+    // Expose toggleSource for toolbar
+    useImperativeHandle(ref, () => ({
+      toggleBold: () => wrapSelection('**', '**', 'bold text'),
+      toggleItalic: () => wrapSelection('*', '*', 'italic text'),
+      toggleStrikethrough: () => wrapSelection('~~', '~~', 'strikethrough'),
+      toggleBulletList: () => insertAtLineStart('- '),
+      toggleOrderedList: () => insertAtLineStart('1. '),
+      toggleTaskList: () => insertAtLineStart('- [ ] '),
+      toggleBlockquote: () => insertAtLineStart('> '),
+      toggleCode: () => wrapSelection('`', '`', 'code'),
+      insertLink: () => {
+        const url = prompt('Enter URL:');
+        if (url) wrapSelection('[', `](${url})`, 'link text');
+      },
+      insertHorizontalRule: () => insertAtCursor('\n\n---\n\n'),
+      insertTable: () => insertAtCursor('\n\n| Header 1 | Header 2 | Header 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n\n'),
+      insertImage: () => {
+        const url = prompt('Enter image URL:');
+        if (url) {
+          const alt = prompt('Enter alt text:') || 'Image';
+          insertAtCursor(`![${alt}](${url})`);
+        }
+      },
+      insertCodeBlock: () => {
+        const lang = prompt('Enter language (optional):') || '';
+        insertAtCursor(`\n\n\`\`\`${lang}\ncode here\n\`\`\`\n\n`);
+      },
+      undo: () => {
+        if (historyRef.current.past.length > 0) {
+          const previous = historyRef.current.past.pop()!;
+          historyRef.current.future.push(content);
+          setContent(previous);
+          documentStore.setContent(previous);
+        }
+      },
+      redo: () => {
+        if (historyRef.current.future.length > 0) {
+          const next = historyRef.current.future.pop()!;
+          historyRef.current.past.push(content);
+          setContent(next);
+          documentStore.setContent(next);
+        }
+      },
+      setContent: (newContent: string) => {
+        updateContent(newContent, false);
+      },
+      toggleSource,
+      isSourceView: () => showSource,
+    }), [content, wrapSelection, insertAtLineStart, insertAtCursor, updateContent, toggleSource, showSource]);
+
     return (
       <div className="document-editor-container">
-        <div className="document-editor-split">
-          <div className="editor-pane">
-            <div className="editor-pane-header">
-              <span>Markdown</span>
-            </div>
+        {showSource ? (
+          // Source mode - show markdown textarea
+          <div className="editor-source-mode">
             <textarea
               ref={textareaRef}
               className="markdown-textarea"
@@ -287,16 +300,14 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
               spellCheck
             />
           </div>
-          <div className="preview-pane">
-            <div className="editor-pane-header">
-              <span>Preview</span>
-            </div>
-            <div
-              className="markdown-preview"
-              dangerouslySetInnerHTML={{ __html: preview }}
-            />
-          </div>
-        </div>
+        ) : (
+          // Preview mode - WYSIWYG-like view
+          <div
+            ref={previewRef}
+            className="markdown-preview wysiwyg-mode"
+            dangerouslySetInnerHTML={{ __html: preview }}
+          />
+        )}
       </div>
     );
   }

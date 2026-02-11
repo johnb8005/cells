@@ -23,6 +23,8 @@ import {
   Sun,
   Cloud,
   User,
+  FileCode,
+  Eye,
 } from 'lucide-react';
 import { documentStore } from './documentStore';
 import { themeStore } from '../theme/themeStore';
@@ -41,6 +43,7 @@ interface DocsToolbarProps {
 export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLogin }: DocsToolbarProps) {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
+  const [isSourceView, setIsSourceView] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const insertMenuRef = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
@@ -235,6 +238,11 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
   const toggleTheme = () => {
     themeStore.toggleTheme();
+  };
+
+  const handleToggleSource = () => {
+    editorCommands?.toggleSource();
+    setIsSourceView(editorCommands?.isSourceView() ?? false);
   };
 
   // Insert menu handlers
@@ -463,6 +471,14 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
       </div>
 
       <div className="toolbar-right">
+        <button
+          className={`toolbar-btn source-btn ${isSourceView ? 'active' : ''}`}
+          onClick={handleToggleSource}
+          title={isSourceView ? 'Show Preview' : 'Show Markdown Source'}
+        >
+          {isSourceView ? <Eye size={18} /> : <FileCode size={18} />}
+        </button>
+
         <button
           className={`toolbar-btn cloud-btn ${cloudOpen ? 'active' : ''}`}
           onClick={onToggleCloud}
