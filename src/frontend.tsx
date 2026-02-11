@@ -7,21 +7,18 @@
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { Router } from "./router/Router";
 
-// Import all CSS files here to ensure they're bundled
+// Import only global CSS - component CSS is loaded with components
 import "./index.css";
-import "./components/Toolbar.css";
-import "./components/FormulaBar.css";
-import "./components/SheetTabs.css";
-import "./components/Grid/Canvas.css";
-import "./components/Grid/Editor.css";
-import "./components/WelcomeModal.css";
+import "./theme/theme.css";
+import "./router/Router.css";
+import "./router/Home.css";
 
 const elem = document.getElementById("root")!;
 const app = (
   <StrictMode>
-    <App />
+    <Router />
   </StrictMode>
 );
 

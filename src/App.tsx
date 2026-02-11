@@ -19,6 +19,14 @@ import { cloudStore } from './cloud/cloudStore';
 import { CloudFile } from './cloud/types';
 import { cellAddressToString, parseFormulaReferences, FormulaReference, colToLetter } from './engine/types';
 
+// CSS imports for Sheets app
+import './components/Toolbar.css';
+import './components/FormulaBar.css';
+import './components/SheetTabs.css';
+import './components/Grid/Canvas.css';
+import './components/Grid/Editor.css';
+import './components/WelcomeModal.css';
+
 const WELCOME_MODAL_KEY = 'eurosheets-welcome-dismissed';
 
 export function App() {

@@ -53,8 +53,8 @@ export function WelcomeModal({ onClose, onDontShowAgain }: WelcomeModalProps) {
               <rect x="320" y="288" width="96" height="64" fill="#fff"/>
             </svg>
           </div>
-          <h1>Welcome to EuroSheets</h1>
-          <p className="welcome-subtitle">Privacy-first spreadsheets for European businesses</p>
+          <h1>Welcome to Cells</h1>
+          <p className="welcome-subtitle">Privacy-first spreadsheets, cloud-independent</p>
         </div>
 
         <div className="welcome-modal-body">

@@ -1,0 +1,404 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  FileText,
+  Download,
+  Upload,
+  Plus,
+  ChevronDown,
+  Undo2,
+  Redo2,
+  Bold,
+  Italic,
+  Strikethrough,
+  List,
+  ListOrdered,
+  Quote,
+  Code,
+  Link2,
+  Image,
+  Table,
+  Minus,
+  CheckSquare,
+  Moon,
+  Sun,
+  Cloud,
+  User,
+} from 'lucide-react';
+import { documentStore } from './documentStore';
+import { themeStore } from '../theme/themeStore';
+import { useTheme } from '../theme/useTheme';
+import { authStore } from '../auth/authStore';
+import './DocsToolbar.css';
+
+interface DocsToolbarProps {
+  onToggleCloud?: () => void;
+  cloudOpen?: boolean;
+  onShowLogin?: () => void;
+}
+
+export function DocsToolbar({ onToggleCloud, cloudOpen, onShowLogin }: DocsToolbarProps) {
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [insertMenuOpen, setInsertMenuOpen] = useState(false);
+  const fileMenuRef = useRef<HTMLDivElement>(null);
+  const insertMenuRef = useRef<HTMLDivElement>(null);
+  const { resolvedTheme } = useTheme();
+  const [isLoggedIn, setIsLoggedIn] = useState(authStore.isLoggedIn());
+
+  // Subscribe to auth changes
+  useEffect(() => {
+    return authStore.subscribe(() => {
+      setIsLoggedIn(authStore.isLoggedIn());
+    });
+  }, []);
+
+  // Close menus on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) {
+        setFileMenuOpen(false);
+      }
+      if (insertMenuRef.current && !insertMenuRef.current.contains(e.target as Node)) {
+        setInsertMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleNewDocument = () => {
+    if (confirm('Create a new document? Any unsaved changes will be lost.')) {
+      documentStore.newDocument();
+      window.location.reload();
+    }
+    setFileMenuOpen(false);
+  };
+
+  const handleExportMarkdown = () => {
+    const markdown = documentStore.exportMarkdown();
+    const blob = new Blob([markdown], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${documentStore.getTitle()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setFileMenuOpen(false);
+  };
+
+  const handleExportHtml = () => {
+    const html = documentStore.exportHtml();
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${documentStore.getTitle()}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setFileMenuOpen(false);
+  };
+
+  const handleImport = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.md,.markdown,.txt';
+    input.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (file) {
+        const text = await file.text();
+        documentStore.setContent(text);
+        documentStore.setTitle(file.name.replace(/\.(md|markdown|txt)$/, ''));
+        window.location.reload();
+      }
+    };
+    input.click();
+    setFileMenuOpen(false);
+  };
+
+  const handleImportDocx = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.docx';
+    input.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (file) {
+        try {
+          // Dynamically import mammoth for DOCX conversion
+          const mammoth = await import('mammoth');
+          const arrayBuffer = await file.arrayBuffer();
+          // Convert to HTML first, then basic markdown conversion
+          const result = await mammoth.convertToHtml({ arrayBuffer });
+          // Basic HTML to Markdown conversion
+          let markdown = result.value
+            .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '# $1\n\n')
+            .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '## $1\n\n')
+            .replace(/<h3[^>]*>(.*?)<\/h3>/gi, '### $1\n\n')
+            .replace(/<h4[^>]*>(.*?)<\/h4>/gi, '#### $1\n\n')
+            .replace(/<strong[^>]*>(.*?)<\/strong>/gi, '**$1**')
+            .replace(/<b[^>]*>(.*?)<\/b>/gi, '**$1**')
+            .replace(/<em[^>]*>(.*?)<\/em>/gi, '*$1*')
+            .replace(/<i[^>]*>(.*?)<\/i>/gi, '*$1*')
+            .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, '[$2]($1)')
+            .replace(/<li[^>]*>(.*?)<\/li>/gi, '- $1\n')
+            .replace(/<ul[^>]*>|<\/ul>/gi, '\n')
+            .replace(/<ol[^>]*>|<\/ol>/gi, '\n')
+            .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<[^>]+>/g, '') // Remove remaining HTML tags
+            .replace(/&nbsp;/g, ' ')
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/\n{3,}/g, '\n\n') // Normalize multiple newlines
+            .trim();
+          documentStore.setContent(markdown);
+          documentStore.setTitle(file.name.replace(/\.docx$/, ''));
+          window.location.reload();
+        } catch (err) {
+          console.error('Failed to import DOCX:', err);
+          alert('Failed to import DOCX file. Please try again.');
+        }
+      }
+    };
+    input.click();
+    setFileMenuOpen(false);
+  };
+
+  const handleExportDocx = async () => {
+    try {
+      // Dynamically import docx library
+      const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await import('docx');
+
+      const content = documentStore.getContent();
+      const lines = content.split('\n');
+      const children: any[] = [];
+
+      for (const line of lines) {
+        if (line.startsWith('### ')) {
+          children.push(new Paragraph({
+            text: line.slice(4),
+            heading: HeadingLevel.HEADING_3,
+          }));
+        } else if (line.startsWith('## ')) {
+          children.push(new Paragraph({
+            text: line.slice(3),
+            heading: HeadingLevel.HEADING_2,
+          }));
+        } else if (line.startsWith('# ')) {
+          children.push(new Paragraph({
+            text: line.slice(2),
+            heading: HeadingLevel.HEADING_1,
+          }));
+        } else if (line.startsWith('- ')) {
+          children.push(new Paragraph({
+            text: line.slice(2),
+            bullet: { level: 0 },
+          }));
+        } else if (line.trim() === '') {
+          children.push(new Paragraph({ text: '' }));
+        } else {
+          // Handle basic markdown formatting
+          const text = line
+            .replace(/\*\*(.*?)\*\*/g, '$1') // Remove bold markers (basic)
+            .replace(/\*(.*?)\*/g, '$1')     // Remove italic markers
+            .replace(/~~(.*?)~~/g, '$1');    // Remove strikethrough markers
+
+          children.push(new Paragraph({
+            children: [new TextRun(text)],
+          }));
+        }
+      }
+
+      const doc = new Document({
+        sections: [{ children }],
+      });
+
+      const blob = await Packer.toBlob(doc);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${documentStore.getTitle()}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export DOCX:', err);
+      alert('Failed to export DOCX file. Please try again.');
+    }
+    setFileMenuOpen(false);
+  };
+
+  const handlePrint = () => {
+    window.print();
+    setFileMenuOpen(false);
+  };
+
+  const toggleTheme = () => {
+    themeStore.toggleTheme();
+  };
+
+  return (
+    <div className="docs-toolbar">
+      <div className="toolbar-left">
+        <div className="toolbar-logo">
+          <FileText size={20} />
+          <span>Letters</span>
+        </div>
+
+        {/* File Menu */}
+        <div className="toolbar-menu" ref={fileMenuRef}>
+          <button
+            className={`toolbar-menu-btn ${fileMenuOpen ? 'active' : ''}`}
+            onClick={() => setFileMenuOpen(!fileMenuOpen)}
+          >
+            File
+            <ChevronDown size={14} />
+          </button>
+          {fileMenuOpen && (
+            <div className="toolbar-dropdown">
+              <button onClick={handleNewDocument}>
+                <Plus size={16} />
+                New Document
+              </button>
+              <div className="dropdown-divider" />
+              <button onClick={handleImport}>
+                <Upload size={16} />
+                Import Markdown (.md, .txt)
+              </button>
+              <button onClick={handleImportDocx}>
+                <Upload size={16} />
+                Import Word (.docx)
+              </button>
+              <div className="dropdown-divider" />
+              <button onClick={handleExportMarkdown}>
+                <Download size={16} />
+                Export as Markdown
+              </button>
+              <button onClick={handleExportHtml}>
+                <Download size={16} />
+                Export as HTML
+              </button>
+              <button onClick={handleExportDocx}>
+                <Download size={16} />
+                Export as Word (.docx)
+              </button>
+              <div className="dropdown-divider" />
+              <button onClick={handlePrint}>
+                <FileText size={16} />
+                Print
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Insert Menu */}
+        <div className="toolbar-menu" ref={insertMenuRef}>
+          <button
+            className={`toolbar-menu-btn ${insertMenuOpen ? 'active' : ''}`}
+            onClick={() => setInsertMenuOpen(!insertMenuOpen)}
+          >
+            Insert
+            <ChevronDown size={14} />
+          </button>
+          {insertMenuOpen && (
+            <div className="toolbar-dropdown">
+              <button onClick={() => setInsertMenuOpen(false)}>
+                <Table size={16} />
+                Table
+              </button>
+              <button onClick={() => setInsertMenuOpen(false)}>
+                <Image size={16} />
+                Image
+              </button>
+              <button onClick={() => setInsertMenuOpen(false)}>
+                <Link2 size={16} />
+                Link
+              </button>
+              <div className="dropdown-divider" />
+              <button onClick={() => setInsertMenuOpen(false)}>
+                <Minus size={16} />
+                Horizontal Rule
+              </button>
+              <button onClick={() => setInsertMenuOpen(false)}>
+                <Code size={16} />
+                Code Block
+              </button>
+              <button onClick={() => setInsertMenuOpen(false)}>
+                <Quote size={16} />
+                Block Quote
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="toolbar-center">
+        {/* Formatting buttons */}
+        <div className="toolbar-group">
+          <button className="toolbar-btn" title="Bold (Ctrl+B)">
+            <Bold size={18} />
+          </button>
+          <button className="toolbar-btn" title="Italic (Ctrl+I)">
+            <Italic size={18} />
+          </button>
+          <button className="toolbar-btn" title="Strikethrough">
+            <Strikethrough size={18} />
+          </button>
+        </div>
+
+        <div className="toolbar-separator" />
+
+        <div className="toolbar-group">
+          <button className="toolbar-btn" title="Bullet List">
+            <List size={18} />
+          </button>
+          <button className="toolbar-btn" title="Numbered List">
+            <ListOrdered size={18} />
+          </button>
+          <button className="toolbar-btn" title="Task List">
+            <CheckSquare size={18} />
+          </button>
+        </div>
+
+        <div className="toolbar-separator" />
+
+        <div className="toolbar-group">
+          <button className="toolbar-btn" title="Block Quote">
+            <Quote size={18} />
+          </button>
+          <button className="toolbar-btn" title="Code">
+            <Code size={18} />
+          </button>
+          <button className="toolbar-btn" title="Link">
+            <Link2 size={18} />
+          </button>
+        </div>
+      </div>
+
+      <div className="toolbar-right">
+        <button
+          className={`toolbar-btn cloud-btn ${cloudOpen ? 'active' : ''}`}
+          onClick={onToggleCloud}
+          title="Cloud Storage"
+        >
+          <Cloud size={18} />
+        </button>
+
+        <button
+          className="toolbar-btn user-btn"
+          onClick={onShowLogin}
+          title={isLoggedIn ? 'Account' : 'Sign In'}
+        >
+          <User size={18} />
+          {isLoggedIn && <span className="user-indicator" />}
+        </button>
+
+        <button
+          className="toolbar-btn theme-btn"
+          onClick={toggleTheme}
+          title={`Switch to ${resolvedTheme === 'light' ? 'dark' : 'light'} mode`}
+        >
+          {resolvedTheme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+        </button>
+      </div>
+    </div>
+  );
+}

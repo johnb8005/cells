@@ -1,0 +1,73 @@
+.product-switcher {
+  position: relative;
+}
+
+.product-switcher-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.15s;
+}
+
+.product-switcher-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.product-switcher-btn .chevron {
+  transition: transform 0.2s;
+}
+
+.product-switcher-btn .chevron.open {
+  transform: rotate(180deg);
+}
+
+.product-switcher-dropdown {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  margin-bottom: 4px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  min-width: 140px;
+  padding: 4px;
+  z-index: 1000;
+}
+
+.product-switcher-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 6px;
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+.product-switcher-item:hover {
+  background: var(--bg-secondary);
+}
+
+.product-switcher-item.active {
+  background: var(--bg-tertiary);
+  color: var(--accent-primary);
+}
+
+.product-switcher-item svg {
+  flex-shrink: 0;
+}
