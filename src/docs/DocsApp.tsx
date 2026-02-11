@@ -21,12 +21,11 @@ export function DocsApp() {
   // Check if we should show welcome modal on mount
   useEffect(() => {
     const hideWelcome = localStorage.getItem(STORAGE_KEY);
-    const hasContent = documentStore.getContent().trim().length > 0;
 
     // Show welcome modal if:
     // 1. User hasn't opted out
-    // 2. Document is empty or has default content
-    if (!hideWelcome && !hasContent) {
+    // 2. Document is new/empty
+    if (!hideWelcome && documentStore.isNewDocument()) {
       setShowWelcomeModal(true);
     }
   }, []);

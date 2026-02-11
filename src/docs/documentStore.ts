@@ -6,7 +6,9 @@ function generateId(): string {
   return 'doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 }
 
-const DEFAULT_CONTENT = `# Welcome to Letters
+const DEFAULT_CONTENT = '';
+
+export const WELCOME_CONTENT = `# Welcome to Letters
 
 Start typing to create your document. This editor supports **Markdown** natively.
 
@@ -116,6 +118,12 @@ class DocumentStore {
 
   exportMarkdown(): string {
     return this.document.content;
+  }
+
+  isNewDocument(): boolean {
+    // Check if this is a fresh/empty document (no user content yet)
+    const content = this.document.content.trim();
+    return content === '' || content === WELCOME_CONTENT.trim();
   }
 
   exportHtml(): string {
