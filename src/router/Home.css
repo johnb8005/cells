@@ -1,7 +1,7 @@
 /* Home - Modern 2026 Design */
 
 .home {
-  min-height: 100vh;
+  height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
   background: var(--bg-primary);
