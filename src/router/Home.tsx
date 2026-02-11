@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileSpreadsheet, FileText, Moon, Sun, Github, Shield, Zap, Globe, Code, ArrowRight, Sparkles } from 'lucide-react';
+import { FileSpreadsheet, FileText, Moon, Sun, Shield, Zap, Globe, Code, ArrowRight, Sparkles } from 'lucide-react';
 import { themeStore } from '../theme/themeStore';
 import { useTheme } from '../theme/useTheme';
 import './Home.css';
@@ -39,9 +39,6 @@ export function Home({ onNavigate }: HomeProps) {
         <nav className="home-nav">
           <a href="#apps" className="home-nav-link">Apps</a>
           <a href="#features" className="home-nav-link">Features</a>
-          <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="home-nav-link">
-            <Github size={18} />
-          </a>
           <button className="home-theme-btn" onClick={toggleTheme} title="Toggle theme">
             {resolvedTheme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
           </button>
@@ -67,10 +64,6 @@ export function Home({ onNavigate }: HomeProps) {
             Get Started
             <ArrowRight size={18} />
           </button>
-          <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="btn-secondary">
-            <Github size={18} />
-            Star on GitHub
-          </a>
         </div>
       </section>
 
@@ -185,9 +178,9 @@ export function Home({ onNavigate }: HomeProps) {
             <p>Productivity without compromise.</p>
           </div>
           <div className="footer-links">
-            <a href="https://github.com" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="#apps">Apps</a>
             <a href="#features">Features</a>
+            <button className="footer-link-btn" onClick={() => onNavigate('/terms')}>Terms</button>
           </div>
         </div>
         <div className="footer-bottom">

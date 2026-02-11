@@ -1,12 +1,13 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Home } from './Home';
+import { Terms } from './Terms';
 import './Router.css';
 
 // Lazy load the apps for better performance
 const SheetsApp = lazy(() => import('../App').then(m => ({ default: m.App })));
 const DocsApp = lazy(() => import('../docs/DocsApp').then(m => ({ default: m.DocsApp })));
 
-type Route = 'home' | 'cells' | 'docs';
+type Route = 'home' | 'cells' | 'docs' | 'terms';
 
 // Detect base path for subdirectory deployments (e.g., /desk/)
 function getBasePath(): string {
@@ -25,6 +26,7 @@ function getRouteFromPath(path: string): Route {
 
   if (routePath.startsWith('/cells')) return 'cells';
   if (routePath.startsWith('/docs')) return 'docs';
+  if (routePath.startsWith('/terms')) return 'terms';
   return 'home';
 }
 
@@ -58,6 +60,7 @@ export function Router() {
   return (
     <Suspense fallback={<LoadingSpinner />}>
       {route === 'home' && <Home onNavigate={navigate} />}
+      {route === 'terms' && <Terms onNavigate={navigate} />}
       {route === 'cells' && <SheetsApp />}
       {route === 'docs' && <DocsApp />}
     </Suspense>

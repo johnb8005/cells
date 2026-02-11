@@ -1,0 +1,167 @@
+.terms-page {
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.terms-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 32px;
+  background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 50%, transparent);
+}
+
+.terms-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.terms-back:hover {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.terms-content {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 60px 32px 80px;
+}
+
+.terms-content h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin: 0 0 8px;
+  letter-spacing: -0.02em;
+}
+
+.terms-updated {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  margin: 0 0 48px;
+}
+
+.terms-content section {
+  margin-bottom: 32px;
+}
+
+.terms-content h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 12px;
+  color: var(--text-primary);
+}
+
+.terms-content p {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  margin: 0 0 12px;
+}
+
+.terms-content ul {
+  margin: 12px 0;
+  padding-left: 24px;
+}
+
+.terms-content li {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.terms-content li::marker {
+  color: var(--accent-primary);
+}
+
+.terms-footer {
+  padding: 40px 32px;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  text-align: center;
+}
+
+.terms-footer p {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  margin: 0;
+}
+
+/* Reuse logo styles from Home */
+.terms-page .home-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.terms-page .logo-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, var(--accent-primary) 0%, #8b5cf6 100%);
+  border-radius: 8px;
+  color: white;
+}
+
+.terms-page .home-theme-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.terms-page .home-theme-btn:hover {
+  color: var(--text-primary);
+  transform: scale(1.05);
+}
+
+@media (max-width: 768px) {
+  .terms-header {
+    padding: 12px 20px;
+  }
+
+  .terms-back span {
+    display: none;
+  }
+
+  .terms-back {
+    padding: 8px;
+  }
+
+  .terms-content {
+    padding: 40px 20px 60px;
+  }
+
+  .terms-content h1 {
+    font-size: 2rem;
+  }
+}
