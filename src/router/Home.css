@@ -19,12 +19,8 @@
   font-weight: 700;
 }
 
-.logo-euro {
+.logo-desk {
   color: var(--accent-primary);
-}
-
-.logo-suite {
-  color: var(--text-primary);
 }
 
 .home-header-actions {

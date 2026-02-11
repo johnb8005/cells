@@ -19,8 +19,7 @@ export function Home({ onNavigate }: HomeProps) {
     <div className="home">
       <header className="home-header">
         <div className="home-logo">
-          <span className="logo-euro">Euro</span>
-          <span className="logo-suite">Suite</span>
+          <span className="logo-desk">Desk</span>
         </div>
         <div className="home-header-actions">
           <a
