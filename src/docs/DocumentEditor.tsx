@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } from 'react';
+import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef, useCallback } from 'react';
 import { documentStore } from './documentStore';
 import './DocumentEditor.css';
 
@@ -26,285 +26,277 @@ interface DocumentEditorProps {
   onReady?: () => void;
 }
 
-// Dynamic import for Milkdown - only loads when component mounts
-async function loadMilkdown() {
-  const [
-    { Editor, rootCtx, defaultValueCtx, editorViewCtx, commandsCtx },
-    commonmarkModule,
-    { gfm },
-    { history, undoCommand, redoCommand },
-    { listener, listenerCtx },
-    { clipboard },
-    { nord },
-  ] = await Promise.all([
-    import('@milkdown/core'),
-    import('@milkdown/preset-commonmark'),
-    import('@milkdown/preset-gfm'),
-    import('@milkdown/plugin-history'),
-    import('@milkdown/plugin-listener'),
-    import('@milkdown/plugin-clipboard'),
-    import('@milkdown/theme-nord'),
-  ]);
+// Simple markdown to HTML converter
+function markdownToHtml(md: string): string {
+  let html = md
+    // Escape HTML
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    // Headers
+    .replace(/^#### (.*$)/gim, '<h4>$1</h4>')
+    .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+    .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+    .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+    // Bold & Italic
+    .replace(/\*\*\*(.*?)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/~~(.*?)~~/g, '<del>$1</del>')
+    // Code
+    .replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code class="language-$1">$2</code></pre>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    // Links & Images
+    .replace(/!\[(.*?)\]\((.*?)\)/g, '<img alt="$1" src="$2" />')
+    .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    // Lists
+    .replace(/^\s*- \[(x|X)\] (.*$)/gim, '<li class="task-done"><input type="checkbox" checked disabled /> $2</li>')
+    .replace(/^\s*- \[ \] (.*$)/gim, '<li class="task"><input type="checkbox" disabled /> $1</li>')
+    .replace(/^\s*[-*] (.*$)/gim, '<li>$1</li>')
+    .replace(/^\s*\d+\. (.*$)/gim, '<li class="ordered">$1</li>')
+    // Blockquotes
+    .replace(/^> (.*$)/gim, '<blockquote>$1</blockquote>')
+    // Horizontal rules
+    .replace(/^---$/gim, '<hr />')
+    .replace(/^\*\*\*$/gim, '<hr />')
+    // Tables
+    .replace(/^\|(.+)\|$/gim, (match, content) => {
+      const cells = content.split('|').map((c: string) => c.trim());
+      if (cells.every((c: string) => /^[-:]+$/.test(c))) {
+        return ''; // Skip separator row
+      }
+      const isHeader = content.includes('---');
+      const tag = isHeader ? 'th' : 'td';
+      return `<tr>${cells.map((c: string) => `<${tag}>${c}</${tag}>`).join('')}</tr>`;
+    })
+    // Paragraphs
+    .replace(/\n\n/g, '</p><p>')
+    .replace(/\n/g, '<br />');
 
-  const { commonmark, toggleStrongCommand, toggleEmphasisCommand, wrapInBlockquoteCommand,
-    toggleInlineCodeCommand, insertHrCommand } = commonmarkModule;
+  // Wrap consecutive list items
+  html = html.replace(/(<li>[\s\S]*?<\/li>)+/g, '<ul>$&</ul>');
+  html = html.replace(/(<li class="ordered">[\s\S]*?<\/li>)+/g, '<ol>$&</ol>');
+  html = html.replace(/(<li class="task(?:-done)?">[\s\S]*?<\/li>)+/g, '<ul class="task-list">$&</ul>');
 
-  return {
-    Editor, rootCtx, defaultValueCtx, editorViewCtx, commandsCtx,
-    commonmark, gfm, history, listener, listenerCtx, clipboard, nord,
-    toggleStrongCommand, toggleEmphasisCommand, wrapInBlockquoteCommand,
-    toggleInlineCodeCommand, insertHrCommand, undoCommand, redoCommand
-  };
+  // Wrap in paragraph if not already structured
+  if (!html.startsWith('<')) {
+    html = `<p>${html}</p>`;
+  }
+
+  return html;
 }
 
 export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
   function DocumentEditor({ onContentChange, onReady }, ref) {
-    const editorRef = useRef<HTMLDivElement>(null);
-    const editorInstanceRef = useRef<any>(null);
-    const commandsRef = useRef<any>(null);
-    const [isLoading, setIsLoading] = useState(true);
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const [content, setContent] = useState(documentStore.getContent());
+    const [preview, setPreview] = useState('');
+    const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] });
 
-    // Expose commands to parent
+    // Update preview when content changes
+    useEffect(() => {
+      setPreview(markdownToHtml(content));
+    }, [content]);
+
+    // Notify parent when ready
+    useEffect(() => {
+      onReady?.();
+    }, [onReady]);
+
+    const updateContent = useCallback((newContent: string, saveHistory = true) => {
+      if (saveHistory && content !== newContent) {
+        historyRef.current.past.push(content);
+        historyRef.current.future = [];
+        if (historyRef.current.past.length > 100) {
+          historyRef.current.past.shift();
+        }
+      }
+      setContent(newContent);
+      documentStore.setContent(newContent);
+      onContentChange?.(newContent);
+    }, [content, onContentChange]);
+
+    const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      updateContent(e.target.value);
+    }, [updateContent]);
+
+    // Helper to wrap selection
+    const wrapSelection = useCallback((before: string, after: string, placeholder = 'text') => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const selectedText = content.substring(start, end);
+      const textToInsert = selectedText || placeholder;
+      const newContent = content.substring(0, start) + before + textToInsert + after + content.substring(end);
+
+      updateContent(newContent);
+
+      // Set cursor position
+      setTimeout(() => {
+        textarea.focus();
+        const newStart = start + before.length;
+        const newEnd = newStart + textToInsert.length;
+        textarea.setSelectionRange(newStart, newEnd);
+      }, 0);
+    }, [content, updateContent]);
+
+    // Helper to insert at line start
+    const insertAtLineStart = useCallback((prefix: string) => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+
+      const start = textarea.selectionStart;
+      const lineStart = content.lastIndexOf('\n', start - 1) + 1;
+      const newContent = content.substring(0, lineStart) + prefix + content.substring(lineStart);
+
+      updateContent(newContent);
+
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(start + prefix.length, start + prefix.length);
+      }, 0);
+    }, [content, updateContent]);
+
+    // Helper to insert text at cursor
+    const insertAtCursor = useCallback((text: string) => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const newContent = content.substring(0, start) + text + content.substring(end);
+
+      updateContent(newContent);
+
+      setTimeout(() => {
+        textarea.focus();
+        const newPos = start + text.length;
+        textarea.setSelectionRange(newPos, newPos);
+      }, 0);
+    }, [content, updateContent]);
+
+    // Expose commands
     useImperativeHandle(ref, () => ({
-      toggleBold: () => {
-        if (commandsRef.current?.toggleStrongCommand) {
-          editorInstanceRef.current?.action((ctx: any) => {
-            const commands = ctx.get(commandsRef.current.commandsCtx);
-            commands.call(commandsRef.current.toggleStrongCommand.key);
-          });
-        }
-      },
-      toggleItalic: () => {
-        if (commandsRef.current?.toggleEmphasisCommand) {
-          editorInstanceRef.current?.action((ctx: any) => {
-            const commands = ctx.get(commandsRef.current.commandsCtx);
-            commands.call(commandsRef.current.toggleEmphasisCommand.key);
-          });
-        }
-      },
-      toggleStrikethrough: () => {
-        // GFM strikethrough - insert manually for now
-        insertMarkdownSyntax('~~', '~~');
-      },
-      toggleBulletList: () => {
-        insertAtLineStart('- ');
-      },
-      toggleOrderedList: () => {
-        insertAtLineStart('1. ');
-      },
-      toggleTaskList: () => {
-        insertAtLineStart('- [ ] ');
-      },
-      toggleBlockquote: () => {
-        if (commandsRef.current?.wrapInBlockquoteCommand) {
-          editorInstanceRef.current?.action((ctx: any) => {
-            const commands = ctx.get(commandsRef.current.commandsCtx);
-            commands.call(commandsRef.current.wrapInBlockquoteCommand.key);
-          });
-        } else {
-          insertAtLineStart('> ');
-        }
-      },
-      toggleCode: () => {
-        if (commandsRef.current?.toggleInlineCodeCommand) {
-          editorInstanceRef.current?.action((ctx: any) => {
-            const commands = ctx.get(commandsRef.current.commandsCtx);
-            commands.call(commandsRef.current.toggleInlineCodeCommand.key);
-          });
-        } else {
-          insertMarkdownSyntax('`', '`');
-        }
-      },
+      toggleBold: () => wrapSelection('**', '**', 'bold text'),
+      toggleItalic: () => wrapSelection('*', '*', 'italic text'),
+      toggleStrikethrough: () => wrapSelection('~~', '~~', 'strikethrough'),
+      toggleBulletList: () => insertAtLineStart('- '),
+      toggleOrderedList: () => insertAtLineStart('1. '),
+      toggleTaskList: () => insertAtLineStart('- [ ] '),
+      toggleBlockquote: () => insertAtLineStart('> '),
+      toggleCode: () => wrapSelection('`', '`', 'code'),
       insertLink: () => {
         const url = prompt('Enter URL:');
-        if (url) {
-          insertMarkdownSyntax('[', `](${url})`);
-        }
+        if (url) wrapSelection('[', `](${url})`, 'link text');
       },
-      insertHorizontalRule: () => {
-        if (commandsRef.current?.insertHrCommand) {
-          editorInstanceRef.current?.action((ctx: any) => {
-            const commands = ctx.get(commandsRef.current.commandsCtx);
-            commands.call(commandsRef.current.insertHrCommand.key);
-          });
-        } else {
-          insertText('\n\n---\n\n');
-        }
-      },
-      insertTable: () => {
-        insertText('\n\n| Header 1 | Header 2 | Header 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n| Cell 4   | Cell 5   | Cell 6   |\n\n');
-      },
+      insertHorizontalRule: () => insertAtCursor('\n\n---\n\n'),
+      insertTable: () => insertAtCursor('\n\n| Header 1 | Header 2 | Header 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n\n'),
       insertImage: () => {
         const url = prompt('Enter image URL:');
         if (url) {
-          const alt = prompt('Enter alt text (optional):') || 'Image';
-          insertText(`![${alt}](${url})`);
+          const alt = prompt('Enter alt text:') || 'Image';
+          insertAtCursor(`![${alt}](${url})`);
         }
       },
       insertCodeBlock: () => {
         const lang = prompt('Enter language (optional):') || '';
-        insertText(`\n\n\`\`\`${lang}\n\n\`\`\`\n`);
+        insertAtCursor(`\n\n\`\`\`${lang}\ncode here\n\`\`\`\n\n`);
       },
       undo: () => {
-        if (commandsRef.current?.undoCommand) {
-          editorInstanceRef.current?.action((ctx: any) => {
-            const commands = ctx.get(commandsRef.current.commandsCtx);
-            commands.call(commandsRef.current.undoCommand.key);
-          });
+        if (historyRef.current.past.length > 0) {
+          const previous = historyRef.current.past.pop()!;
+          historyRef.current.future.push(content);
+          setContent(previous);
+          documentStore.setContent(previous);
         }
       },
       redo: () => {
-        if (commandsRef.current?.redoCommand) {
-          editorInstanceRef.current?.action((ctx: any) => {
-            const commands = ctx.get(commandsRef.current.commandsCtx);
-            commands.call(commandsRef.current.redoCommand.key);
-          });
+        if (historyRef.current.future.length > 0) {
+          const next = historyRef.current.future.pop()!;
+          historyRef.current.past.push(content);
+          setContent(next);
+          documentStore.setContent(next);
         }
       },
-      setContent: (content: string) => {
-        editorInstanceRef.current?.action((ctx: any) => {
-          const view = ctx.get(commandsRef.current.editorViewCtx);
-          if (view) {
-            const { state } = view;
-            const { tr, schema } = state;
-            // Parse markdown content
-            const parser = ctx.get('parserCtx');
-            if (parser) {
-              const doc = parser(content);
-              const transaction = tr.replaceWith(0, state.doc.content.size, doc.content);
-              view.dispatch(transaction);
-            }
-          }
-        });
+      setContent: (newContent: string) => {
+        updateContent(newContent, false);
       },
-    }));
+    }), [content, wrapSelection, insertAtLineStart, insertAtCursor, updateContent]);
 
-    // Helper to insert text at cursor
-    const insertText = (text: string) => {
-      editorInstanceRef.current?.action((ctx: any) => {
-        const view = ctx.get(commandsRef.current?.editorViewCtx);
-        if (view) {
-          const { state, dispatch } = view;
-          const { tr, selection } = state;
-          dispatch(tr.insertText(text, selection.from));
-        }
-      });
-    };
-
-    // Helper to wrap selection with markdown syntax
-    const insertMarkdownSyntax = (before: string, after: string) => {
-      editorInstanceRef.current?.action((ctx: any) => {
-        const view = ctx.get(commandsRef.current?.editorViewCtx);
-        if (view) {
-          const { state, dispatch } = view;
-          const { tr, selection } = state;
-          const { from, to, empty } = selection;
-
-          if (empty) {
-            // No selection - insert placeholder
-            const placeholder = 'text';
-            dispatch(tr.insertText(`${before}${placeholder}${after}`, from));
-          } else {
-            // Wrap selection
-            const selectedText = state.doc.textBetween(from, to);
-            dispatch(tr.replaceWith(from, to, state.schema.text(`${before}${selectedText}${after}`)));
-          }
-        }
-      });
-    };
-
-    // Helper to insert at line start
-    const insertAtLineStart = (prefix: string) => {
-      editorInstanceRef.current?.action((ctx: any) => {
-        const view = ctx.get(commandsRef.current?.editorViewCtx);
-        if (view) {
-          const { state, dispatch } = view;
-          const { tr, selection } = state;
-          const { $from } = selection;
-          const lineStart = $from.start();
-          dispatch(tr.insertText(prefix, lineStart));
-        }
-      });
-    };
-
-    useEffect(() => {
-      if (!editorRef.current) return;
-
-      let mounted = true;
-
-      (async () => {
-        const modules = await loadMilkdown();
-        const {
-          Editor, rootCtx, defaultValueCtx, editorViewCtx, commandsCtx,
-          commonmark, gfm, history, listener, listenerCtx, clipboard, nord,
-          toggleStrongCommand, toggleEmphasisCommand, wrapInBlockquoteCommand,
-          toggleInlineCodeCommand, insertHrCommand, undoCommand, redoCommand
-        } = modules;
-
-        if (!mounted || !editorRef.current) return;
-
-        // Store commands context for later use
-        commandsRef.current = {
-          commandsCtx,
-          editorViewCtx,
-          toggleStrongCommand,
-          toggleEmphasisCommand,
-          wrapInBlockquoteCommand,
-          toggleInlineCodeCommand,
-          insertHrCommand,
-          undoCommand,
-          redoCommand,
-        };
-
-        const initialContent = documentStore.getContent();
-
-        const editor = await Editor.make()
-          .config((ctx) => {
-            ctx.set(rootCtx, editorRef.current!);
-            ctx.set(defaultValueCtx, initialContent);
-
-            // Set up listener for content changes
-            ctx.get(listenerCtx).markdownUpdated((ctx, markdown, prevMarkdown) => {
-              if (markdown !== prevMarkdown) {
-                documentStore.setContent(markdown);
-                onContentChange?.(markdown);
+    // Keyboard shortcuts
+    const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.metaKey || e.ctrlKey) {
+        switch (e.key.toLowerCase()) {
+          case 'b':
+            e.preventDefault();
+            wrapSelection('**', '**', 'bold text');
+            break;
+          case 'i':
+            e.preventDefault();
+            wrapSelection('*', '*', 'italic text');
+            break;
+          case 'k':
+            e.preventDefault();
+            const url = prompt('Enter URL:');
+            if (url) wrapSelection('[', `](${url})`, 'link text');
+            break;
+          case 'z':
+            if (e.shiftKey) {
+              e.preventDefault();
+              if (historyRef.current.future.length > 0) {
+                const next = historyRef.current.future.pop()!;
+                historyRef.current.past.push(content);
+                setContent(next);
+                documentStore.setContent(next);
               }
-            });
-          })
-          .config(nord)
-          .use(commonmark)
-          .use(gfm)
-          .use(history)
-          .use(listener)
-          .use(clipboard)
-          .create();
-
-        if (mounted) {
-          editorInstanceRef.current = editor;
-          setIsLoading(false);
-          onReady?.();
+            } else {
+              e.preventDefault();
+              if (historyRef.current.past.length > 0) {
+                const previous = historyRef.current.past.pop()!;
+                historyRef.current.future.push(content);
+                setContent(previous);
+                documentStore.setContent(previous);
+              }
+            }
+            break;
         }
-      })();
-
-      return () => {
-        mounted = false;
-        editorInstanceRef.current?.destroy();
-      };
-    }, []);
+      }
+      // Tab key - insert spaces
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        insertAtCursor('  ');
+      }
+    }, [content, wrapSelection, insertAtCursor]);
 
     return (
       <div className="document-editor-container">
-        {isLoading && (
-          <div className="editor-loading">
-            <div className="editor-loading-spinner" />
-            <span>Loading editor...</span>
+        <div className="document-editor-split">
+          <div className="editor-pane">
+            <div className="editor-pane-header">
+              <span>Markdown</span>
+            </div>
+            <textarea
+              ref={textareaRef}
+              className="markdown-textarea"
+              value={content}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder="Start writing your document in Markdown..."
+              spellCheck
+            />
           </div>
-        )}
-        <div
-          className="document-editor"
-          ref={editorRef}
-          style={{ opacity: isLoading ? 0 : 1 }}
-        />
+          <div className="preview-pane">
+            <div className="editor-pane-header">
+              <span>Preview</span>
+            </div>
+            <div
+              className="markdown-preview"
+              dangerouslySetInnerHTML={{ __html: preview }}
+            />
+          </div>
+        </div>
       </div>
     );
   }
