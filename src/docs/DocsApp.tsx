@@ -54,10 +54,12 @@ export function DocsApp() {
     }
   }, []);
 
-  const handleCloseWelcome = useCallback(() => {
+  const handleCloseWelcome = useCallback((shouldReload = false) => {
     setShowWelcomeModal(false);
-    // Reload to apply template content
-    window.location.reload();
+    // Only reload if template was selected (to apply content)
+    if (shouldReload) {
+      window.location.reload();
+    }
   }, []);
 
   const handleDontShowAgain = useCallback(() => {

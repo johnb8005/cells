@@ -5,7 +5,7 @@ import { documentStore } from './documentStore';
 import './DocsWelcomeModal.css';
 
 interface DocsWelcomeModalProps {
-  onClose: () => void;
+  onClose: (shouldReload?: boolean) => void;
   onDontShowAgain: () => void;
 }
 
@@ -15,7 +15,7 @@ export function DocsWelcomeModal({ onClose, onDontShowAgain }: DocsWelcomeModalP
     if (template.id !== 'blank') {
       documentStore.setTitle(template.name);
     }
-    onClose();
+    onClose(true); // Reload to apply template
   };
 
   const handleStartBlank = () => {
@@ -24,14 +24,18 @@ export function DocsWelcomeModal({ onClose, onDontShowAgain }: DocsWelcomeModalP
 
   const handleDontShowAgain = () => {
     onDontShowAgain();
-    onClose();
+    onClose(false); // Don't reload, just close
+  };
+
+  const handleClose = () => {
+    onClose(false); // Don't reload, just close
   };
 
   // Separate blank from other templates
   const templates = documentTemplates.filter(t => t.id !== 'blank');
 
   return (
-    <div className="docs-welcome-overlay" onClick={onClose}>
+    <div className="docs-welcome-overlay" onClick={handleClose}>
       <div className="docs-welcome-modal" onClick={(e) => e.stopPropagation()}>
         <div className="docs-welcome-header">
           <div className="docs-welcome-logo">
@@ -77,7 +81,7 @@ export function DocsWelcomeModal({ onClose, onDontShowAgain }: DocsWelcomeModalP
           </button>
         </div>
 
-        <button className="docs-welcome-close" onClick={onClose} aria-label="Close">
+        <button className="docs-welcome-close" onClick={handleClose} aria-label="Close">
           <X size={20} />
         </button>
       </div>
