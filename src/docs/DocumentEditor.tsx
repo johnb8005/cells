@@ -3,22 +3,47 @@ import { documentStore } from './documentStore';
 import './DocumentEditor.css';
 
 export interface EditorCommands {
+  // Text formatting
   toggleBold: () => void;
   toggleItalic: () => void;
+  toggleUnderline: () => void;
   toggleStrikethrough: () => void;
+
+  // Lists
   toggleBulletList: () => void;
   toggleOrderedList: () => void;
   toggleTaskList: () => void;
+
+  // Block formatting
   toggleBlockquote: () => void;
   toggleCode: () => void;
+
+  // Alignment
+  alignLeft: () => void;
+  alignCenter: () => void;
+  alignRight: () => void;
+  alignJustify: () => void;
+
+  // Font controls
+  setFontFamily: (font: string) => void;
+  setFontSize: (size: string) => void;
+
+  // Insert
   insertLink: () => void;
   insertHorizontalRule: () => void;
   insertTable: () => void;
   insertImage: () => void;
   insertCodeBlock: () => void;
+
+  // History
   undo: () => void;
   redo: () => void;
+
+  // Content
   setContent: (content: string) => void;
+  getContent: () => string;
+
+  // View toggle
   toggleSource: () => void;
   isSourceView: () => boolean;
 }
@@ -28,10 +53,61 @@ interface DocumentEditorProps {
   onReady?: () => void;
 }
 
-// Simple markdown to HTML converter
+// Convert HTML to basic markdown for source view
+function htmlToMarkdown(html: string): string {
+  const temp = document.createElement('div');
+  temp.innerHTML = html;
+
+  let markdown = '';
+
+  function processNode(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.textContent || '';
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return '';
+    }
+
+    const el = node as HTMLElement;
+    const tag = el.tagName.toLowerCase();
+    const children = Array.from(el.childNodes).map(processNode).join('');
+
+    switch (tag) {
+      case 'h1': return `# ${children}\n\n`;
+      case 'h2': return `## ${children}\n\n`;
+      case 'h3': return `### ${children}\n\n`;
+      case 'h4': return `#### ${children}\n\n`;
+      case 'p': return `${children}\n\n`;
+      case 'strong':
+      case 'b': return `**${children}**`;
+      case 'em':
+      case 'i': return `*${children}*`;
+      case 'u': return `<u>${children}</u>`;
+      case 's':
+      case 'del': return `~~${children}~~`;
+      case 'a': return `[${children}](${el.getAttribute('href') || ''})`;
+      case 'code': return `\`${children}\``;
+      case 'pre': return `\`\`\`\n${children}\n\`\`\`\n\n`;
+      case 'blockquote': return `> ${children}\n`;
+      case 'ul': return children;
+      case 'ol': return children;
+      case 'li': return `- ${children}\n`;
+      case 'hr': return `---\n\n`;
+      case 'br': return '\n';
+      case 'div': return `${children}\n`;
+      default: return children;
+    }
+  }
+
+  markdown = processNode(temp);
+  return markdown.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// Convert markdown to HTML for preview
 function markdownToHtml(md: string): string {
   let html = md
-    // Escape HTML
+    // Escape HTML first
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -61,24 +137,14 @@ function markdownToHtml(md: string): string {
     // Horizontal rules
     .replace(/^---$/gim, '<hr />')
     .replace(/^\*\*\*$/gim, '<hr />')
-    // Tables
-    .replace(/^\|(.+)\|$/gim, (match, content) => {
-      const cells = content.split('|').map((c: string) => c.trim());
-      if (cells.every((c: string) => /^[-:]+$/.test(c))) {
-        return ''; // Skip separator row
-      }
-      const isHeader = content.includes('---');
-      const tag = isHeader ? 'th' : 'td';
-      return `<tr>${cells.map((c: string) => `<${tag}>${c}</${tag}>`).join('')}</tr>`;
-    })
     // Paragraphs
     .replace(/\n\n/g, '</p><p>')
     .replace(/\n/g, '<br />');
 
   // Wrap consecutive list items
-  html = html.replace(/(<li>[\s\S]*?<\/li>)+/g, '<ul>$&</ul>');
-  html = html.replace(/(<li class="ordered">[\s\S]*?<\/li>)+/g, '<ol>$&</ol>');
-  html = html.replace(/(<li class="task(?:-done)?">[\s\S]*?<\/li>)+/g, '<ul class="task-list">$&</ul>');
+  html = html.replace(/(<li>[^<]*<\/li>)+/g, '<ul>$&</ul>');
+  html = html.replace(/(<li class="ordered">[^<]*<\/li>)+/g, '<ol>$&</ol>');
+  html = html.replace(/(<li class="task(?:-done)?">[^<]*<\/li>)+/g, '<ul class="task-list">$&</ul>');
 
   // Wrap in paragraph if not already structured
   if (!html.startsWith('<')) {
@@ -90,222 +156,241 @@ function markdownToHtml(md: string): string {
 
 export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
   function DocumentEditor({ onContentChange, onReady }, ref) {
+    const editorRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
-    const previewRef = useRef<HTMLDivElement>(null);
-    const [content, setContent] = useState(documentStore.getContent());
-    const [preview, setPreview] = useState('');
     const [showSource, setShowSource] = useState(false);
-    const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] });
+    const [markdownContent, setMarkdownContent] = useState('');
+    const initializedRef = useRef(false);
 
-    // Update preview when content changes
+    // Initialize content
     useEffect(() => {
-      setPreview(markdownToHtml(content));
-    }, [content]);
-
-    // Notify parent when ready
-    useEffect(() => {
-      onReady?.();
+      if (!initializedRef.current) {
+        const stored = documentStore.getContent();
+        if (stored && editorRef.current) {
+          // Check if content is HTML or markdown
+          if (stored.startsWith('<') || stored.includes('</')) {
+            editorRef.current.innerHTML = stored;
+          } else {
+            editorRef.current.innerHTML = markdownToHtml(stored);
+          }
+          setMarkdownContent(stored);
+        }
+        initializedRef.current = true;
+        onReady?.();
+      }
     }, [onReady]);
 
-    const updateContent = useCallback((newContent: string, saveHistory = true) => {
-      if (saveHistory && content !== newContent) {
-        historyRef.current.past.push(content);
-        historyRef.current.future = [];
-        if (historyRef.current.past.length > 100) {
-          historyRef.current.past.shift();
+    // Execute a formatting command
+    const execCommand = useCallback((command: string, value?: string) => {
+      // Focus the editor first
+      editorRef.current?.focus();
+
+      // Execute the command
+      document.execCommand(command, false, value);
+
+      // Save changes
+      if (editorRef.current) {
+        const html = editorRef.current.innerHTML;
+        documentStore.setContent(html);
+        onContentChange?.(html);
+      }
+    }, [onContentChange]);
+
+    // Handle content changes in WYSIWYG mode
+    const handleInput = useCallback(() => {
+      if (editorRef.current) {
+        const html = editorRef.current.innerHTML;
+        documentStore.setContent(html);
+        onContentChange?.(html);
+      }
+    }, [onContentChange]);
+
+    // Handle paste - clean up pasted content
+    const handlePaste = useCallback((e: React.ClipboardEvent) => {
+      e.preventDefault();
+
+      // Get plain text or HTML
+      const html = e.clipboardData.getData('text/html');
+      const text = e.clipboardData.getData('text/plain');
+
+      if (html) {
+        // Clean up HTML - remove scripts, styles, and dangerous content
+        const temp = document.createElement('div');
+        temp.innerHTML = html;
+
+        // Remove unwanted elements
+        temp.querySelectorAll('script, style, meta, link').forEach(el => el.remove());
+
+        // Insert cleaned HTML
+        document.execCommand('insertHTML', false, temp.innerHTML);
+      } else {
+        // Insert plain text
+        document.execCommand('insertText', false, text);
+      }
+
+      handleInput();
+    }, [handleInput]);
+
+    // Toggle source view
+    const toggleSource = useCallback(() => {
+      if (showSource) {
+        // Switching from source to WYSIWYG
+        if (textareaRef.current && editorRef.current) {
+          const md = textareaRef.current.value;
+          editorRef.current.innerHTML = markdownToHtml(md);
+          documentStore.setContent(editorRef.current.innerHTML);
+        }
+      } else {
+        // Switching from WYSIWYG to source
+        if (editorRef.current) {
+          const html = editorRef.current.innerHTML;
+          setMarkdownContent(htmlToMarkdown(html));
         }
       }
-      setContent(newContent);
-      documentStore.setContent(newContent);
-      onContentChange?.(newContent);
-    }, [content, onContentChange]);
+      setShowSource(prev => !prev);
+    }, [showSource]);
 
-    const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-      updateContent(e.target.value);
-    }, [updateContent]);
+    // Handle source textarea changes
+    const handleSourceChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      setMarkdownContent(e.target.value);
+    }, []);
 
-    // Helper to wrap selection
-    const wrapSelection = useCallback((before: string, after: string, placeholder = 'text') => {
-      const textarea = textareaRef.current;
-      if (!textarea) return;
-
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-      const selectedText = content.substring(start, end);
-      const textToInsert = selectedText || placeholder;
-      const newContent = content.substring(0, start) + before + textToInsert + after + content.substring(end);
-
-      updateContent(newContent);
-
-      // Set cursor position
-      setTimeout(() => {
-        textarea.focus();
-        const newStart = start + before.length;
-        const newEnd = newStart + textToInsert.length;
-        textarea.setSelectionRange(newStart, newEnd);
-      }, 0);
-    }, [content, updateContent]);
-
-    // Helper to insert at line start
-    const insertAtLineStart = useCallback((prefix: string) => {
-      const textarea = textareaRef.current;
-      if (!textarea) return;
-
-      const start = textarea.selectionStart;
-      const lineStart = content.lastIndexOf('\n', start - 1) + 1;
-      const newContent = content.substring(0, lineStart) + prefix + content.substring(lineStart);
-
-      updateContent(newContent);
-
-      setTimeout(() => {
-        textarea.focus();
-        textarea.setSelectionRange(start + prefix.length, start + prefix.length);
-      }, 0);
-    }, [content, updateContent]);
-
-    // Helper to insert text at cursor
-    const insertAtCursor = useCallback((text: string) => {
-      const textarea = textareaRef.current;
-      if (!textarea) return;
-
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-      const newContent = content.substring(0, start) + text + content.substring(end);
-
-      updateContent(newContent);
-
-      setTimeout(() => {
-        textarea.focus();
-        const newPos = start + text.length;
-        textarea.setSelectionRange(newPos, newPos);
-      }, 0);
-    }, [content, updateContent]);
-
-    // Keyboard shortcuts
-    const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Keyboard shortcuts in WYSIWYG mode
+    const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey) {
         switch (e.key.toLowerCase()) {
           case 'b':
             e.preventDefault();
-            wrapSelection('**', '**', 'bold text');
+            execCommand('bold');
             break;
           case 'i':
             e.preventDefault();
-            wrapSelection('*', '*', 'italic text');
+            execCommand('italic');
+            break;
+          case 'u':
+            e.preventDefault();
+            execCommand('underline');
             break;
           case 'k':
             e.preventDefault();
             const url = prompt('Enter URL:');
-            if (url) wrapSelection('[', `](${url})`, 'link text');
+            if (url) execCommand('createLink', url);
             break;
           case 'z':
+            e.preventDefault();
             if (e.shiftKey) {
-              e.preventDefault();
-              if (historyRef.current.future.length > 0) {
-                const next = historyRef.current.future.pop()!;
-                historyRef.current.past.push(content);
-                setContent(next);
-                documentStore.setContent(next);
-              }
+              execCommand('redo');
             } else {
-              e.preventDefault();
-              if (historyRef.current.past.length > 0) {
-                const previous = historyRef.current.past.pop()!;
-                historyRef.current.future.push(content);
-                setContent(previous);
-                documentStore.setContent(previous);
-              }
+              execCommand('undo');
             }
             break;
         }
       }
-      // Tab key - insert spaces
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        insertAtCursor('  ');
-      }
-    }, [content, wrapSelection, insertAtCursor]);
+    }, [execCommand]);
 
-    // Toggle source view
-    const toggleSource = useCallback(() => {
-      setShowSource(prev => !prev);
-      if (!showSource) {
-        // Switching to source - focus textarea
-        setTimeout(() => textareaRef.current?.focus(), 0);
-      }
-    }, [showSource]);
-
-    // Expose toggleSource for toolbar
+    // Expose editor commands
     useImperativeHandle(ref, () => ({
-      toggleBold: () => wrapSelection('**', '**', 'bold text'),
-      toggleItalic: () => wrapSelection('*', '*', 'italic text'),
-      toggleStrikethrough: () => wrapSelection('~~', '~~', 'strikethrough'),
-      toggleBulletList: () => insertAtLineStart('- '),
-      toggleOrderedList: () => insertAtLineStart('1. '),
-      toggleTaskList: () => insertAtLineStart('- [ ] '),
-      toggleBlockquote: () => insertAtLineStart('> '),
-      toggleCode: () => wrapSelection('`', '`', 'code'),
+      // Text formatting
+      toggleBold: () => execCommand('bold'),
+      toggleItalic: () => execCommand('italic'),
+      toggleUnderline: () => execCommand('underline'),
+      toggleStrikethrough: () => execCommand('strikeThrough'),
+
+      // Lists
+      toggleBulletList: () => execCommand('insertUnorderedList'),
+      toggleOrderedList: () => execCommand('insertOrderedList'),
+      toggleTaskList: () => {
+        // Insert a task list item
+        execCommand('insertHTML', '<ul class="task-list"><li><input type="checkbox" /> Task</li></ul>');
+      },
+
+      // Block formatting
+      toggleBlockquote: () => execCommand('formatBlock', 'blockquote'),
+      toggleCode: () => {
+        const selection = window.getSelection();
+        if (selection && selection.toString()) {
+          execCommand('insertHTML', `<code>${selection.toString()}</code>`);
+        }
+      },
+
+      // Alignment
+      alignLeft: () => execCommand('justifyLeft'),
+      alignCenter: () => execCommand('justifyCenter'),
+      alignRight: () => execCommand('justifyRight'),
+      alignJustify: () => execCommand('justifyFull'),
+
+      // Font controls
+      setFontFamily: (font: string) => execCommand('fontName', font),
+      setFontSize: (size: string) => execCommand('fontSize', size),
+
+      // Insert
       insertLink: () => {
         const url = prompt('Enter URL:');
-        if (url) wrapSelection('[', `](${url})`, 'link text');
+        if (url) execCommand('createLink', url);
       },
-      insertHorizontalRule: () => insertAtCursor('\n\n---\n\n'),
-      insertTable: () => insertAtCursor('\n\n| Header 1 | Header 2 | Header 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n\n'),
+      insertHorizontalRule: () => execCommand('insertHorizontalRule'),
+      insertTable: () => {
+        const table = `
+          <table>
+            <tr><th>Header 1</th><th>Header 2</th><th>Header 3</th></tr>
+            <tr><td>Cell 1</td><td>Cell 2</td><td>Cell 3</td></tr>
+          </table>
+        `;
+        execCommand('insertHTML', table);
+      },
       insertImage: () => {
         const url = prompt('Enter image URL:');
-        if (url) {
-          const alt = prompt('Enter alt text:') || 'Image';
-          insertAtCursor(`![${alt}](${url})`);
-        }
+        if (url) execCommand('insertImage', url);
       },
       insertCodeBlock: () => {
-        const lang = prompt('Enter language (optional):') || '';
-        insertAtCursor(`\n\n\`\`\`${lang}\ncode here\n\`\`\`\n\n`);
+        execCommand('insertHTML', '<pre><code>code here</code></pre>');
       },
-      undo: () => {
-        if (historyRef.current.past.length > 0) {
-          const previous = historyRef.current.past.pop()!;
-          historyRef.current.future.push(content);
-          setContent(previous);
-          documentStore.setContent(previous);
+
+      // History
+      undo: () => execCommand('undo'),
+      redo: () => execCommand('redo'),
+
+      // Content
+      setContent: (content: string) => {
+        if (editorRef.current) {
+          if (content.startsWith('<') || content.includes('</')) {
+            editorRef.current.innerHTML = content;
+          } else {
+            editorRef.current.innerHTML = markdownToHtml(content);
+          }
+          documentStore.setContent(editorRef.current.innerHTML);
         }
       },
-      redo: () => {
-        if (historyRef.current.future.length > 0) {
-          const next = historyRef.current.future.pop()!;
-          historyRef.current.past.push(content);
-          setContent(next);
-          documentStore.setContent(next);
-        }
-      },
-      setContent: (newContent: string) => {
-        updateContent(newContent, false);
-      },
+      getContent: () => editorRef.current?.innerHTML || '',
+
+      // View toggle
       toggleSource,
       isSourceView: () => showSource,
-    }), [content, wrapSelection, insertAtLineStart, insertAtCursor, updateContent, toggleSource, showSource]);
+    }), [execCommand, toggleSource, showSource]);
 
     return (
       <div className="document-editor-container">
         {showSource ? (
-          // Source mode - show markdown textarea
           <div className="editor-source-mode">
             <textarea
               ref={textareaRef}
               className="markdown-textarea"
-              value={content}
-              onChange={handleChange}
-              onKeyDown={handleKeyDown}
-              placeholder="Start writing your document in Markdown..."
+              value={markdownContent}
+              onChange={handleSourceChange}
+              placeholder="Write in Markdown..."
               spellCheck
             />
           </div>
         ) : (
-          // Preview mode - WYSIWYG-like view
           <div
-            ref={previewRef}
-            className="markdown-preview wysiwyg-mode"
-            dangerouslySetInnerHTML={{ __html: preview }}
+            ref={editorRef}
+            className="wysiwyg-editor"
+            contentEditable
+            onInput={handleInput}
+            onPaste={handlePaste}
+            onKeyDown={handleKeyDown}
+            suppressContentEditableWarning
+            data-placeholder="Start writing your document..."
           />
         )}
       </div>

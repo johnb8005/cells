@@ -9,6 +9,7 @@ import {
   Redo2,
   Bold,
   Italic,
+  Underline,
   Strikethrough,
   List,
   ListOrdered,
@@ -25,6 +26,10 @@ import {
   User,
   FileCode,
   Eye,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignJustify,
 } from 'lucide-react';
 import { documentStore } from './documentStore';
 import { themeStore } from '../theme/themeStore';
@@ -40,14 +45,41 @@ interface DocsToolbarProps {
   onShowLogin?: () => void;
 }
 
+const FONT_FAMILIES = [
+  { label: 'System Default', value: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+  { label: 'Arial', value: 'Arial, sans-serif' },
+  { label: 'Georgia', value: 'Georgia, serif' },
+  { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
+  { label: 'Courier New', value: '"Courier New", Courier, monospace' },
+  { label: 'Verdana', value: 'Verdana, sans-serif' },
+  { label: 'Trebuchet MS', value: '"Trebuchet MS", sans-serif' },
+  { label: 'Comic Sans MS', value: '"Comic Sans MS", cursive' },
+];
+
+const FONT_SIZES = [
+  { label: 'Tiny', value: '1' },
+  { label: 'Small', value: '2' },
+  { label: 'Normal', value: '3' },
+  { label: 'Medium', value: '4' },
+  { label: 'Large', value: '5' },
+  { label: 'Huge', value: '6' },
+  { label: 'Massive', value: '7' },
+];
+
 export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLogin }: DocsToolbarProps) {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
+  const [fontMenuOpen, setFontMenuOpen] = useState(false);
+  const [sizeMenuOpen, setSizeMenuOpen] = useState(false);
   const [isSourceView, setIsSourceView] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const insertMenuRef = useRef<HTMLDivElement>(null);
+  const fontMenuRef = useRef<HTMLDivElement>(null);
+  const sizeMenuRef = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
   const [isLoggedIn, setIsLoggedIn] = useState(authStore.isLoggedIn());
+  const [selectedFont, setSelectedFont] = useState('System Default');
+  const [selectedSize, setSelectedSize] = useState('Normal');
 
   // Subscribe to auth changes
   useEffect(() => {
@@ -64,6 +96,12 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
       }
       if (insertMenuRef.current && !insertMenuRef.current.contains(e.target as Node)) {
         setInsertMenuOpen(false);
+      }
+      if (fontMenuRef.current && !fontMenuRef.current.contains(e.target as Node)) {
+        setFontMenuOpen(false);
+      }
+      if (sizeMenuRef.current && !sizeMenuRef.current.contains(e.target as Node)) {
+        setSizeMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -245,6 +283,19 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
     setIsSourceView(editorCommands?.isSourceView() ?? false);
   };
 
+  // Font handlers
+  const handleFontChange = (font: { label: string; value: string }) => {
+    editorCommands?.setFontFamily(font.value);
+    setSelectedFont(font.label);
+    setFontMenuOpen(false);
+  };
+
+  const handleSizeChange = (size: { label: string; value: string }) => {
+    editorCommands?.setFontSize(size.value);
+    setSelectedSize(size.label);
+    setSizeMenuOpen(false);
+  };
+
   // Insert menu handlers
   const handleInsertTable = () => {
     editorCommands?.insertTable();
@@ -392,7 +443,58 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
         <div className="toolbar-separator" />
 
-        {/* Formatting buttons */}
+        {/* Font Family */}
+        <div className="toolbar-menu font-menu" ref={fontMenuRef}>
+          <button
+            className={`toolbar-select-btn ${fontMenuOpen ? 'active' : ''}`}
+            onClick={() => setFontMenuOpen(!fontMenuOpen)}
+            title="Font Family"
+          >
+            <span className="select-label">{selectedFont}</span>
+            <ChevronDown size={14} />
+          </button>
+          {fontMenuOpen && (
+            <div className="toolbar-dropdown font-dropdown">
+              {FONT_FAMILIES.map((font) => (
+                <button
+                  key={font.label}
+                  onClick={() => handleFontChange(font)}
+                  style={{ fontFamily: font.value }}
+                >
+                  {font.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Font Size */}
+        <div className="toolbar-menu size-menu" ref={sizeMenuRef}>
+          <button
+            className={`toolbar-select-btn ${sizeMenuOpen ? 'active' : ''}`}
+            onClick={() => setSizeMenuOpen(!sizeMenuOpen)}
+            title="Font Size"
+          >
+            <span className="select-label">{selectedSize}</span>
+            <ChevronDown size={14} />
+          </button>
+          {sizeMenuOpen && (
+            <div className="toolbar-dropdown size-dropdown">
+              {FONT_SIZES.map((size) => (
+                <button
+                  key={size.label}
+                  onClick={() => handleSizeChange(size)}
+                >
+                  {size.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="toolbar-separator" />
+
+        {/* Text formatting buttons */}
         <div className="toolbar-group">
           <button
             className="toolbar-btn"
@@ -410,6 +512,13 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
           </button>
           <button
             className="toolbar-btn"
+            title="Underline (Ctrl+U)"
+            onClick={() => editorCommands?.toggleUnderline()}
+          >
+            <Underline size={18} />
+          </button>
+          <button
+            className="toolbar-btn"
             title="Strikethrough"
             onClick={() => editorCommands?.toggleStrikethrough()}
           >
@@ -419,6 +528,41 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
         <div className="toolbar-separator" />
 
+        {/* Alignment buttons */}
+        <div className="toolbar-group">
+          <button
+            className="toolbar-btn"
+            title="Align Left"
+            onClick={() => editorCommands?.alignLeft()}
+          >
+            <AlignLeft size={18} />
+          </button>
+          <button
+            className="toolbar-btn"
+            title="Align Center"
+            onClick={() => editorCommands?.alignCenter()}
+          >
+            <AlignCenter size={18} />
+          </button>
+          <button
+            className="toolbar-btn"
+            title="Align Right"
+            onClick={() => editorCommands?.alignRight()}
+          >
+            <AlignRight size={18} />
+          </button>
+          <button
+            className="toolbar-btn"
+            title="Justify"
+            onClick={() => editorCommands?.alignJustify()}
+          >
+            <AlignJustify size={18} />
+          </button>
+        </div>
+
+        <div className="toolbar-separator" />
+
+        {/* Lists */}
         <div className="toolbar-group">
           <button
             className="toolbar-btn"
@@ -445,6 +589,7 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
         <div className="toolbar-separator" />
 
+        {/* Block formatting */}
         <div className="toolbar-group">
           <button
             className="toolbar-btn"
