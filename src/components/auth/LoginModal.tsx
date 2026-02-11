@@ -47,7 +47,7 @@ export function LoginModal({ onClose }: LoginModalProps) {
           <div className="login-icon">
             <KeyRound size={32} />
           </div>
-          <h2>Sign in to EuroSheets</h2>
+          <h2>Sign in</h2>
           <p>Use a passkey for secure, passwordless authentication</p>
         </div>
 

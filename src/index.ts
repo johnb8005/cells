@@ -1,30 +1,24 @@
 import { serve } from "bun";
 import index from "./index.html";
 
-// Read the WASM files
-const ironCalcWasm = Bun.file("./node_modules/@ironcalc/wasm/wasm_bg.wasm");
-const sqlJsWasm = Bun.file("./node_modules/sql.js/dist/sql-wasm.wasm");
+// Pre-load WASM files into memory
+const ironCalcWasmBuffer = await Bun.file("./node_modules/@ironcalc/wasm/wasm_bg.wasm").arrayBuffer();
+const sqlJsWasmBuffer = await Bun.file("./node_modules/sql.js/dist/sql-wasm.wasm").arrayBuffer();
 
 const server = serve({
   port: 3001,
+
   routes: {
-    // Serve IronCalc WASM file
-    "/wasm_bg.wasm": async () => {
-      return new Response(await ironCalcWasm.arrayBuffer(), {
-        headers: { "Content-Type": "application/wasm" },
-      });
-    },
+    // WASM files - must be defined before catch-all
+    "/wasm_bg.wasm": () => new Response(ironCalcWasmBuffer, {
+      headers: { "Content-Type": "application/wasm" },
+    }),
 
-    // Serve sql.js WASM file
-    "/sql-wasm.wasm": async () => {
-      return new Response(await sqlJsWasm.arrayBuffer(), {
-        headers: { "Content-Type": "application/wasm" },
-      });
-    },
+    "/sql-wasm.wasm": () => new Response(sqlJsWasmBuffer, {
+      headers: { "Content-Type": "application/wasm" },
+    }),
 
-    // Serve index.html for all unmatched routes.
-    "/*": index,
-
+    // API routes
     "/api/hello": {
       async GET(req) {
         return Response.json({
@@ -46,6 +40,13 @@ const server = serve({
         message: `Hello, ${name}!`,
       });
     },
+
+    // Serve index.html for all client-side routes (SPA)
+    "/": index,
+    "/cells": index,
+    "/cells/*": index,
+    "/docs": index,
+    "/docs/*": index,
   },
 
   development: process.env.NODE_ENV !== "production" && {

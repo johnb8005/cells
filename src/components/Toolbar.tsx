@@ -249,12 +249,12 @@ export function Toolbar({ onToggleSidebar, sidebarOpen, onOpenCharts, onToggleCl
   };
 
   const handleExportXlsx = () => {
-    exportToXlsx('eurosheets-export.xlsx');
+    exportToXlsx('cells-export.xlsx');
     setFileMenuOpen(false);
   };
 
   const handleExportCsv = () => {
-    exportToCsv('eurosheets-export.csv');
+    exportToCsv('cells-export.csv');
     setFileMenuOpen(false);
   };
 

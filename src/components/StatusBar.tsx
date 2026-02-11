@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './StatusBar.css';
 import { localeStore } from '../engine/localeStore';
+import { ProductSwitcher } from './ProductSwitcher';
 
 // Version is injected at build time via src/version.ts
 import { APP_VERSION } from '../version';
@@ -112,7 +113,7 @@ export function StatusBar() {
       <span className="status-bar-separator">|</span>
       <span className="status-bar-item">v{VERSION}</span>
       <span className="status-bar-separator">|</span>
-      <span className="status-bar-item">Cells</span>
+      <ProductSwitcher currentProduct="cells" />
     </div>
   );
 }

@@ -25,5 +25,11 @@ export const BASE_PATH = detectBasePath();
 export function assetPath(path: string): string {
   // Remove leading slash from path if present
   const cleanPath = path.startsWith('/') ? path.slice(1) : path;
+
+  // WASM files are always served from root
+  if (cleanPath.endsWith('.wasm')) {
+    return `/${cleanPath}`;
+  }
+
   return `${BASE_PATH}${cleanPath}`;
 }

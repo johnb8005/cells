@@ -1,0 +1,73 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { ChevronUp, FileSpreadsheet, FileText } from 'lucide-react';
+import './ProductSwitcher.css';
+
+interface Product {
+  id: string;
+  name: string;
+  path: string;
+  icon: React.ReactNode;
+}
+
+const PRODUCTS: Product[] = [
+  { id: 'cells', name: 'Cells', path: '/cells', icon: <FileSpreadsheet size={14} /> },
+  { id: 'letters', name: 'Letters', path: '/docs', icon: <FileText size={14} /> },
+];
+
+interface ProductSwitcherProps {
+  currentProduct: 'cells' | 'letters';
+}
+
+export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {
+  const [showDropdown, setShowDropdown] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const current = PRODUCTS.find(p => p.id === currentProduct)!;
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    if (showDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showDropdown]);
+
+  const handleSwitch = (product: Product) => {
+    if (product.id !== currentProduct) {
+      window.location.href = product.path;
+    }
+    setShowDropdown(false);
+  };
+
+  return (
+    <div className="product-switcher" ref={dropdownRef}>
+      <button
+        className="product-switcher-btn"
+        onClick={() => setShowDropdown(!showDropdown)}
+      >
+        {current.icon}
+        <span>{current.name}</span>
+        <ChevronUp size={12} className={`chevron ${showDropdown ? 'open' : ''}`} />
+      </button>
+      {showDropdown && (
+        <div className="product-switcher-dropdown">
+          {PRODUCTS.map((product) => (
+            <button
+              key={product.id}
+              className={`product-switcher-item ${product.id === currentProduct ? 'active' : ''}`}
+              onClick={() => handleSwitch(product)}
+            >
+              {product.icon}
+              <span>{product.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
