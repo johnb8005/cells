@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileSpreadsheet, FileText, Moon, Sun, Shield, Zap, Globe, Code, ArrowRight, Sparkles } from 'lucide-react';
+import { FileSpreadsheet, FileText, HardDrive, Moon, Sun, Shield, Zap, Globe, Code, ArrowRight, Sparkles } from 'lucide-react';
 import { themeStore } from '../theme/themeStore';
 import { useTheme } from '../theme/useTheme';
 import './Home.css';
@@ -116,6 +116,29 @@ export function Home({ onNavigate }: HomeProps) {
               </ul>
               <div className="app-card-action">
                 Open Letters
+                <ArrowRight size={16} />
+              </div>
+            </div>
+          </button>
+
+          <button className="app-card app-card-drawers" onClick={() => onNavigate('/drawers')}>
+            <div className="app-card-glow" />
+            <div className="app-card-inner">
+              <div className="app-card-header">
+                <div className="app-card-icon">
+                  <HardDrive size={28} />
+                </div>
+                <span className="app-card-badge">Storage</span>
+              </div>
+              <h3>Drawers</h3>
+              <p>Organize your files locally with folders, search, and quick preview. Your files, your device.</p>
+              <ul className="app-card-features">
+                <li>File organization</li>
+                <li>Quick preview</li>
+                <li>Local-first storage</li>
+              </ul>
+              <div className="app-card-action">
+                Open Drawers
                 <ArrowRight size={16} />
               </div>
             </div>

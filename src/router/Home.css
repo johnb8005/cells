@@ -322,6 +322,10 @@
   background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
 }
 
+.app-card-drawers .app-card-glow {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+}
+
 .app-card:hover .app-card-glow {
   opacity: 1;
 }
@@ -363,6 +367,10 @@
 
 .app-card-letters .app-card-icon {
   background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+}
+
+.app-card-drawers .app-card-icon {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
 }
 
 .app-card-badge {
@@ -423,6 +431,10 @@
   background: #8b5cf6;
 }
 
+.app-card-drawers .app-card-features li::before {
+  background: #f59e0b;
+}
+
 .app-card-action {
   display: flex;
   align-items: center;
@@ -440,6 +452,10 @@
 
 .app-card-letters .app-card-action {
   color: #8b5cf6;
+}
+
+.app-card-drawers .app-card-action {
+  color: #f59e0b;
 }
 
 .app-card:hover .app-card-action {

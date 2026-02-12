@@ -6,8 +6,9 @@ import './Router.css';
 // Lazy load the apps for better performance
 const SheetsApp = lazy(() => import('../App').then(m => ({ default: m.App })));
 const DocsApp = lazy(() => import('../docs/DocsApp').then(m => ({ default: m.DocsApp })));
+const DrawersApp = lazy(() => import('../drawers/DrawersApp').then(m => ({ default: m.DrawersApp })));
 
-type Route = 'home' | 'cells' | 'docs' | 'terms';
+type Route = 'home' | 'cells' | 'docs' | 'drawers' | 'terms';
 
 // Detect base path for subdirectory deployments (e.g., /desk/)
 function getBasePath(): string {
@@ -26,6 +27,7 @@ function getRouteFromPath(path: string): Route {
 
   if (routePath.startsWith('/cells')) return 'cells';
   if (routePath.startsWith('/docs')) return 'docs';
+  if (routePath.startsWith('/drawers')) return 'drawers';
   if (routePath.startsWith('/terms')) return 'terms';
   return 'home';
 }
@@ -63,6 +65,7 @@ export function Router() {
       {route === 'terms' && <Terms onNavigate={navigate} />}
       {route === 'cells' && <SheetsApp />}
       {route === 'docs' && <DocsApp />}
+      {route === 'drawers' && <DrawersApp />}
     </Suspense>
   );
 }
