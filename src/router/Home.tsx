@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileSpreadsheet, FileText, HardDrive, Moon, Sun, Shield, Zap, Globe, Code, ArrowRight, Sparkles } from 'lucide-react';
+import { FileSpreadsheet, FileText, HardDrive, PenTool, Moon, Sun, Shield, Zap, Globe, Code, ArrowRight, Sparkles } from 'lucide-react';
 import { themeStore } from '../theme/themeStore';
 import { useTheme } from '../theme/useTheme';
 import './Home.css';
@@ -71,7 +71,7 @@ export function Home({ onNavigate }: HomeProps) {
       <section id="apps" className={`home-apps ${mounted ? 'mounted' : ''}`}>
         <div className="section-header">
           <h2>Choose your tool</h2>
-          <p>Two powerful apps, one seamless experience</p>
+          <p>Your complete productivity suite</p>
         </div>
 
         <div className="apps-grid">
@@ -143,6 +143,28 @@ export function Home({ onNavigate }: HomeProps) {
               </div>
             </div>
           </button>
+
+          <div className="app-card app-card-boards app-card-disabled">
+            <div className="app-card-glow" />
+            <div className="app-card-inner">
+              <div className="app-card-header">
+                <div className="app-card-icon">
+                  <PenTool size={28} />
+                </div>
+                <span className="app-card-badge app-card-badge-soon">Coming Soon</span>
+              </div>
+              <h3>Boards</h3>
+              <p>Infinite canvas for diagrams, flowcharts, and visual collaboration. Think and create freely.</p>
+              <ul className="app-card-features">
+                <li>Infinite canvas</li>
+                <li>Real-time collaboration</li>
+                <li>Shapes & connectors</li>
+              </ul>
+              <div className="app-card-action">
+                Coming Soon
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

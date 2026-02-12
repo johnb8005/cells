@@ -458,6 +458,51 @@
   color: #f59e0b;
 }
 
+/* Boards - Coming Soon (gray theme) */
+.app-card-boards .app-card-glow {
+  background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+}
+
+.app-card-boards .app-card-icon {
+  background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+}
+
+.app-card-boards .app-card-features li::before {
+  background: #6b7280;
+}
+
+.app-card-boards .app-card-action {
+  color: #6b7280;
+}
+
+/* Disabled card state */
+.app-card-disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.app-card-disabled:hover {
+  transform: none;
+}
+
+.app-card-disabled:hover .app-card-glow {
+  opacity: 0;
+}
+
+.app-card-disabled:hover .app-card-inner {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+}
+
+.app-card-disabled:hover .app-card-action {
+  gap: 8px;
+}
+
+.app-card-badge-soon {
+  background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+  color: white;
+}
+
 .app-card:hover .app-card-action {
   gap: 12px;
 }
