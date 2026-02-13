@@ -144,14 +144,14 @@ export function Home({ onNavigate }: HomeProps) {
             </div>
           </button>
 
-          <div className="app-card app-card-boards app-card-disabled">
+          <button className="app-card app-card-boards" onClick={() => onNavigate('/boards')}>
             <div className="app-card-glow" />
             <div className="app-card-inner">
               <div className="app-card-header">
                 <div className="app-card-icon">
                   <PenTool size={28} />
                 </div>
-                <span className="app-card-badge app-card-badge-soon">Coming Soon</span>
+                <span className="app-card-badge">Whiteboard</span>
               </div>
               <h3>Boards</h3>
               <p>Infinite canvas for diagrams, flowcharts, and visual collaboration. Think and create freely.</p>
@@ -161,10 +161,11 @@ export function Home({ onNavigate }: HomeProps) {
                 <li>Shapes & connectors</li>
               </ul>
               <div className="app-card-action">
-                Coming Soon
+                Open Boards
+                <ArrowRight size={16} />
               </div>
             </div>
-          </div>
+          </button>
         </div>
       </section>
 
