@@ -10,9 +10,40 @@ interface MinimapProps {
   canvasHeight: number;
 }
 
+const styles = {
+  container: {
+    position: 'absolute' as const,
+    bottom: '48px',
+    right: '16px',
+    background: '#ffffff',
+    borderRadius: '8px',
+    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
+    padding: '12px',
+    zIndex: 50,
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  } as React.CSSProperties,
+  header: {
+    marginBottom: '8px',
+    fontSize: '11px',
+    fontWeight: 500,
+    color: '#374151',
+  } as React.CSSProperties,
+  canvas: {
+    border: '1px solid #e5e7eb',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    background: '#f9fafb',
+    display: 'block',
+  } as React.CSSProperties,
+  footer: {
+    marginTop: '8px',
+    fontSize: '11px',
+    color: '#6b7280',
+  } as React.CSSProperties,
+};
+
 export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth, canvasHeight }: MinimapProps) {
-  const minimapSize = 200;
-  const minimapPadding = 20;
+  const minimapSize = 180;
 
   // Calculate bounds of all elements
   const getBounds = () => {
@@ -72,14 +103,14 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
   };
 
   return (
-    <div className="absolute bottom-4 right-4 bg-white rounded-lg shadow-lg p-3 z-50">
-      <div className="mb-2 text-xs font-medium text-gray-700">
-        Minimap • {Math.round(zoom * 100)}%
+    <div style={styles.container}>
+      <div style={styles.header}>
+        Minimap - {Math.round(zoom * 100)}%
       </div>
       <svg
         width={minimapSize}
         height={minimapSize}
-        className="border border-gray-200 rounded cursor-pointer bg-gray-50"
+        style={styles.canvas}
         onClick={handleMinimapClick}
       >
         {/* Elements */}
@@ -146,7 +177,7 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
         />
       </svg>
 
-      <div className="mt-2 text-xs text-gray-500">
+      <div style={styles.footer}>
         Click to navigate
       </div>
     </div>

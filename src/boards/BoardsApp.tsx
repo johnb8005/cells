@@ -12,6 +12,9 @@ import { boardsStore } from './boardsStore';
 import { CommandHistory, createElementCommand, updateElementCommand, deleteElementCommand } from './utils/commandHistory';
 import { exportToSVG, downloadFile } from './utils/export';
 
+// Import global app styles
+import '../App.css';
+
 interface BoardsAppProps {
   onNavigate?: (path: string) => void;
 }
@@ -54,7 +57,6 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
 
   // WebSocket connection for multi-user collaboration
   useEffect(() => {
-    // Only connect if running on a server that supports WebSockets
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/ws/boards?boardId=${currentBoardId}&userId=${userId}`;
 
@@ -87,7 +89,6 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
         ws.close();
       };
     } catch (e) {
-      // WebSocket not available (local mode)
       console.log('WebSocket not available, running in local mode');
     }
   }, [currentBoardId, userId]);
@@ -361,6 +362,11 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
     sendWebSocketMessage({ type: 'selection:update', selectedIds: ids });
   }, [sendWebSocketMessage]);
 
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarOpen(prev => !prev);
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -402,17 +408,33 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center w-full h-full bg-gray-100">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-4 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
-          <span className="text-gray-600">Loading board...</span>
-        </div>
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: '100%',
+        width: '100%',
+        background: '#fff',
+        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        color: '#6b7280',
+        fontSize: '14px',
+        gap: '12px',
+      }}>
+        <div style={{
+          width: '24px',
+          height: '24px',
+          border: '3px solid #e5e7eb',
+          borderTopColor: '#3b82f6',
+          borderRadius: '50%',
+          animation: 'spin 1s linear infinite',
+        }} />
+        Loading board...
       </div>
     );
   }
 
   return (
-    <div className="flex w-full h-full bg-gray-100">
+    <div style={{ display: 'flex', height: '100%', width: '100%' }}>
       <BoardsSidebar
         isOpen={sidebarOpen}
         currentBoardId={currentBoardId}
@@ -421,18 +443,24 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
           const board = boardsStore.getBoard(id);
           if (board) setCurrentBoardName(board.name);
         }}
-        onClose={() => setSidebarOpen(false)}
+        onClose={() => {
+          setSidebarOpen(false);
+          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+        }}
         onNavigate={onNavigate}
       />
       <CloudSidebar
         isOpen={cloudSidebarOpen}
-        onClose={() => setCloudSidebarOpen(false)}
+        onClose={() => {
+          setCloudSidebarOpen(false);
+          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+        }}
         currentWorkbookId={currentBoardId}
         currentWorkbookName={currentBoardName}
         onOpenFile={() => {}}
         onShowLogin={() => setShowLoginModal(true)}
       />
-      <div className="flex flex-col flex-1 overflow-hidden">
+      <div className="app">
         <BoardsToolbar
           tool={tool}
           onToolChange={setTool}
@@ -456,43 +484,10 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
           canRedo={canRedo}
           hasSelection={selectedIds.length > 0}
           hasClipboard={clipboard.length > 0}
+          onToggleSidebar={handleToggleSidebar}
+          onNavigate={onNavigate}
         />
-
-        {/* User Presence Indicator */}
-        {connectedUsers.length > 0 && (
-          <div className="absolute top-16 right-4 z-50 bg-white rounded-lg shadow-lg p-3 flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-              <span className="text-sm font-medium text-gray-700">
-                {connectedUsers.length + 1} online
-              </span>
-            </div>
-            <div className="flex -space-x-2">
-              <div
-                className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold border-2 border-white"
-                title={userId}
-              >
-                {userId.substring(0, 2).toUpperCase()}
-              </div>
-              {connectedUsers.slice(0, 3).map((user) => (
-                <div
-                  key={user}
-                  className="w-8 h-8 rounded-full bg-red-400 flex items-center justify-center text-white text-xs font-bold border-2 border-white"
-                  title={user}
-                >
-                  {user.substring(0, 2).toUpperCase()}
-                </div>
-              ))}
-              {connectedUsers.length > 3 && (
-                <div className="w-8 h-8 rounded-full bg-gray-400 flex items-center justify-center text-white text-xs font-bold border-2 border-white">
-                  +{connectedUsers.length - 3}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        <div className="relative flex-1 overflow-hidden">
+        <div className="grid-wrapper">
           <BoardsCanvas
             boardId={currentBoardId}
             userId={userId}
@@ -523,8 +518,95 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
             canvasWidth={typeof window !== 'undefined' ? window.innerWidth : 1920}
             canvasHeight={typeof window !== 'undefined' ? window.innerHeight : 1080}
           />
+          {/* User Presence Indicator */}
+          {connectedUsers.length > 0 && (
+            <div style={{
+              position: 'absolute',
+              top: '16px',
+              right: '16px',
+              zIndex: 50,
+              background: '#ffffff',
+              borderRadius: '8px',
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+              padding: '8px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+              fontSize: '13px',
+            }}>
+              <div style={{
+                width: '8px',
+                height: '8px',
+                background: '#22c55e',
+                borderRadius: '50%',
+              }} />
+              <span style={{ fontWeight: 500, color: '#374151' }}>
+                {connectedUsers.length + 1} online
+              </span>
+              <div style={{ display: 'flex', marginLeft: '4px' }}>
+                <div
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'white',
+                    fontSize: '10px',
+                    fontWeight: 'bold',
+                    border: '2px solid white',
+                    backgroundColor: '#3b82f6',
+                  }}
+                  title={userId}
+                >
+                  {userId.substring(5, 7).toUpperCase()}
+                </div>
+                {connectedUsers.slice(0, 3).map((user, i) => (
+                  <div
+                    key={user}
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'white',
+                      fontSize: '10px',
+                      fontWeight: 'bold',
+                      border: '2px solid white',
+                      marginLeft: '-8px',
+                      backgroundColor: '#f87171',
+                    }}
+                    title={user}
+                  >
+                    {user.substring(5, 7).toUpperCase()}
+                  </div>
+                ))}
+                {connectedUsers.length > 3 && (
+                  <div style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'white',
+                    fontSize: '9px',
+                    fontWeight: 'bold',
+                    border: '2px solid white',
+                    marginLeft: '-8px',
+                    backgroundColor: '#9ca3af',
+                  }}>
+                    +{connectedUsers.length - 3}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-
         <BoardsStatusBar
           zoom={zoom}
           elementCount={elements.length}

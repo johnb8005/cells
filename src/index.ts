@@ -1,19 +1,18 @@
-import { serve, type ServerWebSocket } from "bun";
-import index from "./index.html";
+import type { ServerWebSocket } from "bun";
 
 // Pre-load WASM files into memory
 const ironCalcWasmBuffer = await Bun.file("./node_modules/@ironcalc/wasm/wasm_bg.wasm").arrayBuffer();
 const sqlJsWasmBuffer = await Bun.file("./node_modules/sql.js/dist/sql-wasm.wasm").arrayBuffer();
 
-// WebSocket connection management for Boards
-interface BoardsWSData {
+// WebSocket connection management
+interface WSData {
   boardId: string;
   userId: string;
 }
 
-const boardConnections = new Map<string, Set<ServerWebSocket<BoardsWSData>>>();
+const boardConnections = new Map<string, Set<ServerWebSocket<WSData>>>();
 
-function broadcastToBoard(boardId: string, message: any, excludeWs?: ServerWebSocket<BoardsWSData>) {
+function broadcastToBoard(boardId: string, message: any, excludeWs?: ServerWebSocket<WSData>) {
   const connections = boardConnections.get(boardId);
   if (!connections) return;
 
@@ -25,43 +24,14 @@ function broadcastToBoard(boardId: string, message: any, excludeWs?: ServerWebSo
   }
 }
 
-const server = serve<BoardsWSData>({
+// Import HTML for routes
+import index from "./index.html";
+
+const server = Bun.serve<WSData>({
   port: 3001,
 
+  // Routes for HTML and WASM
   routes: {
-    // WASM files - must be defined before catch-all
-    "/wasm_bg.wasm": () => new Response(ironCalcWasmBuffer, {
-      headers: { "Content-Type": "application/wasm" },
-    }),
-
-    "/sql-wasm.wasm": () => new Response(sqlJsWasmBuffer, {
-      headers: { "Content-Type": "application/wasm" },
-    }),
-
-    // API routes
-    "/api/hello": {
-      async GET(_req: Request) {
-        return Response.json({
-          message: "Hello, world!",
-          method: "GET",
-        });
-      },
-      async PUT(_req: Request) {
-        return Response.json({
-          message: "Hello, world!",
-          method: "PUT",
-        });
-      },
-    },
-
-    "/api/hello/:name": async (req: Request & { params: { name: string } }) => {
-      const name = req.params.name;
-      return Response.json({
-        message: `Hello, ${name}!`,
-      });
-    },
-
-    // Serve index.html for all client-side routes (SPA)
     "/": index,
     "/cells": index,
     "/cells/*": index,
@@ -72,28 +42,40 @@ const server = serve<BoardsWSData>({
     "/boards": index,
     "/boards/*": index,
     "/terms": index,
+
+    "/wasm_bg.wasm": () => new Response(ironCalcWasmBuffer, {
+      headers: { "Content-Type": "application/wasm" }
+    }),
+    "/sql-wasm.wasm": () => new Response(sqlJsWasmBuffer, {
+      headers: { "Content-Type": "application/wasm" }
+    }),
+
+    "/api/hello": {
+      GET: () => Response.json({ message: "Hello, world!", method: "GET" }),
+      PUT: () => Response.json({ message: "Hello, world!", method: "PUT" }),
+    },
   },
 
-  // WebSocket upgrade handler
-  async fetch(req, server) {
+  // Custom fetch for WebSocket upgrade only
+  fetch(req, server) {
     const url = new URL(req.url);
 
-    // Handle WebSocket upgrade for Boards
-    if (url.pathname === "/ws/boards") {
-      const boardId = url.searchParams.get("boardId") || "board-1";
-      const userId = url.searchParams.get("userId") || `user-${Math.random().toString(36).substr(2, 9)}`;
+    // WebSocket upgrade
+    if (url.pathname === '/ws/boards') {
+      const boardId = url.searchParams.get('boardId') || 'board-1';
+      const userId = url.searchParams.get('userId') || `user-${Math.random().toString(36).substr(2, 9)}`;
 
       const upgraded = server.upgrade(req, {
-        data: { boardId, userId },
+        data: { boardId, userId }
       });
 
       if (upgraded) {
         return undefined;
       }
-      return new Response("WebSocket upgrade failed", { status: 400 });
+      return new Response('WebSocket upgrade failed', { status: 400 });
     }
 
-    // Let the router handle other requests
+    // Let routes handle everything else
     return undefined;
   },
 
@@ -101,29 +83,25 @@ const server = serve<BoardsWSData>({
     open(ws) {
       const { boardId, userId } = ws.data;
 
-      // Add connection to board
       if (!boardConnections.has(boardId)) {
         boardConnections.set(boardId, new Set());
       }
       boardConnections.get(boardId)!.add(ws);
 
-      console.log(`[Boards] User ${userId} connected to board ${boardId}`);
+      console.log(`User ${userId} connected to board ${boardId}`);
 
-      // Notify others about new user
       broadcastToBoard(boardId, {
-        type: "user:joined",
-        userId,
+        type: 'user:joined',
+        userId
       }, ws);
 
-      // Send current users to the new connection
       const connections = boardConnections.get(boardId)!;
       const userIds = Array.from(connections).map(c => c.data.userId);
       ws.send(JSON.stringify({
-        type: "users:list",
-        userIds,
+        type: 'users:list',
+        userIds
       }));
     },
-
     message(ws, message) {
       const { boardId, userId } = ws.data;
       let data;
@@ -131,39 +109,34 @@ const server = serve<BoardsWSData>({
       try {
         data = JSON.parse(message.toString());
       } catch (e) {
-        console.error("[Boards] Invalid WebSocket message:", e);
+        console.error('Invalid WebSocket message:', e);
         return;
       }
 
-      // Handle cursor position updates
-      if (data.type === "cursor:move") {
+      if (data.type === 'cursor:move') {
         broadcastToBoard(boardId, {
-          type: "cursor:move",
+          type: 'cursor:move',
           userId,
           x: data.x,
-          y: data.y,
+          y: data.y
         }, ws);
       }
 
-      // Handle selection updates
-      if (data.type === "selection:update") {
+      if (data.type === 'selection:update') {
         broadcastToBoard(boardId, {
-          type: "selection:update",
+          type: 'selection:update',
           userId,
-          selectedIds: data.selectedIds,
+          selectedIds: data.selectedIds
         }, ws);
       }
 
-      // Handle element operations (for real-time sync)
-      if (data.type === "element:created" || data.type === "element:updated" || data.type === "element:deleted") {
+      if (data.type === 'element:created' || data.type === 'element:updated' || data.type === 'element:deleted') {
         broadcastToBoard(boardId, data, ws);
       }
     },
-
     close(ws) {
       const { boardId, userId } = ws.data;
 
-      // Remove connection
       const connections = boardConnections.get(boardId);
       if (connections) {
         connections.delete(ws);
@@ -172,23 +145,19 @@ const server = serve<BoardsWSData>({
         }
       }
 
-      console.log(`[Boards] User ${userId} disconnected from board ${boardId}`);
+      console.log(`User ${userId} disconnected from board ${boardId}`);
 
-      // Notify others about user leaving
       broadcastToBoard(boardId, {
-        type: "user:left",
-        userId,
+        type: 'user:left',
+        userId
       });
-    },
+    }
   },
 
   development: process.env.NODE_ENV !== "production" && {
-    // Enable browser hot reloading in development
     hmr: true,
-
-    // Echo console logs from the browser to the server
     console: true,
   },
 });
 
-console.log(`🚀 Server running at ${server.url}`);
+console.log(`🚀 Server running at http://localhost:${server.port}`);

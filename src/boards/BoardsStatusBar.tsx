@@ -1,5 +1,6 @@
 import React from 'react';
 import { Layout, Users, Layers, ZoomIn } from 'lucide-react';
+import { ProductSwitcher } from '../components/ProductSwitcher';
 
 interface BoardsStatusBarProps {
   zoom: number;
@@ -9,6 +10,52 @@ interface BoardsStatusBarProps {
   connectedUsers?: number;
 }
 
+const styles = {
+  statusBar: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '4px 12px',
+    background: 'var(--toolbar-bg)',
+    borderTop: '1px solid var(--toolbar-border)',
+    fontSize: '11px',
+    color: 'var(--text-secondary)',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    flexShrink: 0,
+    minHeight: '28px',
+  } as React.CSSProperties,
+  left: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '16px',
+  } as React.CSSProperties,
+  right: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '16px',
+  } as React.CSSProperties,
+  item: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+  } as React.CSSProperties,
+  separator: {
+    color: 'var(--border-primary)',
+  } as React.CSSProperties,
+  boardName: {
+    fontWeight: 500,
+    color: 'var(--text-primary)',
+  } as React.CSSProperties,
+  online: {
+    color: 'var(--success)',
+  } as React.CSSProperties,
+  icon: {
+    width: '12px',
+    height: '12px',
+    flexShrink: 0,
+  } as React.CSSProperties,
+};
+
 export function BoardsStatusBar({
   zoom,
   elementCount,
@@ -17,31 +64,37 @@ export function BoardsStatusBar({
   connectedUsers = 1,
 }: BoardsStatusBarProps) {
   return (
-    <div className="h-8 bg-white border-t border-gray-200 px-4 flex items-center justify-between text-xs text-gray-500">
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-1.5">
-          <Layout className="w-3.5 h-3.5" />
-          <span className="font-medium text-gray-700">{boardName}</span>
+    <div style={styles.statusBar}>
+      <div style={styles.left}>
+        <div style={styles.item}>
+          <Layout style={styles.icon} />
+          <span style={styles.boardName}>{boardName}</span>
         </div>
-        <div className="flex items-center gap-1.5">
-          <Layers className="w-3.5 h-3.5" />
+        <span style={styles.separator}>|</span>
+        <div style={styles.item}>
+          <Layers style={styles.icon} />
           <span>
             {elementCount} element{elementCount !== 1 ? 's' : ''}
             {selectedCount > 0 && ` (${selectedCount} selected)`}
           </span>
         </div>
       </div>
-      <div className="flex items-center gap-4">
+      <div style={styles.right}>
         {connectedUsers > 1 && (
-          <div className="flex items-center gap-1.5 text-green-600">
-            <Users className="w-3.5 h-3.5" />
-            <span>{connectedUsers} online</span>
-          </div>
+          <>
+            <div style={{ ...styles.item, ...styles.online }}>
+              <Users style={styles.icon} />
+              <span>{connectedUsers} online</span>
+            </div>
+            <span style={styles.separator}>|</span>
+          </>
         )}
-        <div className="flex items-center gap-1.5">
-          <ZoomIn className="w-3.5 h-3.5" />
+        <div style={styles.item}>
+          <ZoomIn style={styles.icon} />
           <span>{Math.round(zoom * 100)}%</span>
         </div>
+        <span style={styles.separator}>|</span>
+        <ProductSwitcher currentProduct="boards" />
       </div>
     </div>
   );

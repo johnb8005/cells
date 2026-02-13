@@ -635,7 +635,6 @@ export default function Canvas({
   return (
     <div
       ref={canvasRef}
-      className="w-full h-full cursor-crosshair overflow-hidden relative"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -643,6 +642,12 @@ export default function Canvas({
       onWheel={handleWheel}
       onContextMenu={(e) => e.preventDefault()}
       style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        overflow: 'hidden',
+        background: '#f9fafb',
         cursor: (isPanning || isPanningCanvas) ? 'grabbing' : tool === 'select' ? 'default' : 'crosshair',
         touchAction: 'none',
       }}
