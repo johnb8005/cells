@@ -1,8 +1,8 @@
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { store } from '../../engine/store';
 import { selection } from '../../engine/selection';
-import { formulaEngine } from '../../engine/formulas';
 import { history } from '../../engine/history';
+import { commitCellInput, applyCellData, parseUserInput } from '../../engine/cellOps';
 import { DEFAULT_FONT_SIZE, DEFAULT_FONT_FAMILY, FormulaReference } from '../../engine/types';
 import { getFunctionSuggestions, extractFunctionAtCursor, findCurrentFunction, FunctionDef } from '../../engine/functions';
 import { FormulaAutocomplete, ParameterHint } from '../FormulaAutocomplete';
@@ -10,6 +10,9 @@ import './Editor.css';
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 50;
+
+// Characters after which an arrow key starts selecting a cell reference
+const REF_INSERTION_POINT = /[=+\-*/(<>,^&:!]\s*$/;
 
 interface CellEditorProps {
   row: number;
@@ -20,6 +23,11 @@ interface CellEditorProps {
   onValueChange: (value: string) => void;
   onCursorChange?: (position: number) => void;
   onCancelRangeSelect?: () => void;
+  /** Arrow-key reference navigation while editing a formula. Returns true if handled. */
+  onRefNav?: (deltaRow: number, deltaCol: number, extend: boolean) => boolean;
+  isRefNavActive?: boolean;
+  /** True when editing started by typing: arrows commit and move to the next cell. */
+  quickEdit?: boolean;
   value: string;
   cursorPosition?: number;
   formulaRefs?: FormulaReference[];
@@ -35,6 +43,9 @@ export function CellEditor({
   onValueChange,
   onCursorChange,
   onCancelRangeSelect,
+  onRefNav,
+  isRefNavActive = false,
+  quickEdit = false,
   value,
   cursorPosition,
   formulaRefs = [],
@@ -99,14 +110,12 @@ export function CellEditor({
 
   useEffect(() => {
     inputRef.current?.focus();
-    // Only select if it's not a formula (so user can continue typing formula)
-    if (!value.startsWith('=')) {
-      inputRef.current?.select();
-    } else {
-      // Move cursor to end for formulas
-      const len = value.length;
-      inputRef.current?.setSelectionRange(len, len);
-    }
+    // Caret at the end (Google Sheets behavior for Enter/F2/double-click,
+    // and for type-to-edit the seeded character stays)
+    const len = value.length;
+    inputRef.current?.setSelectionRange(len, len);
+    setLocalCursorPos(len);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Update cursor position when it changes externally (e.g., cell reference inserted from canvas click)
@@ -157,49 +166,31 @@ export function CellEditor({
     });
   }, [autocompletePos, value, onValueChange, onCursorChange]);
 
-  // Auto-close unbalanced parentheses in formulas (like Google Sheets)
-  const autoCloseParens = useCallback((formula: string): string => {
-    if (!formula.startsWith('=')) return formula;
-
-    let openCount = 0;
-    for (const char of formula) {
-      if (char === '(') openCount++;
-      if (char === ')') openCount--;
-    }
-
-    // Add missing closing parens
-    if (openCount > 0) {
-      return formula + ')'.repeat(openCount);
-    }
-    return formula;
-  }, []);
-
   const commitValue = useCallback(() => {
-    const range = { start: { row, col }, end: { row, col } };
-    history.startCapture(range);
+    commitCellInput(row, col, value);
+  }, [row, col, value]);
 
-    let trimmed = value.trim();
-    if (trimmed === '') {
-      store.clearCell(row, col);
-    } else if (trimmed.startsWith('=')) {
-      // Auto-close parentheses before committing
-      trimmed = autoCloseParens(trimmed);
-      formulaEngine.setCellValue(row, col, trimmed);
-      const computed = formulaEngine.getComputedValue(row, col);
-      store.setCellWithComputed(row, col, null, trimmed, computed);
-    } else {
-      const num = Number(trimmed);
-      if (!isNaN(num) && trimmed !== '') {
-        store.setCell(row, col, num);
-        formulaEngine.setCellValue(row, col, num);
-      } else {
-        store.setCell(row, col, trimmed);
-        formulaEngine.setCellValue(row, col, trimmed);
-      }
-    }
+  const commitAndMove = useCallback(
+    (deltaRow: number, deltaCol: number) => {
+      commitValue();
+      selection.moveActiveCell(deltaRow, deltaCol);
+      onClose();
+    },
+    [commitValue, onClose]
+  );
 
-    history.endCapture(range);
-  }, [row, col, value, autoCloseParens]);
+  // Insert a newline at the cursor (Alt+Enter, like Google Sheets)
+  const insertNewline = useCallback(() => {
+    const pos = inputRef.current?.selectionStart ?? value.length;
+    const newValue = value.substring(0, pos) + '\n' + value.substring(pos);
+    onValueChange(newValue);
+    const newPos = pos + 1;
+    setLocalCursorPos(newPos);
+    onCursorChange?.(newPos);
+    requestAnimationFrame(() => {
+      inputRef.current?.setSelectionRange(newPos, newPos);
+    });
+  }, [value, onValueChange, onCursorChange]);
 
   // F4 toggle absolute/relative reference (A1 -> $A$1 -> A$1 -> $A1 -> A1)
   const toggleAbsoluteReference = useCallback(() => {
@@ -290,16 +281,54 @@ export function CellEditor({
         }
       }
 
-      if (e.key === 'Enter' && !e.shiftKey) {
+      // Arrow keys: reference selection in formulas, commit-and-move in quick mode
+      const arrows: Record<string, [number, number]> = {
+        ArrowUp: [-1, 0],
+        ArrowDown: [1, 0],
+        ArrowLeft: [0, -1],
+        ArrowRight: [0, 1],
+      };
+      if (arrows[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const [dr, dc] = arrows[e.key];
+
+        if (value.startsWith('=') && onRefNav) {
+          // Select a grid reference when the caret sits where one can go
+          const beforeCursor = value.substring(0, localCursorPos);
+          const eligible = isRefNavActive || REF_INSERTION_POINT.test(beforeCursor);
+          if (eligible && onRefNav(dr, dc, e.shiftKey)) {
+            e.preventDefault();
+            return;
+          }
+        }
+
+        if (quickEdit && !e.shiftKey) {
+          // Typing mode: an arrow key confirms the entry and moves on
+          e.preventDefault();
+          commitAndMove(dr, dc);
+          return;
+        }
+        // Full edit mode: let the arrow move the text caret
+      }
+
+      if (e.key === 'Enter') {
+        if (e.altKey) {
+          // Alt+Enter inserts a line break
+          e.preventDefault();
+          insertNewline();
+          return;
+        }
         e.preventDefault();
-        commitValue();
-        selection.moveActiveCell(1, 0);
-        onClose();
+        if (e.metaKey || e.ctrlKey) {
+          // Ctrl+Enter commits and stays on the cell
+          commitValue();
+          onClose();
+        } else {
+          // Enter moves down, Shift+Enter moves up
+          commitAndMove(e.shiftKey ? -1 : 1, 0);
+        }
       } else if (e.key === 'Tab') {
         e.preventDefault();
-        commitValue();
-        selection.moveActiveCell(0, e.shiftKey ? -1 : 1);
-        onClose();
+        commitAndMove(0, e.shiftKey ? -1 : 1);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         setSuggestions([]);
@@ -312,7 +341,7 @@ export function CellEditor({
         }
       }
     },
-    [commitValue, onClose, suggestions, selectedIndex, handleSelectFunction, isSelectingRange, onCancelRangeSelect, toggleAbsoluteReference]
+    [commitValue, commitAndMove, insertNewline, onClose, suggestions, selectedIndex, handleSelectFunction, isSelectingRange, onCancelRangeSelect, toggleAbsoluteReference, value, localCursorPos, onRefNav, isRefNavActive, quickEdit]
   );
 
   const handlePaste = useCallback(
@@ -324,26 +353,29 @@ export function CellEditor({
         e.preventDefault();
 
         const rows = text.split(/\r?\n/);
+        let maxRow = row;
+        let maxCol = col;
+        rows.forEach((rowText, rIdx) => {
+          if (rowText.trim() === '' && rIdx === rows.length - 1) return;
+          maxRow = Math.max(maxRow, row + rIdx);
+          maxCol = Math.max(maxCol, col + rowText.split('\t').length - 1);
+        });
+
+        const range = { start: { row, col }, end: { row: maxRow, col: maxCol } };
+        history.startCapture(range);
+
         rows.forEach((rowText, rIdx) => {
           if (rowText.trim() === '' && rIdx === rows.length - 1) return; // Skip trailing empty row
           const cols = rowText.split('\t');
           cols.forEach((cellValue, cIdx) => {
             const trimmed = cellValue.trim();
             if (trimmed !== '') {
-              const targetRow = row + rIdx;
-              const targetCol = col + cIdx;
-              const num = Number(trimmed);
-              if (!isNaN(num) && trimmed !== '') {
-                store.setCell(targetRow, targetCol, num);
-                formulaEngine.setCellValue(targetRow, targetCol, num);
-              } else {
-                store.setCell(targetRow, targetCol, trimmed);
-                formulaEngine.setCellValue(targetRow, targetCol, trimmed);
-              }
+              applyCellData(row + rIdx, col + cIdx, parseUserInput(trimmed));
             }
           });
         });
 
+        history.endCapture(range);
         onClose();
       }
       // If no tabs/newlines, let default paste behavior work (paste into current cell)
@@ -386,48 +418,6 @@ export function CellEditor({
   }, [commitValue, onClose, value]);
 
   const cell = store.getCell(row, col);
-
-  // Build highlighted text with colored references
-  const renderHighlightedFormula = () => {
-    if (!value.startsWith('=') || formulaRefs.length === 0) {
-      return <span style={{ color: 'transparent' }}>{value || '\u00A0'}</span>;
-    }
-
-    const parts: React.ReactNode[] = [];
-    let lastIndex = 0;
-
-    // Sort refs by start position
-    const sortedRefs = [...formulaRefs].sort((a, b) => a.start - b.start);
-
-    for (const ref of sortedRefs) {
-      // Add text before this reference
-      if (ref.start > lastIndex) {
-        parts.push(
-          <span key={`text-${lastIndex}`} style={{ color: 'transparent' }}>
-            {value.substring(lastIndex, ref.start)}
-          </span>
-        );
-      }
-      // Add the colored reference
-      parts.push(
-        <span key={`ref-${ref.start}`} style={{ color: ref.color, fontWeight: 600 }}>
-          {ref.text}
-        </span>
-      );
-      lastIndex = ref.end;
-    }
-
-    // Add remaining text
-    if (lastIndex < value.length) {
-      parts.push(
-        <span key={`text-${lastIndex}`} style={{ color: 'transparent' }}>
-          {value.substring(lastIndex)}
-        </span>
-      );
-    }
-
-    return parts;
-  };
 
   const editorWidth = Math.max(cellWidth, 200);
 
@@ -506,7 +496,7 @@ export function CellEditor({
             })()}
           </>
         ) : (
-          <span>{value || '\u00A0'}</span>
+          <span>{value || ' '}</span>
         )}
       </div>
 

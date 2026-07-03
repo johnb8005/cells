@@ -162,6 +162,18 @@ class SpreadsheetStore {
     this.notify();
   }
 
+  // Set or delete the exact cell object (used by undo/redo, clipboard and fill)
+  restoreCell(row: number, col: number, cell: Cell | undefined): void {
+    const sheet = this.getActiveSheet();
+    const key = cellKey(row, col);
+    if (cell) {
+      sheet.cells.set(key, { ...cell });
+    } else {
+      sheet.cells.delete(key);
+    }
+    this.notify();
+  }
+
   clearCell(row: number, col: number): void {
     const sheet = this.getActiveSheet();
     sheet.cells.delete(cellKey(row, col));

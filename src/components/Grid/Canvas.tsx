@@ -2,12 +2,26 @@ import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { store } from '../../engine/store';
 import { selection } from '../../engine/selection';
 import { formulaEngine } from '../../engine/formulas';
-import { history } from '../../engine/history';
+import { clipboard } from '../../engine/clipboard';
+import {
+  clearRangeContents,
+  fillRange,
+  fillDown,
+  fillRight,
+  cellHasContent,
+  getDataBounds,
+  normalizeRange,
+  unionRange,
+  FillDirection,
+} from '../../engine/cellOps';
+import { findJumpTarget } from '../../engine/formulaUtils';
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
+  DEFAULT_ROW_HEIGHT,
   colToLetter,
   FormulaReference,
+  CellRange,
 } from '../../engine/types';
 import { themeStore } from '../../theme/themeStore';
 import { localeStore } from '../../engine/localeStore';
@@ -16,6 +30,8 @@ import './Canvas.css';
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 50;
+const MAX_ROWS = 10000;
+const MAX_COLS = 1000;
 
 // Get CSS variable value from computed style
 function getCSSVar(name: string): string {
@@ -39,12 +55,13 @@ function getThemeColors() {
 }
 
 interface CanvasGridProps {
-  onCellEdit: (row: number, col: number) => void;
+  onCellEdit: (row: number, col: number, initialValue?: string) => void;
   onSelectionChange: () => void;
   onCellClick?: (row: number, col: number, shiftKey?: boolean) => void;
   onRangeSelect?: (startRow: number, startCol: number, endRow: number, endCol: number) => void;
   onRangeSelectEnd?: () => void;
   onCancelRangeSelect?: () => void;
+  onScrollChange?: (x: number, y: number) => void;
   isEditingFormula?: boolean;
   formulaRefs?: FormulaReference[];
   formulaSelectingRange?: { startRow: number; startCol: number; endRow: number; endCol: number } | null;
@@ -57,6 +74,7 @@ export function CanvasGrid({
   onRangeSelect,
   onRangeSelectEnd,
   onCancelRangeSelect,
+  onScrollChange,
   isEditingFormula,
   formulaRefs = [],
   formulaSelectingRange,
@@ -76,6 +94,18 @@ export function CanvasGrid({
   const [resizing, setResizing] = useState<{ type: 'col' | 'row'; index: number; startPos: number; startSize: number } | null>(null);
   const [cursor, setCursor] = useState('default');
 
+  // Fill handle drag state
+  const [isFillDragging, setIsFillDragging] = useState(false);
+  const [fillPreview, setFillPreview] = useState<CellRange | null>(null);
+  const fillDragRef = useRef<{
+    source: CellRange;
+    target: CellRange | null;
+    direction: FillDirection | null;
+  } | null>(null);
+
+  // Header drag-select state
+  const headerDragRef = useRef<{ type: 'row' | 'col'; anchor: number } | null>(null);
+
   // Theme colors
   const [themeColors, setThemeColors] = useState(getThemeColors);
 
@@ -85,6 +115,11 @@ export function CanvasGrid({
     row: number;
     col: number;
   } | null>(null);
+
+  const dimensionsRef = useRef(dimensions);
+  useEffect(() => {
+    dimensionsRef.current = dimensions;
+  }, [dimensions]);
 
   // Subscribe to theme changes
   useEffect(() => {
@@ -97,16 +132,18 @@ export function CanvasGrid({
     return localeStore.subscribe(() => setVersion(v => v + 1));
   }, []);
 
-  // Subscribe to store and selection changes
+  // Subscribe to store, selection and clipboard-marker changes
   useEffect(() => {
     const unsubStore = store.subscribe(() => setVersion(v => v + 1));
     const unsubSelection = selection.subscribe(() => {
       setVersion(v => v + 1);
       onSelectionChange();
     });
+    const unsubClipboard = clipboard.subscribe(() => setVersion(v => v + 1));
     return () => {
       unsubStore();
       unsubSelection();
+      unsubClipboard();
     };
   }, [onSelectionChange]);
 
@@ -151,6 +188,38 @@ export function CanvasGrid({
     return y;
   }, []);
 
+  // Report scroll position so the cell editor overlay stays aligned
+  useEffect(() => {
+    onScrollChange?.(scrollX, scrollY);
+  }, [scrollX, scrollY, onScrollChange]);
+
+  // Keep the selection focus cell visible (scroll-follow for keyboard navigation)
+  useEffect(() => {
+    const unsub = selection.subscribe(() => {
+      const { width, height } = dimensionsRef.current;
+      if (width === 0 || height === 0) return;
+
+      const range = selection.getSelectionRange();
+      const focus = range ? range.end : selection.getActiveCell();
+      const cellX = getColX(focus.col);
+      const cellY = getRowY(focus.row);
+      const cellW = store.getColumnWidth(focus.col);
+      const cellH = store.getRowHeight(focus.row);
+
+      setScrollX(prev => {
+        if (cellX - HEADER_WIDTH < prev) return Math.max(0, cellX - HEADER_WIDTH);
+        if (cellX + cellW - prev > width) return cellX + cellW - width;
+        return prev;
+      });
+      setScrollY(prev => {
+        if (cellY - HEADER_HEIGHT < prev) return Math.max(0, cellY - HEADER_HEIGHT);
+        if (cellY + cellH - prev > height) return cellY + cellH - height;
+        return prev;
+      });
+    });
+    return unsub;
+  }, [getColX, getRowY]);
+
   // Check if mouse is on a column resize handle
   const getColResizeHandle = useCallback(
     (x: number, y: number): number | null => {
@@ -187,35 +256,99 @@ export function CanvasGrid({
     [scrollY]
   );
 
+  const getColAtX = useCallback(
+    (x: number): number => {
+      const adjustedX = Math.max(HEADER_WIDTH, x + scrollX);
+      let col = 0;
+      let currentX = HEADER_WIDTH;
+      while (currentX + store.getColumnWidth(col) < adjustedX && col < MAX_COLS) {
+        currentX += store.getColumnWidth(col);
+        col++;
+      }
+      return col;
+    },
+    [scrollX]
+  );
+
+  const getRowAtY = useCallback(
+    (y: number): number => {
+      const adjustedY = Math.max(HEADER_HEIGHT, y + scrollY);
+      let row = 0;
+      let currentY = HEADER_HEIGHT;
+      while (currentY + store.getRowHeight(row) < adjustedY && row < MAX_ROWS) {
+        currentY += store.getRowHeight(row);
+        row++;
+      }
+      return row;
+    },
+    [scrollY]
+  );
+
   // Find cell at position
   const getCellAtPosition = useCallback(
     (x: number, y: number): { row: number; col: number } | null => {
-      const adjustedX = x + scrollX;
-      const adjustedY = y + scrollY;
-
-      if (adjustedX < HEADER_WIDTH || adjustedY < HEADER_HEIGHT) {
+      if (x + scrollX < HEADER_WIDTH || y + scrollY < HEADER_HEIGHT) {
         return null;
       }
-
-      let col = 0;
-      let currentX = HEADER_WIDTH;
-      while (currentX + store.getColumnWidth(col) < adjustedX) {
-        currentX += store.getColumnWidth(col);
-        col++;
-        if (col > 1000) break;
-      }
-
-      let row = 0;
-      let currentY = HEADER_HEIGHT;
-      while (currentY + store.getRowHeight(row) < adjustedY) {
-        currentY += store.getRowHeight(row);
-        row++;
-        if (row > 10000) break;
-      }
-
-      return { row, col };
+      return { row: getRowAtY(y), col: getColAtX(x) };
     },
-    [scrollX, scrollY]
+    [scrollX, scrollY, getColAtX, getRowAtY]
+  );
+
+  // Check if mouse is over the selection's fill handle (bottom-right corner)
+  const isOnFillHandle = useCallback(
+    (x: number, y: number): boolean => {
+      const range = selection.getEffectiveRange();
+      const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
+      let cornerX = getColX(minCol) - scrollX;
+      let cornerY = getRowY(minRow) - scrollY;
+      for (let c = minCol; c <= maxCol; c++) cornerX += store.getColumnWidth(c);
+      for (let r = minRow; r <= maxRow; r++) cornerY += store.getRowHeight(r);
+      return Math.abs(x - cornerX) <= 5 && Math.abs(y - cornerY) <= 5;
+    },
+    [getColX, getRowY, scrollX, scrollY]
+  );
+
+  // Auto-fit a column width to its content (double-click on the resize handle)
+  const autofitColumn = useCallback((col: number) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    let max = 40;
+    store.getAllCells().forEach((cell, key) => {
+      const [, c] = key.split(',').map(Number);
+      if (c !== col) return;
+      const rawValue = cell.formula && cell.computedValue !== undefined ? cell.computedValue : cell.value;
+      const text = formulaEngine.formatValue(rawValue, cell.format?.numberFormat);
+      if (!text) return;
+      let fontStyle = '';
+      if (cell.format?.bold) fontStyle += 'bold ';
+      if (cell.format?.italic) fontStyle += 'italic ';
+      const fontSize = cell.format?.fontSize || DEFAULT_FONT_SIZE;
+      const fontFamily = cell.format?.fontFamily || DEFAULT_FONT_FAMILY;
+      ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
+      max = Math.max(max, ctx.measureText(text).width + 12);
+    });
+    store.setColumnWidth(col, Math.min(500, Math.ceil(max)));
+  }, []);
+
+  // Draw a dashed rectangle around a cell range
+  const strokeRangeDashed = useCallback(
+    (ctx: CanvasRenderingContext2D, range: CellRange, color: string) => {
+      const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
+      const x = getColX(minCol) - scrollX;
+      const y = getRowY(minRow) - scrollY;
+      let w = 0;
+      let h = 0;
+      for (let c = minCol; c <= maxCol; c++) w += store.getColumnWidth(c);
+      for (let r = minRow; r <= maxRow; r++) h += store.getRowHeight(r);
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      ctx.setLineDash([]);
+    },
+    [getColX, getRowY, scrollX, scrollY]
   );
 
   // Draw the grid
@@ -242,26 +375,26 @@ export function CanvasGrid({
     // Calculate visible range
     let startCol = 0;
     let x = HEADER_WIDTH - scrollX;
-    while (x + store.getColumnWidth(startCol) < 0 && startCol < 1000) {
+    while (x + store.getColumnWidth(startCol) < 0 && startCol < MAX_COLS) {
       x += store.getColumnWidth(startCol);
       startCol++;
     }
 
     let endCol = startCol;
-    while (x < width && endCol < 1000) {
+    while (x < width && endCol < MAX_COLS) {
       x += store.getColumnWidth(endCol);
       endCol++;
     }
 
     let startRow = 0;
     let y = HEADER_HEIGHT - scrollY;
-    while (y + store.getRowHeight(startRow) < 0 && startRow < 10000) {
+    while (y + store.getRowHeight(startRow) < 0 && startRow < MAX_ROWS) {
       y += store.getRowHeight(startRow);
       startRow++;
     }
 
     let endRow = startRow;
-    while (y < height && endRow < 10000) {
+    while (y < height && endRow < MAX_ROWS) {
       y += store.getRowHeight(endRow);
       endRow++;
     }
@@ -575,6 +708,21 @@ export function CanvasGrid({
     ctx.lineWidth = 3;
     ctx.strokeRect(activeCellX + 0.5, activeCellY + 0.5, activeCellWidth - 1, activeCellHeight - 1);
 
+    // Copy/cut marquee ("marching ants")
+    const marker = clipboard.getMarker();
+    if (marker) {
+      strokeRangeDashed(ctx, marker.range, themeColors.accentPrimary);
+    }
+
+    // Fill handle drag preview
+    if (fillPreview && fillDragRef.current) {
+      strokeRangeDashed(
+        ctx,
+        unionRange(fillDragRef.current.source, fillPreview),
+        themeColors.gridHeaderText
+      );
+    }
+
     // Draw formula reference highlights (colored borders for referenced cells)
     for (const ref of formulaRefs) {
       const { range, color } = ref;
@@ -645,12 +793,90 @@ export function CanvasGrid({
       ctx.fillRect(0, 0, HEADER_WIDTH, height);
       ctx.fillRect(0, 0, width, HEADER_HEIGHT);
     }
-  }, [dimensions, scrollX, scrollY, getColX, getRowY, version, formulaRefs, formulaSelectingRange, isEditingFormula, themeColors]);
+  }, [dimensions, scrollX, scrollY, getColX, getRowY, version, formulaRefs, formulaSelectingRange, isEditingFormula, themeColors, fillPreview, strokeRangeDashed]);
 
   // Redraw on any change
   useEffect(() => {
     draw();
   }, [draw]);
+
+  // Compute the fill target range for the current pointer cell
+  const computeFillTarget = useCallback(
+    (cell: { row: number; col: number }): { target: CellRange | null; direction: FillDirection | null } => {
+      const drag = fillDragRef.current;
+      if (!drag) return { target: null, direction: null };
+      const { minRow, maxRow, minCol, maxCol } = normalizeRange(drag.source);
+
+      const down = cell.row - maxRow;
+      const up = minRow - cell.row;
+      const right = cell.col - maxCol;
+      const left = minCol - cell.col;
+      const vertical = Math.max(down, up);
+      const horizontal = Math.max(right, left);
+
+      if (vertical <= 0 && horizontal <= 0) return { target: null, direction: null };
+
+      if (vertical >= horizontal) {
+        if (down > 0) {
+          return {
+            target: { start: { row: maxRow + 1, col: minCol }, end: { row: cell.row, col: maxCol } },
+            direction: 'down',
+          };
+        }
+        return {
+          target: { start: { row: cell.row, col: minCol }, end: { row: minRow - 1, col: maxCol } },
+          direction: 'up',
+        };
+      }
+      if (right > 0) {
+        return {
+          target: { start: { row: minRow, col: maxCol + 1 }, end: { row: maxRow, col: cell.col } },
+          direction: 'right',
+        };
+      }
+      return {
+        target: { start: { row: minRow, col: cell.col }, end: { row: maxRow, col: minCol - 1 } },
+        direction: 'left',
+      };
+    },
+    []
+  );
+
+  // Window-level listeners while dragging the fill handle (drag can leave the canvas)
+  useEffect(() => {
+    if (!isFillDragging) return;
+
+    const handleMove = (e: MouseEvent) => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const cell = getCellAtPosition(e.clientX - rect.left, e.clientY - rect.top);
+      if (!cell) return;
+      const { target, direction } = computeFillTarget(cell);
+      if (fillDragRef.current) {
+        fillDragRef.current.target = target;
+        fillDragRef.current.direction = direction;
+      }
+      setFillPreview(target);
+    };
+
+    const handleUp = () => {
+      const drag = fillDragRef.current;
+      if (drag?.target && drag.direction) {
+        fillRange(drag.source, drag.target, drag.direction);
+        selection.setSelection(unionRange(drag.source, drag.target));
+      }
+      fillDragRef.current = null;
+      setIsFillDragging(false);
+      setFillPreview(null);
+    };
+
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+    };
+  }, [isFillDragging, getCellAtPosition, computeFillTarget]);
 
   // Mouse handlers
   const handleMouseDown = useCallback(
@@ -685,6 +911,41 @@ export function CanvasGrid({
         return;
       }
 
+      // Header clicks select whole rows/columns
+      if (!isEditingFormula) {
+        if (x <= HEADER_WIDTH && y <= HEADER_HEIGHT) {
+          selection.selectAll();
+          return;
+        }
+        if (y <= HEADER_HEIGHT && x > HEADER_WIDTH) {
+          const col = getColAtX(x);
+          selection.selectColumn(col);
+          headerDragRef.current = { type: 'col', anchor: col };
+          return;
+        }
+        if (x <= HEADER_WIDTH && y > HEADER_HEIGHT) {
+          const row = getRowAtY(y);
+          selection.selectRow(row);
+          headerDragRef.current = { type: 'row', anchor: row };
+          return;
+        }
+
+        // Fill handle drag start
+        if (isOnFillHandle(x, y)) {
+          const range = selection.getEffectiveRange();
+          fillDragRef.current = {
+            source: {
+              start: { ...range.start },
+              end: { ...range.end },
+            },
+            target: null,
+            direction: null,
+          };
+          setIsFillDragging(true);
+          return;
+        }
+      }
+
       const cell = getCellAtPosition(x, y);
 
       if (cell) {
@@ -707,7 +968,7 @@ export function CanvasGrid({
         canvasRef.current?.focus();
       }
     },
-    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, isEditingFormula, onCellClick]
+    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, getColAtX, getRowAtY, isOnFillHandle, isEditingFormula, onCellClick]
   );
 
   const handleMouseMove = useCallback(
@@ -730,13 +991,33 @@ export function CanvasGrid({
         return;
       }
 
-      // Update cursor for resize handles
+      // Header drag-select
+      if (headerDragRef.current) {
+        if (headerDragRef.current.type === 'col') {
+          const col = getColAtX(x);
+          selection.setSelection({
+            start: { row: 0, col: Math.min(headerDragRef.current.anchor, col) },
+            end: { row: 9999, col: Math.max(headerDragRef.current.anchor, col) },
+          });
+        } else {
+          const row = getRowAtY(y);
+          selection.setSelection({
+            start: { row: Math.min(headerDragRef.current.anchor, row), col: 0 },
+            end: { row: Math.max(headerDragRef.current.anchor, row), col: 999 },
+          });
+        }
+        return;
+      }
+
+      // Update cursor
       const colResize = getColResizeHandle(x, y);
       const rowResize = getRowResizeHandle(x, y);
       if (colResize !== null) {
         setCursor('col-resize');
       } else if (rowResize !== null) {
         setCursor('row-resize');
+      } else if (!isEditingFormula && isOnFillHandle(x, y)) {
+        setCursor('crosshair');
       } else if (isEditingFormula) {
         setCursor('cell');
       } else {
@@ -759,12 +1040,16 @@ export function CanvasGrid({
         selection.extendSelection(cell.row, cell.col);
       }
     },
-    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, resizing, isEditingFormula, isSelectingFormulaRange, formulaRangeStart, onRangeSelect]
+    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, getColAtX, getRowAtY, isOnFillHandle, resizing, isEditingFormula, isSelectingFormulaRange, formulaRangeStart, onRangeSelect]
   );
 
   const handleMouseUp = useCallback(() => {
     if (resizing) {
       setResizing(null);
+      return;
+    }
+    if (headerDragRef.current) {
+      headerDragRef.current = null;
       return;
     }
     // End formula range selection
@@ -786,13 +1071,26 @@ export function CanvasGrid({
 
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
+
+      // Double-click on a column resize handle auto-fits the column
+      const colResize = getColResizeHandle(x, y);
+      if (colResize !== null) {
+        autofitColumn(colResize);
+        return;
+      }
+      const rowResize = getRowResizeHandle(x, y);
+      if (rowResize !== null) {
+        store.setRowHeight(rowResize, DEFAULT_ROW_HEIGHT);
+        return;
+      }
+
       const cell = getCellAtPosition(x, y);
 
       if (cell) {
         onCellEdit(cell.row, cell.col);
       }
     },
-    [getCellAtPosition, onCellEdit]
+    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, autofitColumn, onCellEdit]
   );
 
   // Wheel handler for scrolling (using native listener to avoid passive event warning)
@@ -810,76 +1108,23 @@ export function CanvasGrid({
     return () => canvas.removeEventListener('wheel', handleWheel);
   }, []);
 
-  // Handle paste when not in edit mode
-  const handlePaste = useCallback((e: ClipboardEvent) => {
-    // Skip if we're in an input/textarea (edit mode handles its own paste)
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-      return;
+  // Clipboard actions shared by keyboard shortcuts and the context menu
+  const doCopy = useCallback((mode: 'copy' | 'cut') => {
+    const tsv = clipboard.copy(mode);
+    navigator.clipboard?.writeText(tsv).catch(() => {
+      // System clipboard unavailable; the internal clipboard still works
+    });
+  }, []);
+
+  const doPaste = useCallback(() => {
+    if (navigator.clipboard?.readText) {
+      navigator.clipboard
+        .readText()
+        .then(text => clipboard.paste(text))
+        .catch(() => clipboard.paste(null));
+    } else {
+      clipboard.paste(null);
     }
-
-    const text = e.clipboardData?.getData('text');
-    if (!text) return;
-
-    e.preventDefault();
-
-    const activeCell = selection.getActiveCell();
-    const startRow = activeCell.row;
-    const startCol = activeCell.col;
-
-    // Parse rows and columns from pasted text
-    const rows = text.split(/\r?\n/);
-
-    // Calculate the range that will be affected
-    let maxRow = startRow;
-    let maxCol = startCol;
-    rows.forEach((rowText, rIdx) => {
-      if (rowText.trim() === '' && rIdx === rows.length - 1) return; // Skip trailing empty row
-      const cols = rowText.split('\t');
-      cols.forEach((_, cIdx) => {
-        maxRow = Math.max(maxRow, startRow + rIdx);
-        maxCol = Math.max(maxCol, startCol + cIdx);
-      });
-    });
-
-    const range = {
-      start: { row: startRow, col: startCol },
-      end: { row: maxRow, col: maxCol }
-    };
-
-    history.startCapture(range);
-
-    rows.forEach((rowText, rIdx) => {
-      if (rowText.trim() === '' && rIdx === rows.length - 1) return; // Skip trailing empty row
-      const cols = rowText.split('\t');
-      cols.forEach((cellValue, cIdx) => {
-        const targetRow = startRow + rIdx;
-        const targetCol = startCol + cIdx;
-        const trimmed = cellValue.trim();
-
-        if (trimmed === '') {
-          // Don't clear cells for empty values in paste
-          return;
-        }
-
-        // Try to parse as number
-        const num = Number(trimmed);
-        if (!isNaN(num) && trimmed !== '') {
-          store.setCell(targetRow, targetCol, num);
-          formulaEngine.setCellValue(targetRow, targetCol, num);
-        } else {
-          store.setCell(targetRow, targetCol, trimmed);
-          formulaEngine.setCellValue(targetRow, targetCol, trimmed);
-        }
-      });
-    });
-
-    history.endCapture(range);
-
-    // Extend selection to cover pasted area
-    selection.setSelection({
-      start: { row: startRow, col: startCol },
-      end: { row: maxRow, col: maxCol }
-    });
   }, []);
 
   // Global keyboard handler
@@ -890,25 +1135,54 @@ export function CanvasGrid({
         return;
       }
 
+      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const mod = isMac ? e.metaKey : e.ctrlKey;
       const activeCell = selection.getActiveCell();
 
+      // Arrow navigation, with Ctrl/Cmd jumping to the edge of data blocks
+      const arrows: Record<string, [number, number]> = {
+        ArrowUp: [-1, 0],
+        ArrowDown: [1, 0],
+        ArrowLeft: [0, -1],
+        ArrowRight: [0, 1],
+      };
+      if (arrows[e.key]) {
+        e.preventDefault();
+        const [dr, dc] = arrows[e.key];
+        if (mod) {
+          const bounds = getDataBounds();
+          const range = selection.getEffectiveRange();
+          const origin = e.shiftKey ? range.end : activeCell;
+          let targetRow = origin.row;
+          let targetCol = origin.col;
+          if (dr !== 0) {
+            targetRow = findJumpTarget(
+              origin.row,
+              dr as 1 | -1,
+              r => cellHasContent(r, origin.col),
+              Math.max(bounds.maxRow, origin.row)
+            );
+          }
+          if (dc !== 0) {
+            targetCol = findJumpTarget(
+              origin.col,
+              dc as 1 | -1,
+              c => cellHasContent(origin.row, c),
+              Math.max(bounds.maxCol, origin.col)
+            );
+          }
+          if (e.shiftKey) {
+            selection.extendSelection(targetRow, targetCol);
+          } else {
+            selection.setActiveCell(targetRow, targetCol);
+          }
+        } else {
+          selection.moveActiveCell(dr, dc, e.shiftKey);
+        }
+        return;
+      }
+
       switch (e.key) {
-        case 'ArrowUp':
-          selection.moveActiveCell(-1, 0, e.shiftKey);
-          e.preventDefault();
-          break;
-        case 'ArrowDown':
-          selection.moveActiveCell(1, 0, e.shiftKey);
-          e.preventDefault();
-          break;
-        case 'ArrowLeft':
-          selection.moveActiveCell(0, -1, e.shiftKey);
-          e.preventDefault();
-          break;
-        case 'ArrowRight':
-          selection.moveActiveCell(0, 1, e.shiftKey);
-          e.preventDefault();
-          break;
         case 'Tab':
           selection.moveActiveCell(0, e.shiftKey ? -1 : 1);
           e.preventDefault();
@@ -918,38 +1192,85 @@ export function CanvasGrid({
           onCellEdit(activeCell.row, activeCell.col);
           e.preventDefault();
           break;
+        case 'Home':
+          if (mod) {
+            selection.setActiveCell(0, 0);
+          } else {
+            selection.setActiveCell(activeCell.row, 0);
+          }
+          e.preventDefault();
+          break;
+        case 'End': {
+          const bounds = getDataBounds();
+          if (mod) {
+            selection.setActiveCell(bounds.maxRow, bounds.maxCol);
+          } else {
+            selection.setActiveCell(activeCell.row, bounds.maxCol);
+          }
+          e.preventDefault();
+          break;
+        }
+        case 'PageDown':
+        case 'PageUp': {
+          const { height } = dimensionsRef.current;
+          const page = Math.max(1, Math.floor((height - HEADER_HEIGHT) / DEFAULT_ROW_HEIGHT) - 1);
+          selection.moveActiveCell(e.key === 'PageDown' ? page : -page, 0, e.shiftKey);
+          e.preventDefault();
+          break;
+        }
         case 'Delete':
         case 'Backspace':
           if (!e.metaKey && !e.ctrlKey) {
-            store.clearRange(selection.getEffectiveRange());
+            clearRangeContents(selection.getEffectiveRange());
             e.preventDefault();
           }
+          break;
+        case 'Escape':
+          clipboard.clearMarker();
           break;
         case 'F2':
           onCellEdit(activeCell.row, activeCell.col);
           e.preventDefault();
           break;
-        case 'a':
-          if (e.metaKey || e.ctrlKey) {
-            selection.selectAll();
-            e.preventDefault();
-          }
-          break;
         default:
-          // Start editing on any printable character
-          if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-            onCellEdit(activeCell.row, activeCell.col);
+          if (mod && !e.altKey) {
+            const key = e.key.toLowerCase();
+            if (key === 'a') {
+              const bounds = getDataBounds();
+              selection.selectAll(bounds.maxRow, bounds.maxCol);
+              e.preventDefault();
+            } else if (key === 'c') {
+              doCopy('copy');
+              e.preventDefault();
+            } else if (key === 'x') {
+              doCopy('cut');
+              e.preventDefault();
+            } else if (key === 'v') {
+              doPaste();
+              e.preventDefault();
+            } else if (key === 'd') {
+              fillDown(selection.getEffectiveRange());
+              e.preventDefault();
+            } else if (key === 'r') {
+              fillRight(selection.getEffectiveRange());
+              e.preventDefault();
+            }
+            return;
+          }
+          // Start editing on any printable character, replacing the old value
+          // (the character itself seeds the editor, so it is never lost)
+          if (e.key.length === 1 && !mod && !e.altKey) {
+            e.preventDefault();
+            onCellEdit(activeCell.row, activeCell.col, e.key);
           }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('paste', handlePaste);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('paste', handlePaste);
     };
-  }, [onCellEdit, handlePaste]);
+  }, [onCellEdit, doCopy, doPaste]);
 
   // Context menu handler
   const handleContextMenu = useCallback(
@@ -1015,7 +1336,7 @@ export function CanvasGrid({
   }, [contextMenu]);
 
   const handleClearContents = useCallback(() => {
-    store.clearRange(selection.getEffectiveRange());
+    clearRangeContents(selection.getEffectiveRange());
   }, []);
 
   return (
@@ -1045,6 +1366,9 @@ export function CanvasGrid({
           row={contextMenu.row}
           col={contextMenu.col}
           onClose={() => setContextMenu(null)}
+          onCut={() => doCopy('cut')}
+          onCopy={() => doCopy('copy')}
+          onPaste={doPaste}
           onInsertRowAbove={handleInsertRowAbove}
           onInsertRowBelow={handleInsertRowBelow}
           onDeleteRow={handleDeleteRow}

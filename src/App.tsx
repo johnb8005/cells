@@ -12,8 +12,8 @@ import { ChartPanel } from './charts/ChartPanel';
 import { WelcomeModal } from './components/WelcomeModal';
 import { store } from './engine/store';
 import { selection } from './engine/selection';
-import { formulaEngine } from './engine/formulas';
 import { history } from './engine/history';
+import { commitCellInput } from './engine/cellOps';
 import { storage } from './engine/storage';
 import { cloudStore } from './cloud/cloudStore';
 import { CloudFile } from './cloud/types';
@@ -32,6 +32,9 @@ const WELCOME_MODAL_KEY = 'eurosheets-welcome-dismissed';
 export function App() {
   const [editingCell, setEditingCell] = useState<{ row: number; col: number } | null>(null);
   const [editingValue, setEditingValue] = useState('');
+  // 'quick' = started by typing (arrows commit and move, Sheets-style);
+  // 'full' = started with Enter/F2/double-click (arrows move the text cursor)
+  const [editMode, setEditMode] = useState<'quick' | 'full'>('full');
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
@@ -73,6 +76,12 @@ export function App() {
   // Track the last inserted reference position for replacement
   const [lastRefInsertPos, setLastRefInsertPos] = useState<{ start: number; end: number } | null>(null);
 
+  // Track arrow-key reference navigation while editing a formula
+  const [refNavRange, setRefNavRange] = useState<{
+    anchor: { row: number; col: number };
+    head: { row: number; col: number };
+  } | null>(null);
+
   // Track cursor position for inserting cell references at the right place
   // Use both state (for passing to children) and ref (for immediate access in callbacks)
   const [cursorPosition, setCursorPosition] = useState<number>(0);
@@ -90,17 +99,23 @@ export function App() {
   // Parse formula references for highlighting
   const formulaRefs = isEditingFormula ? parseFormulaReferences(editingValue) : [];
 
-  const handleCellEdit = useCallback((row: number, col: number) => {
+  const handleCellEdit = useCallback((row: number, col: number, initialValue?: string) => {
     const cell = store.getCell(row, col);
-    const value = cell?.formula || String(cell?.value ?? '');
+    // Typing a character replaces the cell content and seeds the editor with it
+    const value = initialValue !== undefined ? initialValue : cell?.formula || String(cell?.value ?? '');
+    setEditMode(initialValue !== undefined ? 'quick' : 'full');
     setEditingValue(value);
     setEditingCell({ row, col });
     updateCursorPosition(value.length); // Start cursor at end
     setLastRefInsertPos(null); // Reset insert position tracking
+    setRefNavRange(null);
   }, [updateCursorPosition]);
 
   const handleEditorClose = useCallback(() => {
     setEditingCell(null);
+    setLastRefInsertPos(null);
+    setFormulaSelectingRange(null);
+    setRefNavRange(null);
   }, []);
 
   const handleSelectionChange = useCallback(() => {
@@ -191,8 +206,50 @@ export function App() {
       updateCursorPosition(insertPos + ref.length);
       // Start tracking range selection
       setFormulaSelectingRange({ startRow: row, startCol: col, endRow: row, endCol: col });
+      // Arrow keys continue reference navigation from the clicked cell
+      setRefNavRange({ anchor: { row, col }, head: { row, col } });
     }
   }, [isEditingFormula, editingValue, findReferenceAtCursor, isInsertionPoint, updateCursorPosition, lastRefInsertPos, formulaSelectingRange, buildRangeString]);
+
+  // Arrow-key reference selection while editing a formula (Google Sheets style):
+  // pressing an arrow when the caret is at an insertion point moves a virtual
+  // cursor on the grid and inserts/updates the cell reference in the formula.
+  const handleRefNav = useCallback((deltaRow: number, deltaCol: number, extend: boolean): boolean => {
+    if (!editingCell) return false;
+
+    const base = refNavRange
+      ? refNavRange.head
+      : { row: editingCell.row, col: editingCell.col };
+    const head = {
+      row: Math.max(0, base.row + deltaRow),
+      col: Math.max(0, base.col + deltaCol),
+    };
+    const anchor = extend && refNavRange ? refNavRange.anchor : head;
+    const rangeStr = buildRangeString(anchor.row, anchor.col, head.row, head.col);
+
+    let insertStart: number;
+    let deleteEnd: number;
+    if (lastRefInsertPos) {
+      insertStart = lastRefInsertPos.start;
+      deleteEnd = lastRefInsertPos.end;
+    } else {
+      const pos = cursorPosRef.current;
+      insertStart = pos;
+      deleteEnd = pos;
+    }
+
+    setEditingValue(prev => prev.substring(0, insertStart) + rangeStr + prev.substring(deleteEnd));
+    setLastRefInsertPos({ start: insertStart, end: insertStart + rangeStr.length });
+    updateCursorPosition(insertStart + rangeStr.length);
+    setRefNavRange({ anchor, head });
+    setFormulaSelectingRange({
+      startRow: anchor.row,
+      startCol: anchor.col,
+      endRow: head.row,
+      endCol: head.col,
+    });
+    return true;
+  }, [editingCell, refNavRange, lastRefInsertPos, buildRangeString, updateCursorPosition]);
 
   // Handle range selection (drag) while editing a formula
   const handleRangeSelect = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
@@ -213,6 +270,11 @@ export function App() {
       setLastRefInsertPos(prev => prev ? { start: prev.start, end: prev.start + rangeStr.length } : null);
       // Update cursor position
       updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
+      // Keep arrow-key navigation in sync with the dragged range
+      setRefNavRange({
+        anchor: { row: startRow, col: startCol },
+        head: { row: endRow, col: endCol },
+      });
     }
   }, [isEditingFormula, lastRefInsertPos, buildRangeString, updateCursorPosition]);
 
@@ -231,6 +293,7 @@ export function App() {
       updateCursorPosition(lastRefInsertPos.start);
       setLastRefInsertPos(null);
       setFormulaSelectingRange(null);
+      setRefNavRange(null);
     }
   }, [lastRefInsertPos, formulaSelectingRange, updateCursorPosition]);
 
@@ -238,65 +301,39 @@ export function App() {
     const active = selection.getActiveCell();
     if (!editingCell) {
       setEditingCell(active);
+      setEditMode('full');
       const cell = store.getCell(active.row, active.col);
       const value = cell?.formula || String(cell?.value ?? '');
       setEditingValue(value);
       updateCursorPosition(value.length); // Start cursor at end
       setLastRefInsertPos(null); // Reset insert position tracking
+      setRefNavRange(null);
     }
   }, [editingCell, updateCursorPosition]);
 
-  const handleFormulaBarValueChange = useCallback((value: string) => {
+  // Called when the user types in the editor or formula bar. Manual typing
+  // invalidates the tracked reference-insert position, so reset it.
+  const handleUserValueChange = useCallback((value: string) => {
     setEditingValue(value);
-  }, []);
-
-  // Auto-close unbalanced parentheses in formulas (like Google Sheets)
-  const autoCloseParens = useCallback((formula: string): string => {
-    if (!formula.startsWith('=')) return formula;
-
-    let openCount = 0;
-    for (const char of formula) {
-      if (char === '(') openCount++;
-      if (char === ')') openCount--;
-    }
-
-    if (openCount > 0) {
-      return formula + ')'.repeat(openCount);
-    }
-    return formula;
+    setLastRefInsertPos(null);
+    setFormulaSelectingRange(null);
+    setRefNavRange(null);
   }, []);
 
   const handleFormulaBarCommit = useCallback(() => {
     if (editingCell) {
-      const { row, col } = editingCell;
-      let trimmed = editingValue.trim();
-
-      const range = { start: { row, col }, end: { row, col } };
-      history.startCapture(range);
-
-      if (trimmed === '') {
-        store.clearCell(row, col);
-      } else if (trimmed.startsWith('=')) {
-        // Auto-close parentheses before committing
-        trimmed = autoCloseParens(trimmed);
-        formulaEngine.setCellValue(row, col, trimmed);
-        const computed = formulaEngine.getComputedValue(row, col);
-        store.setCellWithComputed(row, col, null, trimmed, computed);
-      } else {
-        const num = Number(trimmed);
-        if (!isNaN(num) && trimmed !== '') {
-          store.setCell(row, col, num);
-          formulaEngine.setCellValue(row, col, num);
-        } else {
-          store.setCell(row, col, trimmed);
-          formulaEngine.setCellValue(row, col, trimmed);
-        }
-      }
-
-      history.endCapture(range);
+      commitCellInput(editingCell.row, editingCell.col, editingValue);
     }
-    setEditingCell(null);
-  }, [editingCell, editingValue, autoCloseParens]);
+    handleEditorClose();
+  }, [editingCell, editingValue, handleEditorClose]);
+
+  const handleFormulaBarCancel = useCallback(() => {
+    handleEditorClose();
+  }, [handleEditorClose]);
+
+  const handleScrollChange = useCallback((x: number, y: number) => {
+    setScrollPos({ x, y });
+  }, []);
 
   // Initialize storage engine and handle URL params
   useEffect(() => {
@@ -348,6 +385,11 @@ export function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Let inputs (cell editor, formula bar) handle their own keys
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+
       const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
       const ctrlKey = isMac ? e.metaKey : e.ctrlKey;
 
@@ -365,48 +407,9 @@ export function App() {
         e.preventDefault();
         const cell = store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
         store.setRangeFormat(selection.getEffectiveRange(), { italic: !cell?.format?.italic });
-      } else if (ctrlKey && e.key === 'c') {
-        // Copy
-        e.preventDefault();
-        const range = selection.getEffectiveRange();
-        const minRow = Math.min(range.start.row, range.end.row);
-        const maxRow = Math.max(range.start.row, range.end.row);
-        const minCol = Math.min(range.start.col, range.end.col);
-        const maxCol = Math.max(range.start.col, range.end.col);
-
-        const rows: string[] = [];
-        for (let r = minRow; r <= maxRow; r++) {
-          const cols: string[] = [];
-          for (let c = minCol; c <= maxCol; c++) {
-            const cell = store.getCell(r, c);
-            const value = cell?.computedValue ?? cell?.value ?? '';
-            cols.push(String(value));
-          }
-          rows.push(cols.join('\t'));
-        }
-        navigator.clipboard.writeText(rows.join('\n'));
-      } else if (ctrlKey && e.key === 'v') {
-        // Paste
-        e.preventDefault();
-        navigator.clipboard.readText().then(text => {
-          const active = selection.getActiveCell();
-          const rows = text.split('\n');
-          rows.forEach((row, rIdx) => {
-            const cols = row.split('\t');
-            cols.forEach((value, cIdx) => {
-              const trimmed = value.trim();
-              if (trimmed !== '') {
-                const num = Number(trimmed);
-                if (!isNaN(num)) {
-                  store.setCell(active.row + rIdx, active.col + cIdx, num);
-                } else {
-                  store.setCell(active.row + rIdx, active.col + cIdx, trimmed);
-                }
-              }
-            });
-          });
-        });
       }
+      // Copy/cut/paste are handled by the grid (see CanvasGrid) with full
+      // formula/format support and undo history.
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -450,9 +453,10 @@ export function App() {
           editingValue={editingValue}
           isEditing={editingCell !== null}
           onStartEdit={handleFormulaBarStartEdit}
-          onValueChange={handleFormulaBarValueChange}
+          onValueChange={handleUserValueChange}
           onCursorChange={updateCursorPosition}
           onCommit={handleFormulaBarCommit}
+          onCancel={handleFormulaBarCancel}
           formulaRefs={formulaRefs}
         />
         <div className="grid-wrapper">
@@ -463,6 +467,7 @@ export function App() {
             onRangeSelect={handleRangeSelect}
             onRangeSelectEnd={handleRangeSelectEnd}
             onCancelRangeSelect={handleCancelRangeSelect}
+            onScrollChange={handleScrollChange}
             isEditingFormula={isEditingFormula}
             formulaRefs={formulaRefs}
             formulaSelectingRange={formulaSelectingRange}
@@ -474,9 +479,12 @@ export function App() {
               scrollX={scrollPos.x}
               scrollY={scrollPos.y}
               onClose={handleEditorClose}
-              onValueChange={setEditingValue}
+              onValueChange={handleUserValueChange}
               onCursorChange={updateCursorPosition}
               onCancelRangeSelect={handleCancelRangeSelect}
+              onRefNav={handleRefNav}
+              isRefNavActive={refNavRange !== null}
+              quickEdit={editMode === 'quick'}
               value={editingValue}
               cursorPosition={cursorPosition}
               formulaRefs={formulaRefs}
