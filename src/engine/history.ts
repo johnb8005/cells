@@ -1,5 +1,6 @@
 import { Cell, CellRange, cellKey, parseCellKey } from './types';
 import { store } from './store';
+import { formulaEngine } from './formulas';
 
 interface HistoryEntry {
   type: 'cell' | 'range' | 'format';
@@ -93,15 +94,22 @@ class HistoryManager {
   }
 
   private applySnapshot(snapshot: Map<string, Cell | undefined>): void {
+    // First sync the formula engine so dependent cells recompute correctly
     snapshot.forEach((cell, key) => {
       const { row, col } = parseCellKey(key);
-      if (cell) {
-        store.setCell(row, col, cell.value, cell.formula);
-        if (cell.format) {
-          store.setCellFormat(row, col, cell.format);
-        }
+      const input = cell ? cell.formula ?? cell.value : null;
+      formulaEngine.setCellValue(row, col, input);
+    });
+    // Then restore the exact cell objects, refreshing computed values
+    snapshot.forEach((cell, key) => {
+      const { row, col } = parseCellKey(key);
+      if (cell?.formula) {
+        store.restoreCell(row, col, {
+          ...cell,
+          computedValue: formulaEngine.getComputedValue(row, col),
+        });
       } else {
-        store.clearCell(row, col);
+        store.restoreCell(row, col, cell);
       }
     });
   }

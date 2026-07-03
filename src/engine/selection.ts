@@ -74,22 +74,26 @@ class SelectionManager {
   }
 
   moveActiveCell(deltaRow: number, deltaCol: number, extend: boolean = false): void {
+    if (extend) {
+      // Grow/shrink from the moving corner of the selection, not the anchor,
+      // so repeated Shift+Arrow keeps extending (Google Sheets behavior)
+      const range = this.getEffectiveRange();
+      const newRow = Math.max(0, range.end.row + deltaRow);
+      const newCol = Math.max(0, range.end.col + deltaCol);
+      this.extendSelection(newRow, newCol);
+      return;
+    }
     const newRow = Math.max(0, this.activeCell.row + deltaRow);
     const newCol = Math.max(0, this.activeCell.col + deltaCol);
-
-    if (extend) {
-      this.extendSelection(newRow, newCol);
-    } else {
-      this.activeCell = { row: newRow, col: newCol };
-      this.selectionRange = null;
-    }
+    this.activeCell = { row: newRow, col: newCol };
+    this.selectionRange = null;
     this.notify();
   }
 
-  selectAll(): void {
+  selectAll(maxRow: number = 999, maxCol: number = 25): void {
     this.selectionRange = {
       start: { row: 0, col: 0 },
-      end: { row: 999, col: 25 }, // A reasonable "all" for now
+      end: { row: Math.max(999, maxRow), col: Math.max(25, maxCol) },
     };
     this.notify();
   }
@@ -113,7 +117,7 @@ class SelectionManager {
     this.activeCell = { row: 0, col };
     this.selectionRange = {
       start: { row: 0, col },
-      end: { row: 999, col },
+      end: { row: 9999, col },
     };
     this.notify();
   }

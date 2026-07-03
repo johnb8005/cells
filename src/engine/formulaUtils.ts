@@ -1,0 +1,204 @@
+// Pure helpers for formula/fill/clipboard logic. No imports of store or the
+// WASM engine so they stay unit-testable.
+
+import { colToLetter, letterToCol } from './types';
+
+// Matches a single cell reference with optional $ anchors, e.g. A1, $A1, A$1, $A$1
+const REF_PATTERN = /(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)/g;
+
+function isIdentifierChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[A-Za-z0-9_.$]/.test(ch);
+}
+
+/**
+ * Shift relative cell references in a formula by (deltaRow, deltaCol).
+ * Anchored parts ($A, $1) are left untouched. References that would move
+ * off-sheet become #REF!. Quoted strings and function names (SUM(, LOG10()
+ * are not modified.
+ */
+export function adjustFormulaReferences(formula: string, deltaRow: number, deltaCol: number): string {
+  if (!formula.startsWith('=') || (deltaRow === 0 && deltaCol === 0)) return formula;
+
+  let result = '';
+  let i = 0;
+  while (i < formula.length) {
+    const ch = formula[i];
+    // Skip over string literals
+    if (ch === '"') {
+      const close = formula.indexOf('"', i + 1);
+      const end = close === -1 ? formula.length : close + 1;
+      result += formula.substring(i, end);
+      i = end;
+      continue;
+    }
+
+    REF_PATTERN.lastIndex = i;
+    const match = REF_PATTERN.exec(formula);
+    if (!match || match.index !== i) {
+      result += ch;
+      i++;
+      continue;
+    }
+
+    const [full, colAnchor, colLetters, rowAnchor, rowDigits] = match;
+    const before = formula[i - 1];
+    const after = formula[i + full.length];
+    // Part of a longer identifier (e.g. LOG10) or a function call name
+    if (isIdentifierChar(before) || after === '(' || isIdentifierChar(after)) {
+      result += full;
+      i += full.length;
+      continue;
+    }
+
+    const col = letterToCol(colLetters.toUpperCase());
+    const row = parseInt(rowDigits, 10) - 1;
+    const newCol = colAnchor === '$' ? col : col + deltaCol;
+    const newRow = rowAnchor === '$' ? row : row + deltaRow;
+
+    if (newCol < 0 || newRow < 0) {
+      result += '#REF!';
+    } else {
+      result += `${colAnchor}${colToLetter(newCol)}${rowAnchor}${newRow + 1}`;
+    }
+    i += full.length;
+  }
+
+  return result;
+}
+
+export interface FillSourceCell {
+  value: string | number | null;
+  formula?: string;
+  format?: object;
+}
+
+export interface FillResultCell {
+  value: string | number | null;
+  formula?: string;
+  format?: object;
+}
+
+// Text ending in an integer, e.g. "Item 1" -> increments to "Item 2"
+const TRAILING_INT = /^(.*?)(\d+)$/;
+
+/**
+ * Compute the cells produced by dragging the fill handle along one lane
+ * (a single row or column of the source range extended in one direction).
+ *
+ * - All-numeric sources with 2+ cells continue the linear series.
+ * - Single text values with a trailing integer increment ("Week 1" -> "Week 2").
+ * - Formulas are copied with relative references shifted by the offset.
+ * - Everything else repeats cyclically.
+ *
+ * `direction` is +1 when filling forward (down/right) and -1 when filling
+ * backward (up/left). `axis` tells us which way formula references shift.
+ */
+export function computeFillLane(
+  source: FillSourceCell[],
+  targetCount: number,
+  direction: 1 | -1,
+  axis: 'row' | 'col'
+): FillResultCell[] {
+  const n = source.length;
+  const results: FillResultCell[] = [];
+  if (n === 0 || targetCount <= 0) return results;
+
+  const allNumeric =
+    source.every(c => !c.formula && typeof c.value === 'number');
+  const numbers = allNumeric ? source.map(c => c.value as number) : [];
+  const step = allNumeric && n >= 2 ? (numbers[n - 1] - numbers[0]) / (n - 1) : 0;
+
+  const singleTextMatch =
+    n === 1 && !source[0].formula && typeof source[0].value === 'string'
+      ? (source[0].value as string).match(TRAILING_INT)
+      : null;
+
+  for (let i = 0; i < targetCount; i++) {
+    // Which source cell does this target inherit from?
+    const srcIdx = direction === 1 ? i % n : n - 1 - (i % n);
+    const src = source[srcIdx];
+    const format = src.format ? { ...src.format } : undefined;
+
+    if (allNumeric && n >= 2) {
+      const base = direction === 1 ? numbers[n - 1] : numbers[0];
+      results.push({ value: base + step * (i + 1) * direction, format });
+      continue;
+    }
+
+    if (singleTextMatch) {
+      const [, prefix, digits] = singleTextMatch;
+      const next = parseInt(digits, 10) + (i + 1) * direction;
+      if (next >= 0) {
+        const padded = String(next).padStart(digits.length, '0');
+        results.push({ value: `${prefix}${padded}`, format });
+        continue;
+      }
+    }
+
+    if (src.formula) {
+      // Distance from the source cell this target copies from
+      const offset = direction === 1 ? i + 1 + (n - 1 - srcIdx) : -(i + 1) - srcIdx;
+      const adjusted =
+        axis === 'row'
+          ? adjustFormulaReferences(src.formula, offset, 0)
+          : adjustFormulaReferences(src.formula, 0, offset);
+      results.push({ value: null, formula: adjusted, format });
+      continue;
+    }
+
+    results.push({ value: src.value, format });
+  }
+
+  return results;
+}
+
+/** Serialize a 2D array of display strings as TSV for the system clipboard. */
+export function toTSV(rows: string[][]): string {
+  return rows.map(cols => cols.join('\t')).join('\n');
+}
+
+/** Parse clipboard text into a 2D array. Handles \r\n and trailing newline. */
+export function parseTSV(text: string): string[][] {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  // A single trailing newline is an artifact of most copy sources
+  if (lines.length > 1 && lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  return lines.map(line => line.split('\t'));
+}
+
+/**
+ * Ctrl+Arrow navigation: find the row/col to jump to along one axis,
+ * mimicking Google Sheets "jump to edge of data block" behavior.
+ *
+ * `isFilled(pos)` reports whether the cell at 1D position `pos` along the
+ * axis has content. `limit` is the largest position to consider.
+ */
+export function findJumpTarget(
+  current: number,
+  delta: 1 | -1,
+  isFilled: (pos: number) => boolean,
+  limit: number
+): number {
+  const next = current + delta;
+  if (next < 0) return 0;
+  if (next > limit) return limit;
+
+  if (isFilled(current) && isFilled(next)) {
+    // Inside a block: move to its far edge
+    let pos = next;
+    while (pos + delta >= 0 && pos + delta <= limit && isFilled(pos + delta)) {
+      pos += delta;
+    }
+    return pos;
+  }
+
+  // On an edge or in empty space: move to the start of the next block
+  let pos = next;
+  while (pos >= 0 && pos <= limit && !isFilled(pos)) {
+    pos += delta;
+  }
+  if (pos < 0) return 0;
+  if (pos > limit) return limit;
+  return pos;
+}
