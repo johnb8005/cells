@@ -13,6 +13,7 @@ import {
 import { templates, Template } from "../templates";
 import { formulaEngine } from "../engine/formulas";
 import { localeStore } from "../engine/localeStore";
+import { formatSerial, toSerial } from "../engine/dates";
 import {
   BarChart2,
   Moon,
@@ -164,6 +165,63 @@ interface ToolbarProps {
   onShowLogin?: () => void;
 }
 
+// Example values shown next to each number format (now, as a serial number)
+const exampleSerial = () =>
+  toSerial(
+    new Date().getFullYear(),
+    new Date().getMonth() + 1,
+    new Date().getDate(),
+    new Date().getHours(),
+    new Date().getMinutes(),
+  );
+
+const NUMBER_FORMATS: {
+  value: string;
+  label: string;
+  example: () => string;
+}[] = [
+  { value: "", label: "Automatic", example: () => "1234.5" },
+  {
+    value: "decimal:2",
+    label: "Number",
+    example: () => localeStore.formatNumber(1234.5, { decimals: 2 }),
+  },
+  {
+    value: "currency",
+    label: "Currency",
+    example: () => localeStore.formatCurrency(1234.5),
+  },
+  {
+    value: "percent",
+    label: "Percent",
+    example: () => localeStore.formatPercent(10, { decimals: 2 }),
+  },
+  {
+    value: "date",
+    label: "Date",
+    example: () =>
+      formatSerial(exampleSerial(), "date", localeStore.getLocale()),
+  },
+  {
+    value: "time",
+    label: "Time",
+    example: () =>
+      formatSerial(exampleSerial(), "time", localeStore.getLocale()),
+  },
+  {
+    value: "datetime",
+    label: "Date time",
+    example: () =>
+      formatSerial(exampleSerial(), "datetime", localeStore.getLocale()),
+  },
+];
+
+function numberFormatLabel(numberFormat?: string): string {
+  if (!numberFormat) return "123";
+  if (numberFormat.startsWith("decimal")) return "Number";
+  return NUMBER_FORMATS.find((f) => f.value === numberFormat)?.label ?? "123";
+}
+
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 36, 48, 72];
 const FONT_FAMILIES = [
   {
@@ -199,6 +257,7 @@ export function Toolbar({
   const [borderMenuOpen, setBorderMenuOpen] = useState(false);
   const [templatesMenuOpen, setTemplatesMenuOpen] = useState(false);
   const [fontSizeMenuOpen, setFontSizeMenuOpen] = useState(false);
+  const [numberFormatMenuOpen, setNumberFormatMenuOpen] = useState(false);
   const [fontFamilyMenuOpen, setFontFamilyMenuOpen] = useState(false);
   const [biEnabled, setBiEnabled] = useState(featureFlags.isBIEnabled());
   const { isDark, toggleTheme } = useTheme();
@@ -207,6 +266,7 @@ export function Toolbar({
   const borderMenuRef = useRef<HTMLDivElement>(null);
   const templatesMenuRef = useRef<HTMLDivElement>(null);
   const fontSizeMenuRef = useRef<HTMLDivElement>(null);
+  const numberFormatMenuRef = useRef<HTMLDivElement>(null);
   const fontFamilyMenuRef = useRef<HTMLDivElement>(null);
 
   // Subscribe to feature flag changes
@@ -256,6 +316,12 @@ export function Toolbar({
         !fontSizeMenuRef.current.contains(e.target as Node)
       ) {
         setFontSizeMenuOpen(false);
+      }
+      if (
+        numberFormatMenuRef.current &&
+        !numberFormatMenuRef.current.contains(e.target as Node)
+      ) {
+        setNumberFormatMenuOpen(false);
       }
       if (
         fontFamilyMenuRef.current &&
@@ -1216,6 +1282,73 @@ export function Toolbar({
         </div>
 
         <span style={styles.sep} />
+
+        {/* Number format menu (Automatic, Number, Currency, Date, Time...) */}
+        <div style={styles.menuContainer} ref={numberFormatMenuRef}>
+          <button
+            style={{
+              ...styles.menuButton,
+              background:
+                numberFormatMenuOpen || hoveredBtn === "numberFormatMenu"
+                  ? "var(--toolbar-button-hover)"
+                  : "transparent",
+            }}
+            onMouseEnter={() => setHoveredBtn("numberFormatMenu")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => setNumberFormatMenuOpen(!numberFormatMenuOpen)}
+            title="Number format"
+            aria-haspopup="menu"
+            aria-expanded={numberFormatMenuOpen}
+          >
+            {numberFormatLabel(activeFormat?.numberFormat)}
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+          </button>
+          {numberFormatMenuOpen && (
+            <div
+              style={{ ...styles.menuDropdown, minWidth: "260px" }}
+              role="menu"
+            >
+              {NUMBER_FORMATS.map((option, i) => {
+                const selected =
+                  (activeFormat?.numberFormat ?? "") === option.value;
+                return (
+                  <React.Fragment key={option.label}>
+                    {(i === 1 || i === 4) && <div style={styles.menuDivider} />}
+                    <button
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      style={{
+                        ...styles.menuItem,
+                        background:
+                          hoveredMenuItem === `numfmt-${option.label}`
+                            ? "var(--bg-hover)"
+                            : "transparent",
+                        fontWeight: selected ? 600 : 400,
+                      }}
+                      onMouseEnter={() =>
+                        setHoveredMenuItem(`numfmt-${option.label}`)
+                      }
+                      onMouseLeave={() => setHoveredMenuItem(null)}
+                      onClick={() => {
+                        applyFormat({
+                          numberFormat: option.value || undefined,
+                        });
+                        setNumberFormatMenuOpen(false);
+                      }}
+                    >
+                      {option.label}
+                      <span style={styles.menuItemShortcut}>
+                        {option.example()}
+                      </span>
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {/* Number formatting */}
         <button

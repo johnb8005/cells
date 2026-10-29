@@ -2,6 +2,7 @@
 // WASM engine so they stay unit-testable.
 
 import { colToLetter, letterToCol } from "./types";
+import { isDateFormat } from "./dates";
 
 // Matches a single cell reference with optional $ anchors, e.g. A1, $A1, A$1, $A$1
 const REF_PATTERN = /(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)/g;
@@ -112,8 +113,17 @@ export function computeFillLane(
     (c) => !c.formula && typeof c.value === "number",
   );
   const numbers = allNumeric ? source.map((c) => c.value as number) : [];
+  // A single date continues day by day, like Sheets and Excel
+  const firstFormat = (source[0].format as { numberFormat?: string })
+    ?.numberFormat;
+  const singleDate =
+    n === 1 &&
+    allNumeric &&
+    isDateFormat(firstFormat) &&
+    firstFormat !== "time";
+  const isSeries = allNumeric && (n >= 2 || singleDate);
   const step =
-    allNumeric && n >= 2 ? (numbers[n - 1] - numbers[0]) / (n - 1) : 0;
+    allNumeric && n >= 2 ? (numbers[n - 1] - numbers[0]) / (n - 1) : 1;
 
   const singleTextMatch =
     n === 1 && !source[0].formula && typeof source[0].value === "string"
@@ -126,7 +136,7 @@ export function computeFillLane(
     const src = source[srcIdx];
     const format = src.format ? { ...src.format } : undefined;
 
-    if (allNumeric && n >= 2) {
+    if (isSeries) {
       const base = direction === 1 ? numbers[n - 1] : numbers[0];
       results.push({ value: base + step * (i + 1) * direction, format });
       continue;

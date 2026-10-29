@@ -16,6 +16,7 @@ import {
 } from "../../engine/cellOps";
 import { findJumpTarget } from "../../engine/formulaUtils";
 import {
+  type Cell,
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
   DEFAULT_ROW_HEIGHT,
@@ -27,6 +28,19 @@ import { themeStore } from "../../theme/themeStore";
 import { localeStore } from "../../engine/localeStore";
 import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
 import "./Canvas.css";
+
+// The number format to display a cell with: its own, or for a formula whose
+// result is a date (TODAY(), DATE()...), that date kind
+function displayFormat(
+  cell: Cell,
+  row: number,
+  col: number,
+): string | undefined {
+  return (
+    cell.format?.numberFormat ??
+    (cell.formula ? formulaEngine.getDateKind(row, col) : undefined)
+  );
+}
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 50;
@@ -343,7 +357,7 @@ export function CanvasGrid({
     if (!ctx) return;
     let max = 40;
     store.getAllCells().forEach((cell, key) => {
-      const [, c] = key.split(",").map(Number);
+      const [r, c] = key.split(",").map(Number);
       if (c !== col) return;
       const rawValue =
         cell.formula && cell.computedValue !== undefined
@@ -351,7 +365,7 @@ export function CanvasGrid({
           : cell.value;
       const text = formulaEngine.formatValue(
         rawValue,
-        cell.format?.numberFormat,
+        displayFormat(cell, r, col),
       );
       if (!text) return;
       let fontStyle = "";
@@ -516,7 +530,7 @@ export function CanvasGrid({
               : cell.value;
           const displayValue = formulaEngine.formatValue(
             rawValue,
-            cell.format?.numberFormat,
+            displayFormat(cell, row, col),
           );
           const isError = formulaEngine.isErrorValue(rawValue);
 
@@ -680,7 +694,7 @@ export function CanvasGrid({
           : activeCellData.value;
       const displayValue = formulaEngine.formatValue(
         activeRawValue,
-        activeCellData.format?.numberFormat,
+        displayFormat(activeCellData, activeCell.row, activeCell.col),
       );
       const isActiveError = formulaEngine.isErrorValue(activeRawValue);
 

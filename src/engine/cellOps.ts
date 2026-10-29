@@ -1,11 +1,13 @@
 // Centralized cell mutation operations. Every user-visible edit goes through
 // here so the store, the formula engine and undo history never drift apart.
 
-import { Cell, CellRange } from "./types";
+import { Cell, CellRange, parseFormulaReferences } from "./types";
 import { store } from "./store";
 import { formulaEngine } from "./formulas";
 import { history } from "./history";
 import { computeFillLane, FillSourceCell } from "./formulaUtils";
+import { localeStore } from "./localeStore";
+import { editableSerial, isDateFormat, parseDateInput } from "./dates";
 
 export interface CellData {
   value?: string | number | null;
@@ -85,8 +87,12 @@ export function applyCellData(
   }
 }
 
-// Interpret raw user input (formula, number or text) and produce cell data
-export function parseUserInput(raw: string): CellData {
+// Interpret raw user input (formula, number, date or text) and produce cell
+// data. Dates and times become serial numbers with a date format.
+export function parseUserInput(
+  raw: string,
+  locale: string = localeStore.getLocale(),
+): CellData {
   const trimmed = raw.trim();
   if (trimmed === "") return {};
   if (trimmed.startsWith("=")) {
@@ -96,8 +102,49 @@ export function parseUserInput(raw: string): CellData {
   if (!isNaN(num)) {
     return { value: num };
   }
+  const date = parseDateInput(trimmed, locale);
+  if (date) {
+    return { value: date.serial, format: { numberFormat: date.kind } };
+  }
   // Preserve intentional leading/trailing whitespace? Match prior behavior: trim.
   return { value: trimmed };
+}
+
+// A number format implied by the input itself: a typed date, or a formula
+// like =A2+7 that offsets a single date cell (Excel carries the date format)
+function detectedFormat(data: CellData): string | undefined {
+  if (data.format?.numberFormat) return data.format.numberFormat;
+  if (!data.formula || data.formula.includes("(")) return undefined;
+  const dateRefs = parseFormulaReferences(data.formula)
+    .filter(
+      (ref) =>
+        ref.range.start.row === ref.range.end.row &&
+        ref.range.start.col === ref.range.end.col,
+    )
+    .map((ref) => store.getCell(ref.range.start.row, ref.range.start.col))
+    .filter((cell) => isDateFormat(cell?.format?.numberFormat));
+  // Two dates (=B2-A2) give a number of days, not a date
+  return dateRefs.length === 1 ? dateRefs[0]!.format!.numberFormat : undefined;
+}
+
+// Keep the cell's own formatting; only fill in a number format it lacks
+function mergeDetectedFormat(
+  existing: Cell["format"],
+  numberFormat: string | undefined,
+): Cell["format"] {
+  if (!numberFormat || existing?.numberFormat) return existing;
+  return { ...existing, numberFormat };
+}
+
+/** The text to put in the editor for a cell (dates in an editable form). */
+export function editableText(cell: Cell | undefined): string {
+  if (!cell) return "";
+  if (cell.formula) return cell.formula;
+  const numberFormat = cell.format?.numberFormat;
+  if (typeof cell.value === "number" && isDateFormat(numberFormat)) {
+    return editableSerial(cell.value, numberFormat, localeStore.getLocale());
+  }
+  return String(cell.value ?? "");
 }
 
 /** Commit raw user input to a cell, preserving its format, with undo support. */
@@ -112,7 +159,10 @@ export function commitCellInput(row: number, col: number, raw: string): void {
     formulaEngine.setCellValue(row, col, null);
     store.restoreCell(row, col, { value: null, format: existingFormat });
   } else {
-    applyCellData(row, col, { ...data, format: existingFormat });
+    applyCellData(row, col, {
+      ...data,
+      format: mergeDetectedFormat(existingFormat, detectedFormat(data)),
+    });
   }
 
   history.endCapture(range);

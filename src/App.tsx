@@ -13,7 +13,7 @@ import { WelcomeModal } from "./components/WelcomeModal";
 import { store } from "./engine/store";
 import { selection } from "./engine/selection";
 import { history } from "./engine/history";
-import { commitCellInput } from "./engine/cellOps";
+import { commitCellInput, editableText } from "./engine/cellOps";
 import { storage } from "./engine/storage";
 import { cloudStore } from "./cloud/cloudStore";
 import { CloudFile } from "./cloud/types";
@@ -118,9 +118,7 @@ export function App() {
       const cell = store.getCell(row, col);
       // Typing a character replaces the cell content and seeds the editor with it
       const value =
-        initialValue !== undefined
-          ? initialValue
-          : cell?.formula || String(cell?.value ?? "");
+        initialValue !== undefined ? initialValue : editableText(cell);
       setEditMode(initialValue !== undefined ? "quick" : "full");
       setEditingValue(value);
       setEditingCell({ row, col });
@@ -411,7 +409,7 @@ export function App() {
       setEditingCell(active);
       setEditMode("full");
       const cell = store.getCell(active.row, active.col);
-      const value = cell?.formula || String(cell?.value ?? "");
+      const value = editableText(cell);
       setEditingValue(value);
       updateCursorPosition(value.length); // Start cursor at end
       setLastRefInsertPos(null); // Reset insert position tracking
