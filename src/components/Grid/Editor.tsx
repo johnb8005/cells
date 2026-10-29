@@ -1,4 +1,10 @@
-import React, { useRef, useEffect, useCallback, useState } from "react";
+import React, {
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useState,
+} from "react";
 import { store } from "../../engine/store";
 import { selection } from "../../engine/selection";
 import { history } from "../../engine/history";
@@ -18,11 +24,27 @@ import {
   findCurrentFunction,
   FunctionDef,
 } from "../../engine/functions";
+import { formulaEngine } from "../../engine/formulas";
+import { isErrorValue } from "../../engine/formulaUtils";
 import { FormulaAutocomplete, ParameterHint } from "../FormulaAutocomplete";
 import "./Editor.css";
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 50;
+// Text box metrics: 2px border + 2px padding + 16px line = a 24px row
+const EDITOR_PADDING = "2px 6px";
+const EDITOR_LINE_HEIGHT = 16;
+const EDITOR_CHROME_X = 6 * 2 + 2 * 2;
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+function measureTextWidth(text: string, font: string): number {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * 7;
+  measureCtx.font = font;
+  return Math.max(
+    ...text.split("\n").map((line) => measureCtx!.measureText(line).width),
+  );
+}
 
 // Characters after which an arrow key starts selecting a cell reference
 const REF_INSERTION_POINT = /[=+\-*/(<>,^&:!]\s*$/;
@@ -30,6 +52,8 @@ const REF_INSERTION_POINT = /[=+\-*/(<>,^&:!]\s*$/;
 interface CellEditorProps {
   row: number;
   col: number;
+  /** Tab of the edited cell; commits go there even if another tab is shown */
+  sheetId?: string;
   scrollX: number;
   scrollY: number;
   onClose: () => void;
@@ -50,6 +74,7 @@ interface CellEditorProps {
 export function CellEditor({
   row,
   col,
+  sheetId,
   scrollX,
   scrollY,
   onClose,
@@ -104,6 +129,20 @@ export function CellEditor({
       setParamHint(currentFn);
     }
   }, [value, localCursorPos]);
+
+  // Live result preview above the editor, like Google Sheets
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!value.startsWith("=")) {
+      setPreview(null);
+      return;
+    }
+    const timer = setTimeout(
+      () => setPreview(formulaEngine.previewFormula(value)),
+      250,
+    );
+    return () => clearTimeout(timer);
+  }, [value]);
 
   // Calculate position
   const getColX = (c: number): number => {
@@ -196,8 +235,8 @@ export function CellEditor({
   );
 
   const commitValue = useCallback(() => {
-    commitCellInput(row, col, value);
-  }, [row, col, value]);
+    commitCellInput(row, col, value, sheetId);
+  }, [row, col, value, sheetId]);
 
   const commitAndMove = useCallback(
     (deltaRow: number, deltaCol: number) => {
@@ -486,18 +525,44 @@ export function CellEditor({
   );
 
   const cell = store.getCell(row, col);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const fontWeight = cell?.format?.bold ? "bold" : "normal";
+  const fontStyle = cell?.format?.italic ? "italic" : "normal";
 
-  const editorWidth = Math.max(cellWidth, 200);
+  // Like Google Sheets: start at the cell's size, grow to the right with the
+  // text up to the edge of the grid, then wrap and grow downwards.
+  const [maxWidth, setMaxWidth] = useState(Number.POSITIVE_INFINITY);
+  useLayoutEffect(() => {
+    const parent = containerRef.current?.parentElement;
+    if (parent) setMaxWidth(parent.clientWidth - cellX - 8);
+  }, [cellX]);
+  const font = `${fontStyle} ${fontWeight} ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+  const textWidth = measureTextWidth(value, font) + EDITOR_CHROME_X + 8;
+  const editorWidth = Math.max(
+    cellWidth,
+    Math.min(Math.ceil(textWidth), Math.max(maxWidth, cellWidth)),
+  );
+
+  const [editorHeight, setEditorHeight] = useState(cellHeight);
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = "0px";
+    const next = Math.max(cellHeight, input.scrollHeight + 4);
+    input.style.height = "100%";
+    setEditorHeight(next);
+  }, [value, editorWidth, cellHeight]);
 
   return (
     <div
+      ref={containerRef}
       className="cell-editor-container"
       style={{
         position: "absolute",
         left: cellX,
         top: cellY,
         width: editorWidth,
-        minHeight: cellHeight,
+        height: editorHeight,
       }}
     >
       {/* Highlight layer (colored text visible) */}
@@ -509,11 +574,12 @@ export function CellEditor({
           left: 0,
           right: 0,
           bottom: 0,
-          padding: "4px 6px",
+          padding: EDITOR_PADDING,
           fontSize: DEFAULT_FONT_SIZE,
           fontFamily: DEFAULT_FONT_FAMILY,
-          fontWeight: cell?.format?.bold ? "bold" : "normal",
-          fontStyle: cell?.format?.italic ? "italic" : "normal",
+          lineHeight: `${EDITOR_LINE_HEIGHT}px`,
+          fontWeight,
+          fontStyle,
           whiteSpace: "pre-wrap",
           wordBreak: "break-all",
           pointerEvents: "none",
@@ -588,15 +654,20 @@ export function CellEditor({
         onSelect={handleSelectionChange}
         onPaste={handlePaste}
         onBlur={handleBlur}
+        rows={1}
         style={{
-          position: "relative",
+          position: "absolute",
+          inset: 0,
           width: "100%",
-          minHeight: cellHeight,
-          padding: "4px 6px",
+          height: "100%",
+          padding: EDITOR_PADDING,
           fontSize: DEFAULT_FONT_SIZE,
           fontFamily: DEFAULT_FONT_FAMILY,
-          fontWeight: cell?.format?.bold ? "bold" : "normal",
-          fontStyle: cell?.format?.italic ? "italic" : "normal",
+          lineHeight: `${EDITOR_LINE_HEIGHT}px`,
+          fontWeight,
+          fontStyle,
+          whiteSpace: "pre-wrap",
+          wordBreak: "break-all",
           color: "transparent",
           caretColor: "#000",
           backgroundColor: "transparent",
@@ -607,6 +678,14 @@ export function CellEditor({
           boxSizing: "border-box",
         }}
       />
+      {preview && (
+        <div
+          className={`cell-editor-preview ${isErrorValue(preview) ? "is-error" : ""}`}
+          aria-live="polite"
+        >
+          {preview}
+        </div>
+      )}
       {/* Autocomplete dropdown */}
       {suggestions.length > 0 && (
         <FormulaAutocomplete
@@ -618,7 +697,7 @@ export function CellEditor({
               Math.max(0, Math.min(suggestions.length - 1, prev + delta)),
             )
           }
-          position={{ top: cellHeight + 4, left: 0 }}
+          position={{ top: editorHeight + 4, left: 0 }}
         />
       )}
       {/* Parameter hints */}
@@ -626,7 +705,7 @@ export function CellEditor({
         <ParameterHint
           fn={paramHint.fn}
           paramIndex={paramHint.paramIndex}
-          position={{ top: cellHeight + 4, left: 0 }}
+          position={{ top: editorHeight + 4, left: 0 }}
         />
       )}
     </div>

@@ -97,6 +97,14 @@ export function parseCellAddress(address: string): CellAddress | null {
   };
 }
 
+/** A sheet name as written in a formula: Data, or 'My Data' when quoted. */
+export function quoteSheetName(name: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) &&
+    !/^[A-Za-z]{1,3}\d+$/.test(name)
+    ? name
+    : `'${name.replace(/'/g, "''")}'`;
+}
+
 // Colors for cell references in formulas (Google Sheets style)
 export const REFERENCE_COLORS = [
   "#4285f4", // blue
@@ -113,39 +121,80 @@ export const REFERENCE_COLORS = [
 
 export interface FormulaReference {
   text: string;
+  /** Sheet named in the reference (Data!A1), unquoted; none for local refs */
+  sheet?: string;
   start: number;
   end: number;
   color: string;
   range: CellRange;
 }
 
-// Parse cell references from a formula string
+const FORMULA_REF_PATTERN =
+  /(?:('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?/y;
+
+function isRefBoundaryChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[A-Za-z0-9_.$]/.test(ch);
+}
+
+/**
+ * Find the cell references in a formula for highlighting: A1, $A$1, B2:C5,
+ * Data!A1 or 'My Data'!A1:B2.
+ * Skips string literals and names that only look like refs (LOG10, ATAN2(),
+ * and gives the same reference the same colour, like Google Sheets.
+ */
 export function parseFormulaReferences(formula: string): FormulaReference[] {
   if (!formula.startsWith("=")) return [];
 
   const refs: FormulaReference[] = [];
-  // Match cell references like A1, B2, AA10, or ranges like A1:B5
-  const regex = /([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/gi;
-  let match;
-  let colorIndex = 0;
+  const colorByRef = new Map<string, string>();
+  let i = 1;
+  while (i < formula.length) {
+    if (formula[i] === '"') {
+      const close = formula.indexOf('"', i + 1);
+      i = close === -1 ? formula.length : close + 1;
+      continue;
+    }
+    FORMULA_REF_PATTERN.lastIndex = i;
+    const match = FORMULA_REF_PATTERN.exec(formula);
+    const before = formula[i - 1];
+    if (!match || isRefBoundaryChar(before)) {
+      i++;
+      continue;
+    }
+    const after = formula[i + match[0].length];
+    if (after === "(" || isRefBoundaryChar(after)) {
+      i += match[0].length;
+      continue;
+    }
 
-  while ((match = regex.exec(formula)) !== null) {
-    const startCol = letterToCol(match[1].toUpperCase());
-    const startRow = parseInt(match[2], 10) - 1;
-    let endCol = startCol;
-    let endRow = startRow;
+    const [, sheetPart, , c1, , r1, , c2, , r2] = match;
+    const startCol = letterToCol(c1.toUpperCase());
+    const startRow = parseInt(r1, 10) - 1;
+    const endCol = c2 ? letterToCol(c2.toUpperCase()) : startCol;
+    const endRow = r2 ? parseInt(r2, 10) - 1 : startRow;
+    if (startRow < 0 || endRow < 0) {
+      i += match[0].length;
+      continue;
+    }
+    const sheet = sheetPart
+      ? sheetPart.startsWith("'")
+        ? sheetPart.slice(1, -1).replace(/''/g, "'")
+        : sheetPart
+      : undefined;
 
-    // If it's a range (A1:B5)
-    if (match[3] && match[4]) {
-      endCol = letterToCol(match[3].toUpperCase());
-      endRow = parseInt(match[4], 10) - 1;
+    const key = match[0].replace(/\$/g, "").toUpperCase();
+    let color = colorByRef.get(key);
+    if (!color) {
+      color = REFERENCE_COLORS[colorByRef.size % REFERENCE_COLORS.length];
+      colorByRef.set(key, color);
     }
 
     refs.push({
       text: match[0],
-      start: match.index,
-      end: match.index + match[0].length,
-      color: REFERENCE_COLORS[colorIndex % REFERENCE_COLORS.length],
+      sheet,
+      start: i,
+      end: i + match[0].length,
+      color,
       range: {
         start: {
           row: Math.min(startRow, endRow),
@@ -157,7 +206,7 @@ export function parseFormulaReferences(formula: string): FormulaReference[] {
         },
       },
     });
-    colorIndex++;
+    i += match[0].length;
   }
 
   return refs;

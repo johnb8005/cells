@@ -48,6 +48,8 @@ export function FormulaBar({
     name: string;
   } | null>(null);
   const [cursorPos, setCursorPos] = useState(0);
+  // Hints follow the caret: only show them here while typing in the bar
+  const [hasFocus, setHasFocus] = useState(false);
 
   // Parameter hint state
   const [paramHint, setParamHint] = useState<{
@@ -121,7 +123,8 @@ export function FormulaBar({
     [onStartEdit, onValueChange, onCursorChange],
   );
 
-  // Validate formula in real-time
+  // Flag real syntax errors once typing pauses. A formula that is only
+  // unfinished ("=", "=A1+") is not an error yet, as in Google Sheets.
   useEffect(() => {
     if (!isEditing || !editingValue.startsWith("=")) {
       setValidationError(null);
@@ -129,14 +132,20 @@ export function FormulaBar({
     }
 
     const validation = formulaEngine.validateFormula(editingValue);
-    setValidationError(
-      validation.valid ? null : validation.error || "Invalid formula",
+    if (validation.valid || validation.errorType === "INCOMPLETE") {
+      setValidationError(null);
+      return;
+    }
+    const timer = setTimeout(
+      () => setValidationError(validation.error || "Invalid formula"),
+      600,
     );
+    return () => clearTimeout(timer);
   }, [editingValue, isEditing]);
 
   // Update autocomplete when editing value or cursor changes
   useEffect(() => {
-    if (!isEditing || !editingValue.startsWith("=")) {
+    if (!isEditing || !hasFocus || !editingValue.startsWith("=")) {
       setSuggestions([]);
       setParamHint(null);
       return;
@@ -158,7 +167,7 @@ export function FormulaBar({
       const currentFn = findCurrentFunction(editingValue, cursorPos);
       setParamHint(currentFn);
     }
-  }, [editingValue, cursorPos, isEditing]);
+  }, [editingValue, cursorPos, isEditing, hasFocus]);
 
   const activeCell = selection.getActiveCell();
   const cell = store.getCell(activeCell.row, activeCell.col);
@@ -211,6 +220,7 @@ export function FormulaBar({
   // Handle blur - don't commit if clicking on interactive elements
   const handleBlur = useCallback(
     (e: React.FocusEvent) => {
+      setHasFocus(false);
       const relatedTarget = e.relatedTarget as HTMLElement;
 
       // Don't commit if clicking on interactive elements
@@ -468,7 +478,10 @@ export function FormulaBar({
               onValueChange(e.target.value);
               handleSelectionChange();
             }}
-            onFocus={onStartEdit}
+            onFocus={() => {
+              setHasFocus(true);
+              onStartEdit();
+            }}
             onKeyDown={handleKeyDown}
             onKeyUp={handleSelectionChange}
             onClick={handleSelectionChange}

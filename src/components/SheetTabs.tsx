@@ -1,12 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Plus, X } from "lucide-react";
 import { store } from "../engine/store";
+import { addSheet, deleteSheet, renameSheet } from "../engine/sheetOps";
 import "./SheetTabs.css";
 
-export function SheetTabs() {
+interface SheetTabsProps {
+  /**
+   * True while a formula is being typed: switching tabs keeps the formula
+   * open so cells on the other sheet can be clicked into it.
+   */
+  keepEditorFocus?: boolean;
+}
+
+export function SheetTabs({ keepEditorFocus = false }: SheetTabsProps) {
   const [, forceUpdate] = useState({});
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -27,18 +37,30 @@ export function SheetTabs() {
     const names = new Set(workbook.sheets.map((s) => s.name));
     let n = workbook.sheets.length + 1;
     while (names.has(`Sheet${n}`)) n++;
-    store.addSheet(`Sheet${n}`);
+    addSheet(`Sheet${n}`);
   };
 
   const startRename = (id: string) => {
     setDraftName(workbook.sheets.find((s) => s.id === id)?.name ?? "");
+    setRenameError(null);
     setRenamingId(id);
   };
 
-  const commitRename = () => {
-    const name = draftName.trim();
-    if (renamingId && name) store.renameSheet(renamingId, name);
+  const cancelRename = () => {
+    setRenameError(null);
     setRenamingId(null);
+  };
+
+  const commitRename = () => {
+    if (!renamingId) return;
+    const error = draftName.trim() ? renameSheet(renamingId, draftName) : null;
+    if (error) {
+      // Keep the field open so the name can be fixed
+      setRenameError(error);
+      inputRef.current?.focus();
+      return;
+    }
+    cancelRename();
   };
 
   const handleDelete = (id: string) => {
@@ -48,7 +70,7 @@ export function SheetTabs() {
     if (hasData && !window.confirm(`Delete "${sheet.name}" and its data?`)) {
       return;
     }
-    store.deleteSheet(id);
+    deleteSheet(id);
   };
 
   return (
@@ -69,14 +91,21 @@ export function SheetTabs() {
               <input
                 key={sheet.id}
                 ref={inputRef}
-                className="sheet-tab-input"
+                className={`sheet-tab-input ${renameError ? "has-error" : ""}`}
                 value={draftName}
                 aria-label="Sheet name"
-                onChange={(e) => setDraftName(e.target.value)}
-                onBlur={commitRename}
+                aria-invalid={renameError ? true : undefined}
+                aria-describedby={
+                  renameError ? "sheet-rename-error" : undefined
+                }
+                onChange={(e) => {
+                  setDraftName(e.target.value);
+                  setRenameError(null);
+                }}
+                onBlur={() => (renameError ? cancelRename() : commitRename())}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") commitRename();
-                  if (e.key === "Escape") setRenamingId(null);
+                  if (e.key === "Escape") cancelRename();
                 }}
                 size={Math.max(6, draftName.length + 1)}
               />
@@ -91,6 +120,10 @@ export function SheetTabs() {
                 className="sheet-tab-label"
                 role="tab"
                 aria-selected={isActive}
+                onMouseDown={(e) => {
+                  // Don't steal focus from the formula being typed
+                  if (keepEditorFocus) e.preventDefault();
+                }}
                 onClick={() => store.setActiveSheet(sheet.id)}
                 onDoubleClick={() => startRename(sheet.id)}
                 title="Double-click to rename"
@@ -111,6 +144,11 @@ export function SheetTabs() {
           );
         })}
       </div>
+      {renameError && (
+        <span id="sheet-rename-error" className="sheet-tab-error" role="alert">
+          {renameError}
+        </span>
+      )}
     </div>
   );
 }

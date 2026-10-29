@@ -344,18 +344,7 @@ export function Toolbar({
 
   const handleLoadTemplate = (template: Template) => {
     store.loadTemplate(template);
-    // Recalculate formulas for template cells
-    const sheet = store.getActiveSheet();
-    sheet.cells.forEach((cell, key) => {
-      const [row, col] = key.split(",").map(Number);
-      if (cell.formula) {
-        formulaEngine.setCellValue(row, col, cell.formula);
-        const computed = formulaEngine.getComputedValue(row, col);
-        cell.computedValue = computed;
-      } else if (cell.value !== null) {
-        formulaEngine.setCellValue(row, col, cell.value);
-      }
-    });
+    formulaEngine.loadWorkbook();
     setTemplatesMenuOpen(false);
   };
 

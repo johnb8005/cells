@@ -1,7 +1,15 @@
 import ExcelJS from "exceljs";
 import { store } from "./store";
 import { applyCellData } from "./cellOps";
-import { colToLetter, parseCellKey } from "./types";
+import { formulaEngine } from "./formulas";
+import { addSheet, renameSheet } from "./sheetOps";
+import {
+  colToLetter,
+  DEFAULT_COLUMN_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  parseCellKey,
+  type Sheet,
+} from "./types";
 import {
   dateKindFromExcelFormat,
   excelFormatFor,
@@ -10,18 +18,8 @@ import {
 } from "./dates";
 import { chartStore, type StoredChart } from "../charts/chartStore";
 
-export async function exportToXlsx(
-  filename: string = "spreadsheet.xlsx",
-): Promise<void> {
-  const sheet = store.getActiveSheet();
-  if (!sheet) {
-    console.error("No active sheet");
-    return;
-  }
-
-  const workbook = new ExcelJS.Workbook();
-  const worksheet = workbook.addWorksheet(sheet.name);
-
+// Write one tab into an ExcelJS worksheet. Returns the last used row.
+function writeWorksheet(worksheet: ExcelJS.Worksheet, sheet: Sheet): number {
   // Find data extent
   let maxRow = 0;
   let maxCol = 0;
@@ -91,16 +89,41 @@ export async function exportToXlsx(
 
   // Set column widths
   for (let c = 0; c <= maxCol; c++) {
-    const width = store.getColumnWidth(c);
+    const width = sheet.columnWidths.get(c) ?? DEFAULT_COLUMN_WIDTH;
     worksheet.getColumn(c + 1).width = Math.round(width / 7);
   }
 
   // Set row heights
   for (let r = 0; r <= maxRow; r++) {
-    const height = store.getRowHeight(r);
+    const height = sheet.rowHeights.get(r) ?? DEFAULT_ROW_HEIGHT;
     // Only set if non-default (default is ~21)
     if (height !== 21) {
       worksheet.getRow(r + 1).height = height * 0.75; // Excel uses points
+    }
+  }
+
+  return maxRow;
+}
+
+export async function exportToXlsx(
+  filename: string = "spreadsheet.xlsx",
+): Promise<void> {
+  const sheet = store.getActiveSheet();
+  if (!sheet) {
+    console.error("No active sheet");
+    return;
+  }
+
+  // Every tab becomes a worksheet, so cross-sheet formulas keep working
+  const workbook = new ExcelJS.Workbook();
+  let worksheet!: ExcelJS.Worksheet;
+  let maxRow = 0;
+  for (const tab of store.getWorkbook().sheets) {
+    const ws = workbook.addWorksheet(tab.name);
+    const lastRow = writeWorksheet(ws, tab);
+    if (tab.id === sheet.id) {
+      worksheet = ws;
+      maxRow = lastRow;
     }
   }
 
@@ -144,6 +167,114 @@ export async function exportToXlsx(
 // Alias for backwards compatibility
 export const exportToXlsxWithCharts = exportToXlsx;
 
+// Import one worksheet into the active tab
+function importWorksheet(worksheet: ExcelJS.Worksheet): void {
+  // Import column widths
+  worksheet.columns.forEach((col, index) => {
+    if (col.width && col.width > 0) {
+      store.setColumnWidth(index, Math.round(col.width * 7));
+    }
+  });
+
+  // Import cells with formatting
+  worksheet.eachRow((row, rowNumber) => {
+    const r = rowNumber - 1; // Convert to 0-indexed
+
+    // Import row height
+    if (row.height && row.height > 0) {
+      store.setRowHeight(r, Math.round(row.height / 0.75));
+    }
+
+    row.eachCell((cell, colNumber) => {
+      const c = colNumber - 1;
+
+      // Handle value - check formula first
+      let value: any;
+
+      // ExcelJS stores formula in cell.formula property
+      if (cell.formula) {
+        value = "=" + cell.formula;
+      } else if (cell.value !== null && cell.value !== undefined) {
+        // Handle different cell value types
+        const cellValue = cell.value as any;
+
+        if (typeof cellValue === "object") {
+          // Formula object with result
+          if ("formula" in cellValue) {
+            value = "=" + cellValue.formula;
+          } else if ("result" in cellValue) {
+            value = cellValue.result;
+          } else if ("richText" in cellValue) {
+            value = cellValue.richText.map((rt: any) => rt.text).join("");
+          } else if ("text" in cellValue) {
+            value = cellValue.text;
+          } else if (cellValue instanceof Date) {
+            value = serialFromExcelDate(cellValue);
+          } else {
+            value = String(cellValue);
+          }
+        } else {
+          value = cellValue;
+        }
+      }
+
+      if (value !== undefined && value !== null && value !== "") {
+        // Go through applyCellData so the formula engine computes
+        // formulas instead of showing "=A1+B1" as text
+        if (typeof value === "string" && value.startsWith("=")) {
+          applyCellData(r, c, { formula: value });
+        } else {
+          applyCellData(r, c, { value });
+        }
+      }
+
+      // Import formatting
+      const format: Record<string, any> = {};
+
+      // Dates and times (stored as serial numbers with a date format)
+      const dateKind = dateKindFromExcelFormat(cell.numFmt);
+      if (dateKind && (typeof value === "number" || cell.formula)) {
+        format.numberFormat = dateKind;
+      } else if (cell.value instanceof Date) {
+        format.numberFormat = "date";
+      }
+
+      // Font properties
+      if (cell.font) {
+        if (cell.font.bold) format.bold = true;
+        if (cell.font.italic) format.italic = true;
+        if (cell.font.underline) format.underline = true;
+        if (cell.font.size) format.fontSize = cell.font.size;
+        if (cell.font.name) format.fontFamily = cell.font.name + ", sans-serif";
+        if (cell.font.color?.argb) {
+          format.textColor = "#" + cell.font.color.argb.substring(2);
+        }
+      }
+
+      // Background color
+      if (cell.fill && (cell.fill as any).type === "pattern") {
+        const fill = cell.fill as any;
+        if (fill.fgColor?.argb) {
+          format.backgroundColor = "#" + fill.fgColor.argb.substring(2);
+        }
+      }
+
+      // Alignment
+      if (cell.alignment) {
+        if (cell.alignment.horizontal)
+          format.horizontalAlign = cell.alignment.horizontal;
+        if (cell.alignment.vertical)
+          format.verticalAlign = cell.alignment.vertical;
+      }
+
+      // Apply formatting if any
+      if (Object.keys(format).length > 0) {
+        store.setCellFormat(r, c, format);
+      }
+    });
+  });
+}
+
 export async function importFromXlsx(file: File): Promise<void> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -154,131 +285,37 @@ export async function importFromXlsx(file: File): Promise<void> {
         const workbook = new ExcelJS.Workbook();
         await workbook.xlsx.load(data.buffer as ArrayBuffer);
 
-        // Get first visible sheet
-        let worksheet: ExcelJS.Worksheet | undefined;
-        workbook.eachSheet((sheet) => {
-          if (!worksheet && sheet.state !== "hidden") {
-            worksheet = sheet;
-          }
-        });
-
-        if (!worksheet) {
-          worksheet = workbook.worksheets[0];
-        }
-
-        if (!worksheet) {
+        // Every visible worksheet becomes a tab; the first one replaces the
+        // current tab's contents
+        const worksheets = workbook.worksheets.filter(
+          (ws) => ws.state !== "hidden" && ws.name !== "_ChartConfig",
+        );
+        if (worksheets.length === 0) {
           throw new Error("No worksheet found in file");
         }
 
-        // Clear current data
-        store.clearAllCells();
         chartStore.clearCharts();
-
-        // Import column widths
-        worksheet.columns.forEach((col, index) => {
-          if (col.width && col.width > 0) {
-            store.setColumnWidth(index, Math.round(col.width * 7));
+        const firstTabId = store.getActiveSheet().id;
+        worksheets.forEach((worksheet, index) => {
+          if (index === 0) {
+            store.clearAllCells();
+            // Formulas in the file refer to sheets by their names
+            if (worksheets.length > 1) renameSheet(firstTabId, worksheet.name);
+          } else {
+            const taken = new Set(
+              store.getWorkbook().sheets.map((t) => t.name.toLowerCase()),
+            );
+            let name = worksheet.name;
+            for (let n = 2; taken.has(name.toLowerCase()); n++) {
+              name = `${worksheet.name} (${n})`;
+            }
+            addSheet(name);
           }
+          importWorksheet(worksheet);
         });
-
-        // Import cells with formatting
-        worksheet.eachRow((row, rowNumber) => {
-          const r = rowNumber - 1; // Convert to 0-indexed
-
-          // Import row height
-          if (row.height && row.height > 0) {
-            store.setRowHeight(r, Math.round(row.height / 0.75));
-          }
-
-          row.eachCell((cell, colNumber) => {
-            const c = colNumber - 1;
-
-            // Handle value - check formula first
-            let value: any;
-
-            // ExcelJS stores formula in cell.formula property
-            if (cell.formula) {
-              value = "=" + cell.formula;
-            } else if (cell.value !== null && cell.value !== undefined) {
-              // Handle different cell value types
-              const cellValue = cell.value as any;
-
-              if (typeof cellValue === "object") {
-                // Formula object with result
-                if ("formula" in cellValue) {
-                  value = "=" + cellValue.formula;
-                } else if ("result" in cellValue) {
-                  value = cellValue.result;
-                } else if ("richText" in cellValue) {
-                  value = cellValue.richText.map((rt: any) => rt.text).join("");
-                } else if ("text" in cellValue) {
-                  value = cellValue.text;
-                } else if (cellValue instanceof Date) {
-                  value = serialFromExcelDate(cellValue);
-                } else {
-                  value = String(cellValue);
-                }
-              } else {
-                value = cellValue;
-              }
-            }
-
-            if (value !== undefined && value !== null && value !== "") {
-              // Go through applyCellData so the formula engine computes
-              // formulas instead of showing "=A1+B1" as text
-              if (typeof value === "string" && value.startsWith("=")) {
-                applyCellData(r, c, { formula: value });
-              } else {
-                applyCellData(r, c, { value });
-              }
-            }
-
-            // Import formatting
-            const format: Record<string, any> = {};
-
-            // Dates and times (stored as serial numbers with a date format)
-            const dateKind = dateKindFromExcelFormat(cell.numFmt);
-            if (dateKind && (typeof value === "number" || cell.formula)) {
-              format.numberFormat = dateKind;
-            } else if (cell.value instanceof Date) {
-              format.numberFormat = "date";
-            }
-
-            // Font properties
-            if (cell.font) {
-              if (cell.font.bold) format.bold = true;
-              if (cell.font.italic) format.italic = true;
-              if (cell.font.underline) format.underline = true;
-              if (cell.font.size) format.fontSize = cell.font.size;
-              if (cell.font.name)
-                format.fontFamily = cell.font.name + ", sans-serif";
-              if (cell.font.color?.argb) {
-                format.textColor = "#" + cell.font.color.argb.substring(2);
-              }
-            }
-
-            // Background color
-            if (cell.fill && (cell.fill as any).type === "pattern") {
-              const fill = cell.fill as any;
-              if (fill.fgColor?.argb) {
-                format.backgroundColor = "#" + fill.fgColor.argb.substring(2);
-              }
-            }
-
-            // Alignment
-            if (cell.alignment) {
-              if (cell.alignment.horizontal)
-                format.horizontalAlign = cell.alignment.horizontal;
-              if (cell.alignment.vertical)
-                format.verticalAlign = cell.alignment.vertical;
-            }
-
-            // Apply formatting if any
-            if (Object.keys(format).length > 0) {
-              store.setCellFormat(r, c, format);
-            }
-          });
-        });
+        store.setActiveSheet(firstTabId);
+        // Rebuild now that every sheet exists, so cross-sheet refs resolve
+        formulaEngine.loadWorkbook();
 
         // Check for chart config in hidden sheet
         const metaSheet = workbook.getWorksheet("_ChartConfig");
@@ -297,7 +334,7 @@ export async function importFromXlsx(file: File): Promise<void> {
           }
         }
 
-        console.log(`Imported ${worksheet.name}`);
+        console.log(`Imported ${worksheets.length} sheet(s)`);
         resolve();
       } catch (error) {
         console.error("Error importing XLSX:", error);
