@@ -154,27 +154,34 @@ jobs:
       - name: Build
         run: |
           bun build src/index.html --outdir=./dist
-          cp node_modules/@ironcalc/wasm/wasm_bg.wasm dist/
-          cp node_modules/sql.js/dist/sql-wasm.wasm dist/
           cp src/manifest.json dist/
           cp src/icon-192.svg dist/
           cp src/icon-512.svg dist/
 
-      - name: Deploy to Nova Nexys
+      # deploy-static rejects .wasm uploads; the app loads its WASM from jsDelivr in production (src/config.ts).
+      - name: Deploy to deploy-static
+        env:
+          PROJECT_URL: ${{ secrets.DEPLOY_STATIC_PROJECT_URL }}
+          EDIT_SECRET: ${{ secrets.DEPLOY_STATIC_EDIT_SECRET }}
         run: |
-          echo "=== Files in dist folder ==="
+          if [ -z "$PROJECT_URL" ] || [ -z "$EDIT_SECRET" ]; then
+            echo "DEPLOY_STATIC_PROJECT_URL and DEPLOY_STATIC_EDIT_SECRET secrets are required"
+            exit 1
+          fi
+          PROJECT_PATH="/${PROJECT_URL#*/p/}"
+          PROJECT_PATH="${PROJECT_PATH%/}"
           ls -la dist/
-          echo "=== Creating zip (with dist/ folder as expected by Nova Nexys) ==="
-          zip -r dist.zip dist
-          echo "=== Zip contents (should have dist/ prefix) ==="
-          unzip -l dist.zip
-          echo "=== Uploading to Nova Nexys ==="
-          RESPONSE=$(curl -s -w "\n%{http_code}" -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=desk' https://deploy.nexys.io/upload)
-          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-          BODY=$(echo "$RESPONSE" | head -n -1)
-          echo "Response: $BODY"
+          (cd dist && zip -r ../site.zip .)
+          unzip -l site.zip
+          # notFoundPage serves the SPA shell for client-side routes like /cells and /docs.
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" -X PUT \
+            -H "x-edit-secret: $EDIT_SECRET" \
+            -F "files=@site.zip" \
+            -F "notFoundPage=/index.html" \
+            "https://deploy.usealbatross.ai/api/projects${PROJECT_PATH}")
           echo "HTTP Code: $HTTP_CODE"
-          rm dist.zip
+          cat response.json; echo
+          rm site.zip response.json
           if [ "$HTTP_CODE" != "200" ]; then
             echo "Deploy failed with HTTP $HTTP_CODE"
             exit 1
