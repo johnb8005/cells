@@ -179,23 +179,17 @@ export function App() {
 
   // Find if cursor is inside an existing cell reference and return its bounds
   const findReferenceAtCursor = useCallback(
-    (formula: string, pos: number): { start: number; end: number } | null => {
-      // Match cell references like A1, B2, AA10, or ranges like A1:B5
-      const regex = /([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/gi;
-      let match;
-      while ((match = regex.exec(formula)) !== null) {
-        if (pos >= match.index && pos <= match.index + match[0].length) {
-          return { start: match.index, end: match.index + match[0].length };
-        }
-      }
-      return null;
-    },
+    (formula: string, pos: number): { start: number; end: number } | null =>
+      parseFormulaReferences(formula).find(
+        (ref) => pos >= ref.start && pos <= ref.end,
+      ) ?? null,
     [],
   );
 
-  // Handle clicking a cell while editing a formula - insert cell reference
+  // Handle clicking a cell while editing a formula - insert cell reference.
+  // Returns false when the click should just select the cell instead.
   const handleCellClick = useCallback(
-    (row: number, col: number, shiftKey?: boolean) => {
+    (row: number, col: number, shiftKey?: boolean): boolean => {
       if (isEditingFormula) {
         // Shift+click extends the current range instead of starting a new one
         if (shiftKey && lastRefInsertPos && formulaSelectingRange) {
@@ -229,7 +223,7 @@ export function App() {
             endCol: col,
           });
           updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
-          return;
+          return true;
         }
 
         const ref = cellAddressToString(row, col);
@@ -250,10 +244,14 @@ export function App() {
           // Insert at cursor (after operator/paren)
           insertPos = pos;
           deleteEnd = pos;
+        } else if (editingCell) {
+          // The caret is after a value, e.g. "=A1*2|": like Google Sheets,
+          // finish the formula and select the clicked cell
+          commitCellInput(editingCell.row, editingCell.col, editingValue);
+          handleEditorClose();
+          return false;
         } else {
-          // Default: insert at end
-          insertPos = editingValue.length;
-          deleteEnd = editingValue.length;
+          return false;
         }
 
         setLastRefInsertPos({ start: insertPos, end: insertPos + ref.length });
@@ -272,10 +270,14 @@ export function App() {
         });
         // Arrow keys continue reference navigation from the clicked cell
         setRefNavRange({ anchor: { row, col }, head: { row, col } });
+        return true;
       }
+      return false;
     },
     [
       isEditingFormula,
+      editingCell,
+      handleEditorClose,
       editingValue,
       findReferenceAtCursor,
       isInsertionPoint,

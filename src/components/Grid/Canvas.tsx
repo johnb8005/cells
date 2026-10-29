@@ -74,7 +74,8 @@ function getThemeColors() {
 interface CanvasGridProps {
   onCellEdit: (row: number, col: number, initialValue?: string) => void;
   onSelectionChange: () => void;
-  onCellClick?: (row: number, col: number, shiftKey?: boolean) => void;
+  /** Click while editing a formula. Returns true if it inserted a reference. */
+  onCellClick?: (row: number, col: number, shiftKey?: boolean) => boolean;
   onRangeSelect?: (
     startRow: number,
     startCol: number,
@@ -1079,12 +1080,11 @@ export function CanvasGrid({
         // If editing a formula, start range selection for cell reference
         if (isEditingFormula) {
           e.preventDefault(); // Prevent focus loss from editor
-          setFormulaRangeStart(cell);
-          setIsSelectingFormulaRange(true);
-          if (onCellClick) {
-            onCellClick(cell.row, cell.col, e.shiftKey);
+          if (onCellClick?.(cell.row, cell.col, e.shiftKey)) {
+            setFormulaRangeStart(cell);
+            setIsSelectingFormulaRange(true);
+            return;
           }
-          return;
         }
 
         if (e.shiftKey) {

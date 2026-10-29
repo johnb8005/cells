@@ -140,6 +140,7 @@ class FormulaEngine {
 
   // Validate a formula and return error info if invalid
   // Note: Missing closing parentheses are allowed (we auto-close them on commit)
+  // errorType "INCOMPLETE" means the formula is still being typed ("=", "=A1+")
   validateFormula(formula: string): {
     valid: boolean;
     error?: string;
@@ -154,7 +155,11 @@ class FormulaEngine {
 
     // Check for empty formula
     if (content.trim() === "") {
-      return { valid: false, error: "Formula is empty", errorType: "SYNTAX" };
+      return {
+        valid: false,
+        error: "Formula is empty",
+        errorType: "INCOMPLETE",
+      };
     }
 
     // Check for too many closing parentheses (can't auto-fix)
@@ -177,7 +182,7 @@ class FormulaEngine {
       return {
         valid: false,
         error: "Formula ends with an operator",
-        errorType: "SYNTAX",
+        errorType: "INCOMPLETE",
       };
     }
 
@@ -267,6 +272,41 @@ class FormulaEngine {
       this.model.evaluate();
     } catch (error) {
       console.error(`Error clearing cell (${row}, ${col}):`, error);
+    }
+  }
+
+  /**
+   * Evaluate a formula that is still being edited, for the live result
+   * preview. Runs in a scratch cell at the far corner of the sheet, closes
+   * open parentheses like commit does, and returns null when the formula is
+   * unfinished.
+   */
+  previewFormula(formula: string): string | null {
+    if (!this.model || !formula.startsWith("=")) return null;
+    if (!this.validateFormula(formula).valid) return null;
+    let open = 0;
+    for (const ch of formula) {
+      if (ch === "(") open++;
+      if (ch === ")") open--;
+    }
+    const closed = formula + ")".repeat(Math.max(0, open));
+    const [row, col] = [1_048_575, 16_383];
+    try {
+      this.model.setUserInput(0, row + 1, col + 1, closed);
+      this.model.evaluate();
+      const value = this.getComputedValue(row, col);
+      const kind = this.getDateKind(row, col);
+      this.dateKinds.delete(`${row},${col}`);
+      return this.formatValue(value, kind);
+    } catch {
+      return null;
+    } finally {
+      try {
+        this.model.rangeClearContents(0, row + 1, col + 1, row + 1, col + 1);
+        this.model.evaluate();
+      } catch {
+        // Nothing to clean up
+      }
     }
   }
 
