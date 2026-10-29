@@ -928,3 +928,22 @@
     transform: none;
   }
 }
+
+/* Build version in the footer */
+.home-footer .footer-version {
+  margin-top: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.footer-version a {
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-decoration: underline;
+  text-decoration-color: var(--border-color);
+  text-underline-offset: 2px;
+}
+
+.footer-version a:hover {
+  color: var(--text-secondary);
+}
