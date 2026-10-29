@@ -253,3 +253,34 @@
     font-size: 28px;
   }
 }
+
+.template-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.template-card-blank {
+  background: var(--bg-primary);
+  border-style: dashed;
+}
+
+.template-icon-blank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #217346;
+  color: #fff;
+}
+
+.template-card:focus-visible {
+  outline: 2px solid #217346;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .template-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

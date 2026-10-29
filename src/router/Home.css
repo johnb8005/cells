@@ -149,7 +149,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 100px 32px 120px;
+  padding: 88px 32px 48px;
   max-width: 900px;
   margin: 0 auto;
   opacity: 0;
@@ -308,7 +308,7 @@
 .home-apps {
   position: relative;
   z-index: 1;
-  padding: 80px 32px 120px;
+  padding: 64px 32px 96px;
   max-width: 1100px;
   margin: 0 auto;
   opacity: 0;
@@ -547,7 +547,7 @@
 .home-features {
   position: relative;
   z-index: 1;
-  padding: 80px 32px 120px;
+  padding: 64px 32px 96px;
   max-width: 1100px;
   margin: 0 auto;
   opacity: 0;
@@ -731,5 +731,200 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+  }
+}
+
+/* Hero trust points */
+.hero-trust {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.hero-trust li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-trust svg {
+  color: #10b981;
+}
+
+/* Hero product preview */
+.hero-preview {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  margin-top: 56px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-primary);
+  box-shadow:
+    0 24px 60px -20px rgba(15, 23, 42, 0.25),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text-primary);
+  transition:
+    transform 0.3s,
+    box-shadow 0.3s;
+}
+
+.hero-preview:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    0 32px 70px -20px rgba(15, 23, 42, 0.3),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.hero-preview-chrome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.hero-preview-chrome > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border-color);
+}
+
+.hero-preview-title {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.hero-preview-formula {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-color);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
+.hero-preview-ref {
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.hero-preview-fx {
+  color: var(--accent-primary);
+}
+
+.hero-preview-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-preview-grid th {
+  padding: 4px 8px;
+  background: var(--bg-secondary);
+  color: var(--text-tertiary, var(--text-secondary));
+  font-weight: 500;
+  font-size: 11px;
+  border: 1px solid var(--border-color);
+}
+
+.hero-preview-grid thead th:first-child,
+.hero-preview-grid tbody th {
+  width: 32px;
+}
+
+.hero-preview-grid td {
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.hero-preview-grid td:not(:nth-child(2)) {
+  text-align: right;
+}
+
+.hero-preview-grid td.is-header {
+  font-weight: 600;
+}
+
+.hero-preview-grid td.is-active {
+  font-weight: 600;
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
+}
+
+/* Keyboard focus */
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.app-card:focus-visible,
+.hero-preview:focus-visible,
+.home-nav-link:focus-visible,
+.home-theme-btn:focus-visible,
+.footer-link-btn:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+.app-card:focus-visible .app-card-glow {
+  opacity: 1;
+}
+
+@media (max-width: 768px) {
+  .home-hero {
+    padding: 56px 20px 32px;
+  }
+
+  .home-apps {
+    padding: 48px 20px 72px;
+  }
+
+  .hero-cta > * {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .hero-preview {
+    margin-top: 40px;
+  }
+
+  .hero-preview-grid td {
+    padding: 6px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home *,
+  .home *::before,
+  .home *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .home-hero,
+  .home-apps,
+  .home-features {
+    opacity: 1;
+    transform: none;
   }
 }

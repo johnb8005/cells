@@ -210,3 +210,11 @@ export function findJumpTarget(
   if (pos > limit) return limit;
   return pos;
 }
+
+// Spreadsheet error codes. Not every code ends in "!" (e.g. #NAME?, #N/A).
+export function isErrorValue(
+  value: string | number | null | undefined,
+): boolean {
+  if (typeof value !== "string") return false;
+  return /^#(?:[A-Z0-9\/]+[!?]|N\/A)$/.test(value);
+}

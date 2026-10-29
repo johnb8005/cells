@@ -13,22 +13,27 @@ import {
 import { templates, Template } from "../templates";
 import { formulaEngine } from "../engine/formulas";
 import { localeStore } from "../engine/localeStore";
-import { BarChart2, Moon, Sun, Cloud, User } from "lucide-react";
+import {
+  BarChart2,
+  Moon,
+  Sun,
+  Cloud,
+  User,
+  FileSpreadsheet,
+} from "lucide-react";
 import { useTheme } from "../theme/useTheme";
 import { authStore, User as AuthUser } from "../auth/authStore";
+import { BASE_PATH } from "../router/Router";
 
 const styles = {
   toolbar: {
     display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    padding: "8px 16px",
+    flexDirection: "column",
     background: "var(--toolbar-bg)",
     borderBottom: "1px solid var(--toolbar-border)",
     fontFamily:
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     fontSize: "13px",
-    minHeight: "44px",
     flexShrink: 0,
   } as React.CSSProperties,
   sep: {
@@ -216,6 +221,18 @@ export function Toolbar({
     return authStore.subscribe(setUser);
   }, []);
 
+  // Re-render when the selection or its formatting changes, so the
+  // B/I/U and alignment buttons reflect the active cell
+  const [, forceUpdate] = useState({});
+  useEffect(() => {
+    const unsubSelection = selection.subscribe(() => forceUpdate({}));
+    const unsubStore = store.subscribe(() => forceUpdate({}));
+    return () => {
+      unsubSelection();
+      unsubStore();
+    };
+  }, []);
+
   // Close menus when clicking outside (using mouseup to avoid race with button onClick)
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -367,917 +384,272 @@ export function Toolbar({
   const getCell = () =>
     store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
 
-  const btnStyle = (id: string): React.CSSProperties => ({
+  const activeFormat = getCell()?.format;
+
+  const btnStyle = (id: string, active = false): React.CSSProperties => ({
     ...styles.button,
-    background:
-      hoveredBtn === id ? "var(--toolbar-button-hover)" : "transparent",
+    background: active
+      ? "var(--toolbar-button-active)"
+      : hoveredBtn === id
+        ? "var(--toolbar-button-hover)"
+        : "transparent",
+    color: active ? "var(--accent-primary)" : styles.button.color,
   });
 
-  const formatBtnStyle = (id: string): React.CSSProperties => ({
-    ...styles.button,
+  const formatBtnStyle = (id: string, active = false): React.CSSProperties => ({
+    ...btnStyle(id, active),
     ...styles.formatBtn,
-    background:
-      hoveredBtn === id ? "var(--toolbar-button-hover)" : "transparent",
   });
 
   return (
     <div style={styles.toolbar}>
-      {/* AI Sidebar Toggle */}
-      <button
-        style={{
-          ...styles.button,
-          background:
-            sidebarOpen || hoveredBtn === "aiToggle"
-              ? "linear-gradient(135deg, #667eea 0%, #764ba2 100%)"
-              : hoveredBtn === "aiToggle"
-                ? "var(--toolbar-button-hover)"
-                : "transparent",
-          color: sidebarOpen ? "#fff" : "#444",
-          gap: "6px",
-          paddingLeft: "10px",
-          paddingRight: "12px",
-          fontWeight: 500,
-          fontSize: "13px",
-        }}
-        onMouseEnter={() => setHoveredBtn("aiToggle")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={onToggleSidebar}
-        title="Toggle AI Assistant"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
-        </svg>
-        AI
-      </button>
-
-      <span style={styles.sep} />
-
-      {/* File Menu */}
-      <div style={styles.menuContainer} ref={menuRef}>
-        <button
-          style={{
-            ...styles.menuButton,
-            background:
-              fileMenuOpen || hoveredBtn === "fileMenu"
-                ? "var(--toolbar-button-hover)"
-                : "transparent",
-          }}
-          onMouseEnter={() => setHoveredBtn("fileMenu")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => setFileMenuOpen(!fileMenuOpen)}
+      <div className="cells-appbar">
+        <a
+          className="cells-home-link"
+          href={`${BASE_PATH}/`}
+          title="Back to Desk home"
         >
-          File
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 10l5 5 5-5z" />
-          </svg>
-        </button>
-        {fileMenuOpen && (
-          <div style={styles.menuDropdown}>
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "new" ? "var(--bg-hover)" : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("new")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={handleNewWorkbook}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z" />
-              </svg>
-              New Workbook
-            </button>
-            <div style={styles.menuDivider} />
-            <label
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "importXlsx"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("importXlsx")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z" />
-              </svg>
-              Import XLSX
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls"
-                style={{ display: "none" }}
-                onChange={handleImportXlsx}
-              />
-            </label>
-            <label
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "importCsv"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("importCsv")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z" />
-              </svg>
-              Import CSV
-              <input
-                type="file"
-                accept=".csv"
-                style={{ display: "none" }}
-                onChange={handleImportCsv}
-              />
-            </label>
-            <div style={styles.menuDivider} />
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "exportXlsx"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("exportXlsx")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={handleExportXlsx}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
-              </svg>
-              Export XLSX
-            </button>
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "exportCsv"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("exportCsv")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={handleExportCsv}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
-              </svg>
-              Export CSV
-            </button>
-          </div>
-        )}
-      </div>
+          <span className="cells-home-icon">
+            <FileSpreadsheet size={16} />
+          </span>
+          <span className="cells-home-name">Cells</span>
+        </a>
 
-      {/* Templates Menu */}
-      <div style={styles.menuContainer} ref={templatesMenuRef}>
-        <button
-          style={{
-            ...styles.menuButton,
-            background:
-              templatesMenuOpen || hoveredBtn === "templatesMenu"
-                ? "var(--toolbar-button-hover)"
-                : "transparent",
-          }}
-          onMouseEnter={() => setHoveredBtn("templatesMenu")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => setTemplatesMenuOpen(!templatesMenuOpen)}
-        >
-          Templates
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 10l5 5 5-5z" />
-          </svg>
-        </button>
-        {templatesMenuOpen && (
-          <div style={styles.menuDropdown}>
-            {templates.map((template) => (
-              <button
-                key={template.id}
-                style={{
-                  ...styles.menuItem,
-                  background:
-                    hoveredMenuItem === `template-${template.id}`
-                      ? "var(--bg-hover)"
-                      : "transparent",
-                }}
-                onMouseEnter={() =>
-                  setHoveredMenuItem(`template-${template.id}`)
-                }
-                onMouseLeave={() => setHoveredMenuItem(null)}
-                onClick={() => handleLoadTemplate(template)}
-              >
-                <span style={{ fontSize: "18px" }}>{template.icon}</span>
-                <div>
-                  <div style={{ fontWeight: 500 }}>{template.name}</div>
-                  <div
-                    style={{
-                      fontSize: "11px",
-                      color: "#666",
-                      marginTop: "2px",
-                    }}
-                  >
-                    {template.description}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <span style={styles.sep} />
-
-      <button
-        style={btnStyle("undo")}
-        onMouseEnter={() => setHoveredBtn("undo")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => history.undo()}
-        title="Undo (Ctrl+Z)"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z" />
-        </svg>
-      </button>
-      <button
-        style={btnStyle("redo")}
-        onMouseEnter={() => setHoveredBtn("redo")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => history.redo()}
-        title="Redo (Ctrl+Y)"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z" />
-        </svg>
-      </button>
-
-      <span style={styles.sep} />
-
-      <button
-        style={formatBtnStyle("bold")}
-        onMouseEnter={() => setHoveredBtn("bold")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => applyFormat({ bold: !getCell()?.format?.bold })}
-        title="Bold (Ctrl+B)"
-      >
-        <strong>B</strong>
-      </button>
-      <button
-        style={formatBtnStyle("italic")}
-        onMouseEnter={() => setHoveredBtn("italic")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => applyFormat({ italic: !getCell()?.format?.italic })}
-        title="Italic (Ctrl+I)"
-      >
-        <em style={{ fontFamily: "Georgia, serif" }}>I</em>
-      </button>
-      <button
-        style={formatBtnStyle("underline")}
-        onMouseEnter={() => setHoveredBtn("underline")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() =>
-          applyFormat({ underline: !getCell()?.format?.underline })
-        }
-        title="Underline (Ctrl+U)"
-      >
-        <span style={{ textDecoration: "underline" }}>U</span>
-      </button>
-
-      <span style={styles.sep} />
-
-      <div style={styles.btnGroup}>
-        <button
-          style={btnStyle("alignL")}
-          onMouseEnter={() => setHoveredBtn("alignL")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => applyFormat({ horizontalAlign: "left" })}
-          title="Align Left"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M15 15H3v2h12v-2zm0-8H3v2h12V7zM3 13h18v-2H3v2zm0 8h18v-2H3v2zM3 3v2h18V3H3z" />
-          </svg>
-        </button>
-        <button
-          style={btnStyle("alignC")}
-          onMouseEnter={() => setHoveredBtn("alignC")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => applyFormat({ horizontalAlign: "center" })}
-          title="Align Center"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 15v2h10v-2H7zm-4 6h18v-2H3v2zm0-8h18v-2H3v2zm4-6v2h10V7H7zM3 3v2h18V3H3z" />
-          </svg>
-        </button>
-        <button
-          style={btnStyle("alignR")}
-          onMouseEnter={() => setHoveredBtn("alignR")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => applyFormat({ horizontalAlign: "right" })}
-          title="Align Right"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M3 21h18v-2H3v2zm6-4h12v-2H9v2zm-6-4h18v-2H3v2zm6-4h12V7H9v2zM3 3v2h18V3H3z" />
-          </svg>
-        </button>
-      </div>
-
-      {/* Vertical Alignment */}
-      <div style={styles.btnGroup}>
-        <button
-          style={btnStyle("alignTop")}
-          onMouseEnter={() => setHoveredBtn("alignTop")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => applyFormat({ verticalAlign: "top" })}
-          title="Align Top"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z" />
-          </svg>
-        </button>
-        <button
-          style={btnStyle("alignMiddle")}
-          onMouseEnter={() => setHoveredBtn("alignMiddle")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => applyFormat({ verticalAlign: "middle" })}
-          title="Align Middle"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 19h3v4h2v-4h3l-4-4-4 4zm8-14h-3V1h-2v4H8l4 4 4-4zM4 11v2h16v-2H4z" />
-          </svg>
-        </button>
-        <button
-          style={btnStyle("alignBottom")}
-          onMouseEnter={() => setHoveredBtn("alignBottom")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => applyFormat({ verticalAlign: "bottom" })}
-          title="Align Bottom"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z" />
-          </svg>
-        </button>
-      </div>
-
-      <span style={styles.sep} />
-
-      {/* Font Size Menu */}
-      <div style={styles.menuContainer} ref={fontSizeMenuRef}>
-        <button
-          style={{
-            ...styles.menuButton,
-            background:
-              fontSizeMenuOpen || hoveredBtn === "fontSizeMenu"
-                ? "var(--toolbar-button-hover)"
-                : "transparent",
-            minWidth: "50px",
-          }}
-          onMouseEnter={() => setHoveredBtn("fontSizeMenu")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => setFontSizeMenuOpen(!fontSizeMenuOpen)}
-          title="Font Size"
-        >
-          {getCell()?.format?.fontSize || 13}
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 10l5 5 5-5z" />
-          </svg>
-        </button>
-        {fontSizeMenuOpen && (
-          <div
-            style={{
-              ...styles.menuDropdown,
-              maxHeight: "300px",
-              overflowY: "auto",
-            }}
-          >
-            {FONT_SIZES.map((size) => (
-              <button
-                key={size}
-                style={{
-                  ...styles.menuItem,
-                  background:
-                    hoveredMenuItem === `fontSize-${size}`
-                      ? "var(--bg-hover)"
-                      : "transparent",
-                  fontWeight: getCell()?.format?.fontSize === size ? 600 : 400,
-                }}
-                onMouseEnter={() => setHoveredMenuItem(`fontSize-${size}`)}
-                onMouseLeave={() => setHoveredMenuItem(null)}
-                onClick={() => {
-                  applyFormat({ fontSize: size });
-                  setFontSizeMenuOpen(false);
-                }}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Font Family Menu */}
-      <div style={styles.menuContainer} ref={fontFamilyMenuRef}>
-        <button
-          style={{
-            ...styles.menuButton,
-            background:
-              fontFamilyMenuOpen || hoveredBtn === "fontFamilyMenu"
-                ? "var(--toolbar-button-hover)"
-                : "transparent",
-            maxWidth: "120px",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-          onMouseEnter={() => setHoveredBtn("fontFamilyMenu")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => setFontFamilyMenuOpen(!fontFamilyMenuOpen)}
-          title="Font Family"
-        >
-          {FONT_FAMILIES.find((f) => f.value === getCell()?.format?.fontFamily)
-            ?.label || "Arial"}
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            style={{ flexShrink: 0 }}
-          >
-            <path d="M7 10l5 5 5-5z" />
-          </svg>
-        </button>
-        {fontFamilyMenuOpen && (
-          <div style={{ ...styles.menuDropdown, minWidth: "180px" }}>
-            {FONT_FAMILIES.map((font) => (
-              <button
-                key={font.value}
-                style={{
-                  ...styles.menuItem,
-                  background:
-                    hoveredMenuItem === `fontFamily-${font.label}`
-                      ? "var(--bg-hover)"
-                      : "transparent",
-                  fontFamily: font.value,
-                  fontWeight:
-                    getCell()?.format?.fontFamily === font.value ? 600 : 400,
-                }}
-                onMouseEnter={() =>
-                  setHoveredMenuItem(`fontFamily-${font.label}`)
-                }
-                onMouseLeave={() => setHoveredMenuItem(null)}
-                onClick={() => {
-                  applyFormat({ fontFamily: font.value });
-                  setFontFamilyMenuOpen(false);
-                }}
-              >
-                {font.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Border Menu */}
-      <div style={styles.menuContainer} ref={borderMenuRef}>
-        <button
-          style={{
-            ...styles.button,
-            background:
-              borderMenuOpen || hoveredBtn === "borderMenu"
-                ? "var(--toolbar-button-hover)"
-                : "transparent",
-          }}
-          onMouseEnter={() => setHoveredBtn("borderMenu")}
-          onMouseLeave={() => setHoveredBtn(null)}
-          onClick={() => setBorderMenuOpen(!borderMenuOpen)}
-          title="Borders"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z" />
-            <path d="M7 7h10v2H7zM7 11h10v2H7zM7 15h10v2H7z" opacity="0.5" />
-          </svg>
-        </button>
-        {borderMenuOpen && (
-          <div style={styles.menuDropdown}>
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "borderAll"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("borderAll")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={() => applyBorder("all")}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M3 3v18h18V3H3zm2 2h6v6H5V5zm8 0h6v6h-6V5zm-8 8h6v6H5v-6zm8 0h6v6h-6v-6z" />
-              </svg>
-              All borders
-            </button>
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "borderOuter"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("borderOuter")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={() => applyBorder("outer")}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z" />
-              </svg>
-              Outside borders
-            </button>
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "borderNone"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("borderNone")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={() => applyBorder("none")}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z" opacity="0.3" />
-              </svg>
-              No borders
-            </button>
-            <div style={styles.menuDivider} />
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "borderBottom"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("borderBottom")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={() => applyBorder("bottom")}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M3 3v18h18V3H3zm16 14H5V5h14v12zM5 19h14v2H5z" />
-              </svg>
-              Bottom border
-            </button>
-            <button
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "borderTop"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("borderTop")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-              onClick={() => applyBorder("top")}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M3 3h18v2H3zM3 7v14h18V7H3zm16 12H5V9h14v10z" />
-              </svg>
-              Top border
-            </button>
-            <div style={styles.menuDivider} />
-            <label
-              style={{
-                ...styles.menuItem,
-                background:
-                  hoveredMenuItem === "borderColor"
-                    ? "var(--bg-hover)"
-                    : "transparent",
-                position: "relative",
-                cursor: "pointer",
-              }}
-              onMouseEnter={() => setHoveredMenuItem("borderColor")}
-              onMouseLeave={() => setHoveredMenuItem(null)}
-            >
-              <span
-                style={{
-                  ...styles.colorSwatch,
-                  background: borderColor,
-                  width: "18px",
-                  height: "18px",
-                }}
-              />
-              Border color
-              <input
-                type="color"
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  width: "100%",
-                  height: "100%",
-                  opacity: 0,
-                  cursor: "pointer",
-                }}
-                value={borderColor}
-                onChange={(e) => setBorderColor(e.target.value)}
-              />
-            </label>
-          </div>
-        )}
-      </div>
-
-      <span style={styles.sep} />
-
-      {/* Number formatting */}
-      <button
-        style={formatBtnStyle("currency")}
-        onMouseEnter={() => setHoveredBtn("currency")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => applyFormat({ numberFormat: "currency" })}
-        title={`Format as Currency (${localeStore.getCurrency()})`}
-      >
-        <span style={{ fontSize: "14px", fontWeight: 500 }}>
-          {new Intl.NumberFormat(localeStore.getLocale(), {
-            style: "currency",
-            currency: localeStore.getCurrency(),
-          })
-            .formatToParts(0)
-            .find((p) => p.type === "currency")?.value || "$"}
-        </span>
-      </button>
-      <button
-        style={formatBtnStyle("percent")}
-        onMouseEnter={() => setHoveredBtn("percent")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => applyFormat({ numberFormat: "percent" })}
-        title="Format as Percentage"
-      >
-        <span style={{ fontSize: "13px" }}>%</span>
-      </button>
-      <button
-        style={formatBtnStyle("decimalInc")}
-        onMouseEnter={() => setHoveredBtn("decimalInc")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => {
-          const cell = getCell();
-          const currentFormat = cell?.format?.numberFormat || "";
-          const currentDecimals = currentFormat.startsWith("decimal:")
-            ? parseInt(currentFormat.split(":")[1], 10)
-            : 2;
-          applyFormat({
-            numberFormat: `decimal:${Math.min(10, currentDecimals + 1)}`,
-          });
-        }}
-        title="Increase Decimal Places"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <text x="3" y="16" fontSize="12" fontWeight="500">
-            .0
-          </text>
-          <text x="14" y="12" fontSize="10" fontWeight="bold">
-            +
-          </text>
-        </svg>
-      </button>
-      <button
-        style={formatBtnStyle("decimalDec")}
-        onMouseEnter={() => setHoveredBtn("decimalDec")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={() => {
-          const cell = getCell();
-          const currentFormat = cell?.format?.numberFormat || "";
-          const currentDecimals = currentFormat.startsWith("decimal:")
-            ? parseInt(currentFormat.split(":")[1], 10)
-            : 2;
-          applyFormat({
-            numberFormat: `decimal:${Math.max(0, currentDecimals - 1)}`,
-          });
-        }}
-        title="Decrease Decimal Places"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <text x="3" y="16" fontSize="12" fontWeight="500">
-            .0
-          </text>
-          <text x="14" y="12" fontSize="10" fontWeight="bold">
-            −
-          </text>
-        </svg>
-      </button>
-
-      <span style={styles.sep} />
-
-      <label
-        style={{
-          ...styles.colorBtn,
-          background:
-            hoveredBtn === "textColor"
-              ? "var(--toolbar-button-hover)"
-              : "transparent",
-        }}
-        onMouseEnter={() => setHoveredBtn("textColor")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        title="Text Color"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M11 2L5.5 16h2.25l1.12-3h6.25l1.12 3h2.25L13 2h-2zm-1.38 9L12 4.67 14.38 11H9.62z" />
-        </svg>
-        <span style={{ ...styles.colorSwatch, background: textColor }} />
-        <input
-          type="color"
-          style={styles.colorInput}
-          value={textColor}
-          onChange={(e) => {
-            setTextColor(e.target.value);
-            applyFormat({ textColor: e.target.value });
-          }}
-        />
-      </label>
-
-      <label
-        style={{
-          ...styles.colorBtn,
-          background:
-            hoveredBtn === "bgColor"
-              ? "var(--toolbar-button-hover)"
-              : "transparent",
-        }}
-        onMouseEnter={() => setHoveredBtn("bgColor")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        title="Fill Color"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M16.56 8.94L7.62 0 6.21 1.41l2.38 2.38-5.15 5.15c-.59.59-.59 1.54 0 2.12l5.5 5.5c.29.29.68.44 1.06.44s.77-.15 1.06-.44l5.5-5.5c.59-.58.59-1.53 0-2.12zM5.21 10L10 5.21 14.79 10H5.21zM19 11.5s-2 2.17-2 3.5c0 1.1.9 2 2 2s2-.9 2-2c0-1.33-2-3.5-2-3.5z" />
-        </svg>
-        <span style={{ ...styles.colorSwatch, background: bgColor }} />
-        <input
-          type="color"
-          style={styles.colorInput}
-          value={bgColor}
-          onChange={(e) => {
-            setBgColor(e.target.value);
-            applyFormat({ backgroundColor: e.target.value });
-          }}
-        />
-      </label>
-
-      {/* Charts Button - Hidden behind BI feature flag */}
-      {/* Enable with: ?bi=true in URL, or Ctrl+Shift+B */}
-      {biEnabled && (
-        <>
-          <span style={styles.sep} />
+        {/* File Menu */}
+        <div style={styles.menuContainer} ref={menuRef}>
           <button
             style={{
               ...styles.menuButton,
               background:
-                hoveredBtn === "charts"
+                fileMenuOpen || hoveredBtn === "fileMenu"
                   ? "var(--toolbar-button-hover)"
                   : "transparent",
-              color: "var(--accent-primary)",
-              fontWeight: 600,
             }}
-            onMouseEnter={() => setHoveredBtn("charts")}
+            onMouseEnter={() => setHoveredBtn("fileMenu")}
             onMouseLeave={() => setHoveredBtn(null)}
-            onClick={onOpenCharts}
-            title="Create Chart (BI Layer)"
+            onClick={() => setFileMenuOpen(!fileMenuOpen)}
           >
-            <BarChart2 size={18} />
-            Charts
+            File
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
           </button>
-        </>
-      )}
+          {fileMenuOpen && (
+            <div style={styles.menuDropdown}>
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "new"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("new")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={handleNewWorkbook}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z" />
+                </svg>
+                New Workbook
+              </button>
+              <div style={styles.menuDivider} />
+              <label
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "importXlsx"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("importXlsx")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z" />
+                </svg>
+                Import XLSX
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  style={{ display: "none" }}
+                  onChange={handleImportXlsx}
+                />
+              </label>
+              <label
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "importCsv"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("importCsv")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z" />
+                </svg>
+                Import CSV
+                <input
+                  type="file"
+                  accept=".csv"
+                  style={{ display: "none" }}
+                  onChange={handleImportCsv}
+                />
+              </label>
+              <div style={styles.menuDivider} />
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "exportXlsx"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("exportXlsx")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={handleExportXlsx}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
+                </svg>
+                Export XLSX
+              </button>
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "exportCsv"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("exportCsv")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={handleExportCsv}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
+                </svg>
+                Export CSV
+              </button>
+            </div>
+          )}
+        </div>
 
-      {/* Spacer to push right buttons */}
-      <div style={{ flex: 1 }} />
+        {/* Templates Menu */}
+        <div style={styles.menuContainer} ref={templatesMenuRef}>
+          <button
+            style={{
+              ...styles.menuButton,
+              background:
+                templatesMenuOpen || hoveredBtn === "templatesMenu"
+                  ? "var(--toolbar-button-hover)"
+                  : "transparent",
+            }}
+            onMouseEnter={() => setHoveredBtn("templatesMenu")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => setTemplatesMenuOpen(!templatesMenuOpen)}
+          >
+            Templates
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+          </button>
+          {templatesMenuOpen && (
+            <div style={styles.menuDropdown}>
+              {templates.map((template) => (
+                <button
+                  key={template.id}
+                  style={{
+                    ...styles.menuItem,
+                    background:
+                      hoveredMenuItem === `template-${template.id}`
+                        ? "var(--bg-hover)"
+                        : "transparent",
+                  }}
+                  onMouseEnter={() =>
+                    setHoveredMenuItem(`template-${template.id}`)
+                  }
+                  onMouseLeave={() => setHoveredMenuItem(null)}
+                  onClick={() => handleLoadTemplate(template)}
+                >
+                  <span style={{ fontSize: "18px" }}>{template.icon}</span>
+                  <div>
+                    <div style={{ fontWeight: 500 }}>{template.name}</div>
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        color: "#666",
+                        marginTop: "2px",
+                      }}
+                    >
+                      {template.description}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
-      <span style={styles.sep} />
+        <div style={{ flex: 1 }} />
 
-      {/* Cloud Storage Toggle */}
-      <button
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "6px",
-          padding: "6px 14px",
-          border: cloudOpen ? "none" : "1px solid var(--border-primary)",
-          background: cloudOpen
-            ? "linear-gradient(135deg, #217346 0%, #1a5c38 100%)"
-            : hoveredBtn === "cloud"
-              ? "var(--bg-hover)"
-              : "var(--bg-primary)",
-          color: cloudOpen ? "#fff" : "var(--text-primary)",
-          borderRadius: "20px",
-          cursor: "pointer",
-          fontWeight: 500,
-          fontSize: "13px",
-          transition: "all 0.15s ease",
-          boxShadow: cloudOpen ? "0 2px 8px rgba(33, 115, 70, 0.3)" : "none",
-        }}
-        onMouseEnter={() => setHoveredBtn("cloud")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={onToggleCloud}
-        title="Cloud Storage"
-      >
-        <Cloud size={16} />
-        Cloud
-      </button>
-
-      {/* User Avatar/Button */}
-      {user ? (
+        {/* AI Sidebar Toggle */}
         <button
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            padding: "4px 4px 4px 12px",
-            border: "1px solid var(--border-primary)",
-            background:
-              hoveredBtn === "user" ? "var(--bg-hover)" : "var(--bg-primary)",
-            borderRadius: "20px",
-            cursor: "pointer",
+            ...styles.button,
+            background: sidebarOpen
+              ? "linear-gradient(135deg, #667eea 0%, #764ba2 100%)"
+              : hoveredBtn === "aiToggle"
+                ? "var(--toolbar-button-hover)"
+                : "transparent",
+            color: sidebarOpen ? "#fff" : "var(--text-primary)",
+            gap: "6px",
+            paddingLeft: "10px",
+            paddingRight: "12px",
+            fontWeight: 500,
             fontSize: "13px",
-            color: "var(--text-primary)",
-            transition: "all 0.15s ease",
           }}
-          onMouseEnter={() => setHoveredBtn("user")}
+          onMouseEnter={() => setHoveredBtn("aiToggle")}
           onMouseLeave={() => setHoveredBtn(null)}
-          onClick={onToggleCloud}
-          title={user.username}
+          onClick={onToggleSidebar}
+          title="Toggle AI Assistant"
+          aria-pressed={sidebarOpen}
         >
-          <span style={{ fontWeight: 500 }}>{user.username}</span>
-          <span
-            style={{
-              width: "28px",
-              height: "28px",
-              borderRadius: "50%",
-              background: "linear-gradient(135deg, #217346 0%, #1a5c38 100%)",
-              color: "#fff",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "12px",
-              fontWeight: 600,
-              textTransform: "uppercase",
-            }}
-          >
-            {user.username.charAt(0)}
-          </span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+          </svg>
+          <span className="tb-label">AI</span>
         </button>
-      ) : (
+
+        {/* Cloud Storage Toggle */}
         <button
           style={{
             display: "inline-flex",
@@ -1285,45 +657,733 @@ export function Toolbar({
             justifyContent: "center",
             gap: "6px",
             padding: "6px 14px",
-            border: "1px solid var(--border-primary)",
-            background:
-              hoveredBtn === "user" ? "var(--bg-hover)" : "var(--bg-primary)",
-            color: "var(--text-primary)",
+            border: cloudOpen ? "none" : "1px solid var(--border-primary)",
+            background: cloudOpen
+              ? "linear-gradient(135deg, #217346 0%, #1a5c38 100%)"
+              : hoveredBtn === "cloud"
+                ? "var(--bg-hover)"
+                : "var(--bg-primary)",
+            color: cloudOpen ? "#fff" : "var(--text-primary)",
             borderRadius: "20px",
             cursor: "pointer",
             fontWeight: 500,
             fontSize: "13px",
             transition: "all 0.15s ease",
+            boxShadow: cloudOpen ? "0 2px 8px rgba(33, 115, 70, 0.3)" : "none",
           }}
-          onMouseEnter={() => setHoveredBtn("user")}
+          onMouseEnter={() => setHoveredBtn("cloud")}
           onMouseLeave={() => setHoveredBtn(null)}
-          onClick={onShowLogin}
-          title="Sign in"
+          onClick={onToggleCloud}
+          title="Cloud Storage"
         >
-          <User size={16} />
-          Sign in
+          <Cloud size={16} />
+          <span className="tb-label">Cloud</span>
         </button>
-      )}
 
-      <span style={styles.sep} />
+        {/* User Avatar/Button */}
+        {user ? (
+          <button
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "4px 4px 4px 12px",
+              border: "1px solid var(--border-primary)",
+              background:
+                hoveredBtn === "user" ? "var(--bg-hover)" : "var(--bg-primary)",
+              borderRadius: "20px",
+              cursor: "pointer",
+              fontSize: "13px",
+              color: "var(--text-primary)",
+              transition: "all 0.15s ease",
+            }}
+            onMouseEnter={() => setHoveredBtn("user")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={onToggleCloud}
+            title={user.username}
+          >
+            <span style={{ fontWeight: 500 }}>{user.username}</span>
+            <span
+              style={{
+                width: "28px",
+                height: "28px",
+                borderRadius: "50%",
+                background: "linear-gradient(135deg, #217346 0%, #1a5c38 100%)",
+                color: "#fff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "12px",
+                fontWeight: 600,
+                textTransform: "uppercase",
+              }}
+            >
+              {user.username.charAt(0)}
+            </span>
+          </button>
+        ) : (
+          <button
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "6px",
+              padding: "6px 14px",
+              border: "1px solid var(--border-primary)",
+              background:
+                hoveredBtn === "user" ? "var(--bg-hover)" : "var(--bg-primary)",
+              color: "var(--text-primary)",
+              borderRadius: "20px",
+              cursor: "pointer",
+              fontWeight: 500,
+              fontSize: "13px",
+              transition: "all 0.15s ease",
+            }}
+            onMouseEnter={() => setHoveredBtn("user")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={onShowLogin}
+            title="Sign in"
+          >
+            <User size={16} />
+            <span className="tb-label">Sign in</span>
+          </button>
+        )}
 
-      {/* Theme Toggle */}
-      <button
-        style={{
-          ...styles.button,
-          background:
-            hoveredBtn === "theme"
-              ? "var(--toolbar-button-hover)"
-              : "transparent",
-          color: "var(--text-primary)",
-        }}
-        onMouseEnter={() => setHoveredBtn("theme")}
-        onMouseLeave={() => setHoveredBtn(null)}
-        onClick={toggleTheme}
-        title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-      >
-        {isDark ? <Sun size={18} /> : <Moon size={18} />}
-      </button>
+        <span style={styles.sep} />
+
+        {/* Theme Toggle */}
+        <button
+          style={{
+            ...styles.button,
+            background:
+              hoveredBtn === "theme"
+                ? "var(--toolbar-button-hover)"
+                : "transparent",
+            color: "var(--text-primary)",
+          }}
+          onMouseEnter={() => setHoveredBtn("theme")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={toggleTheme}
+          title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        >
+          {isDark ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
+      </div>
+
+      <div className="cells-formatbar" role="toolbar" aria-label="Formatting">
+        <button
+          style={btnStyle("undo")}
+          onMouseEnter={() => setHoveredBtn("undo")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => history.undo()}
+          title="Undo (Ctrl+Z)"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z" />
+          </svg>
+        </button>
+        <button
+          style={btnStyle("redo")}
+          onMouseEnter={() => setHoveredBtn("redo")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => history.redo()}
+          title="Redo (Ctrl+Y)"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z" />
+          </svg>
+        </button>
+
+        <span style={styles.sep} />
+
+        <button
+          style={formatBtnStyle("bold", !!activeFormat?.bold)}
+          onMouseEnter={() => setHoveredBtn("bold")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ bold: !getCell()?.format?.bold })}
+          title="Bold (Ctrl+B)"
+          aria-pressed={!!activeFormat?.bold}
+        >
+          <strong>B</strong>
+        </button>
+        <button
+          style={formatBtnStyle("italic", !!activeFormat?.italic)}
+          onMouseEnter={() => setHoveredBtn("italic")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ italic: !getCell()?.format?.italic })}
+          title="Italic (Ctrl+I)"
+          aria-pressed={!!activeFormat?.italic}
+        >
+          <em style={{ fontFamily: "Georgia, serif" }}>I</em>
+        </button>
+        <button
+          style={formatBtnStyle("underline", !!activeFormat?.underline)}
+          onMouseEnter={() => setHoveredBtn("underline")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() =>
+            applyFormat({ underline: !getCell()?.format?.underline })
+          }
+          title="Underline (Ctrl+U)"
+          aria-pressed={!!activeFormat?.underline}
+        >
+          <span style={{ textDecoration: "underline" }}>U</span>
+        </button>
+
+        <span style={styles.sep} />
+
+        <div style={styles.btnGroup}>
+          <button
+            style={btnStyle("alignL", activeFormat?.horizontalAlign === "left")}
+            onMouseEnter={() => setHoveredBtn("alignL")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => applyFormat({ horizontalAlign: "left" })}
+            title="Align Left"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M15 15H3v2h12v-2zm0-8H3v2h12V7zM3 13h18v-2H3v2zm0 8h18v-2H3v2zM3 3v2h18V3H3z" />
+            </svg>
+          </button>
+          <button
+            style={btnStyle(
+              "alignC",
+              activeFormat?.horizontalAlign === "center",
+            )}
+            onMouseEnter={() => setHoveredBtn("alignC")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => applyFormat({ horizontalAlign: "center" })}
+            title="Align Center"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 15v2h10v-2H7zm-4 6h18v-2H3v2zm0-8h18v-2H3v2zm4-6v2h10V7H7zM3 3v2h18V3H3z" />
+            </svg>
+          </button>
+          <button
+            style={btnStyle(
+              "alignR",
+              activeFormat?.horizontalAlign === "right",
+            )}
+            onMouseEnter={() => setHoveredBtn("alignR")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => applyFormat({ horizontalAlign: "right" })}
+            title="Align Right"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3 21h18v-2H3v2zm6-4h12v-2H9v2zm-6-4h18v-2H3v2zm6-4h12V7H9v2zM3 3v2h18V3H3z" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Vertical Alignment */}
+        <div style={styles.btnGroup} className="tb-optional">
+          <button
+            style={btnStyle("alignTop", activeFormat?.verticalAlign === "top")}
+            onMouseEnter={() => setHoveredBtn("alignTop")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => applyFormat({ verticalAlign: "top" })}
+            title="Align Top"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z" />
+            </svg>
+          </button>
+          <button
+            style={btnStyle(
+              "alignMiddle",
+              activeFormat?.verticalAlign === "middle",
+            )}
+            onMouseEnter={() => setHoveredBtn("alignMiddle")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => applyFormat({ verticalAlign: "middle" })}
+            title="Align Middle"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 19h3v4h2v-4h3l-4-4-4 4zm8-14h-3V1h-2v4H8l4 4 4-4zM4 11v2h16v-2H4z" />
+            </svg>
+          </button>
+          <button
+            style={btnStyle(
+              "alignBottom",
+              activeFormat?.verticalAlign === "bottom",
+            )}
+            onMouseEnter={() => setHoveredBtn("alignBottom")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => applyFormat({ verticalAlign: "bottom" })}
+            title="Align Bottom"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z" />
+            </svg>
+          </button>
+        </div>
+
+        <span style={styles.sep} />
+
+        {/* Font Size Menu */}
+        <div style={styles.menuContainer} ref={fontSizeMenuRef}>
+          <button
+            style={{
+              ...styles.menuButton,
+              background:
+                fontSizeMenuOpen || hoveredBtn === "fontSizeMenu"
+                  ? "var(--toolbar-button-hover)"
+                  : "transparent",
+              minWidth: "50px",
+            }}
+            onMouseEnter={() => setHoveredBtn("fontSizeMenu")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => setFontSizeMenuOpen(!fontSizeMenuOpen)}
+            title="Font Size"
+          >
+            {getCell()?.format?.fontSize || 13}
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+          </button>
+          {fontSizeMenuOpen && (
+            <div
+              style={{
+                ...styles.menuDropdown,
+                maxHeight: "300px",
+                overflowY: "auto",
+              }}
+            >
+              {FONT_SIZES.map((size) => (
+                <button
+                  key={size}
+                  style={{
+                    ...styles.menuItem,
+                    background:
+                      hoveredMenuItem === `fontSize-${size}`
+                        ? "var(--bg-hover)"
+                        : "transparent",
+                    fontWeight:
+                      getCell()?.format?.fontSize === size ? 600 : 400,
+                  }}
+                  onMouseEnter={() => setHoveredMenuItem(`fontSize-${size}`)}
+                  onMouseLeave={() => setHoveredMenuItem(null)}
+                  onClick={() => {
+                    applyFormat({ fontSize: size });
+                    setFontSizeMenuOpen(false);
+                  }}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Font Family Menu */}
+        <div
+          style={styles.menuContainer}
+          ref={fontFamilyMenuRef}
+          className="tb-optional"
+        >
+          <button
+            style={{
+              ...styles.menuButton,
+              background:
+                fontFamilyMenuOpen || hoveredBtn === "fontFamilyMenu"
+                  ? "var(--toolbar-button-hover)"
+                  : "transparent",
+              maxWidth: "120px",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            onMouseEnter={() => setHoveredBtn("fontFamilyMenu")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => setFontFamilyMenuOpen(!fontFamilyMenuOpen)}
+            title="Font Family"
+          >
+            {FONT_FAMILIES.find(
+              (f) => f.value === getCell()?.format?.fontFamily,
+            )?.label || "Arial"}
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              style={{ flexShrink: 0 }}
+            >
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+          </button>
+          {fontFamilyMenuOpen && (
+            <div style={{ ...styles.menuDropdown, minWidth: "180px" }}>
+              {FONT_FAMILIES.map((font) => (
+                <button
+                  key={font.value}
+                  style={{
+                    ...styles.menuItem,
+                    background:
+                      hoveredMenuItem === `fontFamily-${font.label}`
+                        ? "var(--bg-hover)"
+                        : "transparent",
+                    fontFamily: font.value,
+                    fontWeight:
+                      getCell()?.format?.fontFamily === font.value ? 600 : 400,
+                  }}
+                  onMouseEnter={() =>
+                    setHoveredMenuItem(`fontFamily-${font.label}`)
+                  }
+                  onMouseLeave={() => setHoveredMenuItem(null)}
+                  onClick={() => {
+                    applyFormat({ fontFamily: font.value });
+                    setFontFamilyMenuOpen(false);
+                  }}
+                >
+                  {font.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Border Menu */}
+        <div style={styles.menuContainer} ref={borderMenuRef}>
+          <button
+            style={{
+              ...styles.button,
+              background:
+                borderMenuOpen || hoveredBtn === "borderMenu"
+                  ? "var(--toolbar-button-hover)"
+                  : "transparent",
+            }}
+            onMouseEnter={() => setHoveredBtn("borderMenu")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => setBorderMenuOpen(!borderMenuOpen)}
+            title="Borders"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z" />
+              <path d="M7 7h10v2H7zM7 11h10v2H7zM7 15h10v2H7z" opacity="0.5" />
+            </svg>
+          </button>
+          {borderMenuOpen && (
+            <div style={styles.menuDropdown}>
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "borderAll"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("borderAll")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => applyBorder("all")}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M3 3v18h18V3H3zm2 2h6v6H5V5zm8 0h6v6h-6V5zm-8 8h6v6H5v-6zm8 0h6v6h-6v-6z" />
+                </svg>
+                All borders
+              </button>
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "borderOuter"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("borderOuter")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => applyBorder("outer")}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z" />
+                </svg>
+                Outside borders
+              </button>
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "borderNone"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("borderNone")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => applyBorder("none")}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M3 3v18h18V3H3zm16 16H5V5h14v14z" opacity="0.3" />
+                </svg>
+                No borders
+              </button>
+              <div style={styles.menuDivider} />
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "borderBottom"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("borderBottom")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => applyBorder("bottom")}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M3 3v18h18V3H3zm16 14H5V5h14v12zM5 19h14v2H5z" />
+                </svg>
+                Bottom border
+              </button>
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "borderTop"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("borderTop")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => applyBorder("top")}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M3 3h18v2H3zM3 7v14h18V7H3zm16 12H5V9h14v10z" />
+                </svg>
+                Top border
+              </button>
+              <div style={styles.menuDivider} />
+              <label
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "borderColor"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                  position: "relative",
+                  cursor: "pointer",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("borderColor")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+              >
+                <span
+                  style={{
+                    ...styles.colorSwatch,
+                    background: borderColor,
+                    width: "18px",
+                    height: "18px",
+                  }}
+                />
+                Border color
+                <input
+                  type="color"
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: "100%",
+                    opacity: 0,
+                    cursor: "pointer",
+                  }}
+                  value={borderColor}
+                  onChange={(e) => setBorderColor(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+
+        <span style={styles.sep} />
+
+        {/* Number formatting */}
+        <button
+          style={formatBtnStyle(
+            "currency",
+            activeFormat?.numberFormat === "currency",
+          )}
+          onMouseEnter={() => setHoveredBtn("currency")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ numberFormat: "currency" })}
+          title={`Format as Currency (${localeStore.getCurrency()})`}
+        >
+          <span style={{ fontSize: "14px", fontWeight: 500 }}>
+            {new Intl.NumberFormat(localeStore.getLocale(), {
+              style: "currency",
+              currency: localeStore.getCurrency(),
+            })
+              .formatToParts(0)
+              .find((p) => p.type === "currency")?.value || "$"}
+          </span>
+        </button>
+        <button
+          style={formatBtnStyle(
+            "percent",
+            activeFormat?.numberFormat === "percent",
+          )}
+          onMouseEnter={() => setHoveredBtn("percent")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => applyFormat({ numberFormat: "percent" })}
+          title="Format as Percentage"
+        >
+          <span style={{ fontSize: "13px" }}>%</span>
+        </button>
+        <button
+          style={formatBtnStyle("decimalInc")}
+          className="tb-optional"
+          onMouseEnter={() => setHoveredBtn("decimalInc")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => {
+            const cell = getCell();
+            const currentFormat = cell?.format?.numberFormat || "";
+            const currentDecimals = currentFormat.startsWith("decimal:")
+              ? parseInt(currentFormat.split(":")[1], 10)
+              : 2;
+            applyFormat({
+              numberFormat: `decimal:${Math.min(10, currentDecimals + 1)}`,
+            });
+          }}
+          title="Increase Decimal Places"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <text x="3" y="16" fontSize="12" fontWeight="500">
+              .0
+            </text>
+            <text x="14" y="12" fontSize="10" fontWeight="bold">
+              +
+            </text>
+          </svg>
+        </button>
+        <button
+          style={formatBtnStyle("decimalDec")}
+          className="tb-optional"
+          onMouseEnter={() => setHoveredBtn("decimalDec")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() => {
+            const cell = getCell();
+            const currentFormat = cell?.format?.numberFormat || "";
+            const currentDecimals = currentFormat.startsWith("decimal:")
+              ? parseInt(currentFormat.split(":")[1], 10)
+              : 2;
+            applyFormat({
+              numberFormat: `decimal:${Math.max(0, currentDecimals - 1)}`,
+            });
+          }}
+          title="Decrease Decimal Places"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <text x="3" y="16" fontSize="12" fontWeight="500">
+              .0
+            </text>
+            <text x="14" y="12" fontSize="10" fontWeight="bold">
+              −
+            </text>
+          </svg>
+        </button>
+
+        <span style={styles.sep} />
+
+        <label
+          style={{
+            ...styles.colorBtn,
+            background:
+              hoveredBtn === "textColor"
+                ? "var(--toolbar-button-hover)"
+                : "transparent",
+          }}
+          onMouseEnter={() => setHoveredBtn("textColor")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          title="Text Color"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M11 2L5.5 16h2.25l1.12-3h6.25l1.12 3h2.25L13 2h-2zm-1.38 9L12 4.67 14.38 11H9.62z" />
+          </svg>
+          <span style={{ ...styles.colorSwatch, background: textColor }} />
+          <input
+            type="color"
+            style={styles.colorInput}
+            value={textColor}
+            onChange={(e) => {
+              setTextColor(e.target.value);
+              applyFormat({ textColor: e.target.value });
+            }}
+          />
+        </label>
+
+        <label
+          style={{
+            ...styles.colorBtn,
+            background:
+              hoveredBtn === "bgColor"
+                ? "var(--toolbar-button-hover)"
+                : "transparent",
+          }}
+          onMouseEnter={() => setHoveredBtn("bgColor")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          title="Fill Color"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16.56 8.94L7.62 0 6.21 1.41l2.38 2.38-5.15 5.15c-.59.59-.59 1.54 0 2.12l5.5 5.5c.29.29.68.44 1.06.44s.77-.15 1.06-.44l5.5-5.5c.59-.58.59-1.53 0-2.12zM5.21 10L10 5.21 14.79 10H5.21zM19 11.5s-2 2.17-2 3.5c0 1.1.9 2 2 2s2-.9 2-2c0-1.33-2-3.5-2-3.5z" />
+          </svg>
+          <span style={{ ...styles.colorSwatch, background: bgColor }} />
+          <input
+            type="color"
+            style={styles.colorInput}
+            value={bgColor}
+            onChange={(e) => {
+              setBgColor(e.target.value);
+              applyFormat({ backgroundColor: e.target.value });
+            }}
+          />
+        </label>
+
+        {/* Charts Button - Hidden behind BI feature flag */}
+        {/* Enable with: ?bi=true in URL, or Ctrl+Shift+B */}
+        {biEnabled && (
+          <>
+            <span style={styles.sep} />
+            <button
+              style={{
+                ...styles.menuButton,
+                background:
+                  hoveredBtn === "charts"
+                    ? "var(--toolbar-button-hover)"
+                    : "transparent",
+                color: "var(--accent-primary)",
+                fontWeight: 600,
+              }}
+              onMouseEnter={() => setHoveredBtn("charts")}
+              onMouseLeave={() => setHoveredBtn(null)}
+              onClick={onOpenCharts}
+              title="Create Chart (BI Layer)"
+            >
+              <BarChart2 size={18} />
+              Charts
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -7,6 +7,8 @@ class SelectionManager {
   private selectionRange: CellRange | null = null;
   private isSelecting: boolean = false;
   private listeners: Set<SelectionListener> = new Set();
+  // Where a run of Tab-commits started, so Enter can return to that column
+  private tabRun: { anchorCol: number; row: number; col: number } | null = null;
 
   subscribe(listener: SelectionListener): () => void {
     this.listeners.add(listener);
@@ -96,6 +98,30 @@ class SelectionManager {
     this.activeCell = { row: newRow, col: newCol };
     this.selectionRange = null;
     this.notify();
+  }
+
+  // Move after committing an edit. Tab, Tab, ..., Enter lands on the next
+  // row under the cell where the Tab run started (Sheets/Excel behavior).
+  commitMove(deltaRow: number, deltaCol: number): void {
+    const { row, col } = this.activeCell;
+    const run =
+      this.tabRun && this.tabRun.row === row && this.tabRun.col === col
+        ? this.tabRun
+        : null;
+    this.tabRun = null;
+
+    if (deltaRow === 0 && deltaCol !== 0) {
+      this.moveActiveCell(0, deltaCol);
+      this.tabRun = {
+        anchorCol: run ? run.anchorCol : col,
+        row,
+        col: this.activeCell.col,
+      };
+    } else if (deltaRow === 1 && deltaCol === 0 && run) {
+      this.setActiveCell(row + 1, run.anchorCol);
+    } else {
+      this.moveActiveCell(deltaRow, deltaCol);
+    }
   }
 
   selectAll(maxRow: number = 999, maxCol: number = 25): void {

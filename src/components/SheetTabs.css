@@ -1,43 +1,45 @@
 .sheet-tabs {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: 34px;
   background: var(--toolbar-bg);
   border-top: 1px solid var(--border-primary);
   padding: 0 8px;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .sheet-tabs-list {
   display: flex;
+  align-items: stretch;
+  height: 100%;
   gap: 2px;
   overflow-x: auto;
 }
 
 .sheet-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
   border: none;
   background: transparent;
   border-radius: 4px;
   cursor: pointer;
-  font-size: 18px;
   color: var(--text-secondary);
 }
 
 .sheet-tab-add:hover {
   background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .sheet-tab {
-  padding: 4px 16px;
-  border: none;
-  background: transparent;
+  display: flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
   border-radius: 4px 4px 0 0;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 .sheet-tab:hover {
@@ -46,6 +48,58 @@
 
 .sheet-tab.active {
   background: var(--bg-primary);
+  border-bottom-color: var(--accent-primary);
+}
+
+.sheet-tab-label {
+  padding: 4px 14px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.sheet-tab.active .sheet-tab-label {
   color: var(--accent-primary);
-  border-bottom: 2px solid var(--accent-primary);
+  font-weight: 500;
+  padding-right: 4px;
+}
+
+.sheet-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.sheet-tab-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sheet-tab-input {
+  align-self: center;
+  padding: 3px 8px;
+  font-size: 13px;
+  border: 1px solid var(--accent-primary);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.sheet-tab-label:focus-visible,
+.sheet-tab-close:focus-visible,
+.sheet-tab-add:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
 }

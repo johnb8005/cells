@@ -1341,7 +1341,8 @@ export function CanvasGrid({
 
       switch (e.key) {
         case "Tab":
-          selection.moveActiveCell(0, e.shiftKey ? -1 : 1);
+          // Part of a Tab run, so a later Enter returns to the starting column
+          selection.commitMove(0, e.shiftKey ? -1 : 1);
           e.preventDefault();
           break;
         case "Enter":

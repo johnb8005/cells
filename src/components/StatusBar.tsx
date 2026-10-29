@@ -1,8 +1,13 @@
 import React, { useState, useEffect, useRef } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Check, Loader2, AlertTriangle } from "lucide-react";
 import "./StatusBar.css";
 import { localeStore } from "../engine/localeStore";
 import { ProductSwitcher } from "./ProductSwitcher";
+import { store } from "../engine/store";
+import { selection } from "../engine/selection";
+import { computeSelectionStats } from "../engine/selectionStats";
+
+export type SaveState = "saved" | "saving" | "error";
 
 // Version is injected at build time via src/version.ts
 import { APP_VERSION } from "../version";
@@ -24,8 +29,41 @@ const AVAILABLE_LOCALES = [
   { code: "ko-KR", label: "한국어", region: "KR" },
 ];
 
-export function StatusBar() {
+interface StatusBarProps {
+  saveState?: SaveState;
+}
+
+function SaveIndicator({ state }: { state: SaveState }) {
+  if (state === "saving") {
+    return (
+      <span className="status-bar-save" aria-live="polite">
+        <Loader2 size={12} className="status-bar-spin" />
+        Saving…
+      </span>
+    );
+  }
+  if (state === "error") {
+    return (
+      <span className="status-bar-save error" role="alert">
+        <AlertTriangle size={12} />
+        Couldn't save changes
+      </span>
+    );
+  }
+  return (
+    <span
+      className="status-bar-save"
+      title="Your workbook is stored in this browser only"
+    >
+      <Check size={12} />
+      Saved on this device
+    </span>
+  );
+}
+
+export function StatusBar({ saveState = "saved" }: StatusBarProps) {
   const [showDropdown, setShowDropdown] = useState(false);
+  const [, forceUpdate] = useState({});
   const [selectedLocale, setSelectedLocale] = useState(localeStore.getLocale());
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -34,6 +72,16 @@ export function StatusBar() {
     return localeStore.subscribe(() => {
       setSelectedLocale(localeStore.getLocale());
     });
+  }, []);
+
+  // Keep the selection summary in sync with selection and cell edits
+  useEffect(() => {
+    const unsubSelection = selection.subscribe(() => forceUpdate({}));
+    const unsubStore = store.subscribe(() => forceUpdate({}));
+    return () => {
+      unsubSelection();
+      unsubStore();
+    };
   }, []);
 
   // Close dropdown on outside click
@@ -99,10 +147,44 @@ export function StatusBar() {
   };
 
   const regionName = getRegionName(selectedLocale);
+
+  // Only summarise multi-cell selections, like Sheets does
+  const range = selection.getSelectionRange();
+  const isMultiCell =
+    range !== null &&
+    (range.start.row !== range.end.row || range.start.col !== range.end.col);
+  const stats = isMultiCell
+    ? computeSelectionStats(store.getAllCells(), range)
+    : null;
+  const formatNumber = (n: number) =>
+    new Intl.NumberFormat(selectedLocale, { maximumFractionDigits: 4 }).format(
+      n,
+    );
   const currentCurrency = getCurrencySymbol(selectedLocale);
 
   return (
     <div className="status-bar">
+      <SaveIndicator state={saveState} />
+      <div className="status-bar-spacer" />
+      {stats && stats.count > 0 && (
+        <div className="status-bar-stats" aria-label="Selection summary">
+          {stats.numericCount > 0 && (
+            <>
+              <span>
+                Sum: <strong>{formatNumber(stats.sum)}</strong>
+              </span>
+              {stats.average !== null && (
+                <span>
+                  Average: <strong>{formatNumber(stats.average)}</strong>
+                </span>
+              )}
+            </>
+          )}
+          <span>
+            Count: <strong>{stats.count}</strong>
+          </span>
+        </div>
+      )}
       <div className="status-bar-locale" ref={dropdownRef}>
         <button
           className="status-bar-locale-btn"
@@ -128,8 +210,12 @@ export function StatusBar() {
           </div>
         )}
       </div>
-      <span className="status-bar-separator">|</span>
-      <span className="status-bar-item">v{VERSION}</span>
+      {VERSION !== "dev" && (
+        <>
+          <span className="status-bar-separator">|</span>
+          <span className="status-bar-item">v{VERSION}</span>
+        </>
+      )}
       <span className="status-bar-separator">|</span>
       <ProductSwitcher currentProduct="cells" />
     </div>

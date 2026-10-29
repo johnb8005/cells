@@ -135,14 +135,15 @@ class StorageEngine {
   }
 
   // Save current workbook with all sheets to SQLite
-  async save(): Promise<void> {
+  // Returns whether the workbook was persisted, so the UI can show save status
+  async save(): Promise<boolean> {
     if (!this.db) {
       console.warn("SQLite not initialized");
-      return;
+      return false;
     }
 
     const workbook = store.getWorkbook();
-    if (!workbook) return;
+    if (!workbook) return false;
 
     try {
       // Save/update workbook
@@ -204,8 +205,10 @@ class StorageEngine {
 
       // Persist to IndexedDB
       await this.saveToIndexedDB();
+      return true;
     } catch (error) {
       console.error("Error saving to SQLite:", error);
+      return false;
     }
   }
 
