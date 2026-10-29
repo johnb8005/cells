@@ -50,6 +50,11 @@ class SpreadsheetStore {
     this.listeners.forEach((listener) => listener());
   }
 
+  /** Tell listeners to re-render after computed values changed in place. */
+  refresh(): void {
+    this.notify();
+  }
+
   getWorkbook(): Workbook {
     return this.workbook;
   }

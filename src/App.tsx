@@ -14,6 +14,8 @@ import { store } from "./engine/store";
 import { selection } from "./engine/selection";
 import { history } from "./engine/history";
 import { commitCellInput, editableText } from "./engine/cellOps";
+import { formulaEngine } from "./engine/formulas";
+import { renameSheet } from "./engine/sheetOps";
 import { storage } from "./engine/storage";
 import { importFromCsv, importFromXlsx } from "./engine/xlsx";
 import { readDrawersFile } from "./drawers/drawersBlobs";
@@ -22,6 +24,7 @@ import { CloudFile } from "./cloud/types";
 import {
   cellAddressToString,
   parseFormulaReferences,
+  quoteSheetName,
   FormulaReference,
   colToLetter,
 } from "./engine/types";
@@ -40,7 +43,20 @@ export function App() {
   const [editingCell, setEditingCell] = useState<{
     row: number;
     col: number;
+    /** The tab the edited cell is on (the view can move to another tab) */
+    sheetId: string;
   } | null>(null);
+  // Re-render on tab switches so references can name the other sheet
+  const [activeSheetId, setActiveSheetId] = useState(
+    store.getWorkbook().activeSheetId,
+  );
+  useEffect(
+    () =>
+      store.subscribe(() =>
+        setActiveSheetId(store.getWorkbook().activeSheetId),
+      ),
+    [],
+  );
   const [editingValue, setEditingValue] = useState("");
   // 'quick' = started by typing (arrows commit and move, Sheets-style);
   // 'full' = started with Enter/F2/double-click (arrows move the text cursor)
@@ -118,6 +134,14 @@ export function App() {
   const formulaRefs = isEditingFormula
     ? parseFormulaReferences(editingValue)
     : [];
+  // The grid only outlines references that point at the sheet on screen
+  const viewingEditedSheet = editingCell?.sheetId === activeSheetId;
+  const activeSheetName = store.getActiveSheet().name.toLowerCase();
+  const visibleRefs = formulaRefs.filter((ref) =>
+    ref.sheet
+      ? ref.sheet.toLowerCase() === activeSheetName
+      : viewingEditedSheet,
+  );
 
   const handleCellEdit = useCallback(
     (row: number, col: number, initialValue?: string) => {
@@ -127,7 +151,7 @@ export function App() {
         initialValue !== undefined ? initialValue : editableText(cell);
       setEditMode(initialValue !== undefined ? "quick" : "full");
       setEditingValue(value);
-      setEditingCell({ row, col });
+      setEditingCell({ row, col, sheetId: store.getActiveSheet().id });
       updateCursorPosition(value.length); // Start cursor at end
       setLastRefInsertPos(null); // Reset insert position tracking
       setRefNavRange(null);
@@ -136,11 +160,18 @@ export function App() {
   );
 
   const handleEditorClose = useCallback(() => {
+    // Return to the edited cell's tab if a reference was picked elsewhere
+    if (
+      editingCell &&
+      store.getWorkbook().activeSheetId !== editingCell.sheetId
+    ) {
+      store.setActiveSheet(editingCell.sheetId);
+    }
     setEditingCell(null);
     setLastRefInsertPos(null);
     setFormulaSelectingRange(null);
     setRefNavRange(null);
-  }, []);
+  }, [editingCell]);
 
   const handleSelectionChange = useCallback(() => {
     // Could update formula bar here if needed
@@ -159,12 +190,17 @@ export function App() {
       const minCol = Math.min(startCol, endCol);
       const maxCol = Math.max(startCol, endCol);
 
-      if (minRow === maxRow && minCol === maxCol) {
-        return cellAddressToString(minRow, minCol);
-      }
-      return `${cellAddressToString(minRow, minCol)}:${cellAddressToString(maxRow, maxCol)}`;
+      const range =
+        minRow === maxRow && minCol === maxCol
+          ? cellAddressToString(minRow, minCol)
+          : `${cellAddressToString(minRow, minCol)}:${cellAddressToString(maxRow, maxCol)}`;
+      // Picked on another tab: name the sheet, like Data!A1:B5
+      const active = store.getActiveSheet();
+      return editingCell && active.id !== editingCell.sheetId
+        ? `${quoteSheetName(active.name)}!${range}`
+        : range;
     },
-    [],
+    [editingCell],
   );
 
   // Check if character at position is an operator or delimiter where cell ref can be inserted
@@ -226,7 +262,7 @@ export function App() {
           return true;
         }
 
-        const ref = cellAddressToString(row, col);
+        const ref = buildRangeString(row, col, row, col);
         // Use ref for immediate cursor position (state might be stale)
         const pos = cursorPosRef.current;
 
@@ -247,7 +283,12 @@ export function App() {
         } else if (editingCell) {
           // The caret is after a value, e.g. "=A1*2|": like Google Sheets,
           // finish the formula and select the clicked cell
-          commitCellInput(editingCell.row, editingCell.col, editingValue);
+          commitCellInput(
+            editingCell.row,
+            editingCell.col,
+            editingValue,
+            editingCell.sheetId,
+          );
           handleEditorClose();
           return false;
         } else {
@@ -414,7 +455,7 @@ export function App() {
   const handleFormulaBarStartEdit = useCallback(() => {
     const active = selection.getActiveCell();
     if (!editingCell) {
-      setEditingCell(active);
+      setEditingCell({ ...active, sheetId: store.getActiveSheet().id });
       setEditMode("full");
       const cell = store.getCell(active.row, active.col);
       const value = editableText(cell);
@@ -436,7 +477,12 @@ export function App() {
 
   const handleFormulaBarCommit = useCallback(() => {
     if (editingCell) {
-      commitCellInput(editingCell.row, editingCell.col, editingValue);
+      commitCellInput(
+        editingCell.row,
+        editingCell.col,
+        editingValue,
+        editingCell.sheetId,
+      );
     }
     handleEditorClose();
   }, [editingCell, editingValue, handleEditorClose]);
@@ -470,6 +516,8 @@ export function App() {
           if (!loaded) {
             // Workbook not found, create new one with this ID
             store.createNewWorkbook(urlWorkbookId);
+            await formulaEngine.initialize();
+            formulaEngine.loadWorkbook();
             // Opened from Drawers: import the file into the new workbook
             if (drawersFileId) await importDrawersFile(drawersFileId);
           }
@@ -623,13 +671,14 @@ export function App() {
             onCancelRangeSelect={handleCancelRangeSelect}
             onScrollChange={handleScrollChange}
             isEditingFormula={isEditingFormula}
-            formulaRefs={formulaRefs}
+            formulaRefs={visibleRefs}
             formulaSelectingRange={formulaSelectingRange}
           />
           {editingCell && (
             <CellEditor
               row={editingCell.row}
               col={editingCell.col}
+              sheetId={editingCell.sheetId}
               scrollX={scrollPos.x}
               scrollY={scrollPos.y}
               onClose={handleEditorClose}
@@ -646,7 +695,7 @@ export function App() {
             />
           )}
         </div>
-        <SheetTabs />
+        <SheetTabs keepEditorFocus={isEditingFormula} />
         <StatusBar saveState={saveState} />
       </div>
       {showChartPanel && (
@@ -678,7 +727,7 @@ async function importDrawersFile(fileId: string): Promise<void> {
     if (file.name.toLowerCase().endsWith(".csv")) await importFromCsv(file);
     else await importFromXlsx(file);
     const sheet = store.getActiveSheet();
-    store.renameSheet(sheet.id, file.name.replace(/\.(xlsx|csv)$/i, ""));
+    renameSheet(sheet.id, file.name.replace(/\.(xlsx|csv)$/i, ""));
     await storage.save();
   } catch (err) {
     console.error("Failed to open Drawers file in Cells:", err);

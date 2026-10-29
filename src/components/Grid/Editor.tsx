@@ -52,6 +52,8 @@ const REF_INSERTION_POINT = /[=+\-*/(<>,^&:!]\s*$/;
 interface CellEditorProps {
   row: number;
   col: number;
+  /** Tab of the edited cell; commits go there even if another tab is shown */
+  sheetId?: string;
   scrollX: number;
   scrollY: number;
   onClose: () => void;
@@ -72,6 +74,7 @@ interface CellEditorProps {
 export function CellEditor({
   row,
   col,
+  sheetId,
   scrollX,
   scrollY,
   onClose,
@@ -232,8 +235,8 @@ export function CellEditor({
   );
 
   const commitValue = useCallback(() => {
-    commitCellInput(row, col, value);
-  }, [row, col, value]);
+    commitCellInput(row, col, value, sheetId);
+  }, [row, col, value, sheetId]);
 
   const commitAndMove = useCallback(
     (deltaRow: number, deltaCol: number) => {

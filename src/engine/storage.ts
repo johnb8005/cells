@@ -346,28 +346,9 @@ class StorageEngine {
         activeSheetId: firstSheetId,
       });
 
-      // Sync all cells with formula engine
-      for (const sheet of sheets) {
-        for (const [key, cell] of sheet.cells) {
-          const [r, c] = key.split(",").map(Number);
-          if (cell.formula) {
-            formulaEngine.setCellValue(r, c, cell.formula);
-          } else if (cell.value !== null) {
-            formulaEngine.setCellValue(r, c, cell.value);
-          }
-        }
-      }
-
-      // Update computed values for formulas
-      for (const sheet of sheets) {
-        for (const [key, cell] of sheet.cells) {
-          if (cell.formula) {
-            const [r, c] = key.split(",").map(Number);
-            const computed = formulaEngine.getComputedValue(r, c);
-            cell.computedValue = computed;
-          }
-        }
-      }
+      // One engine sheet per tab, so cross-sheet formulas resolve
+      await formulaEngine.initialize();
+      formulaEngine.loadWorkbook();
 
       return true;
     } catch (error) {

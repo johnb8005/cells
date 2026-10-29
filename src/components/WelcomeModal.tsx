@@ -11,18 +11,7 @@ interface WelcomeModalProps {
 export function WelcomeModal({ onClose, onDontShowAgain }: WelcomeModalProps) {
   const handleSelectTemplate = (template: Template) => {
     store.loadTemplate(template);
-    // Recalculate all formulas
-    const cells = store.getAllCells();
-    cells.forEach((cell, key) => {
-      const [row, col] = key.split(",").map(Number);
-      if (cell.formula) {
-        formulaEngine.setCellValue(row, col, cell.formula);
-        const computed = formulaEngine.getComputedValue(row, col);
-        store.setCellWithComputed(row, col, cell.value, cell.formula, computed);
-      } else if (cell.value !== null) {
-        formulaEngine.setCellValue(row, col, cell.value);
-      }
-    });
+    formulaEngine.loadWorkbook();
     onClose();
   };
 

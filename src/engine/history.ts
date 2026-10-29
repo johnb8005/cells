@@ -4,6 +4,8 @@ import { formulaEngine } from "./formulas";
 
 interface HistoryEntry {
   type: "cell" | "range" | "format";
+  /** The tab the change was made on */
+  sheetId: string;
   before: Map<string, Cell | undefined>;
   after: Map<string, Cell | undefined>;
 }
@@ -59,6 +61,7 @@ class HistoryManager {
     if (hasChanges) {
       this.push({
         type: "range",
+        sheetId: store.getActiveSheet().id,
         before: this.capturing,
         after,
       });
@@ -79,7 +82,7 @@ class HistoryManager {
     const entry = this.undoStack.pop();
     if (!entry) return false;
 
-    this.applySnapshot(entry.before);
+    this.applySnapshot(entry.sheetId, entry.before);
     this.redoStack.push(entry);
     return true;
   }
@@ -88,12 +91,17 @@ class HistoryManager {
     const entry = this.redoStack.pop();
     if (!entry) return false;
 
-    this.applySnapshot(entry.after);
+    this.applySnapshot(entry.sheetId, entry.after);
     this.undoStack.push(entry);
     return true;
   }
 
-  private applySnapshot(snapshot: Map<string, Cell | undefined>): void {
+  private applySnapshot(
+    sheetId: string,
+    snapshot: Map<string, Cell | undefined>,
+  ): void {
+    // Undo shows the change: switch to the tab it was made on
+    if (store.getActiveSheet().id !== sheetId) store.setActiveSheet(sheetId);
     // First sync the formula engine so dependent cells recompute correctly
     snapshot.forEach((cell, key) => {
       const { row, col } = parseCellKey(key);
@@ -120,6 +128,12 @@ class HistoryManager {
 
   canRedo(): boolean {
     return this.redoStack.length > 0;
+  }
+
+  /** Drop the entries of a deleted sheet. */
+  forgetSheet(sheetId: string): void {
+    this.undoStack = this.undoStack.filter((e) => e.sheetId !== sheetId);
+    this.redoStack = this.redoStack.filter((e) => e.sheetId !== sheetId);
   }
 
   clear(): void {

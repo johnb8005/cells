@@ -45,7 +45,18 @@ class FormulaEngine {
     return this.initialized;
   }
 
-  // Set a cell value (formula or plain value)
+  // IronCalc sheet index of a store sheet (the active one by default).
+  // The engine keeps one IronCalc sheet per tab, in the same order.
+  private sheetIndex(sheetId?: string): number {
+    const workbook = store.getWorkbook();
+    const id = sheetId ?? workbook.activeSheetId;
+    return Math.max(
+      0,
+      workbook.sheets.findIndex((s) => s.id === id),
+    );
+  }
+
+  // Set a cell value (formula or plain value) on the active sheet
   // Note: IronCalc uses 1-based row/column
   setCellValue(row: number, col: number, value: string | number | null): void {
     if (!this.model) {
@@ -54,48 +65,134 @@ class FormulaEngine {
     }
 
     const input = value === null ? "" : String(value);
-    // IronCalc uses 1-based indices, our app uses 0-based
-    const ironRow = row + 1;
-    const ironCol = col + 1;
-
-    console.log(`Setting cell (${row}, ${col}) to: ${input}`);
-
     try {
-      this.model.setUserInput(0, ironRow, ironCol, input);
+      this.model.setUserInput(this.sheetIndex(), row + 1, col + 1, input);
       this.model.evaluate();
-
-      const computed = this.getComputedValue(row, col);
-      console.log(`Cell (${row}, ${col}) computed value:`, computed);
-
-      // Update all formula cells with new computed values
+      // Formulas on any sheet may depend on this cell
       this.updateAllComputedValues();
     } catch (error) {
       console.error(`Error setting cell (${row}, ${col}):`, error);
     }
   }
 
-  updateAllComputedValues(): void {
-    if (!this.model) return;
-
-    const cells = store.getAllCells();
-    cells.forEach((cell, key) => {
-      if (cell.formula) {
-        const { row, col } = parseCellKey(key);
-        const computed = this.getComputedValue(row, col);
-        cell.computedValue = computed;
+  /**
+   * Rebuild the engine from the whole workbook: one IronCalc sheet per tab,
+   * named like the tab, so formulas like =Data!A1 resolve. Use after loading
+   * a workbook, a template or an imported file.
+   */
+  loadWorkbook(): void {
+    if (!this.initialized) return;
+    const workbook = store.getWorkbook();
+    this.model = new Model("EuroSheets", "en", "UTC", "en");
+    this.dateKinds.clear();
+    workbook.sheets.forEach((sheet, index) => {
+      if (index > 0) this.model!.newSheet();
+      try {
+        this.model!.renameSheet(index, sheet.name);
+      } catch (error) {
+        console.warn(`Sheet name "${sheet.name}" not usable in formulas`);
       }
+    });
+    workbook.sheets.forEach((sheet, index) => {
+      sheet.cells.forEach((cell, key) => {
+        const input = cell.formula ?? cell.value;
+        if (input === null || input === undefined) return;
+        const { row, col } = parseCellKey(key);
+        try {
+          this.model!.setUserInput(index, row + 1, col + 1, String(input));
+        } catch (error) {
+          console.error(`Error loading cell ${sheet.name}!${key}:`, error);
+        }
+      });
+    });
+    this.model.evaluate();
+    this.updateAllComputedValues();
+    store.refresh();
+  }
+
+  /** Mirror a new tab added at the end of the workbook. */
+  addSheet(name: string): void {
+    if (!this.model) return;
+    this.model.newSheet();
+    const index = store.getWorkbook().sheets.length - 1;
+    try {
+      this.model.renameSheet(index, name);
+    } catch (error) {
+      console.warn(`Sheet name "${name}" not usable in formulas`);
+    }
+  }
+
+  /**
+   * Rename a tab. IronCalc rewrites formulas that point at it, so the
+   * store's formula text is refreshed too. Returns an error message when
+   * the name is not allowed.
+   */
+  renameSheet(sheetId: string, name: string): string | null {
+    if (!this.model) return null;
+    try {
+      this.model.renameSheet(this.sheetIndex(sheetId), name);
+    } catch (error) {
+      return String(error).replace(/^Error:\s*/, "");
+    }
+    this.model.evaluate();
+    this.refreshFormulaText();
+    return null;
+  }
+
+  /** Remove a tab; formulas that pointed at it become #REF!. */
+  deleteSheet(sheetId: string): void {
+    if (!this.model) return;
+    try {
+      this.model.deleteSheet(this.sheetIndex(sheetId));
+      this.model.evaluate();
+    } catch (error) {
+      console.error("Error deleting sheet:", error);
+    }
+  }
+
+  private refreshFormulaText(): void {
+    if (!this.model) return;
+    store.getWorkbook().sheets.forEach((sheet, index) => {
+      sheet.cells.forEach((cell, key) => {
+        if (!cell.formula) return;
+        const { row, col } = parseCellKey(key);
+        const text = this.model!.getCellContent(index, row + 1, col + 1);
+        if (text.startsWith("=")) cell.formula = text;
+      });
     });
   }
 
-  // Get the computed/formatted value of a cell
-  getComputedValue(row: number, col: number): string | number | null {
+  updateAllComputedValues(): void {
+    if (!this.model) return;
+
+    store.getWorkbook().sheets.forEach((sheet) => {
+      sheet.cells.forEach((cell, key) => {
+        if (cell.formula) {
+          const { row, col } = parseCellKey(key);
+          cell.computedValue = this.getComputedValue(row, col, sheet.id);
+        }
+      });
+    });
+  }
+
+  // Get the computed/formatted value of a cell (active sheet by default)
+  getComputedValue(
+    row: number,
+    col: number,
+    sheetId?: string,
+  ): string | number | null {
     if (!this.model) return null;
 
     const ironRow = row + 1;
     const ironCol = col + 1;
+    const sheet = this.sheetIndex(sheetId);
 
     try {
-      const formatted = this.model.getFormattedCellValue(0, ironRow, ironCol);
+      const formatted = this.model.getFormattedCellValue(
+        sheet,
+        ironRow,
+        ironCol,
+      );
 
       // Return formatted value (IronCalc returns #ERROR!, #REF!, #DIV/0! etc for errors)
       if (!formatted) return null;
@@ -108,9 +205,9 @@ class FormulaEngine {
       // IronCalc formats date results itself ("10/29/2026"). Turn them back
       // into serial numbers so they display in the user's locale and stay
       // usable in further maths.
-      const key = `${row},${col}`;
+      const key = this.dateKey(row, col, sheetId);
       // Cell type 1 is a number: text results (e.g. TEXT()) stay text
-      const isNumber = this.model.getCellType(0, ironRow, ironCol) === 1;
+      const isNumber = this.model.getCellType(sheet, ironRow, ironCol) === 1;
       const asDate =
         isNumber && /\d[/:]/.test(formatted)
           ? parseDateInput(formatted, "en-US")
@@ -254,7 +351,7 @@ class FormulaEngine {
     const ironCol = col + 1;
 
     try {
-      return this.model.getCellContent(0, ironRow, ironCol);
+      return this.model.getCellContent(this.sheetIndex(), ironRow, ironCol);
     } catch (error) {
       return "";
     }
@@ -268,7 +365,8 @@ class FormulaEngine {
     const ironCol = col + 1;
 
     try {
-      this.model.rangeClearContents(0, ironRow, ironCol, ironRow, ironCol);
+      const sheet = this.sheetIndex();
+      this.model.rangeClearContents(sheet, ironRow, ironCol, ironRow, ironCol);
       this.model.evaluate();
     } catch (error) {
       console.error(`Error clearing cell (${row}, ${col}):`, error);
@@ -291,18 +389,25 @@ class FormulaEngine {
     }
     const closed = formula + ")".repeat(Math.max(0, open));
     const [row, col] = [1_048_575, 16_383];
+    const sheet = this.sheetIndex();
     try {
-      this.model.setUserInput(0, row + 1, col + 1, closed);
+      this.model.setUserInput(sheet, row + 1, col + 1, closed);
       this.model.evaluate();
       const value = this.getComputedValue(row, col);
       const kind = this.getDateKind(row, col);
-      this.dateKinds.delete(`${row},${col}`);
+      this.dateKinds.delete(this.dateKey(row, col));
       return this.formatValue(value, kind);
     } catch {
       return null;
     } finally {
       try {
-        this.model.rangeClearContents(0, row + 1, col + 1, row + 1, col + 1);
+        this.model.rangeClearContents(
+          sheet,
+          row + 1,
+          col + 1,
+          row + 1,
+          col + 1,
+        );
         this.model.evaluate();
       } catch {
         // Nothing to clean up
@@ -312,7 +417,11 @@ class FormulaEngine {
 
   // Date/time kind of a formula result, when its function returns a date
   getDateKind(row: number, col: number): DateKind | undefined {
-    return this.dateKinds.get(`${row},${col}`);
+    return this.dateKinds.get(this.dateKey(row, col));
+  }
+
+  private dateKey(row: number, col: number, sheetId?: string): string {
+    return `${sheetId ?? store.getWorkbook().activeSheetId}:${row},${col}`;
   }
 
   // Format a value for display

@@ -118,6 +118,7 @@ function detectedFormat(data: CellData): string | undefined {
   const dateRefs = parseFormulaReferences(data.formula)
     .filter(
       (ref) =>
+        !ref.sheet &&
         ref.range.start.row === ref.range.end.row &&
         ref.range.start.col === ref.range.end.col,
     )
@@ -147,8 +148,20 @@ export function editableText(cell: Cell | undefined): string {
   return String(cell.value ?? "");
 }
 
-/** Commit raw user input to a cell, preserving its format, with undo support. */
-export function commitCellInput(row: number, col: number, raw: string): void {
+/**
+ * Commit raw user input to a cell, preserving its format, with undo support.
+ * With a sheetId, switches back to that tab first (a formula can be finished
+ * while another tab is on screen).
+ */
+export function commitCellInput(
+  row: number,
+  col: number,
+  raw: string,
+  sheetId?: string,
+): void {
+  if (sheetId && store.getWorkbook().activeSheetId !== sheetId) {
+    store.setActiveSheet(sheetId);
+  }
   const range: CellRange = { start: { row, col }, end: { row, col } };
   history.startCapture(range);
 
