@@ -1,4 +1,4 @@
-import { CellAddress, CellRange } from './types';
+import { CellAddress, CellRange } from "./types";
 
 export type SelectionListener = () => void;
 
@@ -35,7 +35,11 @@ class SelectionManager {
     };
   }
 
-  setActiveCell(row: number, col: number, clearSelection: boolean = true): void {
+  setActiveCell(
+    row: number,
+    col: number,
+    clearSelection: boolean = true,
+  ): void {
     this.activeCell = { row: Math.max(0, row), col: Math.max(0, col) };
     if (clearSelection) {
       this.selectionRange = null;
@@ -73,7 +77,11 @@ class SelectionManager {
     return this.isSelecting;
   }
 
-  moveActiveCell(deltaRow: number, deltaCol: number, extend: boolean = false): void {
+  moveActiveCell(
+    deltaRow: number,
+    deltaCol: number,
+    extend: boolean = false,
+  ): void {
     if (extend) {
       // Grow/shrink from the moving corner of the selection, not the anchor,
       // so repeated Shift+Arrow keeps extending (Google Sheets behavior)
@@ -127,10 +135,22 @@ class SelectionManager {
       return row === this.activeCell.row && col === this.activeCell.col;
     }
 
-    const minRow = Math.min(this.selectionRange.start.row, this.selectionRange.end.row);
-    const maxRow = Math.max(this.selectionRange.start.row, this.selectionRange.end.row);
-    const minCol = Math.min(this.selectionRange.start.col, this.selectionRange.end.col);
-    const maxCol = Math.max(this.selectionRange.start.col, this.selectionRange.end.col);
+    const minRow = Math.min(
+      this.selectionRange.start.row,
+      this.selectionRange.end.row,
+    );
+    const maxRow = Math.max(
+      this.selectionRange.start.row,
+      this.selectionRange.end.row,
+    );
+    const minCol = Math.min(
+      this.selectionRange.start.col,
+      this.selectionRange.end.col,
+    );
+    const maxCol = Math.max(
+      this.selectionRange.start.col,
+      this.selectionRange.end.col,
+    );
 
     return row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
   }

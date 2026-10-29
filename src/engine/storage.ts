@@ -1,8 +1,8 @@
-import initSqlJs, { Database } from 'sql.js';
-import { store } from './store';
-import { formulaEngine } from './formulas';
-import { Cell, CellFormat } from './types';
-import { assetPath } from '../config';
+import initSqlJs, { Database } from "sql.js";
+import { store } from "./store";
+import { formulaEngine } from "./formulas";
+import { Cell, CellFormat } from "./types";
+import { assetPath } from "../config";
 
 // Persist SQL instance across HMR using globalThis
 declare global {
@@ -35,7 +35,7 @@ class StorageEngine {
         let SQL = globalThis.__sqlInstance;
         if (!SQL) {
           SQL = await initSqlJs({
-            locateFile: () => assetPath('sql-wasm.wasm'),
+            locateFile: () => assetPath("sql-wasm.wasm"),
           });
           globalThis.__sqlInstance = SQL;
         }
@@ -46,10 +46,12 @@ class StorageEngine {
           try {
             this.db = new SQL.Database(savedData);
             // Check if schema is compatible (workbooks table should exist)
-            const tables = this.db!.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='workbooks'");
+            const tables = this.db!.exec(
+              "SELECT name FROM sqlite_master WHERE type='table' AND name='workbooks'",
+            );
             if (tables.length === 0 || tables[0].values.length === 0) {
               // Old schema, recreate database
-              console.log('Migrating to new schema...');
+              console.log("Migrating to new schema...");
               this.db!.close();
               this.db = new SQL.Database();
               this.createTables();
@@ -57,7 +59,7 @@ class StorageEngine {
             }
           } catch (e) {
             // Corrupted database, start fresh
-            console.log('Creating fresh database...');
+            console.log("Creating fresh database...");
             this.db = new SQL.Database();
             this.createTables();
           }
@@ -70,7 +72,7 @@ class StorageEngine {
 
         this.initialized = true;
       } catch (error) {
-        console.error('Failed to initialize SQLite:', error);
+        console.error("Failed to initialize SQLite:", error);
         throw error;
       }
     })();
@@ -135,7 +137,7 @@ class StorageEngine {
   // Save current workbook with all sheets to SQLite
   async save(): Promise<void> {
     if (!this.db) {
-      console.warn('SQLite not initialized');
+      console.warn("SQLite not initialized");
       return;
     }
 
@@ -144,31 +146,31 @@ class StorageEngine {
 
     try {
       // Save/update workbook
-      this.db.run(
-        'INSERT OR REPLACE INTO workbooks (id, name) VALUES (?, ?)',
-        [workbook.id, 'EuroSheets Workbook']
-      );
+      this.db.run("INSERT OR REPLACE INTO workbooks (id, name) VALUES (?, ?)", [
+        workbook.id,
+        "EuroSheets Workbook",
+      ]);
 
       // Save each sheet
       for (const sheet of workbook.sheets) {
         // Clear existing data for this sheet
-        this.db.run('DELETE FROM cells WHERE sheet_id = ?', [sheet.id]);
-        this.db.run('DELETE FROM column_widths WHERE sheet_id = ?', [sheet.id]);
-        this.db.run('DELETE FROM row_heights WHERE sheet_id = ?', [sheet.id]);
+        this.db.run("DELETE FROM cells WHERE sheet_id = ?", [sheet.id]);
+        this.db.run("DELETE FROM column_widths WHERE sheet_id = ?", [sheet.id]);
+        this.db.run("DELETE FROM row_heights WHERE sheet_id = ?", [sheet.id]);
 
         // Insert/update sheet
         this.db.run(
-          'INSERT OR REPLACE INTO sheets (id, workbook_id, name) VALUES (?, ?, ?)',
-          [sheet.id, workbook.id, sheet.name]
+          "INSERT OR REPLACE INTO sheets (id, workbook_id, name) VALUES (?, ?, ?)",
+          [sheet.id, workbook.id, sheet.name],
         );
 
         // Save cells
         const insertCell = this.db.prepare(
-          'INSERT INTO cells (sheet_id, row, col, value, formula, format) VALUES (?, ?, ?, ?, ?, ?)'
+          "INSERT INTO cells (sheet_id, row, col, value, formula, format) VALUES (?, ?, ?, ?, ?, ?)",
         );
 
         sheet.cells.forEach((cell, key) => {
-          const [rowStr, colStr] = key.split(',');
+          const [rowStr, colStr] = key.split(",");
           const row = parseInt(rowStr, 10);
           const col = parseInt(colStr, 10);
 
@@ -186,16 +188,16 @@ class StorageEngine {
         // Save column widths
         sheet.columnWidths.forEach((width, col) => {
           this.db!.run(
-            'INSERT INTO column_widths (sheet_id, col, width) VALUES (?, ?, ?)',
-            [sheet.id, col, width]
+            "INSERT INTO column_widths (sheet_id, col, width) VALUES (?, ?, ?)",
+            [sheet.id, col, width],
           );
         });
 
         // Save row heights
         sheet.rowHeights.forEach((height, row) => {
           this.db!.run(
-            'INSERT INTO row_heights (sheet_id, row, height) VALUES (?, ?, ?)',
-            [sheet.id, row, height]
+            "INSERT INTO row_heights (sheet_id, row, height) VALUES (?, ?, ?)",
+            [sheet.id, row, height],
           );
         });
       }
@@ -203,14 +205,14 @@ class StorageEngine {
       // Persist to IndexedDB
       await this.saveToIndexedDB();
     } catch (error) {
-      console.error('Error saving to SQLite:', error);
+      console.error("Error saving to SQLite:", error);
     }
   }
 
   // Load workbook from SQLite by ID (or first available if no ID specified)
   async load(workbookId?: string): Promise<boolean> {
     if (!this.db) {
-      console.warn('SQLite not initialized');
+      console.warn("SQLite not initialized");
       return false;
     }
 
@@ -218,7 +220,9 @@ class StorageEngine {
       // Get workbook by ID or first available
       let targetWorkbookId: string;
       if (workbookId) {
-        const stmt = this.db.prepare('SELECT id, name FROM workbooks WHERE id = ?');
+        const stmt = this.db.prepare(
+          "SELECT id, name FROM workbooks WHERE id = ?",
+        );
         stmt.bind([workbookId]);
         if (stmt.step()) {
           const row = stmt.get();
@@ -229,7 +233,9 @@ class StorageEngine {
         }
         stmt.free();
       } else {
-        const workbooks = this.db.exec('SELECT id, name FROM workbooks LIMIT 1');
+        const workbooks = this.db.exec(
+          "SELECT id, name FROM workbooks LIMIT 1",
+        );
         if (workbooks.length === 0 || workbooks[0].values.length === 0) {
           return false;
         }
@@ -237,7 +243,9 @@ class StorageEngine {
       }
 
       // Get all sheets for this workbook
-      const sheetsStmt = this.db.prepare('SELECT id, name FROM sheets WHERE workbook_id = ?');
+      const sheetsStmt = this.db.prepare(
+        "SELECT id, name FROM sheets WHERE workbook_id = ?",
+      );
       sheetsStmt.bind([targetWorkbookId]);
 
       const sheetRows: Array<[string, string]> = [];
@@ -260,18 +268,28 @@ class StorageEngine {
         const rowHeights = new Map();
 
         // Load cells for this sheet
-        const cellsStmt = this.db.prepare('SELECT row, col, value, formula, format FROM cells WHERE sheet_id = ?');
+        const cellsStmt = this.db.prepare(
+          "SELECT row, col, value, formula, format FROM cells WHERE sheet_id = ?",
+        );
         cellsStmt.bind([sheetId]);
         while (cellsStmt.step()) {
           const row = cellsStmt.get();
-          const [r, c, value, formula, formatJson] = row as [number, number, string | null, string | null, string | null];
-          const format: CellFormat | undefined = formatJson ? JSON.parse(formatJson) : undefined;
+          const [r, c, value, formula, formatJson] = row as [
+            number,
+            number,
+            string | null,
+            string | null,
+            string | null,
+          ];
+          const format: CellFormat | undefined = formatJson
+            ? JSON.parse(formatJson)
+            : undefined;
           const key = `${r},${c}`;
 
           let cellValue: string | number | null = value;
           if (value !== null && !formula) {
             const numValue = Number(value);
-            if (!isNaN(numValue) && value !== '') {
+            if (!isNaN(numValue) && value !== "") {
               cellValue = numValue;
             }
           }
@@ -285,7 +303,9 @@ class StorageEngine {
         cellsStmt.free();
 
         // Load column widths
-        const colWidthsStmt = this.db.prepare('SELECT col, width FROM column_widths WHERE sheet_id = ?');
+        const colWidthsStmt = this.db.prepare(
+          "SELECT col, width FROM column_widths WHERE sheet_id = ?",
+        );
         colWidthsStmt.bind([sheetId]);
         while (colWidthsStmt.step()) {
           const row = colWidthsStmt.get();
@@ -295,7 +315,9 @@ class StorageEngine {
         colWidthsStmt.free();
 
         // Load row heights
-        const rowHeightsStmt = this.db.prepare('SELECT row, height FROM row_heights WHERE sheet_id = ?');
+        const rowHeightsStmt = this.db.prepare(
+          "SELECT row, height FROM row_heights WHERE sheet_id = ?",
+        );
         rowHeightsStmt.bind([sheetId]);
         while (rowHeightsStmt.step()) {
           const row = rowHeightsStmt.get();
@@ -314,7 +336,7 @@ class StorageEngine {
       }
 
       // Load the workbook into the store
-      const firstSheetId = sheets[0]?.id || '';
+      const firstSheetId = sheets[0]?.id || "";
       store.loadWorkbook({
         id: targetWorkbookId,
         sheets,
@@ -324,7 +346,7 @@ class StorageEngine {
       // Sync all cells with formula engine
       for (const sheet of sheets) {
         for (const [key, cell] of sheet.cells) {
-          const [r, c] = key.split(',').map(Number);
+          const [r, c] = key.split(",").map(Number);
           if (cell.formula) {
             formulaEngine.setCellValue(r, c, cell.formula);
           } else if (cell.value !== null) {
@@ -337,7 +359,7 @@ class StorageEngine {
       for (const sheet of sheets) {
         for (const [key, cell] of sheet.cells) {
           if (cell.formula) {
-            const [r, c] = key.split(',').map(Number);
+            const [r, c] = key.split(",").map(Number);
             const computed = formulaEngine.getComputedValue(r, c);
             cell.computedValue = computed;
           }
@@ -346,7 +368,7 @@ class StorageEngine {
 
       return true;
     } catch (error) {
-      console.error('Error loading from SQLite:', error);
+      console.error("Error loading from SQLite:", error);
       return false;
     }
   }
@@ -357,20 +379,20 @@ class StorageEngine {
 
     return new Promise((resolve, reject) => {
       const data = this.db!.export();
-      const request = indexedDB.open('EuroSheetsDB', 1);
+      const request = indexedDB.open("EuroSheetsDB", 1);
 
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains('database')) {
-          db.createObjectStore('database');
+        if (!db.objectStoreNames.contains("database")) {
+          db.createObjectStore("database");
         }
       };
 
       request.onsuccess = () => {
         const db = request.result;
-        const tx = db.transaction('database', 'readwrite');
-        const store = tx.objectStore('database');
-        store.put(data, 'main');
+        const tx = db.transaction("database", "readwrite");
+        const store = tx.objectStore("database");
+        store.put(data, "main");
         tx.oncomplete = () => {
           db.close();
           resolve();
@@ -385,20 +407,20 @@ class StorageEngine {
   // Load database from IndexedDB
   private async loadFromIndexedDB(): Promise<Uint8Array | null> {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('EuroSheetsDB', 1);
+      const request = indexedDB.open("EuroSheetsDB", 1);
 
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains('database')) {
-          db.createObjectStore('database');
+        if (!db.objectStoreNames.contains("database")) {
+          db.createObjectStore("database");
         }
       };
 
       request.onsuccess = () => {
         const db = request.result;
-        const tx = db.transaction('database', 'readonly');
-        const store = tx.objectStore('database');
-        const getRequest = store.get('main');
+        const tx = db.transaction("database", "readonly");
+        const store = tx.objectStore("database");
+        const getRequest = store.get("main");
 
         getRequest.onsuccess = () => {
           db.close();
@@ -417,13 +439,13 @@ class StorageEngine {
   // Clear IndexedDB (for schema migrations)
   private async clearIndexedDB(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('EuroSheetsDB', 1);
+      const request = indexedDB.open("EuroSheetsDB", 1);
 
       request.onsuccess = () => {
         const db = request.result;
-        const tx = db.transaction('database', 'readwrite');
-        const store = tx.objectStore('database');
-        store.delete('main');
+        const tx = db.transaction("database", "readwrite");
+        const store = tx.objectStore("database");
+        store.delete("main");
         tx.oncomplete = () => {
           db.close();
           resolve();

@@ -1,4 +1,4 @@
-import { Element, BoxData, ArrowData, DrawingData } from '../types';
+import { Element, BoxData, ArrowData, DrawingData } from "../types";
 
 /**
  * Export board elements to SVG format
@@ -14,20 +14,20 @@ export function exportToSVG(elements: Element[]): string {
   let maxX = -Infinity;
   let maxY = -Infinity;
 
-  elements.forEach(el => {
+  elements.forEach((el) => {
     minX = Math.min(minX, el.x);
     minY = Math.min(minY, el.y);
 
-    if (el.type === 'box' && el.width && el.height) {
+    if (el.type === "box" && el.width && el.height) {
       maxX = Math.max(maxX, el.x + el.width);
       maxY = Math.max(maxY, el.y + el.height);
-    } else if (el.type === 'arrow') {
+    } else if (el.type === "arrow") {
       const data = el.data as ArrowData;
       maxX = Math.max(maxX, data.startX, data.endX);
       maxY = Math.max(maxY, data.startY, data.endY);
-    } else if (el.type === 'drawing') {
+    } else if (el.type === "drawing") {
       const data = el.data as DrawingData;
-      data.points.forEach(p => {
+      data.points.forEach((p) => {
         maxX = Math.max(maxX, el.x + p.x);
         maxY = Math.max(maxY, el.y + p.y);
       });
@@ -51,20 +51,20 @@ export function exportToSVG(elements: Element[]): string {
   let svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}">\n`;
 
   // Add defs for arrowheads
-  svgContent += '  <defs>\n';
-  sortedElements.forEach(el => {
-    if (el.type === 'arrow') {
+  svgContent += "  <defs>\n";
+  sortedElements.forEach((el) => {
+    if (el.type === "arrow") {
       const data = el.data as ArrowData;
       svgContent += `    <marker id="arrowhead-${el.id}" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">\n`;
       svgContent += `      <polygon points="0 0, 10 3, 0 6" fill="${data.color}" />\n`;
       svgContent += `    </marker>\n`;
     }
   });
-  svgContent += '  </defs>\n\n';
+  svgContent += "  </defs>\n\n";
 
   // Render elements
-  sortedElements.forEach(el => {
-    if (el.type === 'box') {
+  sortedElements.forEach((el) => {
+    if (el.type === "box") {
       const data = el.data as BoxData;
       svgContent += `  <g id="${el.id}">\n`;
       svgContent += `    <rect x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" `;
@@ -79,19 +79,21 @@ export function exportToSVG(elements: Element[]): string {
         svgContent += `fill="${data.textColor}" text-anchor="middle" dominant-baseline="middle">${escapeXml(data.text)}</text>\n`;
       }
       svgContent += `  </g>\n`;
-    } else if (el.type === 'arrow') {
+    } else if (el.type === "arrow") {
       const data = el.data as ArrowData;
       svgContent += `  <line id="${el.id}" x1="${data.startX}" y1="${data.startY}" x2="${data.endX}" y2="${data.endY}" `;
       svgContent += `stroke="${data.color}" stroke-width="${data.strokeWidth}" marker-end="url(#arrowhead-${el.id})" />\n`;
-    } else if (el.type === 'drawing') {
+    } else if (el.type === "drawing") {
       const data = el.data as DrawingData;
-      const points = data.points.map(p => `${el.x + p.x},${el.y + p.y}`).join(' ');
+      const points = data.points
+        .map((p) => `${el.x + p.x},${el.y + p.y}`)
+        .join(" ");
       svgContent += `  <polyline id="${el.id}" points="${points}" stroke="${data.color}" `;
       svgContent += `stroke-width="${data.strokeWidth}" fill="none" stroke-linecap="round" stroke-linejoin="round" />\n`;
     }
   });
 
-  svgContent += '</svg>';
+  svgContent += "</svg>";
   return svgContent;
 }
 
@@ -99,14 +101,14 @@ export function exportToSVG(elements: Element[]): string {
  * Convert board elements to Mermaid diagram syntax
  */
 export function exportToMermaid(elements: Element[]): string {
-  const boxes = elements.filter(el => el.type === 'box');
-  const arrows = elements.filter(el => el.type === 'arrow');
+  const boxes = elements.filter((el) => el.type === "box");
+  const arrows = elements.filter((el) => el.type === "arrow");
 
   if (boxes.length === 0 && arrows.length === 0) {
-    return 'graph TD\n  A[Empty Board]';
+    return "graph TD\n  A[Empty Board]";
   }
 
-  let mermaid = 'graph TD\n';
+  let mermaid = "graph TD\n";
 
   // Create nodes from boxes
   const boxMap = new Map<string, { element: Element; nodeId: string }>();
@@ -116,8 +118,8 @@ export function exportToMermaid(elements: Element[]): string {
     boxMap.set(box.id, { element: box, nodeId });
 
     // Determine node shape based on border radius
-    let nodeText = data.text || 'Box';
-    nodeText = nodeText.replace(/\n/g, '<br/>');
+    let nodeText = data.text || "Box";
+    nodeText = nodeText.replace(/\n/g, "<br/>");
 
     if (data.borderRadius > 20) {
       // Round box
@@ -131,20 +133,25 @@ export function exportToMermaid(elements: Element[]): string {
     }
 
     // Add styling
-    if (data.bgColor !== '#ffffff' || data.textColor !== '#000000') {
+    if (data.bgColor !== "#ffffff" || data.textColor !== "#000000") {
       mermaid += `  style ${nodeId} fill:${data.bgColor},stroke:${data.borderColor},color:${data.textColor}\n`;
     }
   });
 
   // Create connections from arrows
-  arrows.forEach(arrow => {
+  arrows.forEach((arrow) => {
     const data = arrow.data as ArrowData;
 
     // Find closest boxes to arrow start and end points
     const startBox = findClosestBox(data.startX, data.startY, boxes);
     const endBox = findClosestBox(data.endX, data.endY, boxes);
 
-    if (startBox && endBox && boxMap.has(startBox.id) && boxMap.has(endBox.id)) {
+    if (
+      startBox &&
+      endBox &&
+      boxMap.has(startBox.id) &&
+      boxMap.has(endBox.id)
+    ) {
       const startNode = boxMap.get(startBox.id)!.nodeId;
       const endNode = boxMap.get(endBox.id)!.nodeId;
 
@@ -154,8 +161,9 @@ export function exportToMermaid(elements: Element[]): string {
   });
 
   // If no connections were made but we have arrows, add a note
-  if (arrows.length > 0 && !mermaid.includes('-->')) {
-    mermaid += '  %% Note: Arrows detected but could not be connected to boxes\n';
+  if (arrows.length > 0 && !mermaid.includes("-->")) {
+    mermaid +=
+      "  %% Note: Arrows detected but could not be connected to boxes\n";
   }
 
   return mermaid;
@@ -164,7 +172,11 @@ export function exportToMermaid(elements: Element[]): string {
 /**
  * Find the closest box to a point
  */
-function findClosestBox(x: number, y: number, boxes: Element[]): Element | null {
+function findClosestBox(
+  x: number,
+  y: number,
+  boxes: Element[],
+): Element | null {
   let closest: Element | null = null;
   let minDistance = Infinity;
 
@@ -172,14 +184,21 @@ function findClosestBox(x: number, y: number, boxes: Element[]): Element | null 
     if (!box.width || !box.height) continue;
 
     // Check if point is inside box - if so, return immediately
-    if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) {
+    if (
+      x >= box.x &&
+      x <= box.x + box.width &&
+      y >= box.y &&
+      y <= box.y + box.height
+    ) {
       return box;
     }
 
     // Calculate distance to box center
     const centerX = box.x + box.width / 2;
     const centerY = box.y + box.height / 2;
-    const distance = Math.sqrt(Math.pow(x - centerX, 2) + Math.pow(y - centerY, 2));
+    const distance = Math.sqrt(
+      Math.pow(x - centerX, 2) + Math.pow(y - centerY, 2),
+    );
 
     if (distance < minDistance) {
       minDistance = distance;
@@ -196,20 +215,24 @@ function findClosestBox(x: number, y: number, boxes: Element[]): Element | null 
  */
 function escapeXml(text: string): string {
   return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
 }
 
 /**
  * Download a file with given content
  */
-export function downloadFile(filename: string, content: string, mimeType: string = 'text/plain') {
+export function downloadFile(
+  filename: string,
+  content: string,
+  mimeType: string = "text/plain",
+) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
+  const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   document.body.appendChild(link);

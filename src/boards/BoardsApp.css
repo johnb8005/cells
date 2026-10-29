@@ -7,10 +7,18 @@
 }
 
 /* Utility classes for icon sizing (compatible with lucide-react) */
-.w-3\.5 { width: 14px !important; }
-.h-3\.5 { height: 14px !important; }
-.w-4 { width: 16px !important; }
-.h-4 { height: 16px !important; }
+.w-3\.5 {
+  width: 14px !important;
+}
+.h-3\.5 {
+  height: 14px !important;
+}
+.w-4 {
+  width: 16px !important;
+}
+.h-4 {
+  height: 16px !important;
+}
 
 .boards-main {
   display: flex;
@@ -44,7 +52,9 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Canvas styles */
@@ -58,13 +68,27 @@
   cursor: default;
 }
 
-.boards-canvas.tool-select { cursor: default; }
-.boards-canvas.tool-box { cursor: crosshair; }
-.boards-canvas.tool-text { cursor: text; }
-.boards-canvas.tool-arrow { cursor: crosshair; }
-.boards-canvas.tool-draw { cursor: crosshair; }
-.boards-canvas.tool-frame { cursor: crosshair; }
-.boards-canvas.panning { cursor: grabbing; }
+.boards-canvas.tool-select {
+  cursor: default;
+}
+.boards-canvas.tool-box {
+  cursor: crosshair;
+}
+.boards-canvas.tool-text {
+  cursor: text;
+}
+.boards-canvas.tool-arrow {
+  cursor: crosshair;
+}
+.boards-canvas.tool-draw {
+  cursor: crosshair;
+}
+.boards-canvas.tool-frame {
+  cursor: crosshair;
+}
+.boards-canvas.panning {
+  cursor: grabbing;
+}
 
 /* Toolbar */
 .boards-toolbar {
@@ -78,7 +102,9 @@
 .boards-toolbar-inner {
   background: white;
   border-radius: 12px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -1px rgba(0, 0, 0, 0.06);
   padding: 8px;
   display: flex;
   align-items: center;
@@ -593,8 +619,13 @@
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
 }
 
 .boards-presence-avatars {

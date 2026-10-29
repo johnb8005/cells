@@ -9,8 +9,8 @@ import {
   DEFAULT_COLUMN_WIDTH,
   DEFAULT_ROW_HEIGHT,
   generateUUID,
-} from './types';
-import { Template } from '../templates';
+} from "./types";
+import { Template } from "../templates";
 
 export type StoreListener = () => void;
 
@@ -26,7 +26,7 @@ class SpreadsheetStore {
     const sheetId = generateUUID();
     return {
       id: workbookId || generateUUID(),
-      sheets: [this.createEmptySheet(sheetId, 'Sheet1')],
+      sheets: [this.createEmptySheet(sheetId, "Sheet1")],
       activeSheetId: sheetId,
     };
   }
@@ -55,7 +55,9 @@ class SpreadsheetStore {
   }
 
   getActiveSheet(): Sheet {
-    return this.workbook.sheets.find((s) => s.id === this.workbook.activeSheetId)!;
+    return this.workbook.sheets.find(
+      (s) => s.id === this.workbook.activeSheetId,
+    )!;
   }
 
   setActiveSheet(sheetId: string): void {
@@ -93,13 +95,19 @@ class SpreadsheetStore {
   }
 
   getCell(row: number, col: number, sheetId?: string): Cell | undefined {
-    const sheet = sheetId !== undefined
-      ? this.workbook.sheets.find((s) => s.id === sheetId)
-      : this.getActiveSheet();
+    const sheet =
+      sheetId !== undefined
+        ? this.workbook.sheets.find((s) => s.id === sheetId)
+        : this.getActiveSheet();
     return sheet?.cells.get(cellKey(row, col));
   }
 
-  setCell(row: number, col: number, value: string | number | null, formula?: string): void {
+  setCell(
+    row: number,
+    col: number,
+    value: string | number | null,
+    formula?: string,
+  ): void {
     const sheet = this.getActiveSheet();
     const key = cellKey(row, col);
     const existing = sheet.cells.get(key);
@@ -116,7 +124,13 @@ class SpreadsheetStore {
     this.notify();
   }
 
-  setCellWithComputed(row: number, col: number, value: string | number | null, formula: string | undefined, computedValue: string | number | null): void {
+  setCellWithComputed(
+    row: number,
+    col: number,
+    value: string | number | null,
+    formula: string | undefined,
+    computedValue: string | number | null,
+  ): void {
     const sheet = this.getActiveSheet();
     const key = cellKey(row, col);
     const existing = sheet.cells.get(key);
@@ -266,7 +280,7 @@ class SpreadsheetStore {
 
     // Shift all cells
     sheet.cells.forEach((cell, key) => {
-      const [r, c] = key.split(',').map(Number);
+      const [r, c] = key.split(",").map(Number);
       if (r >= atRow) {
         // Shift down
         newCells.set(cellKey(r + 1, c), cell);
@@ -297,7 +311,7 @@ class SpreadsheetStore {
 
     // Shift all cells
     sheet.cells.forEach((cell, key) => {
-      const [r, c] = key.split(',').map(Number);
+      const [r, c] = key.split(",").map(Number);
       if (r === atRow) {
         // Delete this row's cells
         return;
@@ -334,7 +348,7 @@ class SpreadsheetStore {
 
     // Shift all cells
     sheet.cells.forEach((cell, key) => {
-      const [r, c] = key.split(',').map(Number);
+      const [r, c] = key.split(",").map(Number);
       if (c >= atCol) {
         // Shift right
         newCells.set(cellKey(r, c + 1), cell);
@@ -365,7 +379,7 @@ class SpreadsheetStore {
 
     // Shift all cells
     sheet.cells.forEach((cell, key) => {
-      const [r, c] = key.split(',').map(Number);
+      const [r, c] = key.split(",").map(Number);
       if (c === atCol) {
         // Delete this column's cells
         return;
@@ -401,7 +415,9 @@ class SpreadsheetStore {
       id: sheetId,
       name: template.name,
       cells: new Map(),
-      columnWidths: template.columnWidths ? new Map(template.columnWidths) : new Map(),
+      columnWidths: template.columnWidths
+        ? new Map(template.columnWidths)
+        : new Map(),
       rowHeights: new Map(),
     };
 

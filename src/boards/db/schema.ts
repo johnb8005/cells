@@ -1,6 +1,6 @@
-import { Database } from 'bun:sqlite';
+import { Database } from "bun:sqlite";
 
-const db = new Database('miro.db');
+const db = new Database("miro.db");
 
 // Initialize database schema
 export function initDB() {
@@ -44,8 +44,10 @@ export function initDB() {
 
   // Insert a dummy board for development
   const now = Date.now();
-  db.run('INSERT OR IGNORE INTO boards (id, tenant_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-    ['board-1', 'tenant-1', 'My Board', now, now]);
+  db.run(
+    "INSERT OR IGNORE INTO boards (id, tenant_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+    ["board-1", "tenant-1", "My Board", now, now],
+  );
 }
 
 export default db;

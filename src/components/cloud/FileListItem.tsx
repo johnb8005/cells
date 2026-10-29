@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CloudFile } from '../../cloud/types';
+import React, { useState } from "react";
+import { CloudFile } from "../../cloud/types";
 import {
   FileSpreadsheet,
   Trash2,
@@ -7,8 +7,8 @@ import {
   ExternalLink,
   MoreVertical,
   Copy,
-} from 'lucide-react';
-import './FileListItem.css';
+} from "lucide-react";
+import "./FileListItem.css";
 
 interface FileListItemProps {
   file: CloudFile;
@@ -44,7 +44,7 @@ export function FileListItem({
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
 
-    if (diffMins < 1) return 'Just now';
+    if (diffMins < 1) return "Just now";
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
     if (diffDays < 7) return `${diffDays}d ago`;
@@ -52,7 +52,7 @@ export function FileListItem({
   };
 
   return (
-    <div className={`file-list-item ${isCurrentFile ? 'current' : ''}`}>
+    <div className={`file-list-item ${isCurrentFile ? "current" : ""}`}>
       <div className="file-item-icon">
         <FileSpreadsheet size={20} />
       </div>
@@ -67,9 +67,9 @@ export function FileListItem({
 
       {/* Share Toggle */}
       <button
-        className={`file-share-toggle ${file.isPublic ? 'shared' : ''}`}
+        className={`file-share-toggle ${file.isPublic ? "shared" : ""}`}
         onClick={onToggleShare}
-        title={file.isPublic ? 'Sharing enabled' : 'Enable sharing'}
+        title={file.isPublic ? "Sharing enabled" : "Enable sharing"}
       >
         <Link size={16} />
       </button>
@@ -79,9 +79,13 @@ export function FileListItem({
         <button
           className="file-copy-link"
           onClick={handleCopyLink}
-          title={copied ? 'Copied!' : 'Copy link'}
+          title={copied ? "Copied!" : "Copy link"}
         >
-          {copied ? <span className="copied-text">Copied!</span> : <Copy size={14} />}
+          {copied ? (
+            <span className="copied-text">Copied!</span>
+          ) : (
+            <Copy size={14} />
+          )}
         </button>
       )}
 
@@ -96,13 +100,27 @@ export function FileListItem({
 
         {showMenu && (
           <>
-            <div className="file-menu-backdrop" onClick={() => setShowMenu(false)} />
+            <div
+              className="file-menu-backdrop"
+              onClick={() => setShowMenu(false)}
+            />
             <div className="file-menu-dropdown">
-              <button onClick={() => { onOpen(); setShowMenu(false); }}>
+              <button
+                onClick={() => {
+                  onOpen();
+                  setShowMenu(false);
+                }}
+              >
                 <ExternalLink size={14} />
                 Open
               </button>
-              <button className="danger" onClick={() => { onDelete(); setShowMenu(false); }}>
+              <button
+                className="danger"
+                onClick={() => {
+                  onDelete();
+                  setShowMenu(false);
+                }}
+              >
                 <Trash2 size={14} />
                 Delete
               </button>

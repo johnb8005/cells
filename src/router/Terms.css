@@ -15,7 +15,8 @@
   padding: 16px 32px;
   background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
   backdrop-filter: blur(20px);
-  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 50%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--border-color) 50%, transparent);
 }
 
 .terms-back {

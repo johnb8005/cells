@@ -1,4 +1,4 @@
-import type { AggregationType, ColumnData } from './types';
+import type { AggregationType, ColumnData } from "./types";
 
 export interface AggregatedDataPoint {
   key: string | number;
@@ -10,10 +10,10 @@ export function aggregateData(
   columns: ColumnData[],
   groupByColumn: string,
   aggregateColumn: string,
-  aggregationType: AggregationType
+  aggregationType: AggregationType,
 ): AggregatedDataPoint[] {
-  const groupCol = columns.find(c => c.name === groupByColumn);
-  const aggCol = columns.find(c => c.name === aggregateColumn);
+  const groupCol = columns.find((c) => c.name === groupByColumn);
+  const aggCol = columns.find((c) => c.name === aggregateColumn);
 
   if (!groupCol || !aggCol) {
     return [];
@@ -23,13 +23,13 @@ export function aggregateData(
 
   groupCol.values.forEach((groupValue, idx) => {
     const aggValue = aggCol.values[idx];
-    const key = groupValue ?? 'null';
+    const key = groupValue ?? "null";
 
     if (!groups.has(key)) {
       groups.set(key, []);
     }
 
-    if (aggregationType === 'count') {
+    if (aggregationType === "count") {
       groups.get(key)!.push(1);
     } else {
       const numValue = parseFloat(aggValue);
@@ -45,21 +45,22 @@ export function aggregateData(
     let aggregatedValue: number;
 
     switch (aggregationType) {
-      case 'sum':
+      case "sum":
         aggregatedValue = values.reduce((sum, val) => sum + val, 0);
         break;
-      case 'avg':
-        aggregatedValue = values.length > 0
-          ? values.reduce((sum, val) => sum + val, 0) / values.length
-          : 0;
+      case "avg":
+        aggregatedValue =
+          values.length > 0
+            ? values.reduce((sum, val) => sum + val, 0) / values.length
+            : 0;
         break;
-      case 'count':
+      case "count":
         aggregatedValue = values.length;
         break;
-      case 'min':
+      case "min":
         aggregatedValue = values.length > 0 ? Math.min(...values) : 0;
         break;
-      case 'max':
+      case "max":
         aggregatedValue = values.length > 0 ? Math.max(...values) : 0;
         break;
       default:
@@ -74,7 +75,7 @@ export function aggregateData(
   });
 
   return results.sort((a, b) => {
-    if (typeof a.key === 'number' && typeof b.key === 'number') {
+    if (typeof a.key === "number" && typeof b.key === "number") {
       return a.key - b.key;
     }
     return String(a.key).localeCompare(String(b.key));
@@ -83,18 +84,18 @@ export function aggregateData(
 
 export function getAggregationLabel(
   aggregationType: AggregationType,
-  columnName: string
+  columnName: string,
 ): string {
   switch (aggregationType) {
-    case 'sum':
+    case "sum":
       return `Sum of ${columnName}`;
-    case 'avg':
+    case "avg":
       return `Average ${columnName}`;
-    case 'count':
+    case "count":
       return `Count of ${columnName}`;
-    case 'min':
+    case "min":
       return `Min ${columnName}`;
-    case 'max':
+    case "max":
       return `Max ${columnName}`;
     default:
       return columnName;

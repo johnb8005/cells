@@ -1,12 +1,14 @@
-import ExcelJS from 'exceljs';
-import { store } from './store';
-import { colToLetter, parseCellKey } from './types';
-import { chartStore, type StoredChart } from '../charts/chartStore';
+import ExcelJS from "exceljs";
+import { store } from "./store";
+import { colToLetter, parseCellKey } from "./types";
+import { chartStore, type StoredChart } from "../charts/chartStore";
 
-export async function exportToXlsx(filename: string = 'spreadsheet.xlsx'): Promise<void> {
+export async function exportToXlsx(
+  filename: string = "spreadsheet.xlsx",
+): Promise<void> {
   const sheet = store.getActiveSheet();
   if (!sheet) {
-    console.error('No active sheet');
+    console.error("No active sheet");
     return;
   }
 
@@ -43,9 +45,14 @@ export async function exportToXlsx(filename: string = 'spreadsheet.xlsx'): Promi
       if (cell.format.bold) fontProps.bold = true;
       if (cell.format.italic) fontProps.italic = true;
       if (cell.format.underline) fontProps.underline = true;
-      if (cell.format.textColor) fontProps.color = { argb: cell.format.textColor.replace('#', 'FF') };
+      if (cell.format.textColor)
+        fontProps.color = { argb: cell.format.textColor.replace("#", "FF") };
       if (cell.format.fontSize) fontProps.size = cell.format.fontSize;
-      if (cell.format.fontFamily) fontProps.name = cell.format.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+      if (cell.format.fontFamily)
+        fontProps.name = cell.format.fontFamily
+          .split(",")[0]
+          .replace(/['"]/g, "")
+          .trim();
       if (Object.keys(fontProps).length > 0) {
         wsCell.font = fontProps;
       }
@@ -53,16 +60,18 @@ export async function exportToXlsx(filename: string = 'spreadsheet.xlsx'): Promi
       // Background color
       if (cell.format.backgroundColor) {
         wsCell.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: cell.format.backgroundColor.replace('#', 'FF') },
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: cell.format.backgroundColor.replace("#", "FF") },
         };
       }
 
       // Alignment
       const alignProps: any = {};
-      if (cell.format.horizontalAlign) alignProps.horizontal = cell.format.horizontalAlign;
-      if (cell.format.verticalAlign) alignProps.vertical = cell.format.verticalAlign;
+      if (cell.format.horizontalAlign)
+        alignProps.horizontal = cell.format.horizontalAlign;
+      if (cell.format.verticalAlign)
+        alignProps.vertical = cell.format.verticalAlign;
       if (Object.keys(alignProps).length > 0) {
         wsCell.alignment = alignProps;
       }
@@ -89,26 +98,36 @@ export async function exportToXlsx(filename: string = 'spreadsheet.xlsx'): Promi
 
   // Store chart configs in a hidden metadata sheet for re-import
   if (charts.length > 0) {
-    const metaSheet = workbook.addWorksheet('_ChartConfig', { state: 'hidden' } as any);
-    metaSheet.getCell('A1').value = JSON.stringify(charts);
+    const metaSheet = workbook.addWorksheet("_ChartConfig", {
+      state: "hidden",
+    } as any);
+    metaSheet.getCell("A1").value = JSON.stringify(charts);
 
     // Add a note about charts in the main sheet
     const noteRow = maxRow + 3;
-    worksheet.getCell(noteRow, 1).value = `This workbook contains ${charts.length} chart(s). Re-import into EuroSheets to view them.`;
-    worksheet.getCell(noteRow, 1).font = { italic: true, color: { argb: 'FF666666' } };
+    worksheet.getCell(noteRow, 1).value =
+      `This workbook contains ${charts.length} chart(s). Re-import into EuroSheets to view them.`;
+    worksheet.getCell(noteRow, 1).font = {
+      italic: true,
+      color: { argb: "FF666666" },
+    };
   }
 
   // Generate and download
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
+  const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
 
-  console.log(`Exported to ${filename} with ${charts.length} chart configuration(s) saved`);
+  console.log(
+    `Exported to ${filename} with ${charts.length} chart configuration(s) saved`,
+  );
 }
 
 // Alias for backwards compatibility
@@ -127,7 +146,7 @@ export async function importFromXlsx(file: File): Promise<void> {
         // Get first visible sheet
         let worksheet: ExcelJS.Worksheet | undefined;
         workbook.eachSheet((sheet) => {
-          if (!worksheet && sheet.state !== 'hidden') {
+          if (!worksheet && sheet.state !== "hidden") {
             worksheet = sheet;
           }
         });
@@ -137,7 +156,7 @@ export async function importFromXlsx(file: File): Promise<void> {
         }
 
         if (!worksheet) {
-          throw new Error('No worksheet found in file');
+          throw new Error("No worksheet found in file");
         }
 
         // Clear current data
@@ -168,20 +187,20 @@ export async function importFromXlsx(file: File): Promise<void> {
 
             // ExcelJS stores formula in cell.formula property
             if (cell.formula) {
-              value = '=' + cell.formula;
+              value = "=" + cell.formula;
             } else if (cell.value !== null && cell.value !== undefined) {
               // Handle different cell value types
               const cellValue = cell.value as any;
 
-              if (typeof cellValue === 'object') {
+              if (typeof cellValue === "object") {
                 // Formula object with result
-                if ('formula' in cellValue) {
-                  value = '=' + cellValue.formula;
-                } else if ('result' in cellValue) {
+                if ("formula" in cellValue) {
+                  value = "=" + cellValue.formula;
+                } else if ("result" in cellValue) {
                   value = cellValue.result;
-                } else if ('richText' in cellValue) {
-                  value = cellValue.richText.map((rt: any) => rt.text).join('');
-                } else if ('text' in cellValue) {
+                } else if ("richText" in cellValue) {
+                  value = cellValue.richText.map((rt: any) => rt.text).join("");
+                } else if ("text" in cellValue) {
                   value = cellValue.text;
                 } else if (cellValue instanceof Date) {
                   value = cellValue;
@@ -193,7 +212,7 @@ export async function importFromXlsx(file: File): Promise<void> {
               }
             }
 
-            if (value !== undefined && value !== null && value !== '') {
+            if (value !== undefined && value !== null && value !== "") {
               store.setCell(r, c, value);
             }
 
@@ -206,24 +225,27 @@ export async function importFromXlsx(file: File): Promise<void> {
               if (cell.font.italic) format.italic = true;
               if (cell.font.underline) format.underline = true;
               if (cell.font.size) format.fontSize = cell.font.size;
-              if (cell.font.name) format.fontFamily = cell.font.name + ', sans-serif';
+              if (cell.font.name)
+                format.fontFamily = cell.font.name + ", sans-serif";
               if (cell.font.color?.argb) {
-                format.textColor = '#' + cell.font.color.argb.substring(2);
+                format.textColor = "#" + cell.font.color.argb.substring(2);
               }
             }
 
             // Background color
-            if (cell.fill && (cell.fill as any).type === 'pattern') {
+            if (cell.fill && (cell.fill as any).type === "pattern") {
               const fill = cell.fill as any;
               if (fill.fgColor?.argb) {
-                format.backgroundColor = '#' + fill.fgColor.argb.substring(2);
+                format.backgroundColor = "#" + fill.fgColor.argb.substring(2);
               }
             }
 
             // Alignment
             if (cell.alignment) {
-              if (cell.alignment.horizontal) format.horizontalAlign = cell.alignment.horizontal;
-              if (cell.alignment.vertical) format.verticalAlign = cell.alignment.vertical;
+              if (cell.alignment.horizontal)
+                format.horizontalAlign = cell.alignment.horizontal;
+              if (cell.alignment.vertical)
+                format.verticalAlign = cell.alignment.vertical;
             }
 
             // Apply formatting if any
@@ -234,16 +256,18 @@ export async function importFromXlsx(file: File): Promise<void> {
         });
 
         // Check for chart config in hidden sheet
-        const metaSheet = workbook.getWorksheet('_ChartConfig');
+        const metaSheet = workbook.getWorksheet("_ChartConfig");
         if (metaSheet) {
-          const configCell = metaSheet.getCell('A1');
+          const configCell = metaSheet.getCell("A1");
           if (configCell.value) {
             try {
-              const charts = JSON.parse(String(configCell.value)) as StoredChart[];
+              const charts = JSON.parse(
+                String(configCell.value),
+              ) as StoredChart[];
               chartStore.fromJSON(charts);
               console.log(`Imported ${charts.length} chart(s)`);
             } catch (e) {
-              console.warn('Failed to parse chart config:', e);
+              console.warn("Failed to parse chart config:", e);
             }
           }
         }
@@ -251,7 +275,7 @@ export async function importFromXlsx(file: File): Promise<void> {
         console.log(`Imported ${worksheet.name}`);
         resolve();
       } catch (error) {
-        console.error('Error importing XLSX:', error);
+        console.error("Error importing XLSX:", error);
         reject(error);
       }
     };
@@ -278,9 +302,9 @@ export async function importFromCsv(file: File): Promise<void> {
         rows.forEach((row, rowIndex) => {
           row.forEach((value, colIndex) => {
             const trimmed = value.trim();
-            if (trimmed !== '') {
+            if (trimmed !== "") {
               const num = Number(trimmed);
-              if (!isNaN(num) && trimmed !== '') {
+              if (!isNaN(num) && trimmed !== "") {
                 store.setCell(rowIndex, colIndex, num);
               } else {
                 store.setCell(rowIndex, colIndex, trimmed);
@@ -292,7 +316,7 @@ export async function importFromCsv(file: File): Promise<void> {
         console.log(`Imported CSV with ${rows.length} rows`);
         resolve();
       } catch (error) {
-        console.error('Error importing CSV:', error);
+        console.error("Error importing CSV:", error);
         reject(error);
       }
     };
@@ -302,10 +326,10 @@ export async function importFromCsv(file: File): Promise<void> {
   });
 }
 
-export function exportToCsv(filename: string = 'spreadsheet.csv'): void {
+export function exportToCsv(filename: string = "spreadsheet.csv"): void {
   const sheet = store.getActiveSheet();
   if (!sheet) {
-    console.error('No active sheet');
+    console.error("No active sheet");
     return;
   }
 
@@ -324,17 +348,17 @@ export function exportToCsv(filename: string = 'spreadsheet.csv'): void {
     const cols: string[] = [];
     for (let c = 0; c <= maxCol; c++) {
       const cell = store.getCell(r, c);
-      const value = cell?.computedValue ?? cell?.value ?? '';
+      const value = cell?.computedValue ?? cell?.value ?? "";
       cols.push(escapeCSV(String(value)));
     }
-    rows.push(cols.join(','));
+    rows.push(cols.join(","));
   }
 
   // Generate and download
-  const csv = rows.join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const csv = rows.join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
+  const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
@@ -347,7 +371,7 @@ export function exportToCsv(filename: string = 'spreadsheet.csv'): void {
 function parseCSV(text: string): string[][] {
   const rows: string[][] = [];
   let currentRow: string[] = [];
-  let currentField = '';
+  let currentField = "";
   let inQuotes = false;
 
   for (let i = 0; i < text.length; i++) {
@@ -369,25 +393,25 @@ function parseCSV(text: string): string[][] {
       if (char === '"') {
         // Start of quoted field
         inQuotes = true;
-      } else if (char === ',') {
+      } else if (char === ",") {
         // End of field
         currentRow.push(currentField);
-        currentField = '';
-      } else if (char === '\n' || (char === '\r' && nextChar === '\n')) {
+        currentField = "";
+      } else if (char === "\n" || (char === "\r" && nextChar === "\n")) {
         // End of row
         currentRow.push(currentField);
         rows.push(currentRow);
         currentRow = [];
-        currentField = '';
-        if (char === '\r') i++; // Skip \n in \r\n
-      } else if (char !== '\r') {
+        currentField = "";
+        if (char === "\r") i++; // Skip \n in \r\n
+      } else if (char !== "\r") {
         currentField += char;
       }
     }
   }
 
   // Don't forget the last field/row
-  if (currentField !== '' || currentRow.length > 0) {
+  if (currentField !== "" || currentRow.length > 0) {
     currentRow.push(currentField);
     rows.push(currentRow);
   }
@@ -397,7 +421,12 @@ function parseCSV(text: string): string[][] {
 
 // Helper function to escape CSV fields
 function escapeCSV(value: string): string {
-  if (value.includes(',') || value.includes('"') || value.includes('\n') || value.includes('\r')) {
+  if (
+    value.includes(",") ||
+    value.includes('"') ||
+    value.includes("\n") ||
+    value.includes("\r")
+  ) {
     return '"' + value.replace(/"/g, '""') + '"';
   }
   return value;

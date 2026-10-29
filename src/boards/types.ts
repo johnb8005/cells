@@ -11,8 +11,8 @@ export interface BoxData {
   textColor: string;
   borderRadius: number;
   borderWidth: number;
-  textAlign?: 'left' | 'center' | 'right';
-  verticalAlign?: 'top' | 'middle' | 'bottom';
+  textAlign?: "left" | "center" | "right";
+  verticalAlign?: "top" | "middle" | "bottom";
   bgOpacity?: number; // 0-1
   borderOpacity?: number; // 0-1
 }
@@ -45,7 +45,7 @@ export interface Element {
   id: string;
   board_id: string;
   user_id: string;
-  type: 'box' | 'arrow' | 'drawing' | 'frame';
+  type: "box" | "arrow" | "drawing" | "frame";
   x: number;
   y: number;
   width?: number;
@@ -57,4 +57,4 @@ export interface Element {
   updated_at: number;
 }
 
-export type Tool = 'select' | 'box' | 'arrow' | 'draw' | 'text' | 'frame';
+export type Tool = "select" | "box" | "arrow" | "draw" | "text" | "frame";

@@ -1,14 +1,14 @@
-import React, { useState } from 'react';
-import { authStore } from '../../auth/authStore';
-import { KeyRound, X } from 'lucide-react';
-import './LoginModal.css';
+import React, { useState } from "react";
+import { authStore } from "../../auth/authStore";
+import { KeyRound, X } from "lucide-react";
+import "./LoginModal.css";
 
 interface LoginModalProps {
   onClose: () => void;
 }
 
 export function LoginModal({ onClose }: LoginModalProps) {
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,7 +16,7 @@ export function LoginModal({ onClose }: LoginModalProps) {
     e.preventDefault();
 
     if (!username.trim()) {
-      setError('Please enter a username');
+      setError("Please enter a username");
       return;
     }
 
@@ -24,13 +24,13 @@ export function LoginModal({ onClose }: LoginModalProps) {
     setError(null);
 
     // Simulate WebAuthn delay (in production, this would be real passkey auth)
-    await new Promise(resolve => setTimeout(resolve, 800));
+    await new Promise((resolve) => setTimeout(resolve, 800));
 
     try {
       authStore.login(username.trim());
       onClose();
     } catch {
-      setError('Authentication failed. Please try again.');
+      setError("Authentication failed. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -39,7 +39,11 @@ export function LoginModal({ onClose }: LoginModalProps) {
   return (
     <div className="login-modal-overlay" onClick={onClose}>
       <div className="login-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="login-close-button" onClick={onClose} aria-label="Close">
+        <button
+          className="login-close-button"
+          onClick={onClose}
+          aria-label="Close"
+        >
           <X size={20} />
         </button>
 
@@ -65,11 +69,7 @@ export function LoginModal({ onClose }: LoginModalProps) {
             />
           </div>
 
-          {error && (
-            <div className="login-error">
-              {error}
-            </div>
-          )}
+          {error && <div className="login-error">{error}</div>}
 
           <button
             type="submit"
@@ -90,8 +90,8 @@ export function LoginModal({ onClose }: LoginModalProps) {
           </button>
 
           <p className="login-hint">
-            Your passkey is stored securely on your device.
-            No passwords are ever transmitted.
+            Your passkey is stored securely on your device. No passwords are
+            ever transmitted.
           </p>
         </form>
       </div>

@@ -4,8 +4,8 @@ export interface CellFormat {
   underline?: boolean;
   textColor?: string;
   backgroundColor?: string;
-  horizontalAlign?: 'left' | 'center' | 'right';
-  verticalAlign?: 'top' | 'middle' | 'bottom';
+  horizontalAlign?: "left" | "center" | "right";
+  verticalAlign?: "top" | "middle" | "bottom";
   fontSize?: number;
   fontFamily?: string;
   numberFormat?: string;
@@ -54,19 +54,20 @@ export function generateUUID(): string {
 export const DEFAULT_COLUMN_WIDTH = 100;
 export const DEFAULT_ROW_HEIGHT = 24;
 export const DEFAULT_FONT_SIZE = 13;
-export const DEFAULT_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+export const DEFAULT_FONT_FAMILY =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
 export function cellKey(row: number, col: number): string {
   return `${row},${col}`;
 }
 
 export function parseCellKey(key: string): CellAddress {
-  const [row, col] = key.split(',').map(Number);
+  const [row, col] = key.split(",").map(Number);
   return { row, col };
 }
 
 export function colToLetter(col: number): string {
-  let result = '';
+  let result = "";
   let n = col;
   while (n >= 0) {
     result = String.fromCharCode(65 + (n % 26)) + result;
@@ -98,16 +99,16 @@ export function parseCellAddress(address: string): CellAddress | null {
 
 // Colors for cell references in formulas (Google Sheets style)
 export const REFERENCE_COLORS = [
-  '#4285f4', // blue
-  '#ea4335', // red
-  '#fbbc04', // yellow
-  '#34a853', // green
-  '#ff6d01', // orange
-  '#46bdc6', // teal
-  '#7baaf7', // light blue
-  '#f07b72', // light red
-  '#fcd04f', // light yellow
-  '#81c995', // light green
+  "#4285f4", // blue
+  "#ea4335", // red
+  "#fbbc04", // yellow
+  "#34a853", // green
+  "#ff6d01", // orange
+  "#46bdc6", // teal
+  "#7baaf7", // light blue
+  "#f07b72", // light red
+  "#fcd04f", // light yellow
+  "#81c995", // light green
 ];
 
 export interface FormulaReference {
@@ -120,7 +121,7 @@ export interface FormulaReference {
 
 // Parse cell references from a formula string
 export function parseFormulaReferences(formula: string): FormulaReference[] {
-  if (!formula.startsWith('=')) return [];
+  if (!formula.startsWith("=")) return [];
 
   const refs: FormulaReference[] = [];
   // Match cell references like A1, B2, AA10, or ranges like A1:B5
@@ -146,8 +147,14 @@ export function parseFormulaReferences(formula: string): FormulaReference[] {
       end: match.index + match[0].length,
       color: REFERENCE_COLORS[colorIndex % REFERENCE_COLORS.length],
       range: {
-        start: { row: Math.min(startRow, endRow), col: Math.min(startCol, endCol) },
-        end: { row: Math.max(startRow, endRow), col: Math.max(startCol, endCol) },
+        start: {
+          row: Math.min(startRow, endRow),
+          col: Math.min(startCol, endCol),
+        },
+        end: {
+          row: Math.max(startRow, endRow),
+          col: Math.max(startCol, endCol),
+        },
       },
     });
     colorIndex++;

@@ -1,8 +1,12 @@
 import type { ServerWebSocket } from "bun";
 
 // Pre-load WASM files into memory
-const ironCalcWasmBuffer = await Bun.file("./node_modules/@ironcalc/wasm/wasm_bg.wasm").arrayBuffer();
-const sqlJsWasmBuffer = await Bun.file("./node_modules/sql.js/dist/sql-wasm.wasm").arrayBuffer();
+const ironCalcWasmBuffer = await Bun.file(
+  "./node_modules/@ironcalc/wasm/wasm_bg.wasm",
+).arrayBuffer();
+const sqlJsWasmBuffer = await Bun.file(
+  "./node_modules/sql.js/dist/sql-wasm.wasm",
+).arrayBuffer();
 
 // WebSocket connection management
 interface WSData {
@@ -12,7 +16,11 @@ interface WSData {
 
 const boardConnections = new Map<string, Set<ServerWebSocket<WSData>>>();
 
-function broadcastToBoard(boardId: string, message: any, excludeWs?: ServerWebSocket<WSData>) {
+function broadcastToBoard(
+  boardId: string,
+  message: any,
+  excludeWs?: ServerWebSocket<WSData>,
+) {
   const connections = boardConnections.get(boardId);
   if (!connections) return;
 
@@ -43,12 +51,14 @@ const server = Bun.serve<WSData>({
     "/boards/*": index,
     "/terms": index,
 
-    "/wasm_bg.wasm": () => new Response(ironCalcWasmBuffer, {
-      headers: { "Content-Type": "application/wasm" }
-    }),
-    "/sql-wasm.wasm": () => new Response(sqlJsWasmBuffer, {
-      headers: { "Content-Type": "application/wasm" }
-    }),
+    "/wasm_bg.wasm": () =>
+      new Response(ironCalcWasmBuffer, {
+        headers: { "Content-Type": "application/wasm" },
+      }),
+    "/sql-wasm.wasm": () =>
+      new Response(sqlJsWasmBuffer, {
+        headers: { "Content-Type": "application/wasm" },
+      }),
 
     "/api/hello": {
       GET: () => Response.json({ message: "Hello, world!", method: "GET" }),
@@ -61,18 +71,20 @@ const server = Bun.serve<WSData>({
     const url = new URL(req.url);
 
     // WebSocket upgrade
-    if (url.pathname === '/ws/boards') {
-      const boardId = url.searchParams.get('boardId') || 'board-1';
-      const userId = url.searchParams.get('userId') || `user-${Math.random().toString(36).substr(2, 9)}`;
+    if (url.pathname === "/ws/boards") {
+      const boardId = url.searchParams.get("boardId") || "board-1";
+      const userId =
+        url.searchParams.get("userId") ||
+        `user-${Math.random().toString(36).substr(2, 9)}`;
 
       const upgraded = server.upgrade(req, {
-        data: { boardId, userId }
+        data: { boardId, userId },
       });
 
       if (upgraded) {
         return undefined;
       }
-      return new Response('WebSocket upgrade failed', { status: 400 });
+      return new Response("WebSocket upgrade failed", { status: 400 });
     }
 
     // Let routes handle everything else
@@ -90,17 +102,23 @@ const server = Bun.serve<WSData>({
 
       console.log(`User ${userId} connected to board ${boardId}`);
 
-      broadcastToBoard(boardId, {
-        type: 'user:joined',
-        userId
-      }, ws);
+      broadcastToBoard(
+        boardId,
+        {
+          type: "user:joined",
+          userId,
+        },
+        ws,
+      );
 
       const connections = boardConnections.get(boardId)!;
-      const userIds = Array.from(connections).map(c => c.data.userId);
-      ws.send(JSON.stringify({
-        type: 'users:list',
-        userIds
-      }));
+      const userIds = Array.from(connections).map((c) => c.data.userId);
+      ws.send(
+        JSON.stringify({
+          type: "users:list",
+          userIds,
+        }),
+      );
     },
     message(ws, message) {
       const { boardId, userId } = ws.data;
@@ -109,28 +127,40 @@ const server = Bun.serve<WSData>({
       try {
         data = JSON.parse(message.toString());
       } catch (e) {
-        console.error('Invalid WebSocket message:', e);
+        console.error("Invalid WebSocket message:", e);
         return;
       }
 
-      if (data.type === 'cursor:move') {
-        broadcastToBoard(boardId, {
-          type: 'cursor:move',
-          userId,
-          x: data.x,
-          y: data.y
-        }, ws);
+      if (data.type === "cursor:move") {
+        broadcastToBoard(
+          boardId,
+          {
+            type: "cursor:move",
+            userId,
+            x: data.x,
+            y: data.y,
+          },
+          ws,
+        );
       }
 
-      if (data.type === 'selection:update') {
-        broadcastToBoard(boardId, {
-          type: 'selection:update',
-          userId,
-          selectedIds: data.selectedIds
-        }, ws);
+      if (data.type === "selection:update") {
+        broadcastToBoard(
+          boardId,
+          {
+            type: "selection:update",
+            userId,
+            selectedIds: data.selectedIds,
+          },
+          ws,
+        );
       }
 
-      if (data.type === 'element:created' || data.type === 'element:updated' || data.type === 'element:deleted') {
+      if (
+        data.type === "element:created" ||
+        data.type === "element:updated" ||
+        data.type === "element:deleted"
+      ) {
         broadcastToBoard(boardId, data, ws);
       }
     },
@@ -148,10 +178,10 @@ const server = Bun.serve<WSData>({
       console.log(`User ${userId} disconnected from board ${boardId}`);
 
       broadcastToBoard(boardId, {
-        type: 'user:left',
-        userId
+        type: "user:left",
+        userId,
       });
-    }
+    },
   },
 
   development: process.env.NODE_ENV !== "production" && {

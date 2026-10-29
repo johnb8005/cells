@@ -1,10 +1,10 @@
-import { CloudFile, CloudProvider } from './types';
+import { CloudFile, CloudProvider } from "./types";
 
 type CloudListener = () => void;
 
 class CloudStore {
   private files: CloudFile[] = [];
-  private selectedProvider: CloudProvider = 'infomaniak';
+  private selectedProvider: CloudProvider = "infomaniak";
   private listeners: Set<CloudListener> = new Set();
 
   constructor() {
@@ -12,7 +12,7 @@ class CloudStore {
   }
 
   private loadFromStorage(): void {
-    const saved = localStorage.getItem('eurosheets-cloud-files');
+    const saved = localStorage.getItem("eurosheets-cloud-files");
     if (saved) {
       try {
         this.files = JSON.parse(saved);
@@ -21,15 +21,15 @@ class CloudStore {
       }
     }
 
-    const provider = localStorage.getItem('eurosheets-cloud-provider');
+    const provider = localStorage.getItem("eurosheets-cloud-provider");
     if (provider) {
       this.selectedProvider = provider as CloudProvider;
     }
   }
 
   private saveToStorage(): void {
-    localStorage.setItem('eurosheets-cloud-files', JSON.stringify(this.files));
-    localStorage.setItem('eurosheets-cloud-provider', this.selectedProvider);
+    localStorage.setItem("eurosheets-cloud-files", JSON.stringify(this.files));
+    localStorage.setItem("eurosheets-cloud-provider", this.selectedProvider);
   }
 
   getFiles(): CloudFile[] {
@@ -37,7 +37,7 @@ class CloudStore {
   }
 
   getFile(id: string): CloudFile | undefined {
-    return this.files.find(f => f.id === id);
+    return this.files.find((f) => f.id === id);
   }
 
   getProvider(): CloudProvider {
@@ -52,7 +52,7 @@ class CloudStore {
 
   // Save a workbook to cloud (mocked - just stores metadata)
   saveFile(workbookId: string, name: string): CloudFile {
-    const existing = this.files.find(f => f.id === workbookId);
+    const existing = this.files.find((f) => f.id === workbookId);
 
     if (existing) {
       existing.name = name;
@@ -71,17 +71,17 @@ class CloudStore {
 
     this.saveToStorage();
     this.notifyListeners();
-    return this.files.find(f => f.id === workbookId)!;
+    return this.files.find((f) => f.id === workbookId)!;
   }
 
   deleteFile(id: string): void {
-    this.files = this.files.filter(f => f.id !== id);
+    this.files = this.files.filter((f) => f.id !== id);
     this.saveToStorage();
     this.notifyListeners();
   }
 
   renameFile(id: string, name: string): void {
-    const file = this.files.find(f => f.id === id);
+    const file = this.files.find((f) => f.id === id);
     if (file) {
       file.name = name;
       file.updatedAt = new Date().toISOString();
@@ -91,7 +91,7 @@ class CloudStore {
   }
 
   toggleShare(id: string): CloudFile | undefined {
-    const file = this.files.find(f => f.id === id);
+    const file = this.files.find((f) => f.id === id);
     if (file) {
       if (file.isPublic) {
         // Turn off sharing
@@ -116,11 +116,11 @@ class CloudStore {
   }
 
   getFileByShareToken(token: string): CloudFile | undefined {
-    return this.files.find(f => f.shareToken === token && f.isPublic);
+    return this.files.find((f) => f.shareToken === token && f.isPublic);
   }
 
   private generateShareToken(): string {
-    return crypto.randomUUID().replace(/-/g, '').substring(0, 16);
+    return crypto.randomUUID().replace(/-/g, "").substring(0, 16);
   }
 
   subscribe(listener: CloudListener): () => void {
@@ -129,7 +129,7 @@ class CloudStore {
   }
 
   private notifyListeners(): void {
-    this.listeners.forEach(listener => listener());
+    this.listeners.forEach((listener) => listener());
   }
 
   // Clear all files (for logout)

@@ -34,7 +34,7 @@
   font-weight: 600;
   font-size: 13px;
   color: var(--accent-primary);
-  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+  font-family: "SF Mono", Monaco, "Consolas", monospace;
 }
 
 .autocomplete-description {
@@ -70,7 +70,7 @@
   font-weight: 700;
   font-size: 14px;
   color: var(--accent-primary);
-  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+  font-family: "SF Mono", Monaco, "Consolas", monospace;
 }
 
 .parameter-hint-category {
@@ -82,7 +82,7 @@
 }
 
 .parameter-hint-syntax {
-  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+  font-family: "SF Mono", Monaco, "Consolas", monospace;
   font-size: 12px;
   color: var(--text-primary);
   margin-bottom: 8px;
@@ -123,7 +123,7 @@
 }
 
 .parameter-hint-example code {
-  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+  font-family: "SF Mono", Monaco, "Consolas", monospace;
   background: var(--bg-tertiary);
   padding: 2px 4px;
   border-radius: 3px;
@@ -149,7 +149,7 @@
 .parameter-hint-shortcuts kbd {
   display: inline-block;
   padding: 1px 5px;
-  font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+  font-family: "SF Mono", Monaco, "Consolas", monospace;
   font-size: 10px;
   line-height: 1.4;
   color: var(--text-secondary);

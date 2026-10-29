@@ -7,7 +7,7 @@ export interface CloudFile {
   provider: CloudProvider;
 }
 
-export type CloudProvider = 'infomaniak' | 'aws_s3' | 'custom_s3';
+export type CloudProvider = "infomaniak" | "aws_s3" | "custom_s3";
 
 export interface CloudProviderConfig {
   id: CloudProvider;
@@ -18,21 +18,21 @@ export interface CloudProviderConfig {
 
 export const CLOUD_PROVIDERS: CloudProviderConfig[] = [
   {
-    id: 'infomaniak',
-    name: 'Infomaniak',
-    description: 'Swiss cloud storage',
+    id: "infomaniak",
+    name: "Infomaniak",
+    description: "Swiss cloud storage",
     available: true,
   },
   {
-    id: 'aws_s3',
-    name: 'AWS S3',
-    description: 'Amazon cloud storage',
+    id: "aws_s3",
+    name: "AWS S3",
+    description: "Amazon cloud storage",
     available: false,
   },
   {
-    id: 'custom_s3',
-    name: 'Custom S3',
-    description: 'Self-hosted S3-compatible',
+    id: "custom_s3",
+    name: "Custom S3",
+    description: "Self-hosted S3-compatible",
     available: false,
   },
 ];

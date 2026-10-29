@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { ChevronUp, FileSpreadsheet, FileText, Layout } from 'lucide-react';
-import { BASE_PATH } from '../router/Router';
-import './ProductSwitcher.css';
+import React, { useState, useRef, useEffect } from "react";
+import { ChevronUp, FileSpreadsheet, FileText, Layout } from "lucide-react";
+import { BASE_PATH } from "../router/Router";
+import "./ProductSwitcher.css";
 
 interface Product {
   id: string;
@@ -11,31 +11,50 @@ interface Product {
 }
 
 const PRODUCTS: Product[] = [
-  { id: 'cells', name: 'Cells', path: `${BASE_PATH}/cells`, icon: <FileSpreadsheet size={14} /> },
-  { id: 'letters', name: 'Letters', path: `${BASE_PATH}/docs`, icon: <FileText size={14} /> },
-  { id: 'boards', name: 'Boards', path: `${BASE_PATH}/boards`, icon: <Layout size={14} /> },
+  {
+    id: "cells",
+    name: "Cells",
+    path: `${BASE_PATH}/cells`,
+    icon: <FileSpreadsheet size={14} />,
+  },
+  {
+    id: "letters",
+    name: "Letters",
+    path: `${BASE_PATH}/docs`,
+    icon: <FileText size={14} />,
+  },
+  {
+    id: "boards",
+    name: "Boards",
+    path: `${BASE_PATH}/boards`,
+    icon: <Layout size={14} />,
+  },
 ];
 
 interface ProductSwitcherProps {
-  currentProduct: 'cells' | 'letters' | 'boards';
+  currentProduct: "cells" | "letters" | "boards";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const current = PRODUCTS.find(p => p.id === currentProduct)!;
+  const current = PRODUCTS.find((p) => p.id === currentProduct)!;
 
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
         setShowDropdown(false);
       }
     };
     if (showDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
+      document.addEventListener("mousedown", handleClickOutside);
+      return () =>
+        document.removeEventListener("mousedown", handleClickOutside);
     }
   }, [showDropdown]);
 
@@ -54,14 +73,17 @@ export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {
       >
         {current.icon}
         <span>{current.name}</span>
-        <ChevronUp size={12} className={`chevron ${showDropdown ? 'open' : ''}`} />
+        <ChevronUp
+          size={12}
+          className={`chevron ${showDropdown ? "open" : ""}`}
+        />
       </button>
       {showDropdown && (
         <div className="product-switcher-dropdown">
           {PRODUCTS.map((product) => (
             <button
               key={product.id}
-              className={`product-switcher-item ${product.id === currentProduct ? 'active' : ''}`}
+              className={`product-switcher-item ${product.id === currentProduct ? "active" : ""}`}
               onClick={() => handleSwitch(product)}
             >
               {product.icon}

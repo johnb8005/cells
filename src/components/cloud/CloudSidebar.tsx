@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { authStore, User } from '../../auth/authStore';
-import { cloudStore } from '../../cloud/cloudStore';
-import { CloudFile } from '../../cloud/types';
-import { ProviderSelect } from './ProviderSelect';
-import { FileListItem } from './FileListItem';
+import React, { useState, useEffect } from "react";
+import { authStore, User } from "../../auth/authStore";
+import { cloudStore } from "../../cloud/cloudStore";
+import { CloudFile } from "../../cloud/types";
+import { ProviderSelect } from "./ProviderSelect";
+import { FileListItem } from "./FileListItem";
 import {
   Cloud,
   X,
@@ -11,8 +11,8 @@ import {
   Upload,
   FolderOpen,
   User as UserIcon,
-} from 'lucide-react';
-import './CloudSidebar.css';
+} from "lucide-react";
+import "./CloudSidebar.css";
 
 interface CloudSidebarProps {
   isOpen: boolean;
@@ -54,8 +54,11 @@ export function CloudSidebar({
 
     setIsSaving(true);
     // Simulate upload delay
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    cloudStore.saveFile(currentWorkbookId, currentWorkbookName || 'Untitled Spreadsheet');
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    cloudStore.saveFile(
+      currentWorkbookId,
+      currentWorkbookName || "Untitled Spreadsheet",
+    );
     setIsSaving(false);
   };
 
@@ -103,7 +106,11 @@ export function CloudSidebar({
               <span className="cloud-user-name">{user.username}</span>
               <span className="cloud-user-status">Signed in</span>
             </div>
-            <button className="cloud-logout-btn" onClick={handleLogout} title="Sign out">
+            <button
+              className="cloud-logout-btn"
+              onClick={handleLogout}
+              title="Sign out"
+            >
               <LogOut size={18} />
             </button>
           </div>
@@ -150,7 +157,7 @@ export function CloudSidebar({
               </div>
             ) : (
               <div className="cloud-file-list">
-                {files.map(file => (
+                {files.map((file) => (
                   <FileListItem
                     key={file.id}
                     file={file}
@@ -171,7 +178,9 @@ export function CloudSidebar({
             <Cloud size={48} />
           </div>
           <h3>Sign in to sync</h3>
-          <p>Save your spreadsheets to the cloud and access them from anywhere.</p>
+          <p>
+            Save your spreadsheets to the cloud and access them from anywhere.
+          </p>
           <button className="cloud-login-btn" onClick={onShowLogin}>
             Sign in with Passkey
           </button>

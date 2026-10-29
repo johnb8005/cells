@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
   HardDrive,
   Folder,
@@ -7,10 +7,10 @@ import {
   Trash2,
   ChevronRight,
   ChevronDown,
-} from 'lucide-react';
-import { drawersStore } from './drawersStore';
-import { DriveFile } from './types';
-import './DrawersSidebar.css';
+} from "lucide-react";
+import { drawersStore } from "./drawersStore";
+import { DriveFile } from "./types";
+import "./DrawersSidebar.css";
 
 interface FolderTreeItemProps {
   folder: DriveFile;
@@ -19,15 +19,20 @@ interface FolderTreeItemProps {
   onSelect: (folderId: string | null) => void;
 }
 
-function FolderTreeItem({ folder, level, currentFolderId, onSelect }: FolderTreeItemProps) {
+function FolderTreeItem({
+  folder,
+  level,
+  currentFolderId,
+  onSelect,
+}: FolderTreeItemProps) {
   const [expanded, setExpanded] = useState(false);
   const [childFolders, setChildFolders] = useState<DriveFile[]>([]);
 
   useEffect(() => {
     const updateChildren = () => {
-      const children = drawersStore.getAllFiles().filter(
-        f => f.type === 'folder' && f.parentId === folder.id
-      );
+      const children = drawersStore
+        .getAllFiles()
+        .filter((f) => f.type === "folder" && f.parentId === folder.id);
       setChildFolders(children);
     };
 
@@ -41,7 +46,7 @@ function FolderTreeItem({ folder, level, currentFolderId, onSelect }: FolderTree
   return (
     <div className="folder-tree-item">
       <button
-        className={`folder-tree-btn ${isActive ? 'active' : ''}`}
+        className={`folder-tree-btn ${isActive ? "active" : ""}`}
         style={{ paddingLeft: `${12 + level * 16}px` }}
         onClick={() => onSelect(folder.id)}
       >
@@ -63,7 +68,7 @@ function FolderTreeItem({ folder, level, currentFolderId, onSelect }: FolderTree
       </button>
       {expanded && hasChildren && (
         <div className="folder-tree-children">
-          {childFolders.map(child => (
+          {childFolders.map((child) => (
             <FolderTreeItem
               key={child.id}
               folder={child}
@@ -87,7 +92,9 @@ export function DrawersSidebar() {
     const updateState = () => {
       setCurrentFolderId(drawersStore.getCurrentFolderId());
       setRootFolders(
-        drawersStore.getAllFiles().filter(f => f.type === 'folder' && f.parentId === null)
+        drawersStore
+          .getAllFiles()
+          .filter((f) => f.type === "folder" && f.parentId === null),
       );
       setStats(drawersStore.getStorageStats());
     };
@@ -101,18 +108,18 @@ export function DrawersSidebar() {
   };
 
   const formatSize = (bytes: number): string => {
-    if (bytes === 0) return '0 B';
+    if (bytes === 0) return "0 B";
     const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const sizes = ["B", "KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
   };
 
   return (
     <div className="drawers-sidebar">
       <div className="sidebar-nav">
         <button
-          className={`sidebar-nav-btn ${currentFolderId === null ? 'active' : ''}`}
+          className={`sidebar-nav-btn ${currentFolderId === null ? "active" : ""}`}
           onClick={() => handleSelect(null)}
         >
           <HardDrive size={18} />
@@ -122,7 +129,7 @@ export function DrawersSidebar() {
         <div className="sidebar-section">
           <div className="sidebar-section-title">Folders</div>
           <div className="folder-tree">
-            {rootFolders.map(folder => (
+            {rootFolders.map((folder) => (
               <FolderTreeItem
                 key={folder.id}
                 folder={folder}
@@ -138,9 +145,7 @@ export function DrawersSidebar() {
       <div className="sidebar-footer">
         <div className="storage-info">
           <div className="storage-label">Storage</div>
-          <div className="storage-stats">
-            {formatSize(stats.used)} used
-          </div>
+          <div className="storage-stats">{formatSize(stats.used)} used</div>
           <div className="storage-counts">
             {stats.fileCount} files, {stats.folderCount} folders
           </div>

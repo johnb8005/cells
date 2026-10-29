@@ -1,6 +1,6 @@
-import React from 'react';
-import { Layout, Users, Layers, ZoomIn } from 'lucide-react';
-import { ProductSwitcher } from '../components/ProductSwitcher';
+import React from "react";
+import { Layout, Users, Layers, ZoomIn } from "lucide-react";
+import { ProductSwitcher } from "../components/ProductSwitcher";
 
 interface BoardsStatusBarProps {
   zoom: number;
@@ -12,46 +12,47 @@ interface BoardsStatusBarProps {
 
 const styles = {
   statusBar: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '4px 12px',
-    background: 'var(--toolbar-bg)',
-    borderTop: '1px solid var(--toolbar-border)',
-    fontSize: '11px',
-    color: 'var(--text-secondary)',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "4px 12px",
+    background: "var(--toolbar-bg)",
+    borderTop: "1px solid var(--toolbar-border)",
+    fontSize: "11px",
+    color: "var(--text-secondary)",
+    fontFamily:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     flexShrink: 0,
-    minHeight: '28px',
+    minHeight: "28px",
   } as React.CSSProperties,
   left: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '16px',
+    display: "flex",
+    alignItems: "center",
+    gap: "16px",
   } as React.CSSProperties,
   right: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '16px',
+    display: "flex",
+    alignItems: "center",
+    gap: "16px",
   } as React.CSSProperties,
   item: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '4px',
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
   } as React.CSSProperties,
   separator: {
-    color: 'var(--border-primary)',
+    color: "var(--border-primary)",
   } as React.CSSProperties,
   boardName: {
     fontWeight: 500,
-    color: 'var(--text-primary)',
+    color: "var(--text-primary)",
   } as React.CSSProperties,
   online: {
-    color: 'var(--success)',
+    color: "var(--success)",
   } as React.CSSProperties,
   icon: {
-    width: '12px',
-    height: '12px',
+    width: "12px",
+    height: "12px",
     flexShrink: 0,
   } as React.CSSProperties,
 };
@@ -74,7 +75,7 @@ export function BoardsStatusBar({
         <div style={styles.item}>
           <Layers style={styles.icon} />
           <span>
-            {elementCount} element{elementCount !== 1 ? 's' : ''}
+            {elementCount} element{elementCount !== 1 ? "s" : ""}
             {selectedCount > 0 && ` (${selectedCount} selected)`}
           </span>
         </div>

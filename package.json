@@ -3,12 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "bun": ">=1.4.4"
+  },
   "scripts": {
     "dev": "bun --hot src/index.ts",
     "build": "bun build ./src/index.html --outdir=dist --sourcemap --target=browser --minify --define:process.env.NODE_ENV='\"production\"' --env='BUN_PUBLIC_*'",
     "start": "NODE_ENV=production bun src/index.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
   },
   "dependencies": {
     "@ironcalc/wasm": "^0.7.0",
@@ -44,7 +50,6 @@
     "@types/bun": "latest",
     "@types/html2canvas": "^1.0.0",
     "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "typescript": "^5.7.0"
+    "@types/react-dom": "^19"
   }
 }

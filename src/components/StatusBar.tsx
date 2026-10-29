@@ -1,27 +1,27 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ChevronDown } from 'lucide-react';
-import './StatusBar.css';
-import { localeStore } from '../engine/localeStore';
-import { ProductSwitcher } from './ProductSwitcher';
+import React, { useState, useEffect, useRef } from "react";
+import { ChevronDown } from "lucide-react";
+import "./StatusBar.css";
+import { localeStore } from "../engine/localeStore";
+import { ProductSwitcher } from "./ProductSwitcher";
 
 // Version is injected at build time via src/version.ts
-import { APP_VERSION } from '../version';
+import { APP_VERSION } from "../version";
 const VERSION = APP_VERSION;
 
 const AVAILABLE_LOCALES = [
-  { code: 'en-US', label: 'English (US)', region: 'US' },
-  { code: 'en-GB', label: 'English (UK)', region: 'GB' },
-  { code: 'de-DE', label: 'Deutsch', region: 'DE' },
-  { code: 'de-CH', label: 'Deutsch (CH)', region: 'CH' },
-  { code: 'fr-FR', label: 'Français', region: 'FR' },
-  { code: 'fr-CH', label: 'Français (CH)', region: 'CH' },
-  { code: 'es-ES', label: 'Español', region: 'ES' },
-  { code: 'it-IT', label: 'Italiano', region: 'IT' },
-  { code: 'pt-BR', label: 'Português (BR)', region: 'BR' },
-  { code: 'nl-NL', label: 'Nederlands', region: 'NL' },
-  { code: 'ja-JP', label: '日本語', region: 'JP' },
-  { code: 'zh-CN', label: '中文 (简体)', region: 'CN' },
-  { code: 'ko-KR', label: '한국어', region: 'KR' },
+  { code: "en-US", label: "English (US)", region: "US" },
+  { code: "en-GB", label: "English (UK)", region: "GB" },
+  { code: "de-DE", label: "Deutsch", region: "DE" },
+  { code: "de-CH", label: "Deutsch (CH)", region: "CH" },
+  { code: "fr-FR", label: "Français", region: "FR" },
+  { code: "fr-CH", label: "Français (CH)", region: "CH" },
+  { code: "es-ES", label: "Español", region: "ES" },
+  { code: "it-IT", label: "Italiano", region: "IT" },
+  { code: "pt-BR", label: "Português (BR)", region: "BR" },
+  { code: "nl-NL", label: "Nederlands", region: "NL" },
+  { code: "ja-JP", label: "日本語", region: "JP" },
+  { code: "zh-CN", label: "中文 (简体)", region: "CN" },
+  { code: "ko-KR", label: "한국어", region: "KR" },
 ];
 
 export function StatusBar() {
@@ -39,13 +39,17 @@ export function StatusBar() {
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
         setShowDropdown(false);
       }
     };
     if (showDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
+      document.addEventListener("mousedown", handleClickOutside);
+      return () =>
+        document.removeEventListener("mousedown", handleClickOutside);
     }
   }, [showDropdown]);
 
@@ -57,8 +61,8 @@ export function StatusBar() {
   // Get display name for current locale
   const getRegionName = (localeCode: string) => {
     try {
-      const region = new Intl.DisplayNames([localeCode], { type: 'region' });
-      const regionCode = localeCode.split('-')[1] || 'US';
+      const region = new Intl.DisplayNames([localeCode], { type: "region" });
+      const regionCode = localeCode.split("-")[1] || "US";
       return region.of(regionCode) || regionCode;
     } catch {
       return localeCode;
@@ -68,15 +72,27 @@ export function StatusBar() {
   // Get currency symbol for a locale
   const getCurrencySymbol = (localeCode: string) => {
     const currencies: Record<string, string> = {
-      'en-US': 'USD', 'en-GB': 'GBP', 'de-DE': 'EUR', 'de-CH': 'CHF',
-      'fr-FR': 'EUR', 'fr-CH': 'CHF', 'es-ES': 'EUR', 'it-IT': 'EUR',
-      'pt-BR': 'BRL', 'nl-NL': 'EUR', 'ja-JP': 'JPY', 'zh-CN': 'CNY', 'ko-KR': 'KRW',
+      "en-US": "USD",
+      "en-GB": "GBP",
+      "de-DE": "EUR",
+      "de-CH": "CHF",
+      "fr-FR": "EUR",
+      "fr-CH": "CHF",
+      "es-ES": "EUR",
+      "it-IT": "EUR",
+      "pt-BR": "BRL",
+      "nl-NL": "EUR",
+      "ja-JP": "JPY",
+      "zh-CN": "CNY",
+      "ko-KR": "KRW",
     };
-    const currency = currencies[localeCode] || 'USD';
+    const currency = currencies[localeCode] || "USD";
     try {
-      return new Intl.NumberFormat(localeCode, { style: 'currency', currency })
-        .formatToParts(0)
-        .find(p => p.type === 'currency')?.value || currency;
+      return (
+        new Intl.NumberFormat(localeCode, { style: "currency", currency })
+          .formatToParts(0)
+          .find((p) => p.type === "currency")?.value || currency
+      );
     } catch {
       return currency;
     }
@@ -100,11 +116,13 @@ export function StatusBar() {
             {AVAILABLE_LOCALES.map((locale) => (
               <button
                 key={locale.code}
-                className={`status-bar-locale-item ${selectedLocale === locale.code ? 'selected' : ''}`}
+                className={`status-bar-locale-item ${selectedLocale === locale.code ? "selected" : ""}`}
                 onClick={() => handleLocaleChange(locale.code)}
               >
                 <span className="locale-label">{locale.label}</span>
-                <span className="locale-currency">{getCurrencySymbol(locale.code)}</span>
+                <span className="locale-currency">
+                  {getCurrencySymbol(locale.code)}
+                </span>
               </button>
             ))}
           </div>

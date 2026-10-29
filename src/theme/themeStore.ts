@@ -1,23 +1,23 @@
-type Theme = 'light' | 'dark' | 'system';
+type Theme = "light" | "dark" | "system";
 
-type ThemeListener = (theme: Theme, resolvedTheme: 'light' | 'dark') => void;
+type ThemeListener = (theme: Theme, resolvedTheme: "light" | "dark") => void;
 
 class ThemeStore {
-  private theme: Theme = 'system';
+  private theme: Theme = "system";
   private listeners: Set<ThemeListener> = new Set();
   private mediaQuery: MediaQueryList | null = null;
 
   constructor() {
     // Load saved theme from localStorage
-    const saved = localStorage.getItem('theme') as Theme | null;
-    if (saved && ['light', 'dark', 'system'].includes(saved)) {
+    const saved = localStorage.getItem("theme") as Theme | null;
+    if (saved && ["light", "dark", "system"].includes(saved)) {
       this.theme = saved;
     }
 
     // Set up system theme listener
-    if (typeof window !== 'undefined') {
-      this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      this.mediaQuery.addEventListener('change', this.handleSystemThemeChange);
+    if (typeof window !== "undefined") {
+      this.mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      this.mediaQuery.addEventListener("change", this.handleSystemThemeChange);
     }
 
     // Apply theme on init
@@ -25,7 +25,7 @@ class ThemeStore {
   }
 
   private handleSystemThemeChange = () => {
-    if (this.theme === 'system') {
+    if (this.theme === "system") {
       this.applyTheme();
       this.notifyListeners();
     }
@@ -33,30 +33,30 @@ class ThemeStore {
 
   private applyTheme() {
     const resolved = this.getResolvedTheme();
-    document.documentElement.setAttribute('data-theme', resolved);
+    document.documentElement.setAttribute("data-theme", resolved);
   }
 
   getTheme(): Theme {
     return this.theme;
   }
 
-  getResolvedTheme(): 'light' | 'dark' {
-    if (this.theme === 'system') {
-      return this.mediaQuery?.matches ? 'dark' : 'light';
+  getResolvedTheme(): "light" | "dark" {
+    if (this.theme === "system") {
+      return this.mediaQuery?.matches ? "dark" : "light";
     }
     return this.theme;
   }
 
   setTheme(theme: Theme) {
     this.theme = theme;
-    localStorage.setItem('theme', theme);
+    localStorage.setItem("theme", theme);
     this.applyTheme();
     this.notifyListeners();
   }
 
   toggleTheme() {
     const resolved = this.getResolvedTheme();
-    this.setTheme(resolved === 'light' ? 'dark' : 'light');
+    this.setTheme(resolved === "light" ? "dark" : "light");
   }
 
   subscribe(listener: ThemeListener): () => void {
@@ -66,7 +66,7 @@ class ThemeStore {
 
   private notifyListeners() {
     const resolved = this.getResolvedTheme();
-    this.listeners.forEach(listener => listener(this.theme, resolved));
+    this.listeners.forEach((listener) => listener(this.theme, resolved));
   }
 }
 

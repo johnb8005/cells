@@ -1,7 +1,7 @@
 // Locale store for app-wide locale settings
 
-const LOCALE_STORAGE_KEY = 'eurosheets-locale';
-const DECIMALS_STORAGE_KEY = 'eurosheets-decimals';
+const LOCALE_STORAGE_KEY = "eurosheets-locale";
+const DECIMALS_STORAGE_KEY = "eurosheets-decimals";
 
 export interface LocaleSettings {
   locale: string;
@@ -11,19 +11,19 @@ export interface LocaleSettings {
 
 // Map locale codes to default currencies
 const LOCALE_CURRENCIES: Record<string, string> = {
-  'en-US': 'USD',
-  'en-GB': 'GBP',
-  'de-DE': 'EUR',
-  'fr-FR': 'EUR',
-  'es-ES': 'EUR',
-  'it-IT': 'EUR',
-  'pt-BR': 'BRL',
-  'nl-NL': 'EUR',
-  'ja-JP': 'JPY',
-  'zh-CN': 'CNY',
-  'ko-KR': 'KRW',
-  'de-CH': 'CHF',
-  'fr-CH': 'CHF',
+  "en-US": "USD",
+  "en-GB": "GBP",
+  "de-DE": "EUR",
+  "fr-FR": "EUR",
+  "es-ES": "EUR",
+  "it-IT": "EUR",
+  "pt-BR": "BRL",
+  "nl-NL": "EUR",
+  "ja-JP": "JPY",
+  "zh-CN": "CNY",
+  "ko-KR": "KRW",
+  "de-CH": "CHF",
+  "fr-CH": "CHF",
 };
 
 type LocaleListener = () => void;
@@ -38,7 +38,7 @@ class LocaleStore {
     const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
     const savedDecimals = localStorage.getItem(DECIMALS_STORAGE_KEY);
 
-    this.locale = savedLocale || navigator.language || 'en-US';
+    this.locale = savedLocale || navigator.language || "en-US";
     this.decimals = savedDecimals ? parseInt(savedDecimals, 10) : 2;
   }
 
@@ -71,7 +71,7 @@ class LocaleStore {
   }
 
   getCurrency(): string {
-    return LOCALE_CURRENCIES[this.locale] || 'USD';
+    return LOCALE_CURRENCIES[this.locale] || "USD";
   }
 
   getSettings(): LocaleSettings {
@@ -94,7 +94,7 @@ class LocaleStore {
   // Format as currency
   formatCurrency(value: number): string {
     return new Intl.NumberFormat(this.locale, {
-      style: 'currency',
+      style: "currency",
       currency: this.getCurrency(),
     }).format(value);
   }
@@ -103,18 +103,23 @@ class LocaleStore {
   formatPercent(value: number, options?: { decimals?: number }): string {
     const decimals = options?.decimals ?? Math.min(this.decimals, 2);
     return new Intl.NumberFormat(this.locale, {
-      style: 'percent',
+      style: "percent",
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     }).format(value / 100);
   }
 
   // Format a date
-  formatDate(value: Date, style: 'short' | 'medium' | 'long' = 'medium'): string {
+  formatDate(
+    value: Date,
+    style: "short" | "medium" | "long" = "medium",
+  ): string {
     const options: Intl.DateTimeFormatOptions =
-      style === 'short' ? { dateStyle: 'short' } :
-      style === 'long' ? { dateStyle: 'long' } :
-      { dateStyle: 'medium' };
+      style === "short"
+        ? { dateStyle: "short" }
+        : style === "long"
+          ? { dateStyle: "long" }
+          : { dateStyle: "medium" };
     return new Intl.DateTimeFormat(this.locale, options).format(value);
   }
 
@@ -124,7 +129,7 @@ class LocaleStore {
   }
 
   private notify(): void {
-    this.listeners.forEach(listener => listener());
+    this.listeners.forEach((listener) => listener());
   }
 }
 

@@ -6,18 +6,18 @@ export interface DocumentTemplate {
   content: string;
 }
 
-const today = new Date().toLocaleDateString('en-GB', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
+const today = new Date().toLocaleDateString("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
 });
 
 export const documentTemplates: DocumentTemplate[] = [
   {
-    id: 'european-letter',
-    name: 'Formal Letter',
-    description: 'European-style formal letter',
-    icon: '✉️',
+    id: "european-letter",
+    name: "Formal Letter",
+    description: "European-style formal letter",
+    icon: "✉️",
     content: `**Your Name**
 Your Street Address
 Your City, Postcode
@@ -54,10 +54,10 @@ Your Title/Position
 `,
   },
   {
-    id: 'meeting-notes',
-    name: 'Meeting Notes',
-    description: 'Structured meeting minutes',
-    icon: '📋',
+    id: "meeting-notes",
+    name: "Meeting Notes",
+    description: "Structured meeting minutes",
+    icon: "📋",
     content: `# Meeting Notes
 
 **Date:** ${today}
@@ -107,10 +107,10 @@ Your Title/Position
 `,
   },
   {
-    id: 'project-proposal',
-    name: 'Project Proposal',
-    description: 'Professional project proposal',
-    icon: '📊',
+    id: "project-proposal",
+    name: "Project Proposal",
+    description: "Professional project proposal",
+    icon: "📊",
     content: `# Project Proposal
 
 ## Executive Summary
@@ -177,10 +177,10 @@ Your Title/Position
 `,
   },
   {
-    id: 'resume',
-    name: 'CV / Resume',
-    description: 'Professional curriculum vitae',
-    icon: '👤',
+    id: "resume",
+    name: "CV / Resume",
+    description: "Professional curriculum vitae",
+    icon: "👤",
     content: `# Your Name
 
 **Your Professional Title**
@@ -245,10 +245,10 @@ Your Title/Position
 `,
   },
   {
-    id: 'blog-post',
-    name: 'Blog Post',
-    description: 'Article or blog post structure',
-    icon: '📝',
+    id: "blog-post",
+    name: "Blog Post",
+    description: "Article or blog post structure",
+    icon: "📝",
     content: `# Your Compelling Title Here
 
 *${today}* | *5 min read*
@@ -303,10 +303,10 @@ Your Title/Position
 `,
   },
   {
-    id: 'blank',
-    name: 'Blank Document',
-    description: 'Start from scratch',
-    icon: '📄',
+    id: "blank",
+    name: "Blank Document",
+    description: "Start from scratch",
+    icon: "📄",
     content: `# Untitled Document
 
 Start writing here...

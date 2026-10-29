@@ -1,21 +1,27 @@
-export async function exportChartAsPNG(chartElement: HTMLElement, filename: string = 'chart.png') {
-  const html2canvas = (await import('html2canvas')).default;
+export async function exportChartAsPNG(
+  chartElement: HTMLElement,
+  filename: string = "chart.png",
+) {
+  const html2canvas = (await import("html2canvas")).default;
 
-  const tempContainer = document.createElement('div');
-  tempContainer.style.position = 'fixed';
-  tempContainer.style.left = '-9999px';
-  tempContainer.style.top = '0';
-  tempContainer.style.backgroundColor = '#ffffff';
-  tempContainer.style.padding = '20px';
+  const tempContainer = document.createElement("div");
+  tempContainer.style.position = "fixed";
+  tempContainer.style.left = "-9999px";
+  tempContainer.style.top = "0";
+  tempContainer.style.backgroundColor = "#ffffff";
+  tempContainer.style.padding = "20px";
   document.body.appendChild(tempContainer);
 
   const clonedChart = chartElement.cloneNode(true) as HTMLElement;
-  const originalElements = chartElement.querySelectorAll('*');
-  const clonedElements = clonedChart.querySelectorAll('*');
+  const originalElements = chartElement.querySelectorAll("*");
+  const clonedElements = clonedChart.querySelectorAll("*");
 
   const rootComputed = window.getComputedStyle(chartElement);
   if (rootComputed.color) clonedChart.style.color = rootComputed.color;
-  if (rootComputed.backgroundColor && rootComputed.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+  if (
+    rootComputed.backgroundColor &&
+    rootComputed.backgroundColor !== "rgba(0, 0, 0, 0)"
+  ) {
     clonedChart.style.backgroundColor = rootComputed.backgroundColor;
   }
 
@@ -26,7 +32,10 @@ export async function exportChartAsPNG(chartElement: HTMLElement, filename: stri
     const computed = window.getComputedStyle(original as HTMLElement);
 
     if (computed.color) cloned.style.color = computed.color;
-    if (computed.backgroundColor && computed.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+    if (
+      computed.backgroundColor &&
+      computed.backgroundColor !== "rgba(0, 0, 0, 0)"
+    ) {
       cloned.style.backgroundColor = computed.backgroundColor;
     }
     if (computed.borderColor) cloned.style.borderColor = computed.borderColor;
@@ -39,15 +48,15 @@ export async function exportChartAsPNG(chartElement: HTMLElement, filename: stri
     if (computed.padding) cloned.style.padding = computed.padding;
     if (computed.margin) cloned.style.margin = computed.margin;
 
-    cloned.style.backdropFilter = 'none';
-    (cloned.style as any).webkitBackdropFilter = 'none';
+    cloned.style.backdropFilter = "none";
+    (cloned.style as any).webkitBackdropFilter = "none";
   });
 
   tempContainer.appendChild(clonedChart);
 
   try {
     const canvas = await html2canvas(clonedChart, {
-      backgroundColor: '#ffffff',
+      backgroundColor: "#ffffff",
       scale: 2,
       logging: false,
     });
@@ -58,7 +67,7 @@ export async function exportChartAsPNG(chartElement: HTMLElement, filename: stri
       if (!blob) return;
 
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = url;
       link.download = filename;
       link.click();
@@ -70,24 +79,29 @@ export async function exportChartAsPNG(chartElement: HTMLElement, filename: stri
   }
 }
 
-export async function copyChartToClipboard(chartElement: HTMLElement): Promise<{ success: boolean; message: string }> {
-  const html2canvas = (await import('html2canvas')).default;
+export async function copyChartToClipboard(
+  chartElement: HTMLElement,
+): Promise<{ success: boolean; message: string }> {
+  const html2canvas = (await import("html2canvas")).default;
 
-  const tempContainer = document.createElement('div');
-  tempContainer.style.position = 'fixed';
-  tempContainer.style.left = '-9999px';
-  tempContainer.style.top = '0';
-  tempContainer.style.backgroundColor = '#ffffff';
-  tempContainer.style.padding = '20px';
+  const tempContainer = document.createElement("div");
+  tempContainer.style.position = "fixed";
+  tempContainer.style.left = "-9999px";
+  tempContainer.style.top = "0";
+  tempContainer.style.backgroundColor = "#ffffff";
+  tempContainer.style.padding = "20px";
   document.body.appendChild(tempContainer);
 
   const clonedChart = chartElement.cloneNode(true) as HTMLElement;
-  const originalElements = chartElement.querySelectorAll('*');
-  const clonedElements = clonedChart.querySelectorAll('*');
+  const originalElements = chartElement.querySelectorAll("*");
+  const clonedElements = clonedChart.querySelectorAll("*");
 
   const rootComputed = window.getComputedStyle(chartElement);
   if (rootComputed.color) clonedChart.style.color = rootComputed.color;
-  if (rootComputed.backgroundColor && rootComputed.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+  if (
+    rootComputed.backgroundColor &&
+    rootComputed.backgroundColor !== "rgba(0, 0, 0, 0)"
+  ) {
     clonedChart.style.backgroundColor = rootComputed.backgroundColor;
   }
 
@@ -98,7 +112,10 @@ export async function copyChartToClipboard(chartElement: HTMLElement): Promise<{
     const computed = window.getComputedStyle(original as HTMLElement);
 
     if (computed.color) cloned.style.color = computed.color;
-    if (computed.backgroundColor && computed.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+    if (
+      computed.backgroundColor &&
+      computed.backgroundColor !== "rgba(0, 0, 0, 0)"
+    ) {
       cloned.style.backgroundColor = computed.backgroundColor;
     }
     if (computed.borderColor) cloned.style.borderColor = computed.borderColor;
@@ -111,15 +128,15 @@ export async function copyChartToClipboard(chartElement: HTMLElement): Promise<{
     if (computed.padding) cloned.style.padding = computed.padding;
     if (computed.margin) cloned.style.margin = computed.margin;
 
-    cloned.style.backdropFilter = 'none';
-    (cloned.style as any).webkitBackdropFilter = 'none';
+    cloned.style.backdropFilter = "none";
+    (cloned.style as any).webkitBackdropFilter = "none";
   });
 
   tempContainer.appendChild(clonedChart);
 
   try {
     const canvas = await html2canvas(clonedChart, {
-      backgroundColor: '#ffffff',
+      backgroundColor: "#ffffff",
       scale: 2,
       logging: false,
     });
@@ -129,20 +146,23 @@ export async function copyChartToClipboard(chartElement: HTMLElement): Promise<{
     return new Promise<{ success: boolean; message: string }>((resolve) => {
       canvas.toBlob(async (blob) => {
         if (!blob) {
-          resolve({ success: false, message: 'Failed to create image' });
+          resolve({ success: false, message: "Failed to create image" });
           return;
         }
 
         try {
           await navigator.clipboard.write([
             new ClipboardItem({
-              'image/png': blob,
+              "image/png": blob,
             }),
           ]);
-          resolve({ success: true, message: 'Chart copied to clipboard!' });
+          resolve({ success: true, message: "Chart copied to clipboard!" });
         } catch (err) {
-          console.error('Failed to copy to clipboard:', err);
-          resolve({ success: false, message: 'Failed to copy to clipboard. Try downloading instead.' });
+          console.error("Failed to copy to clipboard:", err);
+          resolve({
+            success: false,
+            message: "Failed to copy to clipboard. Try downloading instead.",
+          });
         }
       });
     });

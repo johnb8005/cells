@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
-import { DrawersToolbar } from './DrawersToolbar';
-import { DrawersSidebar } from './DrawersSidebar';
-import { DrawersFileList } from './DrawersFileList';
-import { CloudSidebar } from '../components/cloud/CloudSidebar';
-import { LoginModal } from '../components/auth/LoginModal';
-import './DrawersApp.css';
+import React, { useState } from "react";
+import { DrawersToolbar } from "./DrawersToolbar";
+import { DrawersSidebar } from "./DrawersSidebar";
+import { DrawersFileList } from "./DrawersFileList";
+import { CloudSidebar } from "../components/cloud/CloudSidebar";
+import { LoginModal } from "../components/auth/LoginModal";
+import "./DrawersApp.css";
 
 export function DrawersApp() {
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);

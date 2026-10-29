@@ -1,35 +1,43 @@
-import { DriveFile, ViewMode, SortBy, SortOrder, BreadcrumbItem } from './types';
+import {
+  DriveFile,
+  ViewMode,
+  SortBy,
+  SortOrder,
+  BreadcrumbItem,
+} from "./types";
 
 type DrawersListener = () => void;
 
-const STORAGE_KEY = 'drawers-files';
+const STORAGE_KEY = "drawers-files";
 
 function generateId(): string {
-  return 'file_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+  return (
+    "file_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 9)
+  );
 }
 
 // Default folders to show on first run
 const DEFAULT_FILES: DriveFile[] = [
   {
-    id: 'folder_documents',
-    name: 'Documents',
-    type: 'folder',
+    id: "folder_documents",
+    name: "Documents",
+    type: "folder",
     parentId: null,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   },
   {
-    id: 'folder_spreadsheets',
-    name: 'Spreadsheets',
-    type: 'folder',
+    id: "folder_spreadsheets",
+    name: "Spreadsheets",
+    type: "folder",
     parentId: null,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   },
   {
-    id: 'folder_images',
-    name: 'Images',
-    type: 'folder',
+    id: "folder_images",
+    name: "Images",
+    type: "folder",
     parentId: null,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -40,10 +48,10 @@ class DrawersStore {
   private files: DriveFile[] = [];
   private currentFolderId: string | null = null;
   private selectedFiles: Set<string> = new Set();
-  private viewMode: ViewMode = 'grid';
-  private sortBy: SortBy = 'name';
-  private sortOrder: SortOrder = 'asc';
-  private searchQuery: string = '';
+  private viewMode: ViewMode = "grid";
+  private sortBy: SortBy = "name";
+  private sortOrder: SortOrder = "asc";
+  private searchQuery: string = "";
   private listeners: Set<DrawersListener> = new Set();
 
   constructor() {
@@ -60,7 +68,7 @@ class DrawersStore {
         this.saveToStorage();
       }
     } catch (e) {
-      console.error('Failed to load files from storage:', e);
+      console.error("Failed to load files from storage:", e);
       this.files = [...DEFAULT_FILES];
     }
   }
@@ -69,7 +77,7 @@ class DrawersStore {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.files));
     } catch (e) {
-      console.error('Failed to save files to storage:', e);
+      console.error("Failed to save files to storage:", e);
     }
   }
 
@@ -83,37 +91,37 @@ class DrawersStore {
   }
 
   getFilesInCurrentFolder(): DriveFile[] {
-    let files = this.files.filter(f => f.parentId === this.currentFolderId);
+    let files = this.files.filter((f) => f.parentId === this.currentFolderId);
 
     // Apply search filter
     if (this.searchQuery) {
       const query = this.searchQuery.toLowerCase();
-      files = files.filter(f => f.name.toLowerCase().includes(query));
+      files = files.filter((f) => f.name.toLowerCase().includes(query));
     }
 
     // Sort files (folders first, then by sortBy)
     files.sort((a, b) => {
       // Folders always come first
-      if (a.type === 'folder' && b.type !== 'folder') return -1;
-      if (a.type !== 'folder' && b.type === 'folder') return 1;
+      if (a.type === "folder" && b.type !== "folder") return -1;
+      if (a.type !== "folder" && b.type === "folder") return 1;
 
       let comparison = 0;
       switch (this.sortBy) {
-        case 'name':
+        case "name":
           comparison = a.name.localeCompare(b.name);
           break;
-        case 'date':
+        case "date":
           comparison = a.updatedAt - b.updatedAt;
           break;
-        case 'size':
+        case "size":
           comparison = (a.size || 0) - (b.size || 0);
           break;
-        case 'type':
-          comparison = (a.mimeType || '').localeCompare(b.mimeType || '');
+        case "type":
+          comparison = (a.mimeType || "").localeCompare(b.mimeType || "");
           break;
       }
 
-      return this.sortOrder === 'asc' ? comparison : -comparison;
+      return this.sortOrder === "asc" ? comparison : -comparison;
     });
 
     return files;
@@ -140,22 +148,22 @@ class DrawersStore {
   }
 
   getFile(id: string): DriveFile | undefined {
-    return this.files.find(f => f.id === id);
+    return this.files.find((f) => f.id === id);
   }
 
   getCurrentFolder(): DriveFile | null {
     if (!this.currentFolderId) return null;
-    return this.files.find(f => f.id === this.currentFolderId) || null;
+    return this.files.find((f) => f.id === this.currentFolderId) || null;
   }
 
   getBreadcrumbs(): BreadcrumbItem[] {
-    const breadcrumbs: BreadcrumbItem[] = [{ id: null, name: 'My Drawers' }];
+    const breadcrumbs: BreadcrumbItem[] = [{ id: null, name: "My Drawers" }];
 
     let currentId = this.currentFolderId;
     const path: BreadcrumbItem[] = [];
 
     while (currentId) {
-      const folder = this.files.find(f => f.id === currentId);
+      const folder = this.files.find((f) => f.id === currentId);
       if (folder) {
         path.unshift({ id: folder.id, name: folder.name });
         currentId = folder.parentId;
@@ -211,7 +219,7 @@ class DrawersStore {
 
   selectAll(): void {
     const files = this.getFilesInCurrentFolder();
-    this.selectedFiles = new Set(files.map(f => f.id));
+    this.selectedFiles = new Set(files.map((f) => f.id));
     this.notify();
   }
 
@@ -225,7 +233,7 @@ class DrawersStore {
     const folder: DriveFile = {
       id: generateId(),
       name,
-      type: 'folder',
+      type: "folder",
       parentId: this.currentFolderId,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -237,11 +245,16 @@ class DrawersStore {
     return folder;
   }
 
-  createFile(name: string, mimeType: string, content?: string, size?: number): DriveFile {
+  createFile(
+    name: string,
+    mimeType: string,
+    content?: string,
+    size?: number,
+  ): DriveFile {
     const file: DriveFile = {
       id: generateId(),
       name,
-      type: 'file',
+      type: "file",
       mimeType,
       size,
       content,
@@ -265,7 +278,7 @@ class DrawersStore {
           file.name,
           file.type,
           reader.result as string,
-          file.size
+          file.size,
         );
         resolve(driveFile);
       };
@@ -273,7 +286,7 @@ class DrawersStore {
       reader.onerror = () => reject(reader.error);
 
       // Read as data URL for images, text for others
-      if (file.type.startsWith('image/')) {
+      if (file.type.startsWith("image/")) {
         reader.readAsDataURL(file);
       } else {
         reader.readAsText(file);
@@ -282,7 +295,7 @@ class DrawersStore {
   }
 
   renameFile(fileId: string, newName: string): void {
-    const file = this.files.find(f => f.id === fileId);
+    const file = this.files.find((f) => f.id === fileId);
     if (file) {
       file.name = newName;
       file.updatedAt = Date.now();
@@ -292,7 +305,7 @@ class DrawersStore {
   }
 
   moveFile(fileId: string, newParentId: string | null): void {
-    const file = this.files.find(f => f.id === fileId);
+    const file = this.files.find((f) => f.id === fileId);
     if (file) {
       file.parentId = newParentId;
       file.updatedAt = Date.now();
@@ -303,13 +316,13 @@ class DrawersStore {
 
   deleteFile(fileId: string): void {
     // If it's a folder, delete all children recursively
-    const file = this.files.find(f => f.id === fileId);
-    if (file?.type === 'folder') {
-      const children = this.files.filter(f => f.parentId === fileId);
-      children.forEach(child => this.deleteFile(child.id));
+    const file = this.files.find((f) => f.id === fileId);
+    if (file?.type === "folder") {
+      const children = this.files.filter((f) => f.parentId === fileId);
+      children.forEach((child) => this.deleteFile(child.id));
     }
 
-    this.files = this.files.filter(f => f.id !== fileId);
+    this.files = this.files.filter((f) => f.id !== fileId);
     this.selectedFiles.delete(fileId);
     this.saveToStorage();
     this.notify();
@@ -317,11 +330,11 @@ class DrawersStore {
 
   deleteSelected(): void {
     const toDelete = Array.from(this.selectedFiles);
-    toDelete.forEach(id => this.deleteFile(id));
+    toDelete.forEach((id) => this.deleteFile(id));
   }
 
   duplicateFile(fileId: string): DriveFile | null {
-    const file = this.files.find(f => f.id === fileId);
+    const file = this.files.find((f) => f.id === fileId);
     if (!file) return null;
 
     const duplicate: DriveFile = {
@@ -344,8 +357,8 @@ class DrawersStore {
     let fileCount = 0;
     let folderCount = 0;
 
-    this.files.forEach(f => {
-      if (f.type === 'folder') {
+    this.files.forEach((f) => {
+      if (f.type === "folder") {
         folderCount++;
       } else {
         fileCount++;
@@ -363,7 +376,7 @@ class DrawersStore {
   }
 
   private notify(): void {
-    this.listeners.forEach(listener => listener());
+    this.listeners.forEach((listener) => listener());
   }
 }
 

@@ -1,19 +1,24 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import BoardsToolbar from './BoardsToolbar';
-import { BoardsSidebar } from './BoardsSidebar';
-import BoardsCanvas from './BoardsCanvas';
-import { BoardsStatusBar } from './BoardsStatusBar';
-import BoardsPropertiesPanel from './BoardsPropertiesPanel';
-import Minimap from './BoardsMinimap';
-import { CloudSidebar } from '../components/cloud/CloudSidebar';
-import { LoginModal } from '../components/auth/LoginModal';
-import { Element, Tool, Point } from './types';
-import { boardsStore } from './boardsStore';
-import { CommandHistory, createElementCommand, updateElementCommand, deleteElementCommand } from './utils/commandHistory';
-import { exportToSVG, downloadFile } from './utils/export';
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import BoardsToolbar from "./BoardsToolbar";
+import { BoardsSidebar } from "./BoardsSidebar";
+import BoardsCanvas from "./BoardsCanvas";
+import { BoardsStatusBar } from "./BoardsStatusBar";
+import BoardsPropertiesPanel from "./BoardsPropertiesPanel";
+import Minimap from "./BoardsMinimap";
+import { CloudSidebar } from "../components/cloud/CloudSidebar";
+import { LoginModal } from "../components/auth/LoginModal";
+import { Element, Tool, Point } from "./types";
+import { boardsStore } from "./boardsStore";
+import {
+  CommandHistory,
+  createElementCommand,
+  updateElementCommand,
+  deleteElementCommand,
+} from "./utils/commandHistory";
+import { exportToSVG, downloadFile } from "./utils/export";
 
 // Import global app styles
-import '../App.css';
+import "../App.css";
 
 interface BoardsAppProps {
   onNavigate?: (path: string) => void;
@@ -33,7 +38,7 @@ interface UserSelection {
 export function BoardsApp({ onNavigate }: BoardsAppProps) {
   const [elements, setElements] = useState<Element[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [tool, setTool] = useState<Tool>('select');
+  const [tool, setTool] = useState<Tool>("select");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [loading, setLoading] = useState(true);
@@ -43,21 +48,27 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
-  const [currentBoardId, setCurrentBoardId] = useState('board-1');
-  const [currentBoardName, setCurrentBoardName] = useState('My Board');
+  const [currentBoardId, setCurrentBoardId] = useState("board-1");
+  const [currentBoardName, setCurrentBoardName] = useState("My Board");
 
   // Multi-user collaboration state
-  const [userId] = useState(() => `user-${Math.random().toString(36).substr(2, 9)}`);
+  const [userId] = useState(
+    () => `user-${Math.random().toString(36).substr(2, 9)}`,
+  );
   const [connectedUsers, setConnectedUsers] = useState<string[]>([]);
-  const [userCursors, setUserCursors] = useState<Map<string, UserCursor>>(new Map());
-  const [userSelections, setUserSelections] = useState<Map<string, UserSelection>>(new Map());
+  const [userCursors, setUserCursors] = useState<Map<string, UserCursor>>(
+    new Map(),
+  );
+  const [userSelections, setUserSelections] = useState<
+    Map<string, UserSelection>
+  >(new Map());
   const wsRef = useRef<WebSocket | null>(null);
 
   const commandHistory = useRef(new CommandHistory()).current;
 
   // WebSocket connection for multi-user collaboration
   useEffect(() => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const wsUrl = `${protocol}//${window.location.host}/ws/boards?boardId=${currentBoardId}&userId=${userId}`;
 
     try {
@@ -65,7 +76,7 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log('Boards WebSocket connected');
+        console.log("Boards WebSocket connected");
       };
 
       ws.onmessage = (event) => {
@@ -73,88 +84,92 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
           const message = JSON.parse(event.data);
           handleWebSocketMessage(message);
         } catch (error) {
-          console.error('Failed to parse WebSocket message:', error);
+          console.error("Failed to parse WebSocket message:", error);
         }
       };
 
       ws.onerror = (error) => {
-        console.error('WebSocket error:', error);
+        console.error("WebSocket error:", error);
       };
 
       ws.onclose = () => {
-        console.log('WebSocket disconnected');
+        console.log("WebSocket disconnected");
       };
 
       return () => {
         ws.close();
       };
     } catch (e) {
-      console.log('WebSocket not available, running in local mode');
+      console.log("WebSocket not available, running in local mode");
     }
   }, [currentBoardId, userId]);
 
   const handleWebSocketMessage = (message: any) => {
     switch (message.type) {
-      case 'element:created':
-        setElements(prev => {
-          if (prev.some(el => el.id === message.element.id)) return prev;
+      case "element:created":
+        setElements((prev) => {
+          if (prev.some((el) => el.id === message.element.id)) return prev;
           return [...prev, message.element];
         });
         break;
 
-      case 'element:updated':
-        setElements(prev =>
-          prev.map(el => (el.id === message.id ? { ...el, ...message.updates } : el))
+      case "element:updated":
+        setElements((prev) =>
+          prev.map((el) =>
+            el.id === message.id ? { ...el, ...message.updates } : el,
+          ),
         );
         break;
 
-      case 'element:deleted':
-        setElements(prev => prev.filter(el => el.id !== message.id));
+      case "element:deleted":
+        setElements((prev) => prev.filter((el) => el.id !== message.id));
         break;
 
-      case 'user:joined':
-        setConnectedUsers(prev => [...prev, message.userId]);
+      case "user:joined":
+        setConnectedUsers((prev) => [...prev, message.userId]);
         break;
 
-      case 'user:left':
-        setConnectedUsers(prev => prev.filter(id => id !== message.userId));
-        setUserCursors(prev => {
+      case "user:left":
+        setConnectedUsers((prev) => prev.filter((id) => id !== message.userId));
+        setUserCursors((prev) => {
           const next = new Map(prev);
           next.delete(message.userId);
           return next;
         });
-        setUserSelections(prev => {
+        setUserSelections((prev) => {
           const next = new Map(prev);
           next.delete(message.userId);
           return next;
         });
         break;
 
-      case 'users:list':
-        setConnectedUsers(message.userIds.filter((id: string) => id !== userId));
+      case "users:list":
+        setConnectedUsers(
+          message.userIds.filter((id: string) => id !== userId),
+        );
         break;
 
-      case 'cursor:move':
+      case "cursor:move":
         if (message.userId !== userId) {
-          setUserCursors(prev => {
+          setUserCursors((prev) => {
             const next = new Map(prev);
             next.set(message.userId, {
               userId: message.userId,
               x: message.x,
-              y: message.y
+              y: message.y,
             });
             return next;
           });
         }
         break;
 
-      case 'selection:update':
+      case "selection:update":
         if (message.userId !== userId) {
-          setUserSelections(prev => {
+          setUserSelections((prev) => {
             const next = new Map(prev);
             next.set(message.userId, {
               userId: message.userId,
-              selectedIds: message.selectedIds
+              selectedIds: message.selectedIds,
             });
             return next;
           });
@@ -194,83 +209,101 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
   }, [currentBoardId]);
 
   // Low-level functions that directly update state and store
-  const createElementDirect = useCallback((element: Element) => {
-    boardsStore.createElement(element);
-    sendWebSocketMessage({ type: 'element:created', element });
-  }, [sendWebSocketMessage]);
+  const createElementDirect = useCallback(
+    (element: Element) => {
+      boardsStore.createElement(element);
+      sendWebSocketMessage({ type: "element:created", element });
+    },
+    [sendWebSocketMessage],
+  );
 
-  const updateElementDirect = useCallback((id: string, updates: Partial<Element>) => {
-    boardsStore.updateElement(id, updates);
-    sendWebSocketMessage({ type: 'element:updated', id, updates });
-  }, [sendWebSocketMessage]);
+  const updateElementDirect = useCallback(
+    (id: string, updates: Partial<Element>) => {
+      boardsStore.updateElement(id, updates);
+      sendWebSocketMessage({ type: "element:updated", id, updates });
+    },
+    [sendWebSocketMessage],
+  );
 
-  const deleteElementDirect = useCallback((id: string) => {
-    boardsStore.deleteElement(id);
-    sendWebSocketMessage({ type: 'element:deleted', id });
-  }, [sendWebSocketMessage]);
+  const deleteElementDirect = useCallback(
+    (id: string) => {
+      boardsStore.deleteElement(id);
+      sendWebSocketMessage({ type: "element:deleted", id });
+    },
+    [sendWebSocketMessage],
+  );
 
   // Functions with undo/redo support
-  const handleCreateElement = useCallback((element: Omit<Element, 'created_at' | 'updated_at'>) => {
-    const fullElement: Element = {
-      ...element,
-      created_at: Date.now(),
-      updated_at: Date.now(),
-    };
+  const handleCreateElement = useCallback(
+    (element: Omit<Element, "created_at" | "updated_at">) => {
+      const fullElement: Element = {
+        ...element,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      };
 
-    const command = createElementCommand(
-      fullElement,
-      createElementDirect,
-      deleteElementDirect
-    );
+      const command = createElementCommand(
+        fullElement,
+        createElementDirect,
+        deleteElementDirect,
+      );
 
-    commandHistory.execute(command);
-    setCanUndo(commandHistory.canUndo());
-    setCanRedo(commandHistory.canRedo());
-  }, [commandHistory, createElementDirect, deleteElementDirect]);
+      commandHistory.execute(command);
+      setCanUndo(commandHistory.canUndo());
+      setCanRedo(commandHistory.canRedo());
+    },
+    [commandHistory, createElementDirect, deleteElementDirect],
+  );
 
-  const handleUpdateElement = useCallback((id: string, updates: Partial<Element>) => {
-    const element = elements.find(el => el.id === id);
-    if (!element) return;
+  const handleUpdateElement = useCallback(
+    (id: string, updates: Partial<Element>) => {
+      const element = elements.find((el) => el.id === id);
+      if (!element) return;
 
-    const oldData: Partial<Element> = {};
-    Object.keys(updates).forEach(key => {
-      const k = key as keyof Element;
-      (oldData as any)[k] = element[k];
-    });
+      const oldData: Partial<Element> = {};
+      Object.keys(updates).forEach((key) => {
+        const k = key as keyof Element;
+        (oldData as any)[k] = element[k];
+      });
 
-    const command = updateElementCommand(
-      id,
-      oldData,
-      updates,
-      updateElementDirect
-    );
+      const command = updateElementCommand(
+        id,
+        oldData,
+        updates,
+        updateElementDirect,
+      );
 
-    commandHistory.execute(command);
-    setCanUndo(commandHistory.canUndo());
-    setCanRedo(commandHistory.canRedo());
-  }, [elements, commandHistory, updateElementDirect]);
+      commandHistory.execute(command);
+      setCanUndo(commandHistory.canUndo());
+      setCanRedo(commandHistory.canRedo());
+    },
+    [elements, commandHistory, updateElementDirect],
+  );
 
-  const handleDeleteElement = useCallback((id: string) => {
-    const element = elements.find(el => el.id === id);
-    if (!element) return;
+  const handleDeleteElement = useCallback(
+    (id: string) => {
+      const element = elements.find((el) => el.id === id);
+      if (!element) return;
 
-    const command = deleteElementCommand(
-      element,
-      createElementDirect,
-      deleteElementDirect
-    );
+      const command = deleteElementCommand(
+        element,
+        createElementDirect,
+        deleteElementDirect,
+      );
 
-    commandHistory.execute(command);
-    setCanUndo(commandHistory.canUndo());
-    setCanRedo(commandHistory.canRedo());
-  }, [elements, commandHistory, createElementDirect, deleteElementDirect]);
+      commandHistory.execute(command);
+      setCanUndo(commandHistory.canUndo());
+      setCanRedo(commandHistory.canRedo());
+    },
+    [elements, commandHistory, createElementDirect, deleteElementDirect],
+  );
 
   const handleZoomIn = useCallback(() => {
-    setZoom(prev => Math.min(prev * 1.2, 5));
+    setZoom((prev) => Math.min(prev * 1.2, 5));
   }, []);
 
   const handleZoomOut = useCallback(() => {
-    setZoom(prev => Math.max(prev / 1.2, 0.1));
+    setZoom((prev) => Math.max(prev / 1.2, 0.1));
   }, []);
 
   const handleResetZoom = useCallback(() => {
@@ -292,7 +325,9 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
 
   const handleCopy = useCallback(() => {
     if (selectedIds.length === 0) return;
-    const selectedElements = elements.filter(el => selectedIds.includes(el.id));
+    const selectedElements = elements.filter((el) =>
+      selectedIds.includes(el.id),
+    );
     setClipboard(selectedElements);
   }, [selectedIds, elements]);
 
@@ -300,7 +335,7 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
     if (clipboard.length === 0) return;
     const offset = 20;
     const newIds: string[] = [];
-    clipboard.forEach(el => {
+    clipboard.forEach((el) => {
       const newId = `element-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
       newIds.push(newId);
       handleCreateElement({
@@ -314,13 +349,13 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
   }, [clipboard, handleCreateElement]);
 
   const handleDeleteSelected = useCallback(() => {
-    selectedIds.forEach(id => handleDeleteElement(id));
+    selectedIds.forEach((id) => handleDeleteElement(id));
     setSelectedIds([]);
   }, [selectedIds, handleDeleteElement]);
 
   const handleBringToFront = useCallback(() => {
     if (selectedIds.length === 0) return;
-    const maxZ = Math.max(...elements.map(el => el.z_index), 0);
+    const maxZ = Math.max(...elements.map((el) => el.z_index), 0);
     selectedIds.forEach((id, index) => {
       handleUpdateElement(id, { z_index: maxZ + index + 1 });
     });
@@ -328,7 +363,7 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
 
   const handleSendToBack = useCallback(() => {
     if (selectedIds.length === 0) return;
-    const minZ = Math.min(...elements.map(el => el.z_index), 0);
+    const minZ = Math.min(...elements.map((el) => el.z_index), 0);
     selectedIds.forEach((id, index) => {
       handleUpdateElement(id, { z_index: minZ - selectedIds.length + index });
     });
@@ -337,104 +372,125 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
   const handleGroup = useCallback(() => {
     if (selectedIds.length < 2) return;
     const groupId = `group-${Date.now()}`;
-    selectedIds.forEach(id => {
+    selectedIds.forEach((id) => {
       handleUpdateElement(id, { group_id: groupId });
     });
   }, [selectedIds, handleUpdateElement]);
 
   const handleUngroup = useCallback(() => {
-    selectedIds.forEach(id => {
+    selectedIds.forEach((id) => {
       handleUpdateElement(id, { group_id: undefined });
     });
   }, [selectedIds, handleUpdateElement]);
 
   const handleExportSVG = useCallback(() => {
     const svg = exportToSVG(elements);
-    downloadFile('board.svg', svg, 'image/svg+xml');
+    downloadFile("board.svg", svg, "image/svg+xml");
   }, [elements]);
 
-  const handleCursorMove = useCallback((x: number, y: number) => {
-    sendWebSocketMessage({ type: 'cursor:move', x, y });
-  }, [sendWebSocketMessage]);
+  const handleCursorMove = useCallback(
+    (x: number, y: number) => {
+      sendWebSocketMessage({ type: "cursor:move", x, y });
+    },
+    [sendWebSocketMessage],
+  );
 
-  const handleSelectIds = useCallback((ids: string[]) => {
-    setSelectedIds(ids);
-    sendWebSocketMessage({ type: 'selection:update', selectedIds: ids });
-  }, [sendWebSocketMessage]);
+  const handleSelectIds = useCallback(
+    (ids: string[]) => {
+      setSelectedIds(ids);
+      sendWebSocketMessage({ type: "selection:update", selectedIds: ids });
+    },
+    [sendWebSocketMessage],
+  );
 
   const handleToggleSidebar = useCallback(() => {
-    setSidebarOpen(prev => !prev);
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+    setSidebarOpen((prev) => !prev);
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
   }, []);
 
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
 
-      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
       const modifier = isMac ? e.metaKey : e.ctrlKey;
 
-      if (modifier && e.key === 'z' && !e.shiftKey) {
+      if (modifier && e.key === "z" && !e.shiftKey) {
         e.preventDefault();
         handleUndo();
-      } else if (modifier && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+      } else if (modifier && (e.key === "y" || (e.key === "z" && e.shiftKey))) {
         e.preventDefault();
         handleRedo();
-      } else if (modifier && e.key === 'c') {
+      } else if (modifier && e.key === "c") {
         e.preventDefault();
         handleCopy();
-      } else if (modifier && e.key === 'v') {
+      } else if (modifier && e.key === "v") {
         e.preventDefault();
         handlePaste();
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      } else if (e.key === "Delete" || e.key === "Backspace") {
         if (selectedIds.length > 0) {
           e.preventDefault();
           handleDeleteSelected();
         }
-      } else if (e.key === 'Escape') {
+      } else if (e.key === "Escape") {
         setSelectedIds([]);
-        setTool('select');
+        setTool("select");
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleUndo, handleRedo, handleCopy, handlePaste, handleDeleteSelected, selectedIds]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    handleUndo,
+    handleRedo,
+    handleCopy,
+    handlePaste,
+    handleDeleteSelected,
+    selectedIds,
+  ]);
 
-  const selectedElements = elements.filter(el => selectedIds.includes(el.id));
+  const selectedElements = elements.filter((el) => selectedIds.includes(el.id));
 
   if (loading) {
     return (
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100%',
-        width: '100%',
-        background: '#fff',
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        color: '#6b7280',
-        fontSize: '14px',
-        gap: '12px',
-      }}>
-        <div style={{
-          width: '24px',
-          height: '24px',
-          border: '3px solid #e5e7eb',
-          borderTopColor: '#3b82f6',
-          borderRadius: '50%',
-          animation: 'spin 1s linear infinite',
-        }} />
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "100%",
+          width: "100%",
+          background: "#fff",
+          fontFamily:
+            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          color: "#6b7280",
+          fontSize: "14px",
+          gap: "12px",
+        }}
+      >
+        <div
+          style={{
+            width: "24px",
+            height: "24px",
+            border: "3px solid #e5e7eb",
+            borderTopColor: "#3b82f6",
+            borderRadius: "50%",
+            animation: "spin 1s linear infinite",
+          }}
+        />
         Loading board...
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', height: '100%', width: '100%' }}>
+    <div style={{ display: "flex", height: "100%", width: "100%" }}>
       <BoardsSidebar
         isOpen={sidebarOpen}
         currentBoardId={currentBoardId}
@@ -445,7 +501,7 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
         }}
         onClose={() => {
           setSidebarOpen(false);
-          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+          setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
         }}
         onNavigate={onNavigate}
       />
@@ -453,7 +509,7 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
         isOpen={cloudSidebarOpen}
         onClose={() => {
           setCloudSidebarOpen(false);
-          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+          setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
         }}
         currentWorkbookId={currentBoardId}
         currentWorkbookName={currentBoardName}
@@ -515,49 +571,58 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
             zoom={zoom}
             pan={pan}
             onPanChange={setPan}
-            canvasWidth={typeof window !== 'undefined' ? window.innerWidth : 1920}
-            canvasHeight={typeof window !== 'undefined' ? window.innerHeight : 1080}
+            canvasWidth={
+              typeof window !== "undefined" ? window.innerWidth : 1920
+            }
+            canvasHeight={
+              typeof window !== "undefined" ? window.innerHeight : 1080
+            }
           />
           {/* User Presence Indicator */}
           {connectedUsers.length > 0 && (
-            <div style={{
-              position: 'absolute',
-              top: '16px',
-              right: '16px',
-              zIndex: 50,
-              background: '#ffffff',
-              borderRadius: '8px',
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-              padding: '8px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-              fontSize: '13px',
-            }}>
-              <div style={{
-                width: '8px',
-                height: '8px',
-                background: '#22c55e',
-                borderRadius: '50%',
-              }} />
-              <span style={{ fontWeight: 500, color: '#374151' }}>
+            <div
+              style={{
+                position: "absolute",
+                top: "16px",
+                right: "16px",
+                zIndex: 50,
+                background: "#ffffff",
+                borderRadius: "8px",
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
+                padding: "8px 12px",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                fontFamily:
+                  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                fontSize: "13px",
+              }}
+            >
+              <div
+                style={{
+                  width: "8px",
+                  height: "8px",
+                  background: "#22c55e",
+                  borderRadius: "50%",
+                }}
+              />
+              <span style={{ fontWeight: 500, color: "#374151" }}>
                 {connectedUsers.length + 1} online
               </span>
-              <div style={{ display: 'flex', marginLeft: '4px' }}>
+              <div style={{ display: "flex", marginLeft: "4px" }}>
                 <div
                   style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'white',
-                    fontSize: '10px',
-                    fontWeight: 'bold',
-                    border: '2px solid white',
-                    backgroundColor: '#3b82f6',
+                    width: "24px",
+                    height: "24px",
+                    borderRadius: "50%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "white",
+                    fontSize: "10px",
+                    fontWeight: "bold",
+                    border: "2px solid white",
+                    backgroundColor: "#3b82f6",
                   }}
                   title={userId}
                 >
@@ -567,18 +632,18 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
                   <div
                     key={user}
                     style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'white',
-                      fontSize: '10px',
-                      fontWeight: 'bold',
-                      border: '2px solid white',
-                      marginLeft: '-8px',
-                      backgroundColor: '#f87171',
+                      width: "24px",
+                      height: "24px",
+                      borderRadius: "50%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "white",
+                      fontSize: "10px",
+                      fontWeight: "bold",
+                      border: "2px solid white",
+                      marginLeft: "-8px",
+                      backgroundColor: "#f87171",
                     }}
                     title={user}
                   >
@@ -586,20 +651,22 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
                   </div>
                 ))}
                 {connectedUsers.length > 3 && (
-                  <div style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'white',
-                    fontSize: '9px',
-                    fontWeight: 'bold',
-                    border: '2px solid white',
-                    marginLeft: '-8px',
-                    backgroundColor: '#9ca3af',
-                  }}>
+                  <div
+                    style={{
+                      width: "24px",
+                      height: "24px",
+                      borderRadius: "50%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "white",
+                      fontSize: "9px",
+                      fontWeight: "bold",
+                      border: "2px solid white",
+                      marginLeft: "-8px",
+                      backgroundColor: "#9ca3af",
+                    }}
+                  >
                     +{connectedUsers.length - 3}
                   </div>
                 )}

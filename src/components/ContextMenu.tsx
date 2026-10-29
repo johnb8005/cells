@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from "react";
 import {
   Plus,
   Minus,
@@ -9,9 +9,9 @@ import {
   Trash2,
   Copy,
   Clipboard,
-  Scissors
-} from 'lucide-react';
-import './ContextMenu.css';
+  Scissors,
+} from "lucide-react";
+import "./ContextMenu.css";
 
 export interface ContextMenuPosition {
   x: number;
@@ -62,16 +62,16 @@ export function ContextMenu({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         onClose();
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [onClose]);
 
@@ -104,21 +104,30 @@ export function ContextMenu({
     >
       {/* Clipboard actions */}
       {onCut && (
-        <button className="context-menu-item" onClick={() => handleAction(onCut)}>
+        <button
+          className="context-menu-item"
+          onClick={() => handleAction(onCut)}
+        >
           <Scissors size={16} />
           <span>Cut</span>
           <span className="shortcut">Ctrl+X</span>
         </button>
       )}
       {onCopy && (
-        <button className="context-menu-item" onClick={() => handleAction(onCopy)}>
+        <button
+          className="context-menu-item"
+          onClick={() => handleAction(onCopy)}
+        >
           <Copy size={16} />
           <span>Copy</span>
           <span className="shortcut">Ctrl+C</span>
         </button>
       )}
       {onPaste && (
-        <button className="context-menu-item" onClick={() => handleAction(onPaste)}>
+        <button
+          className="context-menu-item"
+          onClick={() => handleAction(onPaste)}
+        >
           <Clipboard size={16} />
           <span>Paste</span>
           <span className="shortcut">Ctrl+V</span>
@@ -128,15 +137,24 @@ export function ContextMenu({
       {(onCut || onCopy || onPaste) && <div className="context-menu-divider" />}
 
       {/* Row actions */}
-      <button className="context-menu-item" onClick={() => handleAction(onInsertRowAbove)}>
+      <button
+        className="context-menu-item"
+        onClick={() => handleAction(onInsertRowAbove)}
+      >
         <ArrowUp size={16} />
         <span>Insert row above</span>
       </button>
-      <button className="context-menu-item" onClick={() => handleAction(onInsertRowBelow)}>
+      <button
+        className="context-menu-item"
+        onClick={() => handleAction(onInsertRowBelow)}
+      >
         <ArrowDown size={16} />
         <span>Insert row below</span>
       </button>
-      <button className="context-menu-item danger" onClick={() => handleAction(onDeleteRow)}>
+      <button
+        className="context-menu-item danger"
+        onClick={() => handleAction(onDeleteRow)}
+      >
         <Minus size={16} />
         <span>Delete row</span>
       </button>
@@ -144,15 +162,24 @@ export function ContextMenu({
       <div className="context-menu-divider" />
 
       {/* Column actions */}
-      <button className="context-menu-item" onClick={() => handleAction(onInsertColumnLeft)}>
+      <button
+        className="context-menu-item"
+        onClick={() => handleAction(onInsertColumnLeft)}
+      >
         <ArrowLeft size={16} />
         <span>Insert column left</span>
       </button>
-      <button className="context-menu-item" onClick={() => handleAction(onInsertColumnRight)}>
+      <button
+        className="context-menu-item"
+        onClick={() => handleAction(onInsertColumnRight)}
+      >
         <ArrowRight size={16} />
         <span>Insert column right</span>
       </button>
-      <button className="context-menu-item danger" onClick={() => handleAction(onDeleteColumn)}>
+      <button
+        className="context-menu-item danger"
+        onClick={() => handleAction(onDeleteColumn)}
+      >
         <Minus size={16} />
         <span>Delete column</span>
       </button>
@@ -160,7 +187,10 @@ export function ContextMenu({
       {onClearContents && (
         <>
           <div className="context-menu-divider" />
-          <button className="context-menu-item" onClick={() => handleAction(onClearContents)}>
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onClearContents)}
+          >
             <Trash2 size={16} />
             <span>Clear contents</span>
             <span className="shortcut">Del</span>

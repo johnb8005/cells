@@ -1,7 +1,7 @@
 export interface DriveFile {
   id: string;
   name: string;
-  type: 'file' | 'folder';
+  type: "file" | "folder";
   mimeType?: string;
   size?: number;
   parentId: string | null;
@@ -12,13 +12,13 @@ export interface DriveFile {
 }
 
 export interface DriveFolder extends DriveFile {
-  type: 'folder';
+  type: "folder";
 }
 
-export type ViewMode = 'grid' | 'list';
+export type ViewMode = "grid" | "list";
 
-export type SortBy = 'name' | 'date' | 'size' | 'type';
-export type SortOrder = 'asc' | 'desc';
+export type SortBy = "name" | "date" | "size" | "type";
+export type SortOrder = "asc" | "desc";
 
 export interface BreadcrumbItem {
   id: string | null;
