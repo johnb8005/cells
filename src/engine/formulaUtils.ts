@@ -11,20 +11,33 @@ function isIdentifierChar(ch: string | undefined): boolean {
   return ch !== undefined && /[A-Za-z0-9_.$]/.test(ch);
 }
 
-/**
- * Shift relative cell references in a formula by (deltaRow, deltaCol).
- * Anchored parts ($A, $1) are left untouched. References that would move
- * off-sheet become #REF!. Quoted strings and function names (SUM(, LOG10()
- * are not modified.
- */
-export function adjustFormulaReferences(
-  formula: string,
-  deltaRow: number,
-  deltaCol: number,
-): string {
-  if (!formula.startsWith("=") || (deltaRow === 0 && deltaCol === 0))
-    return formula;
+interface CellRefParts {
+  colAnchor: string;
+  col: number;
+  rowAnchor: string;
+  row: number;
+  /** Written with a sheet name, like Data!A1 */
+  qualified: boolean;
+}
 
+function writeRef(
+  colAnchor: string,
+  col: number,
+  rowAnchor: string,
+  row: number,
+): string {
+  if (col < 0 || row < 0) return "#REF!";
+  return `${colAnchor}${colToLetter(col)}${rowAnchor}${row + 1}`;
+}
+
+/**
+ * Rewrite every cell reference in a formula with `rewrite`. Quoted strings
+ * and function names (SUM(, LOG10() are left alone.
+ */
+function mapCellReferences(
+  formula: string,
+  rewrite: (ref: CellRefParts) => string,
+): string {
   let result = "";
   let i = 0;
   while (i < formula.length) {
@@ -56,20 +69,66 @@ export function adjustFormulaReferences(
       continue;
     }
 
-    const col = letterToCol(colLetters.toUpperCase());
-    const row = parseInt(rowDigits, 10) - 1;
-    const newCol = colAnchor === "$" ? col : col + deltaCol;
-    const newRow = rowAnchor === "$" ? row : row + deltaRow;
-
-    if (newCol < 0 || newRow < 0) {
-      result += "#REF!";
-    } else {
-      result += `${colAnchor}${colToLetter(newCol)}${rowAnchor}${newRow + 1}`;
-    }
+    result += rewrite({
+      colAnchor,
+      col: letterToCol(colLetters.toUpperCase()),
+      rowAnchor,
+      row: parseInt(rowDigits, 10) - 1,
+      qualified: before === "!",
+    });
     i += full.length;
   }
 
   return result;
+}
+
+/**
+ * Shift relative cell references in a formula by (deltaRow, deltaCol).
+ * Anchored parts ($A, $1) are left untouched. References that would move
+ * off-sheet become #REF!. Quoted strings and function names (SUM(, LOG10()
+ * are not modified.
+ */
+export function adjustFormulaReferences(
+  formula: string,
+  deltaRow: number,
+  deltaCol: number,
+): string {
+  if (!formula.startsWith("=") || (deltaRow === 0 && deltaCol === 0))
+    return formula;
+
+  return mapCellReferences(formula, (ref) =>
+    writeRef(
+      ref.colAnchor,
+      ref.colAnchor === "$" ? ref.col : ref.col + deltaCol,
+      ref.rowAnchor,
+      ref.rowAnchor === "$" ? ref.row : ref.row + deltaRow,
+    ),
+  );
+}
+
+/**
+ * A formula that moves with its row when rows are sorted: relative
+ * references to its own row follow it (=A2*B2 on row 2 becomes =A5*B5 on
+ * row 5), everything else keeps pointing where it did (a header cell, a
+ * total, $-anchored rows, other sheets).
+ */
+export function moveRowFormula(
+  formula: string,
+  fromRow: number,
+  toRow: number,
+): string {
+  if (!formula.startsWith("=") || fromRow === toRow) return formula;
+
+  return mapCellReferences(formula, (ref) =>
+    writeRef(
+      ref.colAnchor,
+      ref.col,
+      ref.rowAnchor,
+      !ref.qualified && ref.rowAnchor !== "$" && ref.row === fromRow
+        ? toRow
+        : ref.row,
+    ),
+  );
 }
 
 export interface FillSourceCell {

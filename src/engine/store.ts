@@ -4,6 +4,7 @@ import {
   CellFormat,
   CellRange,
   Sheet,
+  SheetFilter,
   Workbook,
   cellKey,
   DEFAULT_COLUMN_WIDTH,
@@ -11,6 +12,57 @@ import {
   generateUUID,
 } from "./types";
 import { Template } from "../templates";
+import { shiftIndex } from "./sortFilter";
+
+// Hidden rows of each filter, as a set for quick lookups while drawing
+const hiddenRowSets = new WeakMap<SheetFilter, Set<number>>();
+
+function hiddenRowSet(filter: SheetFilter): Set<number> {
+  let set = hiddenRowSets.get(filter);
+  if (!set) {
+    set = new Set(filter.hiddenRows);
+    hiddenRowSets.set(filter, set);
+  }
+  return set;
+}
+
+/** A filter after inserting/deleting rows or columns; gone with its header row. */
+function shiftFilter(
+  filter: SheetFilter,
+  axis: "row" | "col",
+  at: number,
+  count: number,
+): SheetFilter | undefined {
+  const { start, end } = filter.range;
+  if (axis === "row") {
+    const startRow = shiftIndex(start.row, at, count);
+    if (startRow === null) return undefined;
+    const endRow = end.row >= at ? end.row + count : end.row;
+    return {
+      ...filter,
+      range: {
+        start: { ...start, row: startRow },
+        end: { ...end, row: endRow },
+      },
+      hiddenRows: filter.hiddenRows
+        .map((r) => shiftIndex(r, at, count))
+        .filter((r): r is number => r !== null),
+    };
+  }
+  const columns: SheetFilter["columns"] = {};
+  for (const [key, criteria] of Object.entries(filter.columns)) {
+    const col = shiftIndex(Number(key), at, count);
+    if (col !== null) columns[col] = criteria;
+  }
+  const startCol = shiftIndex(start.col, at, count) ?? at;
+  const endCol = end.col >= at ? end.col + count : end.col;
+  if (endCol < startCol) return undefined;
+  return {
+    ...filter,
+    range: { start: { ...start, col: startCol }, end: { ...end, col: endCol } },
+    columns,
+  };
+}
 
 export type StoreListener = () => void;
 
@@ -223,8 +275,36 @@ class SpreadsheetStore {
     this.notify();
   }
 
+  /** Row height on screen: 0 for rows hidden by a filter. */
   getRowHeight(row: number): number {
+    if (this.isRowHidden(row)) return 0;
     return this.getActiveSheet().rowHeights.get(row) ?? DEFAULT_ROW_HEIGHT;
+  }
+
+  isRowHidden(row: number): boolean {
+    const filter = this.getActiveSheet().filter;
+    return !!filter && hiddenRowSet(filter).has(row);
+  }
+
+  getFrozen(): { rows: number; cols: number } {
+    const sheet = this.getActiveSheet();
+    return { rows: sheet.frozenRows ?? 0, cols: sheet.frozenCols ?? 0 };
+  }
+
+  setFrozen(rows: number, cols: number): void {
+    const sheet = this.getActiveSheet();
+    sheet.frozenRows = Math.max(0, rows) || undefined;
+    sheet.frozenCols = Math.max(0, cols) || undefined;
+    this.notify();
+  }
+
+  getFilter(): SheetFilter | undefined {
+    return this.getActiveSheet().filter;
+  }
+
+  setFilter(filter: SheetFilter | undefined): void {
+    this.getActiveSheet().filter = filter;
+    this.notify();
   }
 
   setRowHeight(row: number, height: number): void {
@@ -305,6 +385,7 @@ class SpreadsheetStore {
 
     sheet.cells = newCells;
     sheet.rowHeights = newRowHeights;
+    if (sheet.filter) sheet.filter = shiftFilter(sheet.filter, "row", atRow, 1);
     this.notify();
   }
 
@@ -342,6 +423,8 @@ class SpreadsheetStore {
 
     sheet.cells = newCells;
     sheet.rowHeights = newRowHeights;
+    if (sheet.filter)
+      sheet.filter = shiftFilter(sheet.filter, "row", atRow, -1);
     this.notify();
   }
 
@@ -373,6 +456,7 @@ class SpreadsheetStore {
 
     sheet.cells = newCells;
     sheet.columnWidths = newColumnWidths;
+    if (sheet.filter) sheet.filter = shiftFilter(sheet.filter, "col", atCol, 1);
     this.notify();
   }
 
@@ -410,6 +494,9 @@ class SpreadsheetStore {
 
     sheet.cells = newCells;
     sheet.columnWidths = newColumnWidths;
+    if (sheet.filter) {
+      sheet.filter = shiftFilter(sheet.filter, "col", atCol, -1);
+    }
     this.notify();
   }
 

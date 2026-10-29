@@ -35,6 +35,7 @@
   /* Grid colors */
   --grid-bg: #ffffff;
   --grid-line: #e2e2e2;
+  --grid-freeze-bar: #c4c7cc;
   --grid-header-bg: #f8f9fa;
   --grid-header-text: #5f6368;
   --grid-cell-selected: rgba(26, 115, 232, 0.1);
@@ -98,6 +99,7 @@
   /* Grid colors */
   --grid-bg: #1e1e1e;
   --grid-line: #333333;
+  --grid-freeze-bar: #5a5d61;
   --grid-header-bg: #252526;
   --grid-header-text: #a0a0a0;
   --grid-cell-selected: rgba(77, 171, 247, 0.15);

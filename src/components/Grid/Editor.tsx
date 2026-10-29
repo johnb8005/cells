@@ -27,10 +27,9 @@ import {
 import { formulaEngine } from "../../engine/formulas";
 import { isErrorValue } from "../../engine/formulaUtils";
 import { FormulaAutocomplete, ParameterHint } from "../FormulaAutocomplete";
+import { cellScreenPos } from "./layout";
 import "./Editor.css";
 
-const HEADER_HEIGHT = 24;
-const HEADER_WIDTH = 50;
 // Text box metrics: 2px border + 2px padding + 16px line = a 24px row
 const EDITOR_PADDING = "2px 6px";
 const EDITOR_LINE_HEIGHT = 16;
@@ -144,25 +143,8 @@ export function CellEditor({
     return () => clearTimeout(timer);
   }, [value]);
 
-  // Calculate position
-  const getColX = (c: number): number => {
-    let x = HEADER_WIDTH;
-    for (let i = 0; i < c; i++) {
-      x += store.getColumnWidth(i);
-    }
-    return x;
-  };
-
-  const getRowY = (r: number): number => {
-    let y = HEADER_HEIGHT;
-    for (let i = 0; i < r; i++) {
-      y += store.getRowHeight(i);
-    }
-    return y;
-  };
-
-  const cellX = getColX(col) - scrollX;
-  const cellY = getRowY(row) - scrollY;
+  // Calculate position (frozen panes don't scroll)
+  const { x: cellX, y: cellY } = cellScreenPos(row, col, scrollX, scrollY);
   const cellWidth = store.getColumnWidth(col);
   const cellHeight = store.getRowHeight(row);
 

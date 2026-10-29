@@ -1,7 +1,9 @@
 import initSqlJs, { Database } from "sql.js";
 import { store } from "./store";
 import { formulaEngine } from "./formulas";
-import { Cell, CellFormat } from "./types";
+import { Cell, CellFormat, Sheet } from "./types";
+
+type SheetView = Pick<Sheet, "frozenRows" | "frozenCols" | "filter">;
 import { assetPath } from "../config";
 
 // Persist SQL instance across HMR using globalThis
@@ -56,6 +58,9 @@ class StorageEngine {
               this.db = new SQL.Database();
               this.createTables();
               await this.clearIndexedDB();
+            } else {
+              // Tables added since this database was created
+              this.createTables();
             }
           } catch (e) {
             // Corrupted database, start fresh
@@ -123,6 +128,15 @@ class StorageEngine {
       )
     `);
 
+    // Per-sheet view settings as JSON: frozen panes and the filter
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS sheet_views (
+        sheet_id TEXT PRIMARY KEY,
+        view TEXT NOT NULL,
+        FOREIGN KEY (sheet_id) REFERENCES sheets(id)
+      )
+    `);
+
     this.db.run(`
       CREATE TABLE IF NOT EXISTS row_heights (
         sheet_id TEXT NOT NULL,
@@ -158,6 +172,7 @@ class StorageEngine {
         this.db.run("DELETE FROM cells WHERE sheet_id = ?", [sheet.id]);
         this.db.run("DELETE FROM column_widths WHERE sheet_id = ?", [sheet.id]);
         this.db.run("DELETE FROM row_heights WHERE sheet_id = ?", [sheet.id]);
+        this.db.run("DELETE FROM sheet_views WHERE sheet_id = ?", [sheet.id]);
 
         // Insert/update sheet
         this.db.run(
@@ -201,6 +216,18 @@ class StorageEngine {
             [sheet.id, row, height],
           );
         });
+
+        const view: SheetView = {
+          frozenRows: sheet.frozenRows,
+          frozenCols: sheet.frozenCols,
+          filter: sheet.filter,
+        };
+        if (view.frozenRows || view.frozenCols || view.filter) {
+          this.db.run(
+            "INSERT INTO sheet_views (sheet_id, view) VALUES (?, ?)",
+            [sheet.id, JSON.stringify(view)],
+          );
+        }
       }
 
       // Persist to IndexedDB
@@ -329,12 +356,27 @@ class StorageEngine {
         }
         rowHeightsStmt.free();
 
+        let view: SheetView = {};
+        const viewStmt = this.db.prepare(
+          "SELECT view FROM sheet_views WHERE sheet_id = ?",
+        );
+        viewStmt.bind([sheetId]);
+        if (viewStmt.step()) {
+          try {
+            view = JSON.parse(viewStmt.get()[0] as string);
+          } catch {
+            // Unreadable view settings: open the sheet without them
+          }
+        }
+        viewStmt.free();
+
         sheets.push({
           id: sheetId,
           name: sheetName,
           cells,
           columnWidths,
           rowHeights,
+          ...view,
         });
       }
 

@@ -10,6 +10,10 @@ import {
   Copy,
   Clipboard,
   Scissors,
+  ArrowDownAZ,
+  ArrowDownZA,
+  Funnel,
+  FunnelX,
 } from "lucide-react";
 import "./ContextMenu.css";
 
@@ -33,6 +37,12 @@ export interface ContextMenuProps {
   onCopy?: () => void;
   onPaste?: () => void;
   onClearContents?: () => void;
+  /** "Sort range" or "Sort sheet by column B" */
+  sortLabel?: string;
+  onSortAscending?: () => void;
+  onSortDescending?: () => void;
+  hasFilter?: boolean;
+  onToggleFilter?: () => void;
 }
 
 export function ContextMenu({
@@ -50,6 +60,11 @@ export function ContextMenu({
   onCopy,
   onPaste,
   onClearContents,
+  sortLabel,
+  onSortAscending,
+  onSortDescending,
+  hasFilter,
+  onToggleFilter,
 }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -86,7 +101,8 @@ export function ContextMenu({
         menuRef.current.style.left = `${position.x - rect.width}px`;
       }
       if (rect.bottom > viewportHeight) {
-        menuRef.current.style.top = `${position.y - rect.height}px`;
+        // Flip above the pointer, but never past the top of the window
+        menuRef.current.style.top = `${Math.max(8, Math.min(position.y - rect.height, viewportHeight - rect.height - 8))}px`;
       }
     }
   }, [position]);
@@ -183,6 +199,35 @@ export function ContextMenu({
         <Minus size={16} />
         <span>Delete column</span>
       </button>
+
+      {onSortAscending && onSortDescending && (
+        <>
+          <div className="context-menu-divider" />
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onSortAscending)}
+          >
+            <ArrowDownAZ size={16} />
+            <span>{sortLabel ?? "Sort"} (A → Z)</span>
+          </button>
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onSortDescending)}
+          >
+            <ArrowDownZA size={16} />
+            <span>{sortLabel ?? "Sort"} (Z → A)</span>
+          </button>
+        </>
+      )}
+      {onToggleFilter && (
+        <button
+          className="context-menu-item"
+          onClick={() => handleAction(onToggleFilter)}
+        >
+          {hasFilter ? <FunnelX size={16} /> : <Funnel size={16} />}
+          <span>{hasFilter ? "Remove filter" : "Create a filter"}</span>
+        </button>
+      )}
 
       {onClearContents && (
         <>
