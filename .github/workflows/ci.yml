@@ -60,13 +60,81 @@ jobs:
       - name: Build
         run: bun build src/index.html --outdir=./dist
 
+  # When CI is green on main, cut the next semver tag (vX.Y.Z) from the latest v* tag.
+  # Default bump is patch; put [minor] or [major] in any commit message since the last tag to bump more.
+  # The tag is pushed with GITHUB_TOKEN, which does not start a new workflow run, so the deploy job
+  # below (same run) is the single deploy for this release.
+  release:
+    name: Tag release
+    runs-on: ubuntu-latest
+    needs: [check, test, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute and push next tag
+        id: tag
+        run: |
+          git fetch --tags --force
+          EXISTING=$(git tag --points-at HEAD -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
+          if [ -n "$EXISTING" ]; then
+            echo "HEAD is already tagged $EXISTING, reusing it"
+            echo "tag=$EXISTING" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
+          LATEST=${LATEST:-v0.0.0}
+          IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
+
+          if git rev-parse -q --verify "refs/tags/$LATEST" >/dev/null; then
+            LOG=$(git log --format=%B "$LATEST..HEAD")
+          else
+            LOG=$(git log --format=%B HEAD)
+          fi
+          if grep -qi '\[major\]' <<< "$LOG"; then
+            MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+          elif grep -qi '\[minor\]' <<< "$LOG"; then
+            MINOR=$((MINOR + 1)); PATCH=0
+          else
+            PATCH=$((PATCH + 1))
+          fi
+          NEXT="v$MAJOR.$MINOR.$PATCH"
+
+          echo "Tagging $NEXT (previous $LATEST)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$NEXT" -m "Release $NEXT"
+          git push origin "$NEXT"
+          echo "tag=$NEXT" >> "$GITHUB_OUTPUT"
+
+  # Deploys once per release: either the tag the release job just pushed, or a v* tag pushed by hand.
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
-    needs: [check, test, build]
-    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name == 'push'
+    needs: [check, test, build, release]
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      needs.check.result == 'success' &&
+      needs.test.result == 'success' &&
+      needs.build.result == 'success' &&
+      (needs.release.outputs.tag != '' || startsWith(github.ref, 'refs/tags/v'))
+    env:
+      RELEASE_TAG: ${{ needs.release.outputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -77,33 +145,43 @@ jobs:
 
       - name: Inject version
         run: |
-          SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
           echo "export const APP_VERSION = '$SHORT_SHA';" > src/version.ts
+          # Footer reads package.json; stamp the release version into it for this build only.
+          VERSION="${RELEASE_TAG#v}" bun -e 'const f = Bun.file("package.json"); const p = await f.json(); p.version = process.env.VERSION; await Bun.write(f, JSON.stringify(p, null, 2) + "\n");'
+          echo "Building $RELEASE_TAG ($SHORT_SHA)"
 
       - name: Build
         run: |
           bun build src/index.html --outdir=./dist
-          cp node_modules/@ironcalc/wasm/wasm_bg.wasm dist/
-          cp node_modules/sql.js/dist/sql-wasm.wasm dist/
           cp src/manifest.json dist/
           cp src/icon-192.svg dist/
           cp src/icon-512.svg dist/
 
-      - name: Deploy to Nova Nexys
+      # deploy-static rejects .wasm uploads; the app loads its WASM from jsDelivr in production (src/config.ts).
+      - name: Deploy to deploy-static
+        env:
+          PROJECT_URL: ${{ secrets.DEPLOY_STATIC_PROJECT_URL }}
+          EDIT_SECRET: ${{ secrets.DEPLOY_STATIC_EDIT_SECRET }}
         run: |
-          echo "=== Files in dist folder ==="
+          if [ -z "$PROJECT_URL" ] || [ -z "$EDIT_SECRET" ]; then
+            echo "DEPLOY_STATIC_PROJECT_URL and DEPLOY_STATIC_EDIT_SECRET secrets are required"
+            exit 1
+          fi
+          PROJECT_PATH="/${PROJECT_URL#*/p/}"
+          PROJECT_PATH="${PROJECT_PATH%/}"
           ls -la dist/
-          echo "=== Creating zip (with dist/ folder as expected by Nova Nexys) ==="
-          zip -r dist.zip dist
-          echo "=== Zip contents (should have dist/ prefix) ==="
-          unzip -l dist.zip
-          echo "=== Uploading to Nova Nexys ==="
-          RESPONSE=$(curl -s -w "\n%{http_code}" -k -X POST -H 'X-TOKEN: ${{ secrets.NEXYS_DEPLOY_TOKEN }}' -F 'file=@dist.zip' -F 'project=desk' https://deploy.nexys.io/upload)
-          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-          BODY=$(echo "$RESPONSE" | head -n -1)
-          echo "Response: $BODY"
+          (cd dist && zip -r ../site.zip .)
+          unzip -l site.zip
+          # notFoundPage serves the SPA shell for client-side routes like /cells and /docs.
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" -X PUT \
+            -H "x-edit-secret: $EDIT_SECRET" \
+            -F "files=@site.zip" \
+            -F "notFoundPage=/index.html" \
+            "https://deploy.usealbatross.ai/api/projects${PROJECT_PATH}")
           echo "HTTP Code: $HTTP_CODE"
-          rm dist.zip
+          cat response.json; echo
+          rm site.zip response.json
           if [ "$HTTP_CODE" != "200" ]; then
             echo "Deploy failed with HTTP $HTTP_CODE"
             exit 1

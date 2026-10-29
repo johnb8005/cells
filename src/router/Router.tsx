@@ -2,6 +2,7 @@ import React, { useState, useEffect, Suspense, lazy } from "react";
 import { Home } from "./Home";
 import { Terms } from "./Terms";
 import "./Router.css";
+import { detectBase } from "../config";
 
 // Lazy load the apps for better performance
 const SheetsApp = lazy(() =>
@@ -19,13 +20,9 @@ const BoardsApp = lazy(() =>
 
 type Route = "home" | "cells" | "docs" | "drawers" | "boards" | "terms";
 
-// Detect base path for subdirectory deployments (e.g., /desk/)
+// Detect base path for subdirectory deployments (e.g., /desk or /p/<uuid>/<secret>)
 function getBasePath(): string {
-  const path = window.location.pathname;
-  // Check for known deployment paths
-  if (path.startsWith("/desk")) return "/desk";
-  if (path.startsWith("/cells") && !path.startsWith("/cells/")) return ""; // /cells is a route, not base
-  return "";
+  return detectBase(window.location.pathname);
 }
 
 const BASE_PATH = getBasePath();
