@@ -1,0 +1,198 @@
+.filter-menu {
+  position: absolute;
+  z-index: 1000;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  padding: 6px 0;
+  overflow-y: auto;
+  font-size: 13px;
+  color: var(--text-primary);
+  animation: contextMenuFadeIn 0.1s ease-out;
+}
+
+.filter-menu button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.filter-menu-item,
+.filter-menu-section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 14px;
+  background: transparent;
+  border: none;
+  text-align: left;
+}
+
+.filter-menu-item:hover,
+.filter-menu-section:hover {
+  background: var(--bg-hover);
+}
+
+.filter-menu-item svg {
+  opacity: 0.7;
+}
+
+.filter-menu-section {
+  gap: 6px;
+  font-weight: 500;
+}
+
+.filter-menu-collapsed {
+  transform: rotate(-90deg);
+}
+
+.filter-menu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 14px 8px;
+}
+
+.filter-menu-select,
+.filter-menu-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.filter-menu-select:focus,
+.filter-menu-input:focus,
+.filter-menu-search:focus-within {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+
+.filter-menu-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.filter-menu-links button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-primary);
+}
+
+.filter-menu-links button:hover {
+  text-decoration: underline;
+}
+
+.filter-menu-links span {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.filter-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+}
+
+.filter-menu-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.filter-menu-values {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  padding: 4px 0;
+}
+
+.filter-menu-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.filter-menu-value:hover {
+  background: var(--bg-hover);
+}
+
+.filter-menu-value input {
+  accent-color: var(--accent-primary);
+  margin: 0;
+}
+
+.filter-menu-value span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-menu-blank,
+.filter-menu-empty {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.filter-menu-empty {
+  padding: 4px 8px;
+}
+
+.filter-menu-divider {
+  height: 1px;
+  background: var(--border-primary);
+  margin: 6px 0;
+}
+
+.filter-menu-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 14px 2px;
+}
+
+.filter-menu-button {
+  height: 30px;
+  padding: 0 16px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: transparent;
+  font-weight: 500;
+}
+
+.filter-menu-button:hover {
+  background: var(--bg-hover);
+}
+
+.filter-menu-button.primary {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  color: #fff;
+}
+
+.filter-menu-button.primary:hover {
+  filter: brightness(1.08);
+  background: var(--accent-primary);
+}

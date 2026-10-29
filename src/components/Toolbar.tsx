@@ -21,10 +21,17 @@ import {
   Cloud,
   User,
   FileSpreadsheet,
+  Funnel,
 } from "lucide-react";
 import { useTheme } from "../theme/useTheme";
 import { authStore, User as AuthUser } from "../auth/authStore";
 import { BASE_PATH } from "../router/Router";
+import {
+  DataMenu,
+  FILTER_SHORTCUT,
+  ViewMenu,
+  toggleFilter,
+} from "./SheetMenus";
 
 const styles = {
   toolbar: {
@@ -485,7 +492,13 @@ export function Toolbar({
             onClick={() => setFileMenuOpen(!fileMenuOpen)}
           >
             File
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+            <svg
+              className="tb-menu-caret"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+            >
               <path d="M7 10l5 5 5-5z" />
             </svg>
           </button>
@@ -633,7 +646,13 @@ export function Toolbar({
             onClick={() => setTemplatesMenuOpen(!templatesMenuOpen)}
           >
             Templates
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+            <svg
+              className="tb-menu-caret"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+            >
               <path d="M7 10l5 5 5-5z" />
             </svg>
           </button>
@@ -673,6 +692,9 @@ export function Toolbar({
             </div>
           )}
         </div>
+
+        <ViewMenu />
+        <DataMenu />
 
         <div style={{ flex: 1 }} />
 
@@ -1422,6 +1444,19 @@ export function Toolbar({
               −
             </text>
           </svg>
+        </button>
+
+        <span style={styles.sep} />
+
+        <button
+          style={formatBtnStyle("filter", !!store.getFilter())}
+          onMouseEnter={() => setHoveredBtn("filter")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={toggleFilter}
+          title={`${store.getFilter() ? "Remove filter" : "Create a filter"} (${FILTER_SHORTCUT})`}
+          aria-pressed={!!store.getFilter()}
+        >
+          <Funnel size={16} />
         </button>
 
         <span style={styles.sep} />

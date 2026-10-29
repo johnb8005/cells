@@ -23,7 +23,35 @@ import {
   colToLetter,
   FormulaReference,
   CellRange,
+  SheetFilter,
 } from "../../engine/types";
+import {
+  boundaryAt,
+  freezeCountAt,
+  frozenEdge,
+  indexAt,
+  screenSpan,
+  screenStart,
+  scrollToReveal,
+  visibleScrollRange,
+  type Axis,
+} from "../../engine/viewport";
+import { isColumnFiltered } from "../../engine/sortFilter";
+import {
+  createFilter,
+  removeFilter,
+  sortSheet,
+  sortTargetRange,
+} from "../../engine/dataOps";
+import {
+  HEADER_HEIGHT,
+  HEADER_WIDTH,
+  MAX_COLS,
+  MAX_ROWS,
+  colAxis,
+  rowAxis,
+} from "./layout";
+import { FilterMenu } from "../FilterMenu";
 import { themeStore } from "../../theme/themeStore";
 import { localeStore } from "../../engine/localeStore";
 import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
@@ -42,10 +70,23 @@ function displayFormat(
   );
 }
 
-const HEADER_HEIGHT = 24;
-const HEADER_WIDTH = 50;
-const MAX_ROWS = 10000;
-const MAX_COLS = 1000;
+function isFilterHeader(
+  filter: SheetFilter,
+  row: number,
+  col: number,
+): boolean {
+  const { start, end } = filter.range;
+  return row === start.row && col >= start.col && col <= end.col;
+}
+
+function selectionIsRange(range: CellRange): boolean {
+  return range.start.row !== range.end.row || range.start.col !== range.end.col;
+}
+
+// Filter button drawn at the right of each header cell of a filter range
+const FILTER_BUTTON = 16;
+// How close (px) the pointer must be to grab the freeze bar
+const FREEZE_GRAB = 4;
 
 // Get CSS variable value from computed style
 function getCSSVar(name: string): string {
@@ -60,6 +101,7 @@ function getThemeColors() {
     bgPrimary: getCSSVar("--bg-primary") || "#ffffff",
     bgSecondary: getCSSVar("--bg-secondary") || "#f8f9fa",
     gridLine: getCSSVar("--grid-line") || "#e2e2e2",
+    freezeBar: getCSSVar("--grid-freeze-bar") || "#c4c7cc",
     gridHeaderBg: getCSSVar("--grid-header-bg") || "#f8f9fa",
     gridHeaderText: getCSSVar("--grid-header-text") || "#5f6368",
     textPrimary: getCSSVar("--text-primary") || "#202124",
@@ -139,6 +181,23 @@ export function CanvasGrid({
     direction: FillDirection | null;
   } | null>(null);
 
+  // Dragging the freeze bar: which one and where it is (canvas px)
+  const [freezeDrag, setFreezeDrag] = useState<{
+    axis: "row" | "col";
+    pos: number;
+  } | null>(null);
+
+  // Open filter dropdown: its column and where to anchor it (canvas px)
+  const [filterMenu, setFilterMenu] = useState<{
+    col: number;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  // A filter dropdown belongs to the tab it was opened on
+  const activeSheetId = store.getActiveSheet().id;
+  useEffect(() => setFilterMenu(null), [activeSheetId]);
+
   // Header drag-select state
   const headerDragRef = useRef<{ type: "row" | "col"; anchor: number } | null>(
     null,
@@ -208,23 +267,32 @@ export function CanvasGrid({
     return () => window.removeEventListener("resize", updateSize);
   }, []);
 
-  // Get column X position
-  const getColX = useCallback((col: number): number => {
-    let x = HEADER_WIDTH;
-    for (let c = 0; c < col; c++) {
-      x += store.getColumnWidth(c);
-    }
-    return x;
-  }, []);
+  // Screen position of a column / row edge (frozen ones don't scroll)
+  const screenX = useCallback(
+    (col: number): number => screenStart(colAxis(scrollX), col),
+    [scrollX],
+  );
+  const screenY = useCallback(
+    (row: number): number => screenStart(rowAxis(scrollY), row),
+    [scrollY],
+  );
 
-  // Get row Y position
-  const getRowY = useCallback((row: number): number => {
-    let y = HEADER_HEIGHT;
-    for (let r = 0; r < row; r++) {
-      y += store.getRowHeight(r);
-    }
-    return y;
-  }, []);
+  // Visible screen rectangle of a range, clipped at the frozen panes
+  const rangeRect = useCallback(
+    (range: CellRange) => {
+      const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
+      const xs = screenSpan(colAxis(scrollX), minCol, maxCol);
+      const ys = screenSpan(rowAxis(scrollY), minRow, maxRow);
+      if (!xs || !ys) return null;
+      return {
+        x: xs.start,
+        y: ys.start,
+        w: xs.end - xs.start,
+        h: ys.end - ys.start,
+      };
+    },
+    [scrollX, scrollY],
+  );
 
   // Report scroll position so the cell editor overlay stays aligned
   useEffect(() => {
@@ -239,41 +307,17 @@ export function CanvasGrid({
 
       const range = selection.getSelectionRange();
       const focus = range ? range.end : selection.getActiveCell();
-      const cellX = getColX(focus.col);
-      const cellY = getRowY(focus.row);
-      const cellW = store.getColumnWidth(focus.col);
-      const cellH = store.getRowHeight(focus.row);
-
-      setScrollX((prev) => {
-        if (cellX - HEADER_WIDTH < prev)
-          return Math.max(0, cellX - HEADER_WIDTH);
-        if (cellX + cellW - prev > width) return cellX + cellW - width;
-        return prev;
-      });
-      setScrollY((prev) => {
-        if (cellY - HEADER_HEIGHT < prev)
-          return Math.max(0, cellY - HEADER_HEIGHT);
-        if (cellY + cellH - prev > height) return cellY + cellH - height;
-        return prev;
-      });
+      setScrollX((prev) => scrollToReveal(colAxis(prev), focus.col, width));
+      setScrollY((prev) => scrollToReveal(rowAxis(prev), focus.row, height));
     });
     return unsub;
-  }, [getColX, getRowY]);
+  }, []);
 
   // Check if mouse is on a column resize handle
   const getColResizeHandle = useCallback(
     (x: number, y: number): number | null => {
       if (y > HEADER_HEIGHT) return null; // Only in header
-      const adjustedX = x + scrollX;
-      let colX = HEADER_WIDTH;
-      for (let col = 0; col < 100; col++) {
-        colX += store.getColumnWidth(col);
-        if (Math.abs(adjustedX - colX) < 5) {
-          return col;
-        }
-        if (colX > adjustedX + 50) break;
-      }
-      return null;
+      return boundaryAt(colAxis(scrollX), x);
     },
     [scrollX],
   );
@@ -282,74 +326,80 @@ export function CanvasGrid({
   const getRowResizeHandle = useCallback(
     (x: number, y: number): number | null => {
       if (x > HEADER_WIDTH) return null; // Only in header
-      const adjustedY = y + scrollY;
-      let rowY = HEADER_HEIGHT;
-      for (let row = 0; row < 1000; row++) {
-        rowY += store.getRowHeight(row);
-        if (Math.abs(adjustedY - rowY) < 5) {
-          return row;
-        }
-        if (rowY > adjustedY + 50) break;
-      }
-      return null;
+      return boundaryAt(rowAxis(scrollY), y);
     },
     [scrollY],
   );
 
   const getColAtX = useCallback(
-    (x: number): number => {
-      const adjustedX = Math.max(HEADER_WIDTH, x + scrollX);
-      let col = 0;
-      let currentX = HEADER_WIDTH;
-      while (
-        currentX + store.getColumnWidth(col) < adjustedX &&
-        col < MAX_COLS
-      ) {
-        currentX += store.getColumnWidth(col);
-        col++;
-      }
-      return col;
-    },
+    (x: number): number => indexAt(colAxis(scrollX), x),
     [scrollX],
   );
 
   const getRowAtY = useCallback(
-    (y: number): number => {
-      const adjustedY = Math.max(HEADER_HEIGHT, y + scrollY);
-      let row = 0;
-      let currentY = HEADER_HEIGHT;
-      while (currentY + store.getRowHeight(row) < adjustedY && row < MAX_ROWS) {
-        currentY += store.getRowHeight(row);
-        row++;
-      }
-      return row;
-    },
+    (y: number): number => indexAt(rowAxis(scrollY), y),
     [scrollY],
   );
 
   // Find cell at position
   const getCellAtPosition = useCallback(
     (x: number, y: number): { row: number; col: number } | null => {
-      if (x + scrollX < HEADER_WIDTH || y + scrollY < HEADER_HEIGHT) {
-        return null;
-      }
+      if (x < HEADER_WIDTH || y < HEADER_HEIGHT) return null;
       return { row: getRowAtY(y), col: getColAtX(x) };
     },
-    [scrollX, scrollY, getColAtX, getRowAtY],
+    [getColAtX, getRowAtY],
+  );
+
+  // The freeze bar under the pointer. With nothing frozen the bars sit on
+  // the corner header; once frozen they can be grabbed along the grid.
+  const getFreezeBar = useCallback(
+    (x: number, y: number): "row" | "col" | null => {
+      const rows = rowAxis(scrollY);
+      const cols = colAxis(scrollX);
+      if (Math.abs(y - frozenEdge(rows)) <= FREEZE_GRAB) {
+        if (rows.frozen === 0 ? x <= HEADER_WIDTH : x > HEADER_WIDTH) {
+          return "row";
+        }
+      }
+      if (Math.abs(x - frozenEdge(cols)) <= FREEZE_GRAB) {
+        if (cols.frozen === 0 ? y <= HEADER_HEIGHT : y > HEADER_HEIGHT) {
+          return "col";
+        }
+      }
+      return null;
+    },
+    [scrollX, scrollY],
+  );
+
+  // The column whose filter button is under the pointer
+  const getFilterButton = useCallback(
+    (x: number, y: number): { col: number; x: number; y: number } | null => {
+      const filter = store.getFilter();
+      const cell = getCellAtPosition(x, y);
+      if (!filter || !cell || cell.row !== filter.range.start.row) return null;
+      if (cell.col < filter.range.start.col || cell.col > filter.range.end.col)
+        return null;
+      const right = screenX(cell.col) + store.getColumnWidth(cell.col) - 3;
+      const top =
+        screenY(cell.row) + (store.getRowHeight(cell.row) - FILTER_BUTTON) / 2;
+      if (x < right - FILTER_BUTTON || x > right) return null;
+      if (y < top || y > top + FILTER_BUTTON) return null;
+      return { col: cell.col, x: right, y: top + FILTER_BUTTON };
+    },
+    [getCellAtPosition, screenX, screenY],
   );
 
   // Check if mouse is over the selection's fill handle (bottom-right corner)
   const isOnFillHandle = useCallback(
     (x: number, y: number): boolean => {
-      const range = selection.getEffectiveRange();
-      const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
-      let cornerX = getColX(minCol) - scrollX;
-      let cornerY = getRowY(minRow) - scrollY;
-      for (let c = minCol; c <= maxCol; c++) cornerX += store.getColumnWidth(c);
-      for (let r = minRow; r <= maxRow; r++) cornerY += store.getRowHeight(r);
-      return Math.abs(x - cornerX) <= 5 && Math.abs(y - cornerY) <= 5;
+      const rect = rangeRect(selection.getEffectiveRange());
+      if (!rect) return false;
+      return (
+        Math.abs(x - (rect.x + rect.w)) <= 5 &&
+        Math.abs(y - (rect.y + rect.h)) <= 5
+      );
     },
-    [getColX, getRowY, scrollX, scrollY],
+    [rangeRect],
   );
 
   // Auto-fit a column width to its content (double-click on the resize handle)
@@ -383,21 +433,15 @@ export function CanvasGrid({
   // Draw a dashed rectangle around a cell range
   const strokeRangeDashed = useCallback(
     (ctx: CanvasRenderingContext2D, range: CellRange, color: string) => {
-      const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
-      const x = getColX(minCol) - scrollX;
-      const y = getRowY(minRow) - scrollY;
-      let w = 0;
-      let h = 0;
-      for (let c = minCol; c <= maxCol; c++) w += store.getColumnWidth(c);
-      for (let r = minRow; r <= maxRow; r++) h += store.getRowHeight(r);
-
+      const rect = rangeRect(range);
+      if (!rect) return;
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 3]);
-      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      ctx.strokeRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
       ctx.setLineDash([]);
     },
-    [getColX, getRowY, scrollX, scrollY],
+    [rangeRect],
   );
 
   // Draw the grid
@@ -421,248 +465,331 @@ export function CanvasGrid({
     ctx.fillStyle = themeColors.bgPrimary;
     ctx.fillRect(0, 0, width, height);
 
-    // Calculate visible range
-    let startCol = 0;
-    let x = HEADER_WIDTH - scrollX;
-    while (x + store.getColumnWidth(startCol) < 0 && startCol < MAX_COLS) {
-      x += store.getColumnWidth(startCol);
-      startCol++;
-    }
-
-    let endCol = startCol;
-    while (x < width && endCol < MAX_COLS) {
-      x += store.getColumnWidth(endCol);
-      endCol++;
-    }
-
-    let startRow = 0;
-    let y = HEADER_HEIGHT - scrollY;
-    while (y + store.getRowHeight(startRow) < 0 && startRow < MAX_ROWS) {
-      y += store.getRowHeight(startRow);
-      startRow++;
-    }
-
-    let endRow = startRow;
-    while (y < height && endRow < MAX_ROWS) {
-      y += store.getRowHeight(endRow);
-      endRow++;
-    }
+    // Visible rows and columns, in a frozen part and a scrolling part
+    const cols = colAxis(scrollX);
+    const rows = rowAxis(scrollY);
+    const colEdge = frozenEdge(cols);
+    const rowEdge = frozenEdge(rows);
+    type Part = {
+      items: { index: number; pos: number; size: number }[];
+      clipStart: number;
+      clipEnd: number;
+    };
+    const buildPart = (
+      axis: Axis,
+      first: number,
+      last: number,
+      clipStart: number,
+      clipEnd: number,
+    ): Part => {
+      const items: Part["items"] = [];
+      let pos = screenStart(axis, first);
+      for (let i = first; i <= last; i++) {
+        const size = axis.size(i);
+        // Hidden (filtered) rows take no space
+        if (size > 0) items.push({ index: i, pos, size });
+        pos += size;
+      }
+      return { items, clipStart, clipEnd };
+    };
+    const scrollCols = visibleScrollRange(cols, width);
+    const scrollRows = visibleScrollRange(rows, height);
+    const colParts = [
+      buildPart(cols, 0, cols.frozen - 1, HEADER_WIDTH, colEdge),
+      buildPart(cols, scrollCols.first, scrollCols.last, colEdge, width),
+    ];
+    const rowParts = [
+      buildPart(rows, 0, rows.frozen - 1, HEADER_HEIGHT, rowEdge),
+      buildPart(rows, scrollRows.first, scrollRows.last, rowEdge, height),
+    ];
+    const clipTo = (x: number, y: number, w: number, h: number) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+    };
 
     const activeCell = selection.getActiveCell();
     const selectionRange = selection.getEffectiveRange();
+    const filter = store.getFilter();
 
-    // Draw cells
+    // A cell's value, clipped to the cell
+    const drawCellText = (
+      cell: Cell,
+      row: number,
+      col: number,
+      cellX: number,
+      cellY: number,
+      cellWidth: number,
+      cellHeight: number,
+    ) => {
+      const rawValue =
+        cell.formula && cell.computedValue !== undefined
+          ? cell.computedValue
+          : cell.value;
+      const displayValue = formulaEngine.formatValue(
+        rawValue,
+        displayFormat(cell, row, col),
+      );
+      if (!displayValue) return;
+      const isError = formulaEngine.isErrorValue(rawValue);
+
+      // Error values shown in red
+      ctx.fillStyle = isError
+        ? themeColors.accentError
+        : cell.format?.textColor || themeColors.textPrimary;
+
+      let fontStyle = "";
+      if (cell.format?.bold) fontStyle += "bold ";
+      if (cell.format?.italic) fontStyle += "italic ";
+      const fontSize = cell.format?.fontSize || DEFAULT_FONT_SIZE;
+      const fontFamily = cell.format?.fontFamily || DEFAULT_FONT_FAMILY;
+      ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
+
+      ctx.textAlign =
+        (cell.format?.horizontalAlign as CanvasTextAlign) || "left";
+
+      const alignX =
+        cell.format?.horizontalAlign === "center"
+          ? cellX + cellWidth / 2
+          : cell.format?.horizontalAlign === "right"
+            ? cellX + cellWidth - 4
+            : cellX + 4;
+
+      // Vertical alignment
+      const verticalAlign = cell.format?.verticalAlign || "middle";
+      let alignY: number;
+      if (verticalAlign === "top") {
+        ctx.textBaseline = "top";
+        alignY = cellY + 4;
+      } else if (verticalAlign === "bottom") {
+        ctx.textBaseline = "bottom";
+        alignY = cellY + cellHeight - 4;
+      } else {
+        ctx.textBaseline = "middle";
+        alignY = cellY + cellHeight / 2;
+      }
+
+      // Clip text to cell
+      clipTo(cellX, cellY, cellWidth, cellHeight);
+      ctx.fillText(displayValue, alignX, alignY);
+      ctx.restore();
+
+      // Reset font and baseline
+      ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+    };
+
+    // The dropdown button on a filter header cell (Google Sheets style):
+    // a funnel on a filled chip when the column is filtered, else a sort-list
+    const drawFilterButton = (
+      cellX: number,
+      cellY: number,
+      cellWidth: number,
+      cellHeight: number,
+      filtered: boolean,
+    ) => {
+      const size = FILTER_BUTTON;
+      const bx = cellX + cellWidth - 3 - size;
+      const by = cellY + (cellHeight - size) / 2;
+      ctx.fillStyle = filtered
+        ? themeColors.accentPrimary
+        : themeColors.gridHeaderBg;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, size, size, 3);
+      ctx.fill();
+      ctx.strokeStyle = filtered
+        ? themeColors.accentPrimary
+        : themeColors.gridLine;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = filtered
+        ? themeColors.bgPrimary
+        : themeColors.gridHeaderText;
+      ctx.strokeStyle = ctx.fillStyle;
+      if (filtered) {
+        ctx.beginPath();
+        ctx.moveTo(bx + 4, by + 4.5);
+        ctx.lineTo(bx + 12, by + 4.5);
+        ctx.lineTo(bx + 9, by + 8.5);
+        ctx.lineTo(bx + 9, by + 12);
+        ctx.lineTo(bx + 7, by + 11);
+        ctx.lineTo(bx + 7, by + 8.5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(bx + 4, by + 5, 8, 1.5);
+        ctx.fillRect(bx + 5.5, by + 7.5, 5, 1.5);
+        ctx.fillRect(bx + 7, by + 10, 2, 1.5);
+      }
+    };
+
+    const drawCell = (
+      row: number,
+      col: number,
+      cellX: number,
+      cellY: number,
+      cellWidth: number,
+      cellHeight: number,
+    ) => {
+      // Cell background
+      const cell = store.getCell(row, col);
+      const isSelected = selection.isCellSelected(row, col);
+      const isActive = selection.isCellActive(row, col);
+
+      if (cell?.format?.backgroundColor) {
+        ctx.fillStyle = cell.format.backgroundColor;
+        ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
+      }
+      // Draw selection fill (light blue) for selected cells
+      if (isSelected && !isActive) {
+        ctx.fillStyle = themeColors.selectionBg;
+        ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
+      }
+
+      // Default cell border (grid lines)
+      ctx.strokeStyle = themeColors.gridLine;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth, cellHeight);
+
+      // Custom cell borders (user-defined)
+      const fmt = cell?.format;
+      if (
+        fmt &&
+        (fmt.borderTop || fmt.borderBottom || fmt.borderLeft || fmt.borderRight)
+      ) {
+        ctx.lineWidth = 2;
+        const line = (
+          color: string,
+          x1: number,
+          y1: number,
+          x2: number,
+          y2: number,
+        ) => {
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        };
+        if (fmt.borderTop) {
+          line(fmt.borderTop, cellX, cellY + 1, cellX + cellWidth, cellY + 1);
+        }
+        if (fmt.borderBottom) {
+          const y = cellY + cellHeight - 1;
+          line(fmt.borderBottom, cellX, y, cellX + cellWidth, y);
+        }
+        if (fmt.borderLeft) {
+          line(fmt.borderLeft, cellX + 1, cellY, cellX + 1, cellY + cellHeight);
+        }
+        if (fmt.borderRight) {
+          const x = cellX + cellWidth - 1;
+          line(fmt.borderRight, x, cellY, x, cellY + cellHeight);
+        }
+      }
+
+      if (cell) {
+        drawCellText(cell, row, col, cellX, cellY, cellWidth, cellHeight);
+      }
+
+      if (filter && isFilterHeader(filter, row, col)) {
+        drawFilterButton(
+          cellX,
+          cellY,
+          cellWidth,
+          cellHeight,
+          isColumnFiltered(filter.columns[col]),
+        );
+      }
+    };
+
+    // Draw cells, one pane at a time so scrolled cells never cover frozen ones
     ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     ctx.textBaseline = "middle";
-
-    for (let row = startRow; row <= endRow; row++) {
-      for (let col = startCol; col <= endCol; col++) {
-        const cellX = getColX(col) - scrollX;
-        const cellY = getRowY(row) - scrollY;
-        const cellWidth = store.getColumnWidth(col);
-        const cellHeight = store.getRowHeight(row);
-
-        // Cell background
-        const cell = store.getCell(row, col);
-        const isSelected = selection.isCellSelected(row, col);
-        const isActive = selection.isCellActive(row, col);
-
-        if (cell?.format?.backgroundColor) {
-          ctx.fillStyle = cell.format.backgroundColor;
-          ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
-        }
-        // Draw selection fill (light blue) for selected cells
-        if (isSelected && !isActive) {
-          ctx.fillStyle = themeColors.selectionBg;
-          ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
-        }
-
-        // Default cell border (grid lines)
-        ctx.strokeStyle = themeColors.gridLine;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth, cellHeight);
-
-        // Custom cell borders (user-defined)
-        if (
-          cell?.format &&
-          (cell.format.borderTop ||
-            cell.format.borderBottom ||
-            cell.format.borderLeft ||
-            cell.format.borderRight)
-        ) {
-          const fmt = cell.format;
-          ctx.lineWidth = 2;
-
-          if (fmt.borderTop) {
-            ctx.strokeStyle = fmt.borderTop;
-            ctx.beginPath();
-            ctx.moveTo(cellX, cellY + 1);
-            ctx.lineTo(cellX + cellWidth, cellY + 1);
-            ctx.stroke();
-          }
-          if (fmt.borderBottom) {
-            ctx.strokeStyle = fmt.borderBottom;
-            ctx.beginPath();
-            ctx.moveTo(cellX, cellY + cellHeight - 1);
-            ctx.lineTo(cellX + cellWidth, cellY + cellHeight - 1);
-            ctx.stroke();
-          }
-          if (fmt.borderLeft) {
-            ctx.strokeStyle = fmt.borderLeft;
-            ctx.beginPath();
-            ctx.moveTo(cellX + 1, cellY);
-            ctx.lineTo(cellX + 1, cellY + cellHeight);
-            ctx.stroke();
-          }
-          if (fmt.borderRight) {
-            ctx.strokeStyle = fmt.borderRight;
-            ctx.beginPath();
-            ctx.moveTo(cellX + cellWidth - 1, cellY);
-            ctx.lineTo(cellX + cellWidth - 1, cellY + cellHeight);
-            ctx.stroke();
+    for (const rowPart of rowParts) {
+      for (const colPart of colParts) {
+        if (!rowPart.items.length || !colPart.items.length) continue;
+        clipTo(
+          colPart.clipStart,
+          rowPart.clipStart,
+          colPart.clipEnd - colPart.clipStart,
+          rowPart.clipEnd - rowPart.clipStart,
+        );
+        for (const r of rowPart.items) {
+          for (const c of colPart.items) {
+            drawCell(r.index, c.index, c.pos, r.pos, c.size, r.size);
           }
         }
-
-        // Cell value
-        if (cell) {
-          const rawValue =
-            cell.formula && cell.computedValue !== undefined
-              ? cell.computedValue
-              : cell.value;
-          const displayValue = formulaEngine.formatValue(
-            rawValue,
-            displayFormat(cell, row, col),
-          );
-          const isError = formulaEngine.isErrorValue(rawValue);
-
-          if (displayValue) {
-            // Error values shown in red
-            ctx.fillStyle = isError
-              ? themeColors.accentError
-              : cell.format?.textColor || themeColors.textPrimary;
-
-            let fontStyle = "";
-            if (cell.format?.bold) fontStyle += "bold ";
-            if (cell.format?.italic) fontStyle += "italic ";
-            const fontSize = cell.format?.fontSize || DEFAULT_FONT_SIZE;
-            const fontFamily = cell.format?.fontFamily || DEFAULT_FONT_FAMILY;
-            ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
-
-            ctx.textAlign =
-              (cell.format?.horizontalAlign as CanvasTextAlign) || "left";
-
-            const alignX =
-              cell.format?.horizontalAlign === "center"
-                ? cellX + cellWidth / 2
-                : cell.format?.horizontalAlign === "right"
-                  ? cellX + cellWidth - 4
-                  : cellX + 4;
-
-            // Vertical alignment
-            const verticalAlign = cell.format?.verticalAlign || "middle";
-            let alignY: number;
-            if (verticalAlign === "top") {
-              ctx.textBaseline = "top";
-              alignY = cellY + 4;
-            } else if (verticalAlign === "bottom") {
-              ctx.textBaseline = "bottom";
-              alignY = cellY + cellHeight - 4;
-            } else {
-              ctx.textBaseline = "middle";
-              alignY = cellY + cellHeight / 2;
-            }
-
-            // Clip text to cell
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(cellX, cellY, cellWidth, cellHeight);
-            ctx.clip();
-            ctx.fillText(displayValue, alignX, alignY);
-            ctx.restore();
-
-            // Reset font and baseline
-            ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
-            ctx.textAlign = "left";
-            ctx.textBaseline = "middle";
-          }
-        }
+        ctx.restore();
       }
     }
 
     // Get selection bounds for header highlighting
-    const selRange = selection.getEffectiveRange();
-    const selMinRow = selRange
-      ? Math.min(selRange.start.row, selRange.end.row)
-      : -1;
-    const selMaxRow = selRange
-      ? Math.max(selRange.start.row, selRange.end.row)
-      : -1;
-    const selMinCol = selRange
-      ? Math.min(selRange.start.col, selRange.end.col)
-      : -1;
-    const selMaxCol = selRange
-      ? Math.max(selRange.start.col, selRange.end.col)
-      : -1;
+    const {
+      minRow: selMinRow,
+      maxRow: selMaxRow,
+      minCol: selMinCol,
+      maxCol: selMaxCol,
+    } = normalizeRange(selectionRange);
 
     // Draw row headers
     ctx.fillStyle = themeColors.gridHeaderBg;
     ctx.fillRect(0, HEADER_HEIGHT, HEADER_WIDTH, height - HEADER_HEIGHT);
     ctx.textAlign = "center";
 
-    for (let row = startRow; row <= endRow; row++) {
-      const rowY = getRowY(row) - scrollY;
-      const rowHeight = store.getRowHeight(row);
-      const isRowSelected = row >= selMinRow && row <= selMaxRow;
+    for (const part of rowParts) {
+      clipTo(0, part.clipStart, HEADER_WIDTH, part.clipEnd - part.clipStart);
+      for (const { index: row, pos: rowY, size: rowHeight } of part.items) {
+        const isRowSelected = row >= selMinRow && row <= selMaxRow;
 
-      // Highlight header if row is selected
-      if (isRowSelected) {
-        ctx.fillStyle = themeColors.accentSecondary;
+        // Highlight header if row is selected
+        ctx.fillStyle = isRowSelected
+          ? themeColors.accentSecondary
+          : themeColors.gridHeaderBg;
         ctx.fillRect(0, rowY, HEADER_WIDTH, rowHeight);
-      } else {
-        ctx.fillStyle = themeColors.gridHeaderBg;
-        ctx.fillRect(0, rowY, HEADER_WIDTH, rowHeight);
+
+        ctx.strokeStyle = themeColors.gridLine;
+        ctx.strokeRect(0.5, rowY + 0.5, HEADER_WIDTH, rowHeight);
+
+        ctx.fillStyle = isRowSelected
+          ? themeColors.accentPrimary
+          : themeColors.gridHeaderText;
+        ctx.font = isRowSelected
+          ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`
+          : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+        ctx.fillText(String(row + 1), HEADER_WIDTH / 2, rowY + rowHeight / 2);
       }
-
-      ctx.strokeStyle = themeColors.gridLine;
-      ctx.strokeRect(0.5, rowY + 0.5, HEADER_WIDTH, rowHeight);
-
-      ctx.fillStyle = isRowSelected
-        ? themeColors.accentPrimary
-        : themeColors.gridHeaderText;
-      ctx.font = isRowSelected
-        ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`
-        : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
-      ctx.fillText(String(row + 1), HEADER_WIDTH / 2, rowY + rowHeight / 2);
+      ctx.restore();
     }
 
     // Draw column headers
     ctx.fillStyle = themeColors.gridHeaderBg;
     ctx.fillRect(HEADER_WIDTH, 0, width - HEADER_WIDTH, HEADER_HEIGHT);
 
-    for (let col = startCol; col <= endCol; col++) {
-      const colX = getColX(col) - scrollX;
-      const colWidth = store.getColumnWidth(col);
-      const isColSelected = col >= selMinCol && col <= selMaxCol;
+    for (const part of colParts) {
+      clipTo(part.clipStart, 0, part.clipEnd - part.clipStart, HEADER_HEIGHT);
+      for (const { index: col, pos: colX, size: colWidth } of part.items) {
+        const isColSelected = col >= selMinCol && col <= selMaxCol;
 
-      // Highlight header if column is selected
-      if (isColSelected) {
-        ctx.fillStyle = themeColors.accentSecondary;
+        // Highlight header if column is selected
+        ctx.fillStyle = isColSelected
+          ? themeColors.accentSecondary
+          : themeColors.gridHeaderBg;
         ctx.fillRect(colX, 0, colWidth, HEADER_HEIGHT);
-      } else {
-        ctx.fillStyle = themeColors.gridHeaderBg;
-        ctx.fillRect(colX, 0, colWidth, HEADER_HEIGHT);
+
+        ctx.strokeStyle = themeColors.gridLine;
+        ctx.strokeRect(colX + 0.5, 0.5, colWidth, HEADER_HEIGHT);
+
+        ctx.fillStyle = isColSelected
+          ? themeColors.accentPrimary
+          : themeColors.gridHeaderText;
+        ctx.font = isColSelected
+          ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`
+          : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+        ctx.fillText(colToLetter(col), colX + colWidth / 2, HEADER_HEIGHT / 2);
       }
-
-      ctx.strokeStyle = themeColors.gridLine;
-      ctx.strokeRect(colX + 0.5, 0.5, colWidth, HEADER_HEIGHT);
-
-      ctx.fillStyle = isColSelected
-        ? themeColors.accentPrimary
-        : themeColors.gridHeaderText;
-      ctx.font = isColSelected
-        ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`
-        : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
-      ctx.fillText(colToLetter(col), colX + colWidth / 2, HEADER_HEIGHT / 2);
+      ctx.restore();
     }
 
     // Reset font
@@ -674,130 +801,93 @@ export function CanvasGrid({
     ctx.strokeStyle = themeColors.gridLine;
     ctx.strokeRect(0.5, 0.5, HEADER_WIDTH, HEADER_HEIGHT);
 
+    // Freeze bars (Google Sheets style): thick grey lines under the frozen
+    // rows / right of the frozen columns, or on the corner when none are
+    ctx.fillStyle = themeColors.freezeBar;
+    if (rows.frozen > 0) ctx.fillRect(0, rowEdge - 2, width, 4);
+    else ctx.fillRect(0, HEADER_HEIGHT - 4, HEADER_WIDTH, 4);
+    if (cols.frozen > 0) ctx.fillRect(colEdge - 2, 0, 4, height);
+    else ctx.fillRect(HEADER_WIDTH - 4, 0, 4, HEADER_HEIGHT);
+
+    // Overlays stay inside the cell area
+    clipTo(
+      HEADER_WIDTH,
+      HEADER_HEIGHT,
+      width - HEADER_WIDTH,
+      height - HEADER_HEIGHT,
+    );
+
     // Draw active cell with white background (to stand out from selection)
-    const activeCellX = getColX(activeCell.col) - scrollX;
-    const activeCellY = getRowY(activeCell.row) - scrollY;
-    const activeCellWidth = store.getColumnWidth(activeCell.col);
-    const activeCellHeight = store.getRowHeight(activeCell.row);
-
-    // Background for active cell if it doesn't have a custom background
-    const activeCellData = store.getCell(activeCell.row, activeCell.col);
-    if (!activeCellData?.format?.backgroundColor) {
-      ctx.fillStyle = themeColors.bgPrimary;
-      ctx.fillRect(activeCellX, activeCellY, activeCellWidth, activeCellHeight);
-    }
-
-    // Redraw active cell content
-    if (activeCellData) {
-      const activeRawValue =
-        activeCellData.formula && activeCellData.computedValue !== undefined
-          ? activeCellData.computedValue
-          : activeCellData.value;
-      const displayValue = formulaEngine.formatValue(
-        activeRawValue,
-        displayFormat(activeCellData, activeCell.row, activeCell.col),
-      );
-      const isActiveError = formulaEngine.isErrorValue(activeRawValue);
-
-      if (displayValue) {
-        ctx.fillStyle = isActiveError
-          ? themeColors.accentError
-          : activeCellData.format?.textColor || themeColors.textPrimary;
-        let fontStyle = "";
-        if (activeCellData.format?.bold) fontStyle += "bold ";
-        if (activeCellData.format?.italic) fontStyle += "italic ";
-        const fontSize = activeCellData.format?.fontSize || DEFAULT_FONT_SIZE;
-        const fontFamily =
-          activeCellData.format?.fontFamily || DEFAULT_FONT_FAMILY;
-        ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
-        ctx.textAlign =
-          (activeCellData.format?.horizontalAlign as CanvasTextAlign) || "left";
-        const alignX =
-          activeCellData.format?.horizontalAlign === "center"
-            ? activeCellX + activeCellWidth / 2
-            : activeCellData.format?.horizontalAlign === "right"
-              ? activeCellX + activeCellWidth - 4
-              : activeCellX + 4;
-
-        // Vertical alignment
-        const verticalAlign = activeCellData.format?.verticalAlign || "middle";
-        let alignY: number;
-        if (verticalAlign === "top") {
-          ctx.textBaseline = "top";
-          alignY = activeCellY + 4;
-        } else if (verticalAlign === "bottom") {
-          ctx.textBaseline = "bottom";
-          alignY = activeCellY + activeCellHeight - 4;
-        } else {
-          ctx.textBaseline = "middle";
-          alignY = activeCellY + activeCellHeight / 2;
-        }
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(activeCellX, activeCellY, activeCellWidth, activeCellHeight);
-        ctx.clip();
-        ctx.fillText(displayValue, alignX, alignY);
-        ctx.restore();
-        ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
+    const activeRect = rangeRect({ start: activeCell, end: activeCell });
+    if (activeRect) {
+      const activeCellData = store.getCell(activeCell.row, activeCell.col);
+      clipTo(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
+      // Background for active cell if it doesn't have a custom background
+      if (!activeCellData?.format?.backgroundColor) {
+        ctx.fillStyle = themeColors.bgPrimary;
+        ctx.fillRect(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
       }
+      // Redraw active cell content (at its real position, in case it is
+      // partly scrolled under the frozen panes)
+      if (activeCellData) {
+        drawCellText(
+          activeCellData,
+          activeCell.row,
+          activeCell.col,
+          screenX(activeCell.col),
+          screenY(activeCell.row),
+          store.getColumnWidth(activeCell.col),
+          store.getRowHeight(activeCell.row),
+        );
+      }
+      if (filter && isFilterHeader(filter, activeCell.row, activeCell.col)) {
+        drawFilterButton(
+          screenX(activeCell.col),
+          screenY(activeCell.row),
+          store.getColumnWidth(activeCell.col),
+          store.getRowHeight(activeCell.row),
+          isColumnFiltered(filter.columns[activeCell.col]),
+        );
+      }
+      ctx.restore();
     }
 
     // Draw selection border (outer)
-    if (selectionRange) {
-      const minRow = Math.min(selectionRange.start.row, selectionRange.end.row);
-      const maxRow = Math.max(selectionRange.start.row, selectionRange.end.row);
-      const minCol = Math.min(selectionRange.start.col, selectionRange.end.col);
-      const maxCol = Math.max(selectionRange.start.col, selectionRange.end.col);
-
-      const selX = getColX(minCol) - scrollX;
-      const selY = getRowY(minRow) - scrollY;
-      let selWidth = 0;
-      let selHeight = 0;
-
-      for (let c = minCol; c <= maxCol; c++) {
-        selWidth += store.getColumnWidth(c);
-      }
-      for (let r = minRow; r <= maxRow; r++) {
-        selHeight += store.getRowHeight(r);
-      }
-
+    const selRect = rangeRect(selectionRange);
+    if (selRect) {
       // Selection border
       ctx.strokeStyle = themeColors.accentPrimary;
       ctx.lineWidth = 2;
-      ctx.strokeRect(selX + 1, selY + 1, selWidth - 2, selHeight - 2);
+      ctx.strokeRect(
+        selRect.x + 1,
+        selRect.y + 1,
+        selRect.w - 2,
+        selRect.h - 2,
+      );
 
       // Fill handle (small blue square at bottom-right)
       const handleSize = 8;
+      const handleX = selRect.x + selRect.w - handleSize / 2 - 1;
+      const handleY = selRect.y + selRect.h - handleSize / 2 - 1;
       ctx.fillStyle = themeColors.accentPrimary;
-      ctx.fillRect(
-        selX + selWidth - handleSize / 2 - 1,
-        selY + selHeight - handleSize / 2 - 1,
-        handleSize,
-        handleSize,
-      );
+      ctx.fillRect(handleX, handleY, handleSize, handleSize);
       // Border on fill handle
       ctx.strokeStyle = themeColors.bgPrimary;
       ctx.lineWidth = 1;
-      ctx.strokeRect(
-        selX + selWidth - handleSize / 2 - 1,
-        selY + selHeight - handleSize / 2 - 1,
-        handleSize,
-        handleSize,
-      );
+      ctx.strokeRect(handleX, handleY, handleSize, handleSize);
     }
 
     // Draw active cell border (thicker, on top)
-    ctx.strokeStyle = themeColors.accentPrimary;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(
-      activeCellX + 0.5,
-      activeCellY + 0.5,
-      activeCellWidth - 1,
-      activeCellHeight - 1,
-    );
+    if (activeRect) {
+      ctx.strokeStyle = themeColors.accentPrimary;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(
+        activeRect.x + 0.5,
+        activeRect.y + 0.5,
+        activeRect.w - 1,
+        activeRect.h - 1,
+      );
+    }
 
     // Copy/cut marquee ("marching ants")
     const marker = clipboard.getMarker();
@@ -816,36 +906,27 @@ export function CanvasGrid({
 
     // Draw formula reference highlights (colored borders for referenced cells)
     for (const ref of formulaRefs) {
-      const { range, color } = ref;
-      const refX = getColX(range.start.col) - scrollX;
-      const refY = getRowY(range.start.row) - scrollY;
-      let refWidth = 0;
-      let refHeight = 0;
-
-      for (let c = range.start.col; c <= range.end.col; c++) {
-        refWidth += store.getColumnWidth(c);
-      }
-      for (let r = range.start.row; r <= range.end.row; r++) {
-        refHeight += store.getRowHeight(r);
-      }
+      const { color } = ref;
+      const rect = rangeRect(ref.range);
+      if (!rect) continue;
 
       // Draw colored fill (semi-transparent)
       ctx.fillStyle = color + "30"; // 30 = ~19% opacity
-      ctx.fillRect(refX, refY, refWidth, refHeight);
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
 
       // Draw colored border (thicker, more prominent)
       ctx.strokeStyle = color;
       ctx.lineWidth = 3;
       ctx.setLineDash([]);
-      ctx.strokeRect(refX + 1.5, refY + 1.5, refWidth - 3, refHeight - 3);
+      ctx.strokeRect(rect.x + 1.5, rect.y + 1.5, rect.w - 3, rect.h - 3);
 
       // Draw corner handles for each reference (Google Sheets style)
       const handleSize = 6;
       ctx.fillStyle = color;
       // Bottom-right corner handle
       ctx.fillRect(
-        refX + refWidth - handleSize,
-        refY + refHeight - handleSize,
+        rect.x + rect.w - handleSize,
+        rect.y + rect.h - handleSize,
         handleSize,
         handleSize,
       );
@@ -854,33 +935,46 @@ export function CanvasGrid({
     // Draw formula selecting range (live preview while dragging)
     if (formulaSelectingRange) {
       const { startRow, startCol, endRow, endCol } = formulaSelectingRange;
-      const minRow = Math.min(startRow, endRow);
-      const maxRow = Math.max(startRow, endRow);
-      const minCol = Math.min(startCol, endCol);
-      const maxCol = Math.max(startCol, endCol);
+      const rect = rangeRect({
+        start: { row: startRow, col: startCol },
+        end: { row: endRow, col: endCol },
+      });
+      if (rect) {
+        // Draw dashed border for live selection
+        ctx.strokeStyle = themeColors.accentPrimary;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
+        ctx.setLineDash([]);
 
-      const rangeX = getColX(minCol) - scrollX;
-      const rangeY = getRowY(minRow) - scrollY;
-      let rangeWidth = 0;
-      let rangeHeight = 0;
-
-      for (let c = minCol; c <= maxCol; c++) {
-        rangeWidth += store.getColumnWidth(c);
+        // Semi-transparent fill
+        ctx.fillStyle = themeColors.selectionBg;
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       }
-      for (let r = minRow; r <= maxRow; r++) {
-        rangeHeight += store.getRowHeight(r);
+    }
+
+    ctx.restore();
+
+    // Freeze bar being dragged, and the boundary it will snap to
+    if (freezeDrag) {
+      const axis = freezeDrag.axis === "row" ? rows : cols;
+      const count = freezeCountAt(axis, freezeDrag.pos);
+      const snap =
+        count <= axis.frozen
+          ? screenStart({ ...axis, frozen: Infinity }, count)
+          : screenStart(axis, count);
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = themeColors.freezeBar;
+      if (freezeDrag.axis === "row") {
+        ctx.fillRect(0, freezeDrag.pos - 2, width, 4);
+        ctx.fillStyle = themeColors.accentPrimary;
+        ctx.fillRect(0, snap - 1, width, 2);
+      } else {
+        ctx.fillRect(freezeDrag.pos - 2, 0, 4, height);
+        ctx.fillStyle = themeColors.accentPrimary;
+        ctx.fillRect(snap - 1, 0, 2, height);
       }
-
-      // Draw dashed border for live selection
-      ctx.strokeStyle = themeColors.accentPrimary;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 3]);
-      ctx.strokeRect(rangeX + 1, rangeY + 1, rangeWidth - 2, rangeHeight - 2);
-      ctx.setLineDash([]);
-
-      // Semi-transparent fill
-      ctx.fillStyle = themeColors.selectionBg;
-      ctx.fillRect(rangeX, rangeY, rangeWidth, rangeHeight);
+      ctx.globalAlpha = 1;
     }
 
     // Draw formula mode indicator
@@ -893,14 +987,16 @@ export function CanvasGrid({
     dimensions,
     scrollX,
     scrollY,
-    getColX,
-    getRowY,
+    screenX,
+    screenY,
+    rangeRect,
     version,
     formulaRefs,
     formulaSelectingRange,
     isEditingFormula,
     themeColors,
     fillPreview,
+    freezeDrag,
     strokeRangeDashed,
   ]);
 
@@ -1006,6 +1102,51 @@ export function CanvasGrid({
     };
   }, [isFillDragging, getCellAtPosition, computeFillTarget]);
 
+  // Window-level listeners while dragging a freeze bar
+  const freezeDragPos = useRef(0);
+  const freezeDragAxis = freezeDrag?.axis;
+  useEffect(() => {
+    if (!freezeDragAxis) return;
+
+    const handleMove = (e: MouseEvent) => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const { width, height } = dimensionsRef.current;
+      // Keep some of the grid scrollable
+      const pos =
+        freezeDragAxis === "row"
+          ? Math.min(Math.max(e.clientY - rect.top, HEADER_HEIGHT), height - 48)
+          : Math.min(Math.max(e.clientX - rect.left, HEADER_WIDTH), width - 80);
+      freezeDragPos.current = pos;
+      setFreezeDrag({ axis: freezeDragAxis, pos });
+    };
+
+    const handleUp = () => {
+      const frozen = store.getFrozen();
+      if (freezeDragAxis === "row") {
+        const rows = freezeCountAt(rowAxis(scrollY), freezeDragPos.current);
+        if (rows !== frozen.rows) {
+          store.setFrozen(rows, frozen.cols);
+          setScrollY(0);
+        }
+      } else {
+        const cols = freezeCountAt(colAxis(scrollX), freezeDragPos.current);
+        if (cols !== frozen.cols) {
+          store.setFrozen(frozen.rows, cols);
+          setScrollX(0);
+        }
+      }
+      setFreezeDrag(null);
+    };
+
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("mouseup", handleUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("mouseup", handleUp);
+    };
+  }, [freezeDragAxis, scrollX, scrollY]);
+
   // Mouse handlers
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -1014,6 +1155,15 @@ export function CanvasGrid({
 
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
+
+      // Grab a freeze bar to freeze (or unfreeze) rows / columns
+      const bar = isEditingFormula ? null : getFreezeBar(x, y);
+      if (bar) {
+        e.preventDefault();
+        freezeDragPos.current = bar === "row" ? y : x;
+        setFreezeDrag({ axis: bar, pos: freezeDragPos.current });
+        return;
+      }
 
       // Check for column resize
       const colResize = getColResizeHandle(x, y);
@@ -1036,6 +1186,14 @@ export function CanvasGrid({
           startPos: e.clientY,
           startSize: store.getRowHeight(rowResize),
         });
+        return;
+      }
+
+      // A filter header's dropdown button
+      const filterButton = isEditingFormula ? null : getFilterButton(x, y);
+      if (filterButton) {
+        e.preventDefault();
+        setFilterMenu(filterButton);
         return;
       }
 
@@ -1104,6 +1262,8 @@ export function CanvasGrid({
       isOnFillHandle,
       isEditingFormula,
       onCellClick,
+      getFreezeBar,
+      getFilterButton,
     ],
   );
 
@@ -1157,7 +1317,11 @@ export function CanvasGrid({
       // Update cursor
       const colResize = getColResizeHandle(x, y);
       const rowResize = getRowResizeHandle(x, y);
-      if (colResize !== null) {
+      if (!isEditingFormula && getFreezeBar(x, y)) {
+        setCursor("grab");
+      } else if (!isEditingFormula && getFilterButton(x, y)) {
+        setCursor("pointer");
+      } else if (colResize !== null) {
         setCursor("col-resize");
       } else if (rowResize !== null) {
         setCursor("row-resize");
@@ -1197,6 +1361,8 @@ export function CanvasGrid({
       getColAtX,
       getRowAtY,
       isOnFillHandle,
+      getFreezeBar,
+      getFilterButton,
       resizing,
       isEditingFormula,
       isSelectingFormulaRange,
@@ -1414,7 +1580,12 @@ export function CanvasGrid({
         default:
           if (mod && !e.altKey) {
             const key = e.key.toLowerCase();
-            if (key === "a") {
+            if (key === "l" && e.shiftKey) {
+              // Create / remove the filter, like Google Sheets
+              if (store.getFilter()) removeFilter();
+              else createFilter();
+              e.preventDefault();
+            } else if (key === "a") {
               const bounds = getDataBounds();
               selection.selectAll(bounds.maxRow, bounds.maxCol);
               e.preventDefault();
@@ -1514,6 +1685,19 @@ export function CanvasGrid({
     }
   }, [contextMenu]);
 
+  // Sort a selected range by its active column, or the whole sheet by the
+  // clicked column (Google Sheets' "Sort range" / "Sort sheet")
+  const sortFromContextMenu = useCallback(
+    (ascending: boolean) => {
+      if (selectionIsRange(selection.getEffectiveRange())) {
+        sortTargetRange(ascending);
+      } else if (contextMenu) {
+        sortSheet(contextMenu.col, ascending);
+      }
+    },
+    [contextMenu],
+  );
+
   const handleClearContents = useCallback(() => {
     clearRangeContents(selection.getEffectiveRange());
   }, []);
@@ -1530,7 +1714,7 @@ export function CanvasGrid({
         style={{
           width: dimensions.width,
           height: dimensions.height,
-          cursor,
+          cursor: freezeDrag ? "grabbing" : cursor,
         }}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -1539,6 +1723,17 @@ export function CanvasGrid({
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
       />
+      {filterMenu && (
+        <FilterMenu
+          col={filterMenu.col}
+          anchorX={filterMenu.x}
+          anchorY={filterMenu.y}
+          onClose={() => {
+            setFilterMenu(null);
+            canvasRef.current?.focus();
+          }}
+        />
+      )}
       {contextMenu && (
         <ContextMenu
           position={contextMenu.position}
@@ -1555,6 +1750,17 @@ export function CanvasGrid({
           onInsertColumnRight={handleInsertColumnRight}
           onDeleteColumn={handleDeleteColumn}
           onClearContents={handleClearContents}
+          sortLabel={
+            selectionIsRange(selection.getEffectiveRange())
+              ? "Sort range"
+              : `Sort sheet by column ${colToLetter(contextMenu.col)}`
+          }
+          onSortAscending={() => sortFromContextMenu(true)}
+          onSortDescending={() => sortFromContextMenu(false)}
+          hasFilter={!!store.getFilter()}
+          onToggleFilter={() =>
+            store.getFilter() ? removeFilter() : createFilter()
+          }
         />
       )}
     </div>

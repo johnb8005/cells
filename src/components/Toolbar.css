@@ -214,6 +214,16 @@
     padding: 2px 8px 4px;
   }
 
+  /* Room for the View and Data menus: no carets, snug menu buttons */
+  .cells-appbar .tb-menu-caret {
+    display: none;
+  }
+
+  .cells-appbar .sheet-menu-button {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+
   /* !important: these elements carry inline display styles */
   .cells-appbar .tb-label,
   .cells-appbar > span,

@@ -75,6 +75,24 @@ class FormulaEngine {
     }
   }
 
+  /** Set many cells on the active sheet, evaluating once at the end (sorting). */
+  setCellValues(
+    cells: { row: number; col: number; value: string | number | null }[],
+  ): void {
+    if (!this.model) return;
+    const sheet = this.sheetIndex();
+    for (const { row, col, value } of cells) {
+      try {
+        const input = value === null ? "" : String(value);
+        this.model.setUserInput(sheet, row + 1, col + 1, input);
+      } catch (error) {
+        console.error(`Error setting cell (${row}, ${col}):`, error);
+      }
+    }
+    this.model.evaluate();
+    this.updateAllComputedValues();
+  }
+
   /**
    * Rebuild the engine from the whole workbook: one IronCalc sheet per tab,
    * named like the tab, so formulas like =Data!A1 resolve. Use after loading

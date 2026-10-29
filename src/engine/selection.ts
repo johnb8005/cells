@@ -1,4 +1,18 @@
 import { CellAddress, CellRange } from "./types";
+import { store } from "./store";
+
+/** Move `delta` rows from `from`, stepping over rows a filter hides. */
+function stepRows(from: number, delta: number): number {
+  const dir = Math.sign(delta);
+  let row = from;
+  for (let steps = Math.abs(delta); steps > 0; steps--) {
+    let next = row + dir;
+    while (next >= 0 && store.isRowHidden(next)) next += dir;
+    if (next < 0) break;
+    row = next;
+  }
+  return row;
+}
 
 export type SelectionListener = () => void;
 
@@ -88,12 +102,12 @@ class SelectionManager {
       // Grow/shrink from the moving corner of the selection, not the anchor,
       // so repeated Shift+Arrow keeps extending (Google Sheets behavior)
       const range = this.getEffectiveRange();
-      const newRow = Math.max(0, range.end.row + deltaRow);
+      const newRow = stepRows(range.end.row, deltaRow);
       const newCol = Math.max(0, range.end.col + deltaCol);
       this.extendSelection(newRow, newCol);
       return;
     }
-    const newRow = Math.max(0, this.activeCell.row + deltaRow);
+    const newRow = stepRows(this.activeCell.row, deltaRow);
     const newCol = Math.max(0, this.activeCell.col + deltaCol);
     this.activeCell = { row: newRow, col: newCol };
     this.selectionRange = null;
@@ -118,7 +132,7 @@ class SelectionManager {
         col: this.activeCell.col,
       };
     } else if (deltaRow === 1 && deltaCol === 0 && run) {
-      this.setActiveCell(row + 1, run.anchorCol);
+      this.setActiveCell(stepRows(row, 1), run.anchorCol);
     } else {
       this.moveActiveCell(deltaRow, deltaCol);
     }

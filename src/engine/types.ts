@@ -38,6 +38,50 @@ export interface Sheet {
   cells: Map<string, Cell>;
   columnWidths: Map<number, number>;
   rowHeights: Map<number, number>;
+  /** Rows kept on screen at the top while scrolling (View > Freeze) */
+  frozenRows?: number;
+  /** Columns kept on screen at the left while scrolling */
+  frozenCols?: number;
+  /** Data > Create a filter: at most one per sheet, like Google Sheets */
+  filter?: SheetFilter;
+}
+
+export type FilterConditionType =
+  | "empty"
+  | "notEmpty"
+  | "textContains"
+  | "textNotContains"
+  | "textStartsWith"
+  | "textEndsWith"
+  | "textIs"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "eq"
+  | "neq"
+  | "between"
+  | "notBetween";
+
+export interface FilterCondition {
+  type: FilterConditionType;
+  value?: string;
+  value2?: string;
+}
+
+export interface ColumnFilter {
+  /** Displayed values unticked under "Filter by values" ("" is blanks) */
+  hiddenValues?: string[];
+  condition?: FilterCondition;
+}
+
+export interface SheetFilter {
+  /** Header row plus data rows */
+  range: CellRange;
+  /** Criteria by sheet column index */
+  columns: Record<number, ColumnFilter>;
+  /** Rows hidden the last time the filter was applied */
+  hiddenRows: number[];
 }
 
 export interface Workbook {

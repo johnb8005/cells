@@ -4,9 +4,11 @@ import { applyCellData } from "./cellOps";
 import { formulaEngine } from "./formulas";
 import { addSheet, renameSheet } from "./sheetOps";
 import {
+  cellAddressToString,
   colToLetter,
   DEFAULT_COLUMN_WIDTH,
   DEFAULT_ROW_HEIGHT,
+  parseCellAddress,
   parseCellKey,
   type Sheet,
 } from "./types";
@@ -102,6 +104,24 @@ function writeWorksheet(worksheet: ExcelJS.Worksheet, sheet: Sheet): number {
     }
   }
 
+  // Frozen panes and the filter (its range and the rows it hides)
+  if (sheet.frozenRows || sheet.frozenCols) {
+    worksheet.views = [
+      {
+        state: "frozen",
+        xSplit: sheet.frozenCols ?? 0,
+        ySplit: sheet.frozenRows ?? 0,
+      },
+    ];
+  }
+  if (sheet.filter) {
+    const { start, end } = sheet.filter.range;
+    worksheet.autoFilter = `${cellAddressToString(start.row, start.col)}:${cellAddressToString(end.row, end.col)}`;
+    for (const r of sheet.filter.hiddenRows) {
+      worksheet.getRow(r + 1).hidden = true;
+    }
+  }
+
   return maxRow;
 }
 
@@ -169,6 +189,32 @@ export const exportToXlsxWithCharts = exportToXlsx;
 
 // Import one worksheet into the active tab
 function importWorksheet(worksheet: ExcelJS.Worksheet): void {
+  // Frozen panes
+  const view = worksheet.views?.find((v) => v.state === "frozen") as
+    ExcelJS.WorksheetViewFrozen | undefined;
+  if (view && (view.xSplit || view.ySplit)) {
+    store.setFrozen(view.ySplit ?? 0, view.xSplit ?? 0);
+  }
+
+  // The filter range (Excel's criteria aren't read, so every row shows)
+  const autoFilter = worksheet.autoFilter;
+  const filterRef =
+    typeof autoFilter === "string"
+      ? autoFilter
+      : autoFilter &&
+          typeof autoFilter.from === "string" &&
+          typeof autoFilter.to === "string"
+        ? `${autoFilter.from}:${autoFilter.to}`
+        : null;
+  const [from, to] = (filterRef ?? "").split(":").map(parseCellAddress);
+  if (from && to) {
+    store.setFilter({
+      range: { start: from, end: to },
+      columns: {},
+      hiddenRows: [],
+    });
+  }
+
   // Import column widths
   worksheet.columns.forEach((col, index) => {
     if (col.width && col.width > 0) {

@@ -6,6 +6,8 @@
   border-radius: 8px;
   box-shadow: var(--shadow-lg);
   min-width: 200px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 6px 0;
   animation: contextMenuFadeIn 0.1s ease-out;
 }
