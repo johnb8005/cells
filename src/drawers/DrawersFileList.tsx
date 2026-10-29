@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
   Folder,
   FileText,
@@ -7,25 +7,34 @@ import {
   File,
   MoreVertical,
   ChevronRight,
-} from 'lucide-react';
-import { drawersStore } from './drawersStore';
-import { DriveFile, ViewMode, BreadcrumbItem } from './types';
-import './DrawersFileList.css';
+} from "lucide-react";
+import { drawersStore } from "./drawersStore";
+import { DriveFile, ViewMode, BreadcrumbItem } from "./types";
+import "./DrawersFileList.css";
 
 function getFileIcon(file: DriveFile) {
-  if (file.type === 'folder') {
+  if (file.type === "folder") {
     return <Folder size={24} className="file-icon folder" />;
   }
 
-  const mimeType = file.mimeType || '';
+  const mimeType = file.mimeType || "";
 
-  if (mimeType.startsWith('image/')) {
+  if (mimeType.startsWith("image/")) {
     return <Image size={24} className="file-icon image" />;
   }
-  if (mimeType.includes('spreadsheet') || file.name.endsWith('.xlsx') || file.name.endsWith('.csv')) {
+  if (
+    mimeType.includes("spreadsheet") ||
+    file.name.endsWith(".xlsx") ||
+    file.name.endsWith(".csv")
+  ) {
     return <FileSpreadsheet size={24} className="file-icon spreadsheet" />;
   }
-  if (mimeType.includes('text') || mimeType.includes('document') || file.name.endsWith('.md') || file.name.endsWith('.docx')) {
+  if (
+    mimeType.includes("text") ||
+    mimeType.includes("document") ||
+    file.name.endsWith(".md") ||
+    file.name.endsWith(".docx")
+  ) {
     return <FileText size={24} className="file-icon document" />;
   }
 
@@ -35,19 +44,19 @@ function getFileIcon(file: DriveFile) {
 function formatDate(timestamp: number): string {
   const date = new Date(timestamp);
   return date.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
+    year: "numeric",
+    month: "short",
+    day: "numeric",
   });
 }
 
 function formatSize(bytes?: number): string {
-  if (!bytes) return '-';
-  if (bytes === 0) return '0 B';
+  if (!bytes) return "-";
+  if (bytes === 0) return "0 B";
   const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const sizes = ["B", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 }
 
 interface FileItemProps {
@@ -59,7 +68,14 @@ interface FileItemProps {
   onContextMenu: (e: React.MouseEvent, file: DriveFile) => void;
 }
 
-function FileItem({ file, viewMode, isSelected, onSelect, onOpen, onContextMenu }: FileItemProps) {
+function FileItem({
+  file,
+  viewMode,
+  isSelected,
+  onSelect,
+  onOpen,
+  onContextMenu,
+}: FileItemProps) {
   const handleClick = (e: React.MouseEvent) => {
     onSelect(file.id, e.metaKey || e.ctrlKey);
   };
@@ -68,17 +84,23 @@ function FileItem({ file, viewMode, isSelected, onSelect, onOpen, onContextMenu 
     onOpen(file);
   };
 
-  if (viewMode === 'grid') {
+  if (viewMode === "grid") {
     return (
       <div
-        className={`file-grid-item ${isSelected ? 'selected' : ''}`}
+        className={`file-grid-item ${isSelected ? "selected" : ""}`}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => onContextMenu(e, file)}
       >
         <div className="file-grid-icon">
-          {file.type === 'file' && file.mimeType?.startsWith('image/') && file.content ? (
-            <img src={file.content} alt={file.name} className="file-thumbnail" />
+          {file.type === "file" &&
+          file.mimeType?.startsWith("image/") &&
+          file.content ? (
+            <img
+              src={file.content}
+              alt={file.name}
+              className="file-thumbnail"
+            />
           ) : (
             getFileIcon(file)
           )}
@@ -92,7 +114,7 @@ function FileItem({ file, viewMode, isSelected, onSelect, onOpen, onContextMenu 
 
   return (
     <div
-      className={`file-list-item ${isSelected ? 'selected' : ''}`}
+      className={`file-list-item ${isSelected ? "selected" : ""}`}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onContextMenu={(e) => onContextMenu(e, file)}
@@ -100,8 +122,13 @@ function FileItem({ file, viewMode, isSelected, onSelect, onOpen, onContextMenu 
       <div className="file-list-icon">{getFileIcon(file)}</div>
       <div className="file-list-name">{file.name}</div>
       <div className="file-list-date">{formatDate(file.updatedAt)}</div>
-      <div className="file-list-size">{file.type === 'folder' ? '-' : formatSize(file.size)}</div>
-      <button className="file-list-more" onClick={(e) => onContextMenu(e, file)}>
+      <div className="file-list-size">
+        {file.type === "folder" ? "-" : formatSize(file.size)}
+      </div>
+      <button
+        className="file-list-more"
+        onClick={(e) => onContextMenu(e, file)}
+      >
         <MoreVertical size={16} />
       </button>
     </div>
@@ -110,10 +137,14 @@ function FileItem({ file, viewMode, isSelected, onSelect, onOpen, onContextMenu 
 
 export function DrawersFileList() {
   const [files, setFiles] = useState<DriveFile[]>([]);
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; file: DriveFile } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    file: DriveFile;
+  } | null>(null);
 
   useEffect(() => {
     const updateState = () => {
@@ -130,8 +161,8 @@ export function DrawersFileList() {
   // Close context menu on click outside
   useEffect(() => {
     const handleClick = () => setContextMenu(null);
-    document.addEventListener('click', handleClick);
-    return () => document.removeEventListener('click', handleClick);
+    document.addEventListener("click", handleClick);
+    return () => document.removeEventListener("click", handleClick);
   }, []);
 
   const handleSelect = (id: string, multi: boolean) => {
@@ -143,18 +174,27 @@ export function DrawersFileList() {
   };
 
   const handleOpen = (file: DriveFile) => {
-    if (file.type === 'folder') {
+    if (file.type === "folder") {
       drawersStore.setCurrentFolder(file.id);
     } else {
       // Open file based on type
-      const mimeType = file.mimeType || '';
-      if (mimeType.includes('spreadsheet') || file.name.endsWith('.xlsx') || file.name.endsWith('.csv')) {
-        window.location.href = '/cells';
-      } else if (mimeType.includes('text') || mimeType.includes('document') || file.name.endsWith('.md') || file.name.endsWith('.docx')) {
-        window.location.href = '/docs';
-      } else if (mimeType.startsWith('image/') && file.content) {
+      const mimeType = file.mimeType || "";
+      if (
+        mimeType.includes("spreadsheet") ||
+        file.name.endsWith(".xlsx") ||
+        file.name.endsWith(".csv")
+      ) {
+        window.location.href = "/cells";
+      } else if (
+        mimeType.includes("text") ||
+        mimeType.includes("document") ||
+        file.name.endsWith(".md") ||
+        file.name.endsWith(".docx")
+      ) {
+        window.location.href = "/docs";
+      } else if (mimeType.startsWith("image/") && file.content) {
         // Show image preview
-        window.open(file.content, '_blank');
+        window.open(file.content, "_blank");
       }
     }
   };
@@ -170,7 +210,7 @@ export function DrawersFileList() {
 
   const handleRename = () => {
     if (contextMenu) {
-      const newName = prompt('Enter new name:', contextMenu.file.name);
+      const newName = prompt("Enter new name:", contextMenu.file.name);
       if (newName) {
         drawersStore.renameFile(contextMenu.file.id, newName);
       }
@@ -199,10 +239,12 @@ export function DrawersFileList() {
       {/* Breadcrumbs */}
       <div className="file-list-breadcrumbs">
         {breadcrumbs.map((item, index) => (
-          <React.Fragment key={item.id ?? 'root'}>
-            {index > 0 && <ChevronRight size={14} className="breadcrumb-separator" />}
+          <React.Fragment key={item.id ?? "root"}>
+            {index > 0 && (
+              <ChevronRight size={14} className="breadcrumb-separator" />
+            )}
             <button
-              className={`breadcrumb-item ${index === breadcrumbs.length - 1 ? 'active' : ''}`}
+              className={`breadcrumb-item ${index === breadcrumbs.length - 1 ? "active" : ""}`}
               onClick={() => handleBreadcrumbClick(item.id)}
             >
               {item.name}
@@ -218,9 +260,9 @@ export function DrawersFileList() {
           <p>This folder is empty</p>
           <span>Drop files here or use the Upload button</span>
         </div>
-      ) : viewMode === 'grid' ? (
+      ) : viewMode === "grid" ? (
         <div className="file-grid">
-          {files.map(file => (
+          {files.map((file) => (
             <FileItem
               key={file.id}
               file={file}
@@ -241,7 +283,7 @@ export function DrawersFileList() {
             <div className="file-list-size">Size</div>
             <div className="file-list-more" />
           </div>
-          {files.map(file => (
+          {files.map((file) => (
             <FileItem
               key={file.id}
               file={file}
@@ -264,7 +306,9 @@ export function DrawersFileList() {
           <button onClick={handleRename}>Rename</button>
           <button onClick={handleDuplicate}>Duplicate</button>
           <div className="context-menu-divider" />
-          <button className="danger" onClick={handleDelete}>Delete</button>
+          <button className="danger" onClick={handleDelete}>
+            Delete
+          </button>
         </div>
       )}
     </div>

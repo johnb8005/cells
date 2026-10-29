@@ -1,7 +1,7 @@
 // Pure helpers for formula/fill/clipboard logic. No imports of store or the
 // WASM engine so they stay unit-testable.
 
-import { colToLetter, letterToCol } from './types';
+import { colToLetter, letterToCol } from "./types";
 
 // Matches a single cell reference with optional $ anchors, e.g. A1, $A1, A$1, $A$1
 const REF_PATTERN = /(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)/g;
@@ -16,10 +16,15 @@ function isIdentifierChar(ch: string | undefined): boolean {
  * off-sheet become #REF!. Quoted strings and function names (SUM(, LOG10()
  * are not modified.
  */
-export function adjustFormulaReferences(formula: string, deltaRow: number, deltaCol: number): string {
-  if (!formula.startsWith('=') || (deltaRow === 0 && deltaCol === 0)) return formula;
+export function adjustFormulaReferences(
+  formula: string,
+  deltaRow: number,
+  deltaCol: number,
+): string {
+  if (!formula.startsWith("=") || (deltaRow === 0 && deltaCol === 0))
+    return formula;
 
-  let result = '';
+  let result = "";
   let i = 0;
   while (i < formula.length) {
     const ch = formula[i];
@@ -44,7 +49,7 @@ export function adjustFormulaReferences(formula: string, deltaRow: number, delta
     const before = formula[i - 1];
     const after = formula[i + full.length];
     // Part of a longer identifier (e.g. LOG10) or a function call name
-    if (isIdentifierChar(before) || after === '(' || isIdentifierChar(after)) {
+    if (isIdentifierChar(before) || after === "(" || isIdentifierChar(after)) {
       result += full;
       i += full.length;
       continue;
@@ -52,11 +57,11 @@ export function adjustFormulaReferences(formula: string, deltaRow: number, delta
 
     const col = letterToCol(colLetters.toUpperCase());
     const row = parseInt(rowDigits, 10) - 1;
-    const newCol = colAnchor === '$' ? col : col + deltaCol;
-    const newRow = rowAnchor === '$' ? row : row + deltaRow;
+    const newCol = colAnchor === "$" ? col : col + deltaCol;
+    const newRow = rowAnchor === "$" ? row : row + deltaRow;
 
     if (newCol < 0 || newRow < 0) {
-      result += '#REF!';
+      result += "#REF!";
     } else {
       result += `${colAnchor}${colToLetter(newCol)}${rowAnchor}${newRow + 1}`;
     }
@@ -97,19 +102,21 @@ export function computeFillLane(
   source: FillSourceCell[],
   targetCount: number,
   direction: 1 | -1,
-  axis: 'row' | 'col'
+  axis: "row" | "col",
 ): FillResultCell[] {
   const n = source.length;
   const results: FillResultCell[] = [];
   if (n === 0 || targetCount <= 0) return results;
 
-  const allNumeric =
-    source.every(c => !c.formula && typeof c.value === 'number');
-  const numbers = allNumeric ? source.map(c => c.value as number) : [];
-  const step = allNumeric && n >= 2 ? (numbers[n - 1] - numbers[0]) / (n - 1) : 0;
+  const allNumeric = source.every(
+    (c) => !c.formula && typeof c.value === "number",
+  );
+  const numbers = allNumeric ? source.map((c) => c.value as number) : [];
+  const step =
+    allNumeric && n >= 2 ? (numbers[n - 1] - numbers[0]) / (n - 1) : 0;
 
   const singleTextMatch =
-    n === 1 && !source[0].formula && typeof source[0].value === 'string'
+    n === 1 && !source[0].formula && typeof source[0].value === "string"
       ? (source[0].value as string).match(TRAILING_INT)
       : null;
 
@@ -129,7 +136,7 @@ export function computeFillLane(
       const [, prefix, digits] = singleTextMatch;
       const next = parseInt(digits, 10) + (i + 1) * direction;
       if (next >= 0) {
-        const padded = String(next).padStart(digits.length, '0');
+        const padded = String(next).padStart(digits.length, "0");
         results.push({ value: `${prefix}${padded}`, format });
         continue;
       }
@@ -137,9 +144,10 @@ export function computeFillLane(
 
     if (src.formula) {
       // Distance from the source cell this target copies from
-      const offset = direction === 1 ? i + 1 + (n - 1 - srcIdx) : -(i + 1) - srcIdx;
+      const offset =
+        direction === 1 ? i + 1 + (n - 1 - srcIdx) : -(i + 1) - srcIdx;
       const adjusted =
-        axis === 'row'
+        axis === "row"
           ? adjustFormulaReferences(src.formula, offset, 0)
           : adjustFormulaReferences(src.formula, 0, offset);
       results.push({ value: null, formula: adjusted, format });
@@ -154,17 +162,17 @@ export function computeFillLane(
 
 /** Serialize a 2D array of display strings as TSV for the system clipboard. */
 export function toTSV(rows: string[][]): string {
-  return rows.map(cols => cols.join('\t')).join('\n');
+  return rows.map((cols) => cols.join("\t")).join("\n");
 }
 
 /** Parse clipboard text into a 2D array. Handles \r\n and trailing newline. */
 export function parseTSV(text: string): string[][] {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
   // A single trailing newline is an artifact of most copy sources
-  if (lines.length > 1 && lines[lines.length - 1] === '') {
+  if (lines.length > 1 && lines[lines.length - 1] === "") {
     lines.pop();
   }
-  return lines.map(line => line.split('\t'));
+  return lines.map((line) => line.split("\t"));
 }
 
 /**
@@ -178,7 +186,7 @@ export function findJumpTarget(
   current: number,
   delta: 1 | -1,
   isFilled: (pos: number) => boolean,
-  limit: number
+  limit: number,
 ): number {
   const next = current + delta;
   if (next < 0) return 0;

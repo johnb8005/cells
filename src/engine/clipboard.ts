@@ -3,15 +3,20 @@
 // matches what we last copied, we paste the rich version with formula
 // references rebased (copy) or kept intact (cut) — Google Sheets semantics.
 
-import { Cell, CellRange } from './types';
-import { store } from './store';
-import { formulaEngine } from './formulas';
-import { history } from './history';
-import { selection } from './selection';
-import { adjustFormulaReferences, toTSV, parseTSV } from './formulaUtils';
-import { applyCellData, normalizeRange, unionRange, parseUserInput } from './cellOps';
+import { Cell, CellRange } from "./types";
+import { store } from "./store";
+import { formulaEngine } from "./formulas";
+import { history } from "./history";
+import { selection } from "./selection";
+import { adjustFormulaReferences, toTSV, parseTSV } from "./formulaUtils";
+import {
+  applyCellData,
+  normalizeRange,
+  unionRange,
+  parseUserInput,
+} from "./cellOps";
 
-export type ClipboardMode = 'copy' | 'cut';
+export type ClipboardMode = "copy" | "cut";
 
 interface InternalClipboard {
   cells: (Cell | undefined)[][];
@@ -33,7 +38,7 @@ class SpreadsheetClipboard {
   }
 
   private notify(): void {
-    this.listeners.forEach(l => l());
+    this.listeners.forEach((l) => l());
   }
 
   /** The range to draw the dashed "marching ants" marquee around, if any. */
@@ -64,9 +69,13 @@ class SpreadsheetClipboard {
       const textRow: string[] = [];
       for (let col = minCol; col <= maxCol; col++) {
         const cell = store.getCell(row, col);
-        cellRow.push(cell ? { ...cell, format: cell.format ? { ...cell.format } : undefined } : undefined);
+        cellRow.push(
+          cell
+            ? { ...cell, format: cell.format ? { ...cell.format } : undefined }
+            : undefined,
+        );
         const value = cell?.formula ? cell.computedValue : cell?.value;
-        textRow.push(value == null ? '' : String(value));
+        textRow.push(value == null ? "" : String(value));
       }
       cells.push(cellRow);
       textRows.push(textRow);
@@ -99,7 +108,9 @@ class SpreadsheetClipboard {
     // unreadable (permission denied, empty) or holds exactly what we copied
     const useInternal =
       this.internal !== null &&
-      (systemText === null || systemText.trim() === '' || systemText === this.internal.tsv);
+      (systemText === null ||
+        systemText.trim() === "" ||
+        systemText === this.internal.tsv);
 
     if (useInternal && this.internal) {
       this.pasteInternal(target.row, target.col);
@@ -122,11 +133,11 @@ class SpreadsheetClipboard {
       end: { row: targetRow + rows - 1, col: targetCol + cols - 1 },
     };
     const captureRange =
-      clip.mode === 'cut' ? unionRange(clip.range, targetRange) : targetRange;
+      clip.mode === "cut" ? unionRange(clip.range, targetRange) : targetRange;
 
     history.startCapture(captureRange);
 
-    if (clip.mode === 'cut') {
+    if (clip.mode === "cut") {
       // Remove source cells first (the snapshot holds their data)
       const { minRow, maxRow, minCol, maxCol } = normalizeRange(clip.range);
       for (let row = minRow; row <= maxRow; row++) {
@@ -147,7 +158,7 @@ class SpreadsheetClipboard {
           continue;
         }
         let formula = src.formula;
-        if (formula && clip.mode === 'copy') {
+        if (formula && clip.mode === "copy") {
           // Cut keeps references intact; copy shifts relative ones
           formula = adjustFormulaReferences(formula, deltaRow, deltaCol);
         }
@@ -162,17 +173,21 @@ class SpreadsheetClipboard {
     history.endCapture(captureRange);
 
     selection.setSelection(targetRange);
-    if (clip.mode === 'cut') {
+    if (clip.mode === "cut") {
       this.clearMarker();
     }
   }
 
-  private pasteExternal(targetRow: number, targetCol: number, text: string): void {
+  private pasteExternal(
+    targetRow: number,
+    targetCol: number,
+    text: string,
+  ): void {
     const grid = parseTSV(text);
     if (grid.length === 0) return;
 
     const rows = grid.length;
-    const cols = Math.max(...grid.map(r => r.length));
+    const cols = Math.max(...grid.map((r) => r.length));
     const targetRange: CellRange = {
       start: { row: targetRow, col: targetCol },
       end: { row: targetRow + rows - 1, col: targetCol + cols - 1 },
@@ -182,11 +197,14 @@ class SpreadsheetClipboard {
 
     grid.forEach((rowValues, r) => {
       rowValues.forEach((raw, c) => {
-        if (raw === '') return; // Don't clobber cells with empty external values
+        if (raw === "") return; // Don't clobber cells with empty external values
         const row = targetRow + r;
         const col = targetCol + c;
         const existingFormat = store.getCell(row, col)?.format;
-        applyCellData(row, col, { ...parseUserInput(raw), format: existingFormat });
+        applyCellData(row, col, {
+          ...parseUserInput(raw),
+          format: existingFormat,
+        });
       });
     });
 

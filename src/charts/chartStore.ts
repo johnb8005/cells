@@ -1,4 +1,4 @@
-import type { ChartConfig } from './types';
+import type { ChartConfig } from "./types";
 
 export interface StoredChart {
   id: string;
@@ -39,7 +39,9 @@ class ChartStore {
   }
 
   getChartsForSheet(sheetId: string): StoredChart[] {
-    return Array.from(this.charts.values()).filter(c => c.sheetId === sheetId);
+    return Array.from(this.charts.values()).filter(
+      (c) => c.sheetId === sheetId,
+    );
   }
 
   getAllCharts(): StoredChart[] {
@@ -57,7 +59,7 @@ class ChartStore {
   }
 
   private notifyListeners(): void {
-    this.listeners.forEach(fn => fn());
+    this.listeners.forEach((fn) => fn());
   }
 
   // Serialize for storage/export
@@ -68,7 +70,7 @@ class ChartStore {
   // Load from storage/import
   fromJSON(data: StoredChart[]): void {
     this.charts.clear();
-    data.forEach(chart => this.charts.set(chart.id, chart));
+    data.forEach((chart) => this.charts.set(chart.id, chart));
     this.notifyListeners();
   }
 }

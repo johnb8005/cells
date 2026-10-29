@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from "react";
 import {
   FileText,
   Download,
@@ -32,13 +32,13 @@ import {
   AlignJustify,
   IndentIncrease,
   IndentDecrease,
-} from 'lucide-react';
-import { documentStore } from './documentStore';
-import { themeStore } from '../theme/themeStore';
-import { useTheme } from '../theme/useTheme';
-import { authStore } from '../auth/authStore';
-import { EditorCommands } from './DocumentEditor';
-import './DocsToolbar.css';
+} from "lucide-react";
+import { documentStore } from "./documentStore";
+import { themeStore } from "../theme/themeStore";
+import { useTheme } from "../theme/useTheme";
+import { authStore } from "../auth/authStore";
+import { EditorCommands } from "./DocumentEditor";
+import "./DocsToolbar.css";
 
 interface DocsToolbarProps {
   editorCommands?: EditorCommands | null;
@@ -48,27 +48,35 @@ interface DocsToolbarProps {
 }
 
 const FONT_FAMILIES = [
-  { label: 'System Default', value: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
-  { label: 'Arial', value: 'Arial, sans-serif' },
-  { label: 'Georgia', value: 'Georgia, serif' },
-  { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
-  { label: 'Courier New', value: '"Courier New", Courier, monospace' },
-  { label: 'Verdana', value: 'Verdana, sans-serif' },
-  { label: 'Trebuchet MS', value: '"Trebuchet MS", sans-serif' },
-  { label: 'Comic Sans MS', value: '"Comic Sans MS", cursive' },
+  {
+    label: "System Default",
+    value: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  },
+  { label: "Arial", value: "Arial, sans-serif" },
+  { label: "Georgia", value: "Georgia, serif" },
+  { label: "Times New Roman", value: '"Times New Roman", Times, serif' },
+  { label: "Courier New", value: '"Courier New", Courier, monospace' },
+  { label: "Verdana", value: "Verdana, sans-serif" },
+  { label: "Trebuchet MS", value: '"Trebuchet MS", sans-serif' },
+  { label: "Comic Sans MS", value: '"Comic Sans MS", cursive' },
 ];
 
 const FONT_SIZES = [
-  { label: 'Tiny', value: '1' },
-  { label: 'Small', value: '2' },
-  { label: 'Normal', value: '3' },
-  { label: 'Medium', value: '4' },
-  { label: 'Large', value: '5' },
-  { label: 'Huge', value: '6' },
-  { label: 'Massive', value: '7' },
+  { label: "Tiny", value: "1" },
+  { label: "Small", value: "2" },
+  { label: "Normal", value: "3" },
+  { label: "Medium", value: "4" },
+  { label: "Large", value: "5" },
+  { label: "Huge", value: "6" },
+  { label: "Massive", value: "7" },
 ];
 
-export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLogin }: DocsToolbarProps) {
+export function DocsToolbar({
+  editorCommands,
+  onToggleCloud,
+  cloudOpen,
+  onShowLogin,
+}: DocsToolbarProps) {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const [fontMenuOpen, setFontMenuOpen] = useState(false);
@@ -80,8 +88,8 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
   const sizeMenuRef = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
   const [isLoggedIn, setIsLoggedIn] = useState(authStore.isLoggedIn());
-  const [selectedFont, setSelectedFont] = useState('System Default');
-  const [selectedSize, setSelectedSize] = useState('Normal');
+  const [selectedFont, setSelectedFont] = useState("System Default");
+  const [selectedSize, setSelectedSize] = useState("Normal");
 
   // Subscribe to auth changes
   useEffect(() => {
@@ -93,25 +101,37 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
   // Close menus on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) {
+      if (
+        fileMenuRef.current &&
+        !fileMenuRef.current.contains(e.target as Node)
+      ) {
         setFileMenuOpen(false);
       }
-      if (insertMenuRef.current && !insertMenuRef.current.contains(e.target as Node)) {
+      if (
+        insertMenuRef.current &&
+        !insertMenuRef.current.contains(e.target as Node)
+      ) {
         setInsertMenuOpen(false);
       }
-      if (fontMenuRef.current && !fontMenuRef.current.contains(e.target as Node)) {
+      if (
+        fontMenuRef.current &&
+        !fontMenuRef.current.contains(e.target as Node)
+      ) {
         setFontMenuOpen(false);
       }
-      if (sizeMenuRef.current && !sizeMenuRef.current.contains(e.target as Node)) {
+      if (
+        sizeMenuRef.current &&
+        !sizeMenuRef.current.contains(e.target as Node)
+      ) {
         setSizeMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   const handleNewDocument = () => {
-    if (confirm('Create a new document? Any unsaved changes will be lost.')) {
+    if (confirm("Create a new document? Any unsaved changes will be lost.")) {
       documentStore.newDocument();
       window.location.reload();
     }
@@ -120,9 +140,9 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
   const handleExportMarkdown = () => {
     const markdown = documentStore.exportMarkdown();
-    const blob = new Blob([markdown], { type: 'text/markdown' });
+    const blob = new Blob([markdown], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
     a.download = `${documentStore.getTitle()}.md`;
     a.click();
@@ -132,9 +152,9 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
   const handleExportHtml = () => {
     const html = documentStore.exportHtml();
-    const blob = new Blob([html], { type: 'text/html' });
+    const blob = new Blob([html], { type: "text/html" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
     a.download = `${documentStore.getTitle()}.html`;
     a.click();
@@ -143,15 +163,15 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
   };
 
   const handleImport = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.md,.markdown,.txt';
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".md,.markdown,.txt";
     input.onchange = async (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
         const text = await file.text();
         documentStore.setContent(text);
-        documentStore.setTitle(file.name.replace(/\.(md|markdown|txt)$/, ''));
+        documentStore.setTitle(file.name.replace(/\.(md|markdown|txt)$/, ""));
         window.location.reload();
       }
     };
@@ -160,47 +180,47 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
   };
 
   const handleImportDocx = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.docx';
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".docx";
     input.onchange = async (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
         try {
           // Dynamically import mammoth for DOCX conversion
-          const mammoth = await import('mammoth');
+          const mammoth = await import("mammoth");
           const arrayBuffer = await file.arrayBuffer();
           // Convert to HTML first, then basic markdown conversion
           const result = await mammoth.convertToHtml({ arrayBuffer });
           // Basic HTML to Markdown conversion
           let markdown = result.value
-            .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '# $1\n\n')
-            .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '## $1\n\n')
-            .replace(/<h3[^>]*>(.*?)<\/h3>/gi, '### $1\n\n')
-            .replace(/<h4[^>]*>(.*?)<\/h4>/gi, '#### $1\n\n')
-            .replace(/<strong[^>]*>(.*?)<\/strong>/gi, '**$1**')
-            .replace(/<b[^>]*>(.*?)<\/b>/gi, '**$1**')
-            .replace(/<em[^>]*>(.*?)<\/em>/gi, '*$1*')
-            .replace(/<i[^>]*>(.*?)<\/i>/gi, '*$1*')
-            .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, '[$2]($1)')
-            .replace(/<li[^>]*>(.*?)<\/li>/gi, '- $1\n')
-            .replace(/<ul[^>]*>|<\/ul>/gi, '\n')
-            .replace(/<ol[^>]*>|<\/ol>/gi, '\n')
-            .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
-            .replace(/<br\s*\/?>/gi, '\n')
-            .replace(/<[^>]+>/g, '') // Remove remaining HTML tags
-            .replace(/&nbsp;/g, ' ')
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/\n{3,}/g, '\n\n') // Normalize multiple newlines
+            .replace(/<h1[^>]*>(.*?)<\/h1>/gi, "# $1\n\n")
+            .replace(/<h2[^>]*>(.*?)<\/h2>/gi, "## $1\n\n")
+            .replace(/<h3[^>]*>(.*?)<\/h3>/gi, "### $1\n\n")
+            .replace(/<h4[^>]*>(.*?)<\/h4>/gi, "#### $1\n\n")
+            .replace(/<strong[^>]*>(.*?)<\/strong>/gi, "**$1**")
+            .replace(/<b[^>]*>(.*?)<\/b>/gi, "**$1**")
+            .replace(/<em[^>]*>(.*?)<\/em>/gi, "*$1*")
+            .replace(/<i[^>]*>(.*?)<\/i>/gi, "*$1*")
+            .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, "[$2]($1)")
+            .replace(/<li[^>]*>(.*?)<\/li>/gi, "- $1\n")
+            .replace(/<ul[^>]*>|<\/ul>/gi, "\n")
+            .replace(/<ol[^>]*>|<\/ol>/gi, "\n")
+            .replace(/<p[^>]*>(.*?)<\/p>/gi, "$1\n\n")
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<[^>]+>/g, "") // Remove remaining HTML tags
+            .replace(/&nbsp;/g, " ")
+            .replace(/&amp;/g, "&")
+            .replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">")
+            .replace(/\n{3,}/g, "\n\n") // Normalize multiple newlines
             .trim();
           documentStore.setContent(markdown);
-          documentStore.setTitle(file.name.replace(/\.docx$/, ''));
+          documentStore.setTitle(file.name.replace(/\.docx$/, ""));
           window.location.reload();
         } catch (err) {
-          console.error('Failed to import DOCX:', err);
-          alert('Failed to import DOCX file. Please try again.');
+          console.error("Failed to import DOCX:", err);
+          alert("Failed to import DOCX file. Please try again.");
         }
       }
     };
@@ -211,45 +231,56 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
   const handleExportDocx = async () => {
     try {
       // Dynamically import docx library
-      const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await import('docx');
+      const { Document, Packer, Paragraph, TextRun, HeadingLevel } =
+        await import("docx");
 
       const content = documentStore.getContent();
-      const lines = content.split('\n');
+      const lines = content.split("\n");
       const children: any[] = [];
 
       for (const line of lines) {
-        if (line.startsWith('### ')) {
-          children.push(new Paragraph({
-            text: line.slice(4),
-            heading: HeadingLevel.HEADING_3,
-          }));
-        } else if (line.startsWith('## ')) {
-          children.push(new Paragraph({
-            text: line.slice(3),
-            heading: HeadingLevel.HEADING_2,
-          }));
-        } else if (line.startsWith('# ')) {
-          children.push(new Paragraph({
-            text: line.slice(2),
-            heading: HeadingLevel.HEADING_1,
-          }));
-        } else if (line.startsWith('- ')) {
-          children.push(new Paragraph({
-            text: line.slice(2),
-            bullet: { level: 0 },
-          }));
-        } else if (line.trim() === '') {
-          children.push(new Paragraph({ text: '' }));
+        if (line.startsWith("### ")) {
+          children.push(
+            new Paragraph({
+              text: line.slice(4),
+              heading: HeadingLevel.HEADING_3,
+            }),
+          );
+        } else if (line.startsWith("## ")) {
+          children.push(
+            new Paragraph({
+              text: line.slice(3),
+              heading: HeadingLevel.HEADING_2,
+            }),
+          );
+        } else if (line.startsWith("# ")) {
+          children.push(
+            new Paragraph({
+              text: line.slice(2),
+              heading: HeadingLevel.HEADING_1,
+            }),
+          );
+        } else if (line.startsWith("- ")) {
+          children.push(
+            new Paragraph({
+              text: line.slice(2),
+              bullet: { level: 0 },
+            }),
+          );
+        } else if (line.trim() === "") {
+          children.push(new Paragraph({ text: "" }));
         } else {
           // Handle basic markdown formatting
           const text = line
-            .replace(/\*\*(.*?)\*\*/g, '$1') // Remove bold markers (basic)
-            .replace(/\*(.*?)\*/g, '$1')     // Remove italic markers
-            .replace(/~~(.*?)~~/g, '$1');    // Remove strikethrough markers
+            .replace(/\*\*(.*?)\*\*/g, "$1") // Remove bold markers (basic)
+            .replace(/\*(.*?)\*/g, "$1") // Remove italic markers
+            .replace(/~~(.*?)~~/g, "$1"); // Remove strikethrough markers
 
-          children.push(new Paragraph({
-            children: [new TextRun(text)],
-          }));
+          children.push(
+            new Paragraph({
+              children: [new TextRun(text)],
+            }),
+          );
         }
       }
 
@@ -259,14 +290,14 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
       const blob = await Packer.toBlob(doc);
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
+      const a = document.createElement("a");
       a.href = url;
       a.download = `${documentStore.getTitle()}.docx`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      console.error('Failed to export DOCX:', err);
-      alert('Failed to export DOCX file. Please try again.');
+      console.error("Failed to export DOCX:", err);
+      alert("Failed to export DOCX file. Please try again.");
     }
     setFileMenuOpen(false);
   };
@@ -340,7 +371,7 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
         {/* File Menu */}
         <div className="toolbar-menu" ref={fileMenuRef}>
           <button
-            className={`toolbar-menu-btn ${fileMenuOpen ? 'active' : ''}`}
+            className={`toolbar-menu-btn ${fileMenuOpen ? "active" : ""}`}
             onClick={() => setFileMenuOpen(!fileMenuOpen)}
           >
             File
@@ -386,7 +417,7 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
         {/* Insert Menu */}
         <div className="toolbar-menu" ref={insertMenuRef}>
           <button
-            className={`toolbar-menu-btn ${insertMenuOpen ? 'active' : ''}`}
+            className={`toolbar-menu-btn ${insertMenuOpen ? "active" : ""}`}
             onClick={() => setInsertMenuOpen(!insertMenuOpen)}
           >
             Insert
@@ -448,7 +479,7 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
         {/* Font Family */}
         <div className="toolbar-menu font-menu" ref={fontMenuRef}>
           <button
-            className={`toolbar-select-btn ${fontMenuOpen ? 'active' : ''}`}
+            className={`toolbar-select-btn ${fontMenuOpen ? "active" : ""}`}
             onClick={() => setFontMenuOpen(!fontMenuOpen)}
             title="Font Family"
           >
@@ -473,7 +504,7 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
         {/* Font Size */}
         <div className="toolbar-menu size-menu" ref={sizeMenuRef}>
           <button
-            className={`toolbar-select-btn ${sizeMenuOpen ? 'active' : ''}`}
+            className={`toolbar-select-btn ${sizeMenuOpen ? "active" : ""}`}
             onClick={() => setSizeMenuOpen(!sizeMenuOpen)}
             title="Font Size"
           >
@@ -483,10 +514,7 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
           {sizeMenuOpen && (
             <div className="toolbar-dropdown size-dropdown">
               {FONT_SIZES.map((size) => (
-                <button
-                  key={size.label}
-                  onClick={() => handleSizeChange(size)}
-                >
+                <button key={size.label} onClick={() => handleSizeChange(size)}>
                   {size.label}
                 </button>
               ))}
@@ -639,15 +667,15 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
 
       <div className="toolbar-right">
         <button
-          className={`toolbar-btn source-btn ${isSourceView ? 'active' : ''}`}
+          className={`toolbar-btn source-btn ${isSourceView ? "active" : ""}`}
           onClick={handleToggleSource}
-          title={isSourceView ? 'Show Preview' : 'Show Markdown Source'}
+          title={isSourceView ? "Show Preview" : "Show Markdown Source"}
         >
           {isSourceView ? <Eye size={18} /> : <FileCode size={18} />}
         </button>
 
         <button
-          className={`toolbar-btn cloud-btn ${cloudOpen ? 'active' : ''}`}
+          className={`toolbar-btn cloud-btn ${cloudOpen ? "active" : ""}`}
           onClick={onToggleCloud}
           title="Cloud Storage"
         >
@@ -657,7 +685,7 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
         <button
           className="toolbar-btn user-btn"
           onClick={onShowLogin}
-          title={isLoggedIn ? 'Account' : 'Sign In'}
+          title={isLoggedIn ? "Account" : "Sign In"}
         >
           <User size={18} />
           {isLoggedIn && <span className="user-indicator" />}
@@ -666,9 +694,9 @@ export function DocsToolbar({ editorCommands, onToggleCloud, cloudOpen, onShowLo
         <button
           className="toolbar-btn theme-btn"
           onClick={toggleTheme}
-          title={`Switch to ${resolvedTheme === 'light' ? 'dark' : 'light'} mode`}
+          title={`Switch to ${resolvedTheme === "light" ? "dark" : "light"} mode`}
         >
-          {resolvedTheme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+          {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
         </button>
       </div>
     </div>

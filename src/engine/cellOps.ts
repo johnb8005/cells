@@ -1,19 +1,24 @@
 // Centralized cell mutation operations. Every user-visible edit goes through
 // here so the store, the formula engine and undo history never drift apart.
 
-import { Cell, CellRange } from './types';
-import { store } from './store';
-import { formulaEngine } from './formulas';
-import { history } from './history';
-import { computeFillLane, FillSourceCell } from './formulaUtils';
+import { Cell, CellRange } from "./types";
+import { store } from "./store";
+import { formulaEngine } from "./formulas";
+import { history } from "./history";
+import { computeFillLane, FillSourceCell } from "./formulaUtils";
 
 export interface CellData {
   value?: string | number | null;
   formula?: string;
-  format?: Cell['format'];
+  format?: Cell["format"];
 }
 
-export function normalizeRange(range: CellRange): { minRow: number; maxRow: number; minCol: number; maxCol: number } {
+export function normalizeRange(range: CellRange): {
+  minRow: number;
+  maxRow: number;
+  minCol: number;
+  maxCol: number;
+} {
   return {
     minRow: Math.min(range.start.row, range.end.row),
     maxRow: Math.max(range.start.row, range.end.row),
@@ -26,27 +31,37 @@ export function unionRange(a: CellRange, b: CellRange): CellRange {
   const na = normalizeRange(a);
   const nb = normalizeRange(b);
   return {
-    start: { row: Math.min(na.minRow, nb.minRow), col: Math.min(na.minCol, nb.minCol) },
-    end: { row: Math.max(na.maxRow, nb.maxRow), col: Math.max(na.maxCol, nb.maxCol) },
+    start: {
+      row: Math.min(na.minRow, nb.minRow),
+      col: Math.min(na.minCol, nb.minCol),
+    },
+    end: {
+      row: Math.max(na.maxRow, nb.maxRow),
+      col: Math.max(na.maxCol, nb.maxCol),
+    },
   };
 }
 
 // Close unbalanced parentheses like Google Sheets does on commit
 export function autoCloseParens(formula: string): string {
-  if (!formula.startsWith('=')) return formula;
+  if (!formula.startsWith("=")) return formula;
   let open = 0;
   let inString = false;
   for (const char of formula) {
     if (char === '"') inString = !inString;
     if (inString) continue;
-    if (char === '(') open++;
-    if (char === ')') open--;
+    if (char === "(") open++;
+    if (char === ")") open--;
   }
-  return open > 0 ? formula + ')'.repeat(open) : formula;
+  return open > 0 ? formula + ")".repeat(open) : formula;
 }
 
 // Write one cell to both the engine and the store (no history capture here)
-export function applyCellData(row: number, col: number, data: CellData | undefined): void {
+export function applyCellData(
+  row: number,
+  col: number,
+  data: CellData | undefined,
+): void {
   if (!data || (data.value == null && !data.formula && !data.format)) {
     formulaEngine.setCellValue(row, col, null);
     store.restoreCell(row, col, undefined);
@@ -73,8 +88,8 @@ export function applyCellData(row: number, col: number, data: CellData | undefin
 // Interpret raw user input (formula, number or text) and produce cell data
 export function parseUserInput(raw: string): CellData {
   const trimmed = raw.trim();
-  if (trimmed === '') return {};
-  if (trimmed.startsWith('=')) {
+  if (trimmed === "") return {};
+  if (trimmed.startsWith("=")) {
     return { formula: autoCloseParens(trimmed) };
   }
   const num = Number(trimmed);
@@ -124,21 +139,26 @@ export function clearRangeContents(range: CellRange): void {
   history.endCapture(range);
 }
 
-export type FillDirection = 'down' | 'up' | 'right' | 'left';
+export type FillDirection = "down" | "up" | "right" | "left";
 
 /**
  * Fill `target` from `source` (both normalized to the same columns for
  * vertical fills / rows for horizontal fills), continuing numeric series and
  * shifting formula references — the fill-handle behavior.
  */
-export function fillRange(source: CellRange, target: CellRange, direction: FillDirection): void {
+export function fillRange(
+  source: CellRange,
+  target: CellRange,
+  direction: FillDirection,
+): void {
   const src = normalizeRange(source);
   const tgt = normalizeRange(target);
   const captureRange = unionRange(source, target);
   history.startCapture(captureRange);
 
-  const vertical = direction === 'down' || direction === 'up';
-  const forward: 1 | -1 = direction === 'down' || direction === 'right' ? 1 : -1;
+  const vertical = direction === "down" || direction === "up";
+  const forward: 1 | -1 =
+    direction === "down" || direction === "right" ? 1 : -1;
 
   if (vertical) {
     const targetCount = tgt.maxRow - tgt.minRow + 1;
@@ -146,9 +166,13 @@ export function fillRange(source: CellRange, target: CellRange, direction: FillD
       const lane: FillSourceCell[] = [];
       for (let row = src.minRow; row <= src.maxRow; row++) {
         const cell = store.getCell(row, col);
-        lane.push({ value: cell?.value ?? null, formula: cell?.formula, format: cell?.format });
+        lane.push({
+          value: cell?.value ?? null,
+          formula: cell?.formula,
+          format: cell?.format,
+        });
       }
-      const results = computeFillLane(lane, targetCount, forward, 'row');
+      const results = computeFillLane(lane, targetCount, forward, "row");
       results.forEach((data, i) => {
         const row = forward === 1 ? tgt.minRow + i : tgt.maxRow - i;
         applyCellData(row, col, data as CellData);
@@ -160,9 +184,13 @@ export function fillRange(source: CellRange, target: CellRange, direction: FillD
       const lane: FillSourceCell[] = [];
       for (let col = src.minCol; col <= src.maxCol; col++) {
         const cell = store.getCell(row, col);
-        lane.push({ value: cell?.value ?? null, formula: cell?.formula, format: cell?.format });
+        lane.push({
+          value: cell?.value ?? null,
+          formula: cell?.formula,
+          format: cell?.format,
+        });
       }
-      const results = computeFillLane(lane, targetCount, forward, 'col');
+      const results = computeFillLane(lane, targetCount, forward, "col");
       results.forEach((data, i) => {
         const col = forward === 1 ? tgt.minCol + i : tgt.maxCol - i;
         applyCellData(row, col, data as CellData);
@@ -178,15 +206,27 @@ export function fillDown(range: CellRange): void {
   const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
   if (maxRow > minRow) {
     fillRange(
-      { start: { row: minRow, col: minCol }, end: { row: minRow, col: maxCol } },
-      { start: { row: minRow + 1, col: minCol }, end: { row: maxRow, col: maxCol } },
-      'down'
+      {
+        start: { row: minRow, col: minCol },
+        end: { row: minRow, col: maxCol },
+      },
+      {
+        start: { row: minRow + 1, col: minCol },
+        end: { row: maxRow, col: maxCol },
+      },
+      "down",
     );
   } else if (minRow > 0) {
     fillRange(
-      { start: { row: minRow - 1, col: minCol }, end: { row: minRow - 1, col: maxCol } },
-      { start: { row: minRow, col: minCol }, end: { row: minRow, col: maxCol } },
-      'down'
+      {
+        start: { row: minRow - 1, col: minCol },
+        end: { row: minRow - 1, col: maxCol },
+      },
+      {
+        start: { row: minRow, col: minCol },
+        end: { row: minRow, col: maxCol },
+      },
+      "down",
     );
   }
 }
@@ -196,15 +236,27 @@ export function fillRight(range: CellRange): void {
   const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
   if (maxCol > minCol) {
     fillRange(
-      { start: { row: minRow, col: minCol }, end: { row: maxRow, col: minCol } },
-      { start: { row: minRow, col: minCol + 1 }, end: { row: maxRow, col: maxCol } },
-      'right'
+      {
+        start: { row: minRow, col: minCol },
+        end: { row: maxRow, col: minCol },
+      },
+      {
+        start: { row: minRow, col: minCol + 1 },
+        end: { row: maxRow, col: maxCol },
+      },
+      "right",
     );
   } else if (minCol > 0) {
     fillRange(
-      { start: { row: minRow, col: minCol - 1 }, end: { row: maxRow, col: minCol - 1 } },
-      { start: { row: minRow, col: minCol }, end: { row: maxRow, col: minCol } },
-      'right'
+      {
+        start: { row: minRow, col: minCol - 1 },
+        end: { row: maxRow, col: minCol - 1 },
+      },
+      {
+        start: { row: minRow, col: minCol },
+        end: { row: maxRow, col: minCol },
+      },
+      "right",
     );
   }
 }
@@ -214,7 +266,7 @@ export function cellHasContent(row: number, col: number): boolean {
   const cell = store.getCell(row, col);
   if (!cell) return false;
   if (cell.formula) return true;
-  return cell.value !== null && cell.value !== undefined && cell.value !== '';
+  return cell.value !== null && cell.value !== undefined && cell.value !== "";
 }
 
 /** Bounds of the data on the active sheet, for Ctrl+Arrow / Ctrl+End. */
@@ -223,7 +275,7 @@ export function getDataBounds(): { maxRow: number; maxCol: number } {
   let maxCol = 0;
   store.getAllCells().forEach((cell, key) => {
     if (cell.value === null && !cell.formula) return;
-    const [r, c] = key.split(',').map(Number);
+    const [r, c] = key.split(",").map(Number);
     if (r > maxRow) maxRow = r;
     if (c > maxCol) maxCol = c;
   });

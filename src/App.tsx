@@ -1,40 +1,48 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Toolbar } from './components/Toolbar';
-import { FormulaBar } from './components/FormulaBar';
-import { CanvasGrid } from './components/Grid/Canvas';
-import { CellEditor } from './components/Grid/Editor';
-import { SheetTabs } from './components/SheetTabs';
-import { StatusBar } from './components/StatusBar';
-import { Sidebar } from './components/Sidebar';
-import { CloudSidebar } from './components/cloud/CloudSidebar';
-import { LoginModal } from './components/auth/LoginModal';
-import { ChartPanel } from './charts/ChartPanel';
-import { WelcomeModal } from './components/WelcomeModal';
-import { store } from './engine/store';
-import { selection } from './engine/selection';
-import { history } from './engine/history';
-import { commitCellInput } from './engine/cellOps';
-import { storage } from './engine/storage';
-import { cloudStore } from './cloud/cloudStore';
-import { CloudFile } from './cloud/types';
-import { cellAddressToString, parseFormulaReferences, FormulaReference, colToLetter } from './engine/types';
+import React, { useState, useCallback, useEffect, useRef } from "react";
+import { Toolbar } from "./components/Toolbar";
+import { FormulaBar } from "./components/FormulaBar";
+import { CanvasGrid } from "./components/Grid/Canvas";
+import { CellEditor } from "./components/Grid/Editor";
+import { SheetTabs } from "./components/SheetTabs";
+import { StatusBar } from "./components/StatusBar";
+import { Sidebar } from "./components/Sidebar";
+import { CloudSidebar } from "./components/cloud/CloudSidebar";
+import { LoginModal } from "./components/auth/LoginModal";
+import { ChartPanel } from "./charts/ChartPanel";
+import { WelcomeModal } from "./components/WelcomeModal";
+import { store } from "./engine/store";
+import { selection } from "./engine/selection";
+import { history } from "./engine/history";
+import { commitCellInput } from "./engine/cellOps";
+import { storage } from "./engine/storage";
+import { cloudStore } from "./cloud/cloudStore";
+import { CloudFile } from "./cloud/types";
+import {
+  cellAddressToString,
+  parseFormulaReferences,
+  FormulaReference,
+  colToLetter,
+} from "./engine/types";
 
 // CSS imports for Sheets app
-import './components/Toolbar.css';
-import './components/FormulaBar.css';
-import './components/SheetTabs.css';
-import './components/Grid/Canvas.css';
-import './components/Grid/Editor.css';
-import './components/WelcomeModal.css';
+import "./components/Toolbar.css";
+import "./components/FormulaBar.css";
+import "./components/SheetTabs.css";
+import "./components/Grid/Canvas.css";
+import "./components/Grid/Editor.css";
+import "./components/WelcomeModal.css";
 
-const WELCOME_MODAL_KEY = 'eurosheets-welcome-dismissed';
+const WELCOME_MODAL_KEY = "eurosheets-welcome-dismissed";
 
 export function App() {
-  const [editingCell, setEditingCell] = useState<{ row: number; col: number } | null>(null);
-  const [editingValue, setEditingValue] = useState('');
+  const [editingCell, setEditingCell] = useState<{
+    row: number;
+    col: number;
+  } | null>(null);
+  const [editingValue, setEditingValue] = useState("");
   // 'quick' = started by typing (arrows commit and move, Sheets-style);
   // 'full' = started with Enter/F2/double-click (arrows move the text cursor)
-  const [editMode, setEditMode] = useState<'quick' | 'full'>('full');
+  const [editMode, setEditMode] = useState<"quick" | "full">("full");
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
@@ -50,7 +58,7 @@ export function App() {
   }, []);
 
   const handleWelcomeDontShowAgain = useCallback(() => {
-    localStorage.setItem(WELCOME_MODAL_KEY, 'true');
+    localStorage.setItem(WELCOME_MODAL_KEY, "true");
   }, []);
 
   // Handle opening a file from cloud storage
@@ -74,7 +82,10 @@ export function App() {
   } | null>(null);
 
   // Track the last inserted reference position for replacement
-  const [lastRefInsertPos, setLastRefInsertPos] = useState<{ start: number; end: number } | null>(null);
+  const [lastRefInsertPos, setLastRefInsertPos] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
 
   // Track arrow-key reference navigation while editing a formula
   const [refNavRange, setRefNavRange] = useState<{
@@ -94,22 +105,30 @@ export function App() {
   }, []);
 
   // Check if currently editing a formula
-  const isEditingFormula = editingCell !== null && editingValue.startsWith('=');
+  const isEditingFormula = editingCell !== null && editingValue.startsWith("=");
 
   // Parse formula references for highlighting
-  const formulaRefs = isEditingFormula ? parseFormulaReferences(editingValue) : [];
+  const formulaRefs = isEditingFormula
+    ? parseFormulaReferences(editingValue)
+    : [];
 
-  const handleCellEdit = useCallback((row: number, col: number, initialValue?: string) => {
-    const cell = store.getCell(row, col);
-    // Typing a character replaces the cell content and seeds the editor with it
-    const value = initialValue !== undefined ? initialValue : cell?.formula || String(cell?.value ?? '');
-    setEditMode(initialValue !== undefined ? 'quick' : 'full');
-    setEditingValue(value);
-    setEditingCell({ row, col });
-    updateCursorPosition(value.length); // Start cursor at end
-    setLastRefInsertPos(null); // Reset insert position tracking
-    setRefNavRange(null);
-  }, [updateCursorPosition]);
+  const handleCellEdit = useCallback(
+    (row: number, col: number, initialValue?: string) => {
+      const cell = store.getCell(row, col);
+      // Typing a character replaces the cell content and seeds the editor with it
+      const value =
+        initialValue !== undefined
+          ? initialValue
+          : cell?.formula || String(cell?.value ?? "");
+      setEditMode(initialValue !== undefined ? "quick" : "full");
+      setEditingValue(value);
+      setEditingCell({ row, col });
+      updateCursorPosition(value.length); // Start cursor at end
+      setLastRefInsertPos(null); // Reset insert position tracking
+      setRefNavRange(null);
+    },
+    [updateCursorPosition],
+  );
 
   const handleEditorClose = useCallback(() => {
     setEditingCell(null);
@@ -123,160 +142,246 @@ export function App() {
   }, []);
 
   // Build a range string like "A1:B5" or just "A1" if single cell
-  const buildRangeString = useCallback((startRow: number, startCol: number, endRow: number, endCol: number): string => {
-    const minRow = Math.min(startRow, endRow);
-    const maxRow = Math.max(startRow, endRow);
-    const minCol = Math.min(startCol, endCol);
-    const maxCol = Math.max(startCol, endCol);
+  const buildRangeString = useCallback(
+    (
+      startRow: number,
+      startCol: number,
+      endRow: number,
+      endCol: number,
+    ): string => {
+      const minRow = Math.min(startRow, endRow);
+      const maxRow = Math.max(startRow, endRow);
+      const minCol = Math.min(startCol, endCol);
+      const maxCol = Math.max(startCol, endCol);
 
-    if (minRow === maxRow && minCol === maxCol) {
-      return cellAddressToString(minRow, minCol);
-    }
-    return `${cellAddressToString(minRow, minCol)}:${cellAddressToString(maxRow, maxCol)}`;
-  }, []);
+      if (minRow === maxRow && minCol === maxCol) {
+        return cellAddressToString(minRow, minCol);
+      }
+      return `${cellAddressToString(minRow, minCol)}:${cellAddressToString(maxRow, maxCol)}`;
+    },
+    [],
+  );
 
   // Check if character at position is an operator or delimiter where cell ref can be inserted
-  const isInsertionPoint = useCallback((formula: string, pos: number): boolean => {
-    if (pos === 0) return false;
-    const charBefore = formula[pos - 1];
-    return /[=+\-*\/(<>,^&: ]/.test(charBefore);
-  }, []);
+  const isInsertionPoint = useCallback(
+    (formula: string, pos: number): boolean => {
+      if (pos === 0) return false;
+      const charBefore = formula[pos - 1];
+      return /[=+\-*\/(<>,^&: ]/.test(charBefore);
+    },
+    [],
+  );
 
   // Find if cursor is inside an existing cell reference and return its bounds
-  const findReferenceAtCursor = useCallback((formula: string, pos: number): { start: number; end: number } | null => {
-    // Match cell references like A1, B2, AA10, or ranges like A1:B5
-    const regex = /([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/gi;
-    let match;
-    while ((match = regex.exec(formula)) !== null) {
-      if (pos >= match.index && pos <= match.index + match[0].length) {
-        return { start: match.index, end: match.index + match[0].length };
+  const findReferenceAtCursor = useCallback(
+    (formula: string, pos: number): { start: number; end: number } | null => {
+      // Match cell references like A1, B2, AA10, or ranges like A1:B5
+      const regex = /([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/gi;
+      let match;
+      while ((match = regex.exec(formula)) !== null) {
+        if (pos >= match.index && pos <= match.index + match[0].length) {
+          return { start: match.index, end: match.index + match[0].length };
+        }
       }
-    }
-    return null;
-  }, []);
+      return null;
+    },
+    [],
+  );
 
   // Handle clicking a cell while editing a formula - insert cell reference
-  const handleCellClick = useCallback((row: number, col: number, shiftKey?: boolean) => {
-    if (isEditingFormula) {
-      // Shift+click extends the current range instead of starting a new one
-      if (shiftKey && lastRefInsertPos && formulaSelectingRange) {
-        // Extend the current range to include the new cell
-        const newStartRow = Math.min(formulaSelectingRange.startRow, row);
-        const newEndRow = Math.max(formulaSelectingRange.startRow, row);
-        const newStartCol = Math.min(formulaSelectingRange.startCol, col);
-        const newEndCol = Math.max(formulaSelectingRange.startCol, col);
+  const handleCellClick = useCallback(
+    (row: number, col: number, shiftKey?: boolean) => {
+      if (isEditingFormula) {
+        // Shift+click extends the current range instead of starting a new one
+        if (shiftKey && lastRefInsertPos && formulaSelectingRange) {
+          // Extend the current range to include the new cell
+          const newStartRow = Math.min(formulaSelectingRange.startRow, row);
+          const newEndRow = Math.max(formulaSelectingRange.startRow, row);
+          const newStartCol = Math.min(formulaSelectingRange.startCol, col);
+          const newEndCol = Math.max(formulaSelectingRange.startCol, col);
 
-        const rangeStr = buildRangeString(newStartRow, newStartCol, newEndRow, newEndCol);
-        setEditingValue(prev =>
-          prev.substring(0, lastRefInsertPos.start) + rangeStr + prev.substring(lastRefInsertPos.end)
+          const rangeStr = buildRangeString(
+            newStartRow,
+            newStartCol,
+            newEndRow,
+            newEndCol,
+          );
+          setEditingValue(
+            (prev) =>
+              prev.substring(0, lastRefInsertPos.start) +
+              rangeStr +
+              prev.substring(lastRefInsertPos.end),
+          );
+          setLastRefInsertPos((prev) =>
+            prev
+              ? { start: prev.start, end: prev.start + rangeStr.length }
+              : null,
+          );
+          setFormulaSelectingRange({
+            startRow: formulaSelectingRange.startRow,
+            startCol: formulaSelectingRange.startCol,
+            endRow: row,
+            endCol: col,
+          });
+          updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
+          return;
+        }
+
+        const ref = cellAddressToString(row, col);
+        // Use ref for immediate cursor position (state might be stale)
+        const pos = cursorPosRef.current;
+
+        // Check if we're inside an existing reference - if so, replace it
+        const existingRef = findReferenceAtCursor(editingValue, pos);
+
+        let insertPos: number;
+        let deleteEnd: number;
+
+        if (existingRef) {
+          // Replace existing reference
+          insertPos = existingRef.start;
+          deleteEnd = existingRef.end;
+        } else if (isInsertionPoint(editingValue, pos)) {
+          // Insert at cursor (after operator/paren)
+          insertPos = pos;
+          deleteEnd = pos;
+        } else {
+          // Default: insert at end
+          insertPos = editingValue.length;
+          deleteEnd = editingValue.length;
+        }
+
+        setLastRefInsertPos({ start: insertPos, end: insertPos + ref.length });
+        setEditingValue(
+          (prev) =>
+            prev.substring(0, insertPos) + ref + prev.substring(deleteEnd),
         );
-        setLastRefInsertPos(prev => prev ? { start: prev.start, end: prev.start + rangeStr.length } : null);
-        setFormulaSelectingRange({ startRow: formulaSelectingRange.startRow, startCol: formulaSelectingRange.startCol, endRow: row, endCol: col });
-        updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
-        return;
+        // Update cursor position to after the inserted reference
+        updateCursorPosition(insertPos + ref.length);
+        // Start tracking range selection
+        setFormulaSelectingRange({
+          startRow: row,
+          startCol: col,
+          endRow: row,
+          endCol: col,
+        });
+        // Arrow keys continue reference navigation from the clicked cell
+        setRefNavRange({ anchor: { row, col }, head: { row, col } });
       }
-
-      const ref = cellAddressToString(row, col);
-      // Use ref for immediate cursor position (state might be stale)
-      const pos = cursorPosRef.current;
-
-      // Check if we're inside an existing reference - if so, replace it
-      const existingRef = findReferenceAtCursor(editingValue, pos);
-
-      let insertPos: number;
-      let deleteEnd: number;
-
-      if (existingRef) {
-        // Replace existing reference
-        insertPos = existingRef.start;
-        deleteEnd = existingRef.end;
-      } else if (isInsertionPoint(editingValue, pos)) {
-        // Insert at cursor (after operator/paren)
-        insertPos = pos;
-        deleteEnd = pos;
-      } else {
-        // Default: insert at end
-        insertPos = editingValue.length;
-        deleteEnd = editingValue.length;
-      }
-
-      setLastRefInsertPos({ start: insertPos, end: insertPos + ref.length });
-      setEditingValue(prev => prev.substring(0, insertPos) + ref + prev.substring(deleteEnd));
-      // Update cursor position to after the inserted reference
-      updateCursorPosition(insertPos + ref.length);
-      // Start tracking range selection
-      setFormulaSelectingRange({ startRow: row, startCol: col, endRow: row, endCol: col });
-      // Arrow keys continue reference navigation from the clicked cell
-      setRefNavRange({ anchor: { row, col }, head: { row, col } });
-    }
-  }, [isEditingFormula, editingValue, findReferenceAtCursor, isInsertionPoint, updateCursorPosition, lastRefInsertPos, formulaSelectingRange, buildRangeString]);
+    },
+    [
+      isEditingFormula,
+      editingValue,
+      findReferenceAtCursor,
+      isInsertionPoint,
+      updateCursorPosition,
+      lastRefInsertPos,
+      formulaSelectingRange,
+      buildRangeString,
+    ],
+  );
 
   // Arrow-key reference selection while editing a formula (Google Sheets style):
   // pressing an arrow when the caret is at an insertion point moves a virtual
   // cursor on the grid and inserts/updates the cell reference in the formula.
-  const handleRefNav = useCallback((deltaRow: number, deltaCol: number, extend: boolean): boolean => {
-    if (!editingCell) return false;
+  const handleRefNav = useCallback(
+    (deltaRow: number, deltaCol: number, extend: boolean): boolean => {
+      if (!editingCell) return false;
 
-    const base = refNavRange
-      ? refNavRange.head
-      : { row: editingCell.row, col: editingCell.col };
-    const head = {
-      row: Math.max(0, base.row + deltaRow),
-      col: Math.max(0, base.col + deltaCol),
-    };
-    const anchor = extend && refNavRange ? refNavRange.anchor : head;
-    const rangeStr = buildRangeString(anchor.row, anchor.col, head.row, head.col);
+      const base = refNavRange
+        ? refNavRange.head
+        : { row: editingCell.row, col: editingCell.col };
+      const head = {
+        row: Math.max(0, base.row + deltaRow),
+        col: Math.max(0, base.col + deltaCol),
+      };
+      const anchor = extend && refNavRange ? refNavRange.anchor : head;
+      const rangeStr = buildRangeString(
+        anchor.row,
+        anchor.col,
+        head.row,
+        head.col,
+      );
 
-    let insertStart: number;
-    let deleteEnd: number;
-    if (lastRefInsertPos) {
-      insertStart = lastRefInsertPos.start;
-      deleteEnd = lastRefInsertPos.end;
-    } else {
-      const pos = cursorPosRef.current;
-      insertStart = pos;
-      deleteEnd = pos;
-    }
+      let insertStart: number;
+      let deleteEnd: number;
+      if (lastRefInsertPos) {
+        insertStart = lastRefInsertPos.start;
+        deleteEnd = lastRefInsertPos.end;
+      } else {
+        const pos = cursorPosRef.current;
+        insertStart = pos;
+        deleteEnd = pos;
+      }
 
-    setEditingValue(prev => prev.substring(0, insertStart) + rangeStr + prev.substring(deleteEnd));
-    setLastRefInsertPos({ start: insertStart, end: insertStart + rangeStr.length });
-    updateCursorPosition(insertStart + rangeStr.length);
-    setRefNavRange({ anchor, head });
-    setFormulaSelectingRange({
-      startRow: anchor.row,
-      startCol: anchor.col,
-      endRow: head.row,
-      endCol: head.col,
-    });
-    return true;
-  }, [editingCell, refNavRange, lastRefInsertPos, buildRangeString, updateCursorPosition]);
+      setEditingValue(
+        (prev) =>
+          prev.substring(0, insertStart) + rangeStr + prev.substring(deleteEnd),
+      );
+      setLastRefInsertPos({
+        start: insertStart,
+        end: insertStart + rangeStr.length,
+      });
+      updateCursorPosition(insertStart + rangeStr.length);
+      setRefNavRange({ anchor, head });
+      setFormulaSelectingRange({
+        startRow: anchor.row,
+        startCol: anchor.col,
+        endRow: head.row,
+        endCol: head.col,
+      });
+      return true;
+    },
+    [
+      editingCell,
+      refNavRange,
+      lastRefInsertPos,
+      buildRangeString,
+      updateCursorPosition,
+    ],
+  );
 
   // Handle range selection (drag) while editing a formula
-  const handleRangeSelect = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
-    if (!isEditingFormula) return;
+  const handleRangeSelect = useCallback(
+    (startRow: number, startCol: number, endRow: number, endCol: number) => {
+      if (!isEditingFormula) return;
 
-    // Update live preview
-    setFormulaSelectingRange({ startRow, startCol, endRow, endCol });
+      // Update live preview
+      setFormulaSelectingRange({ startRow, startCol, endRow, endCol });
 
-    // Build the range string
-    const rangeStr = buildRangeString(startRow, startCol, endRow, endCol);
+      // Build the range string
+      const rangeStr = buildRangeString(startRow, startCol, endRow, endCol);
 
-    // Replace the last inserted reference with the new range
-    if (lastRefInsertPos) {
-      setEditingValue(prev =>
-        prev.substring(0, lastRefInsertPos.start) + rangeStr + prev.substring(lastRefInsertPos.end)
-      );
-      // Update the end position for the new range string
-      setLastRefInsertPos(prev => prev ? { start: prev.start, end: prev.start + rangeStr.length } : null);
-      // Update cursor position
-      updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
-      // Keep arrow-key navigation in sync with the dragged range
-      setRefNavRange({
-        anchor: { row: startRow, col: startCol },
-        head: { row: endRow, col: endCol },
-      });
-    }
-  }, [isEditingFormula, lastRefInsertPos, buildRangeString, updateCursorPosition]);
+      // Replace the last inserted reference with the new range
+      if (lastRefInsertPos) {
+        setEditingValue(
+          (prev) =>
+            prev.substring(0, lastRefInsertPos.start) +
+            rangeStr +
+            prev.substring(lastRefInsertPos.end),
+        );
+        // Update the end position for the new range string
+        setLastRefInsertPos((prev) =>
+          prev
+            ? { start: prev.start, end: prev.start + rangeStr.length }
+            : null,
+        );
+        // Update cursor position
+        updateCursorPosition(lastRefInsertPos.start + rangeStr.length);
+        // Keep arrow-key navigation in sync with the dragged range
+        setRefNavRange({
+          anchor: { row: startRow, col: startCol },
+          head: { row: endRow, col: endCol },
+        });
+      }
+    },
+    [
+      isEditingFormula,
+      lastRefInsertPos,
+      buildRangeString,
+      updateCursorPosition,
+    ],
+  );
 
   // Handle end of range selection
   const handleRangeSelectEnd = useCallback(() => {
@@ -287,8 +392,10 @@ export function App() {
   const handleCancelRangeSelect = useCallback(() => {
     if (lastRefInsertPos && formulaSelectingRange) {
       // Remove the last inserted reference
-      setEditingValue(prev =>
-        prev.substring(0, lastRefInsertPos.start) + prev.substring(lastRefInsertPos.end)
+      setEditingValue(
+        (prev) =>
+          prev.substring(0, lastRefInsertPos.start) +
+          prev.substring(lastRefInsertPos.end),
       );
       updateCursorPosition(lastRefInsertPos.start);
       setLastRefInsertPos(null);
@@ -301,9 +408,9 @@ export function App() {
     const active = selection.getActiveCell();
     if (!editingCell) {
       setEditingCell(active);
-      setEditMode('full');
+      setEditMode("full");
       const cell = store.getCell(active.row, active.col);
-      const value = cell?.formula || String(cell?.value ?? '');
+      const value = cell?.formula || String(cell?.value ?? "");
       setEditingValue(value);
       updateCursorPosition(value.length); // Start cursor at end
       setLastRefInsertPos(null); // Reset insert position tracking
@@ -346,7 +453,7 @@ export function App() {
 
         // Get workbook ID from URL
         const params = new URLSearchParams(window.location.search);
-        const urlWorkbookId = params.get('id');
+        const urlWorkbookId = params.get("id");
 
         if (urlWorkbookId) {
           // Try to load specific workbook by ID
@@ -362,7 +469,7 @@ export function App() {
           // Update URL with workbook ID
           if (currentWorkbook?.id) {
             const newUrl = `${window.location.pathname}?id=${currentWorkbook.id}`;
-            window.history.replaceState({}, '', newUrl);
+            window.history.replaceState({}, "", newUrl);
           }
         }
 
@@ -372,7 +479,7 @@ export function App() {
           saveTimeout = setTimeout(() => storage.save(), 500);
         });
       } catch (err) {
-        console.error('Failed to initialize storage:', err);
+        console.error("Failed to initialize storage:", err);
       }
     })();
 
@@ -386,47 +493,63 @@ export function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Let inputs (cell editor, formula bar) handle their own keys
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
 
-      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
       const ctrlKey = isMac ? e.metaKey : e.ctrlKey;
 
-      if (ctrlKey && e.key === 'z' && !e.shiftKey) {
+      if (ctrlKey && e.key === "z" && !e.shiftKey) {
         e.preventDefault();
         history.undo();
-      } else if (ctrlKey && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+      } else if (ctrlKey && (e.key === "y" || (e.key === "z" && e.shiftKey))) {
         e.preventDefault();
         history.redo();
-      } else if (ctrlKey && e.key === 'b') {
+      } else if (ctrlKey && e.key === "b") {
         e.preventDefault();
-        const cell = store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
-        store.setRangeFormat(selection.getEffectiveRange(), { bold: !cell?.format?.bold });
-      } else if (ctrlKey && e.key === 'i') {
+        const cell = store.getCell(
+          selection.getActiveCell().row,
+          selection.getActiveCell().col,
+        );
+        store.setRangeFormat(selection.getEffectiveRange(), {
+          bold: !cell?.format?.bold,
+        });
+      } else if (ctrlKey && e.key === "i") {
         e.preventDefault();
-        const cell = store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
-        store.setRangeFormat(selection.getEffectiveRange(), { italic: !cell?.format?.italic });
+        const cell = store.getCell(
+          selection.getActiveCell().row,
+          selection.getActiveCell().col,
+        );
+        store.setRangeFormat(selection.getEffectiveRange(), {
+          italic: !cell?.format?.italic,
+        });
       }
       // Copy/cut/paste are handled by the grid (see CanvasGrid) with full
       // formula/format support and undo history.
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   return (
-    <div style={{ display: 'flex', height: '100%', width: '100%' }}>
-      <Sidebar isOpen={sidebarOpen} onClose={() => {
-        setSidebarOpen(false);
-        setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
-      }} />
+    <div style={{ display: "flex", height: "100%", width: "100%" }}>
+      <Sidebar
+        isOpen={sidebarOpen}
+        onClose={() => {
+          setSidebarOpen(false);
+          setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
+        }}
+      />
       <CloudSidebar
         isOpen={cloudSidebarOpen}
         onClose={() => {
           setCloudSidebarOpen(false);
-          setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+          setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
         }}
         currentWorkbookId={currentWorkbookId}
         currentWorkbookName={currentWorkbookName}
@@ -438,13 +561,13 @@ export function App() {
           onToggleSidebar={() => {
             setSidebarOpen(!sidebarOpen);
             // Trigger resize for canvas to recalculate
-            setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+            setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
           }}
           sidebarOpen={sidebarOpen}
           onOpenCharts={() => setShowChartPanel(true)}
           onToggleCloud={() => {
             setCloudSidebarOpen(!cloudSidebarOpen);
-            setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+            setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
           }}
           cloudOpen={cloudSidebarOpen}
           onShowLogin={() => setShowLoginModal(true)}
@@ -484,7 +607,7 @@ export function App() {
               onCancelRangeSelect={handleCancelRangeSelect}
               onRefNav={handleRefNav}
               isRefNavActive={refNavRange !== null}
-              quickEdit={editMode === 'quick'}
+              quickEdit={editMode === "quick"}
               value={editingValue}
               cursorPosition={cursorPosition}
               formulaRefs={formulaRefs}

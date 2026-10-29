@@ -7,7 +7,7 @@
  * - Keyboard shortcut: Ctrl+Shift+B (toggles)
  */
 
-const BI_FEATURE_KEY = 'eurosheets-bi-enabled';
+const BI_FEATURE_KEY = "eurosheets-bi-enabled";
 
 class FeatureFlags {
   private biEnabled: boolean;
@@ -21,19 +21,19 @@ class FeatureFlags {
   private checkBIEnabled(): boolean {
     // Check URL parameter
     const params = new URLSearchParams(window.location.search);
-    if (params.get('bi') === 'true') {
-      localStorage.setItem(BI_FEATURE_KEY, 'true');
+    if (params.get("bi") === "true") {
+      localStorage.setItem(BI_FEATURE_KEY, "true");
       return true;
     }
 
     // Check localStorage
-    return localStorage.getItem(BI_FEATURE_KEY) === 'true';
+    return localStorage.getItem(BI_FEATURE_KEY) === "true";
   }
 
   private setupKeyboardShortcut(): void {
-    window.addEventListener('keydown', (e) => {
+    window.addEventListener("keydown", (e) => {
       // Ctrl+Shift+B to toggle BI features
-      if (e.ctrlKey && e.shiftKey && e.key === 'B') {
+      if (e.ctrlKey && e.shiftKey && e.key === "B") {
         e.preventDefault();
         this.toggleBI();
       }
@@ -46,7 +46,7 @@ class FeatureFlags {
 
   enableBI(): void {
     this.biEnabled = true;
-    localStorage.setItem(BI_FEATURE_KEY, 'true');
+    localStorage.setItem(BI_FEATURE_KEY, "true");
     this.notify();
   }
 

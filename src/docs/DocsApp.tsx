@@ -1,21 +1,23 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { DocsToolbar } from './DocsToolbar';
-import { DocumentEditor, EditorCommands } from './DocumentEditor';
-import { DocsStatusBar } from './DocsStatusBar';
-import { DocsWelcomeModal } from './DocsWelcomeModal';
-import { CloudSidebar } from '../components/cloud/CloudSidebar';
-import { LoginModal } from '../components/auth/LoginModal';
-import { documentStore } from './documentStore';
-import './DocsApp.css';
+import React, { useState, useCallback, useEffect, useRef } from "react";
+import { DocsToolbar } from "./DocsToolbar";
+import { DocumentEditor, EditorCommands } from "./DocumentEditor";
+import { DocsStatusBar } from "./DocsStatusBar";
+import { DocsWelcomeModal } from "./DocsWelcomeModal";
+import { CloudSidebar } from "../components/cloud/CloudSidebar";
+import { LoginModal } from "../components/auth/LoginModal";
+import { documentStore } from "./documentStore";
+import "./DocsApp.css";
 
-const STORAGE_KEY = 'letters-hide-welcome';
+const STORAGE_KEY = "letters-hide-welcome";
 
 export function DocsApp() {
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [title, setTitle] = useState(documentStore.getTitle());
-  const [editorCommands, setEditorCommands] = useState<EditorCommands | null>(null);
+  const [editorCommands, setEditorCommands] = useState<EditorCommands | null>(
+    null,
+  );
   const editorRef = useRef<EditorCommands>(null);
 
   // Check if we should show welcome modal on mount
@@ -36,11 +38,14 @@ export function DocsApp() {
     });
   }, []);
 
-  const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const newTitle = e.target.value;
-    setTitle(newTitle);
-    documentStore.setTitle(newTitle);
-  }, []);
+  const handleTitleChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const newTitle = e.target.value;
+      setTitle(newTitle);
+      documentStore.setTitle(newTitle);
+    },
+    [],
+  );
 
   const handleOpenCloudFile = useCallback((file: any) => {
     // For now, just reload - in production would load from cloud
@@ -63,7 +68,7 @@ export function DocsApp() {
   }, []);
 
   const handleDontShowAgain = useCallback(() => {
-    localStorage.setItem(STORAGE_KEY, 'true');
+    localStorage.setItem(STORAGE_KEY, "true");
   }, []);
 
   return (
@@ -92,10 +97,7 @@ export function DocsApp() {
             className="docs-title-input"
           />
         </div>
-        <DocumentEditor
-          ref={editorRef}
-          onReady={handleEditorReady}
-        />
+        <DocumentEditor ref={editorRef} onReady={handleEditorReady} />
         <DocsStatusBar />
       </div>
       {showLoginModal && (

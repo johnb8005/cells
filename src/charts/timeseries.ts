@@ -1,4 +1,4 @@
-import type { ColumnData } from './types';
+import type { ColumnData } from "./types";
 
 export interface TimePoint {
   value: any;
@@ -10,7 +10,7 @@ export function extractTimePoints(column: ColumnData): TimePoint[] {
   const uniqueValues = new Map<string, TimePoint>();
 
   column.values.forEach((value, index) => {
-    if (value === null || value === undefined || value === '') return;
+    if (value === null || value === undefined || value === "") return;
 
     const key = String(value);
 
@@ -25,9 +25,11 @@ export function extractTimePoints(column: ColumnData): TimePoint[] {
 
   const points = Array.from(uniqueValues.values());
 
-  if (column.type === 'date') {
-    points.sort((a, b) => new Date(a.value).getTime() - new Date(b.value).getTime());
-  } else if (column.type === 'number') {
+  if (column.type === "date") {
+    points.sort(
+      (a, b) => new Date(a.value).getTime() - new Date(b.value).getTime(),
+    );
+  } else if (column.type === "number") {
     points.sort((a, b) => Number(a.value) - Number(b.value));
   } else {
     points.sort((a, b) => String(a.value).localeCompare(String(b.value)));
@@ -37,13 +39,13 @@ export function extractTimePoints(column: ColumnData): TimePoint[] {
 }
 
 function formatTimeValue(value: any, type: string): string {
-  if (type === 'date') {
+  if (type === "date") {
     try {
       const date = new Date(value);
-      return date.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
+      return date.toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
       });
     } catch {
       return String(value);
@@ -57,12 +59,12 @@ export function filterDataByTime(
   columns: ColumnData[],
   timeColumn: string,
   currentTimeValue: any,
-  cumulativeMode: boolean
+  cumulativeMode: boolean,
 ): { [columnName: string]: any[] } {
-  const timeCol = columns.find(c => c.name === timeColumn);
+  const timeCol = columns.find((c) => c.name === timeColumn);
 
   if (!timeCol) {
-    return Object.fromEntries(columns.map(c => [c.name, c.values]));
+    return Object.fromEntries(columns.map((c) => [c.name, c.values]));
   }
 
   const result: { [columnName: string]: any[] } = {};
@@ -71,20 +73,22 @@ export function filterDataByTime(
     const filteredIndices: number[] = [];
 
     timeCol.values.forEach((timeValue, idx) => {
-      if (timeValue === null || timeValue === undefined || timeValue === '') return;
+      if (timeValue === null || timeValue === undefined || timeValue === "")
+        return;
       if (shouldIncludeTime(timeValue, currentTimeValue, timeCol.type)) {
         filteredIndices.push(idx);
       }
     });
 
-    columns.forEach(col => {
-      result[col.name] = filteredIndices.map(idx => col.values[idx]);
+    columns.forEach((col) => {
+      result[col.name] = filteredIndices.map((idx) => col.values[idx]);
     });
   } else {
     const filteredIndices: number[] = [];
 
     timeCol.values.forEach((timeValue, idx) => {
-      if (timeValue === null || timeValue === undefined || timeValue === '') return;
+      if (timeValue === null || timeValue === undefined || timeValue === "")
+        return;
 
       const normalizedTime = String(timeValue).trim();
       const normalizedCurrent = String(currentTimeValue).trim();
@@ -94,8 +98,8 @@ export function filterDataByTime(
       }
     });
 
-    columns.forEach(col => {
-      result[col.name] = filteredIndices.map(idx => col.values[idx]);
+    columns.forEach((col) => {
+      result[col.name] = filteredIndices.map((idx) => col.values[idx]);
     });
   }
 
@@ -105,9 +109,9 @@ export function filterDataByTime(
 function shouldIncludeTime(
   timeValue: any,
   currentTimeValue: any,
-  columnType: string
+  columnType: string,
 ): boolean {
-  if (columnType === 'date') {
+  if (columnType === "date") {
     try {
       const time = new Date(timeValue).getTime();
       const current = new Date(currentTimeValue).getTime();
@@ -117,7 +121,7 @@ function shouldIncludeTime(
     }
   }
 
-  if (columnType === 'number') {
+  if (columnType === "number") {
     return Number(timeValue) <= Number(currentTimeValue);
   }
 

@@ -13,21 +13,27 @@ This document outlines a decentralized, end-to-end encrypted (E2EE) storage arch
 ## 1. Design Principles
 
 ### 1.1 Zero-Knowledge Server
+
 The storage backend (S3) never sees unencrypted data. It stores opaque blobs identified by content hashes. The server cannot:
+
 - Read file contents
 - Know file names or metadata
 - Determine which users own which files
 - Correlate files across users
 
 ### 1.2 User-Owned Index
+
 Each user maintains their own encrypted index file containing:
+
 - File metadata (names, dates, permissions)
 - Blob locations (S3 keys/URLs)
 - Encryption keys for each file
 - Share permissions
 
 ### 1.3 Content-Addressable Storage
+
 Files are stored by their content hash (SHA-256), enabling:
+
 - Deduplication across the system
 - Integrity verification
 - Immutable snapshots
@@ -90,7 +96,7 @@ interface UserIndex {
   updatedAt: string;
 
   // User's identity (public info)
-  publicKey: string;  // RSA-4096 public key (PEM)
+  publicKey: string; // RSA-4096 public key (PEM)
 
   // Files owned by this user
   files: FileEntry[];
@@ -104,33 +110,33 @@ interface UserIndex {
 }
 
 interface FileEntry {
-  id: string;           // UUID
-  name: string;         // "Budget 2024.euros"
+  id: string; // UUID
+  name: string; // "Budget 2024.euros"
   createdAt: string;
   updatedAt: string;
 
   // Storage location
-  blobHash: string;     // SHA-256 of encrypted blob
-  blobUrl: string;      // S3 URL or path
-  blobSize: number;     // Bytes
+  blobHash: string; // SHA-256 of encrypted blob
+  blobUrl: string; // S3 URL or path
+  blobSize: number; // Bytes
 
   // Encryption
-  fileKey: string;      // AES-256 key (base64)
-  fileIv: string;       // Initialization vector
+  fileKey: string; // AES-256 key (base64)
+  fileIv: string; // Initialization vector
 
   // Sharing
   isPublic: boolean;
-  shareToken: string | null;  // For public link access
-  sharedWith: SharedUser[];   // Users with access
+  shareToken: string | null; // For public link access
+  sharedWith: SharedUser[]; // Users with access
 
   // Version history
   versions: FileVersion[];
 }
 
 interface SharedUser {
-  publicKeyHash: string;      // SHA-256 of their public key
-  wrappedKey: string;         // FileKey encrypted with their public key
-  permission: 'read' | 'write';
+  publicKeyHash: string; // SHA-256 of their public key
+  wrappedKey: string; // FileKey encrypted with their public key
+  permission: "read" | "write";
   sharedAt: string;
 }
 
@@ -164,15 +170,15 @@ interface EncryptedBlob {
   // Header (unencrypted, for verification)
   header: {
     version: 1;
-    algorithm: 'AES-256-GCM';
-    contentHash: string;    // SHA-256 of plaintext (for integrity)
+    algorithm: "AES-256-GCM";
+    contentHash: string; // SHA-256 of plaintext (for integrity)
     encryptedSize: number;
   };
 
   // Encrypted payload
-  iv: Uint8Array;           // 12 bytes for GCM
-  ciphertext: Uint8Array;   // Encrypted spreadsheet data
-  authTag: Uint8Array;      // 16 bytes GCM auth tag
+  iv: Uint8Array; // 12 bytes for GCM
+  ciphertext: Uint8Array; // Encrypted spreadsheet data
+  authTag: Uint8Array; // 16 bytes GCM auth tag
 }
 ```
 
@@ -184,7 +190,7 @@ For public links, we use a self-contained token:
 interface ShareToken {
   fileId: string;
   blobUrl: string;
-  fileKey: string;      // The actual decryption key!
+  fileKey: string; // The actual decryption key!
   expiresAt: string | null;
 }
 
@@ -200,10 +206,10 @@ interface ShareToken {
 
 **Important distinction:**
 
-| Layer | Technology | Purpose |
-|-------|------------|---------|
-| Authentication | WebAuthn (Passkeys) | Prove identity to unlock app |
-| Encryption | AES-256 + Recovery Key | Encrypt/decrypt files |
+| Layer          | Technology             | Purpose                      |
+| -------------- | ---------------------- | ---------------------------- |
+| Authentication | WebAuthn (Passkeys)    | Prove identity to unlock app |
+| Encryption     | AES-256 + Recovery Key | Encrypt/decrypt files        |
 
 WebAuthn passkeys are **not extractable** - they can only sign authentication challenges.
 We cannot use them directly for file encryption.
@@ -236,12 +242,14 @@ The PRF (Pseudo-Random Function) extension allows passkeys to derive encryption 
 ```
 
 **PRF Support Status:**
+
 - Chrome 116+ (August 2023)
 - Safari 18+ (2024)
 - Security keys: varies by model
 - Platform authenticators: most modern ones
 
 **Fallback for unsupported browsers:**
+
 - Enter recovery key once per session (like a password)
 - Or use platform keychain APIs (less portable)
 
@@ -270,6 +278,7 @@ Recovery Key (256-bit random, shown once at signup)
 Instead of complex RSA key management, we use **share links with embedded keys**:
 
 **Option A: Link-Based Sharing (Simple)**
+
 ```
 Share URL: https://eurosheets.app/s/{fileId}#k={base64_FileKey}
 
@@ -279,6 +288,7 @@ Share URL: https://eurosheets.app/s/{fileId}#k={base64_FileKey}
 ```
 
 **Option B: User-to-User Sharing (With Account)**
+
 ```
 1. Recipient has account with their own Recovery Key
 2. Sharer encrypts FileKey with a shared secret:
@@ -316,30 +326,32 @@ async function register(username: string): Promise<{ recoveryKey: string }> {
   const recoveryKey = crypto.getRandomValues(new Uint8Array(32));
 
   // 2. Create WebAuthn credential WITH PRF extension
-  const credential = await navigator.credentials.create({
+  const credential = (await navigator.credentials.create({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       rp: { name: "EuroSheets", id: "eurosheets.app" },
       user: {
         id: crypto.getRandomValues(new Uint8Array(16)),
         name: username,
-        displayName: username
+        displayName: username,
       },
       pubKeyCredParams: [{ alg: -7, type: "public-key" }],
       authenticatorSelection: {
         residentKey: "required",
-        userVerification: "required"
+        userVerification: "required",
       },
       extensions: {
-        prf: {}  // Enable PRF for this credential
-      }
-    }
-  }) as PublicKeyCredential;
+        prf: {}, // Enable PRF for this credential
+      },
+    },
+  })) as PublicKeyCredential;
 
   // 3. Check if PRF is supported
   const prfSupported = credential.getClientExtensionResults().prf?.enabled;
   if (!prfSupported) {
-    throw new Error("Your authenticator doesn't support encryption. Please use a newer device.");
+    throw new Error(
+      "Your authenticator doesn't support encryption. Please use a newer device.",
+    );
   }
 
   // 4. Get PRF-derived key by doing an immediate assertion
@@ -355,13 +367,13 @@ async function register(username: string): Promise<{ recoveryKey: string }> {
   //    This is the magic: PRF key protects our secrets at rest
   const encryptedSecrets = await encryptWithKey(prfKey, {
     recoveryKey: base64Encode(recoveryKey),
-    sharingPrivateKey: base64Encode(sharingKeyPair.privateKey)
+    sharingPrivateKey: base64Encode(sharingKeyPair.privateKey),
   });
 
   // 8. Store encrypted secrets locally (IndexedDB)
-  await db.put('secrets', {
+  await db.put("secrets", {
     credentialId: base64Encode(credential.rawId),
-    encryptedSecrets
+    encryptedSecrets,
   });
 
   // 9. Encrypt and upload index to S3
@@ -372,7 +384,7 @@ async function register(username: string): Promise<{ recoveryKey: string }> {
   await uploadPublicKey(username, sharingKeyPair.publicKey);
 
   return {
-    recoveryKey: formatAsWords(recoveryKey)
+    recoveryKey: formatAsWords(recoveryKey),
     // Display: "apple banana cherry delta echo foxtrot golf hotel"
     // (BIP-39 style mnemonic, easier to write down)
   };
@@ -380,24 +392,26 @@ async function register(username: string): Promise<{ recoveryKey: string }> {
 
 // Get encryption key from passkey via PRF
 async function getPrfDerivedKey(credentialId: ArrayBuffer): Promise<CryptoKey> {
-  const assertion = await navigator.credentials.get({
+  const assertion = (await navigator.credentials.get({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       rpId: "eurosheets.app",
-      allowCredentials: [{
-        id: credentialId,
-        type: "public-key"
-      }],
+      allowCredentials: [
+        {
+          id: credentialId,
+          type: "public-key",
+        },
+      ],
       userVerification: "required",
       extensions: {
         prf: {
           eval: {
-            first: PRF_SALT  // Deterministic: same salt = same key
-          }
-        }
-      }
-    }
-  }) as PublicKeyCredential;
+            first: PRF_SALT, // Deterministic: same salt = same key
+          },
+        },
+      },
+    },
+  })) as PublicKeyCredential;
 
   const prfResult = assertion.getClientExtensionResults().prf;
   if (!prfResult?.results?.first) {
@@ -410,14 +424,14 @@ async function getPrfDerivedKey(credentialId: ArrayBuffer): Promise<CryptoKey> {
     prfResult.results.first,
     { name: "AES-GCM", length: 256 },
     false,
-    ["encrypt", "decrypt"]
+    ["encrypt", "decrypt"],
   );
 }
 
 // Login: Authenticate with passkey, PRF derives the key
 async function login(): Promise<void> {
   // 1. Get stored credential ID
-  const stored = await db.get('secrets');
+  const stored = await db.get("secrets");
   if (!stored) {
     throw new Error("No account on this device. Use recovery key.");
   }
@@ -434,7 +448,7 @@ async function login(): Promise<void> {
   // 5. Session ready - can now encrypt/decrypt files
   sessionStore.setKeys({
     masterKey,
-    sharingPrivateKey: base64Decode(secrets.sharingPrivateKey)
+    sharingPrivateKey: base64Decode(secrets.sharingPrivateKey),
   });
 }
 
@@ -450,23 +464,23 @@ async function recover(mnemonicWords: string): Promise<void> {
   const index = await fetchAndDecryptIndex(masterKey);
 
   // 4. Create NEW passkey on this device (with PRF)
-  const credential = await navigator.credentials.create({
+  const credential = (await navigator.credentials.create({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       rp: { name: "EuroSheets", id: "eurosheets.app" },
       user: {
         id: crypto.getRandomValues(new Uint8Array(16)),
         name: index.username,
-        displayName: index.username
+        displayName: index.username,
       },
       pubKeyCredParams: [{ alg: -7, type: "public-key" }],
       authenticatorSelection: {
         residentKey: "required",
-        userVerification: "required"
+        userVerification: "required",
       },
-      extensions: { prf: {} }
-    }
-  }) as PublicKeyCredential;
+      extensions: { prf: {} },
+    },
+  })) as PublicKeyCredential;
 
   // 5. Get new PRF key from new credential
   const prfKey = await getPrfDerivedKey(credential.rawId);
@@ -474,17 +488,20 @@ async function recover(mnemonicWords: string): Promise<void> {
   // 6. Re-encrypt secrets with new PRF key
   const encryptedSecrets = await encryptWithKey(prfKey, {
     recoveryKey: base64Encode(recoveryKey),
-    sharingPrivateKey: index.sharingPrivateKey  // Retrieved from index
+    sharingPrivateKey: index.sharingPrivateKey, // Retrieved from index
   });
 
   // 7. Store on this device
-  await db.put('secrets', {
+  await db.put("secrets", {
     credentialId: base64Encode(credential.rawId),
-    encryptedSecrets
+    encryptedSecrets,
   });
 
   // 8. Ready to use
-  sessionStore.setKeys({ masterKey, sharingPrivateKey: index.sharingPrivateKey });
+  sessionStore.setKeys({
+    masterKey,
+    sharingPrivateKey: index.sharingPrivateKey,
+  });
 }
 ```
 
@@ -618,6 +635,7 @@ function mergeIndexes(local: UserIndex, remote: UserIndex): UserIndex {
 ### 6.1 Motivation
 
 For power users with many files, fetching the full index from S3 on every operation is slow. We introduce a local embedded database for:
+
 - Fast file lookups
 - Offline access
 - Incremental sync
@@ -664,13 +682,13 @@ Like blockchain nodes, we use a "catch-up" sync model:
 
 ```typescript
 interface SyncState {
-  localHead: string;    // Hash of our latest index
-  remoteHead: string;   // Hash of S3 index
-  pendingOps: Operation[];  // Local changes not yet pushed
+  localHead: string; // Hash of our latest index
+  remoteHead: string; // Hash of S3 index
+  pendingOps: Operation[]; // Local changes not yet pushed
 }
 
 interface Operation {
-  type: 'create' | 'update' | 'delete' | 'share';
+  type: "create" | "update" | "delete" | "share";
   fileId: string;
   timestamp: string;
   data: any;
@@ -701,15 +719,15 @@ async function sync(state: SyncState): Promise<void> {
 
 ### 6.4 LMDB vs RocksDB Trade-offs
 
-| Feature | LMDB | RocksDB |
-|---------|------|---------|
-| Read performance | Excellent (memory-mapped) | Very good |
-| Write performance | Good | Excellent (LSM tree) |
-| Concurrency | MVCC, single writer | Multi-threaded |
-| Memory usage | Maps entire DB | Configurable |
-| Browser support | Via WebAssembly | Via WebAssembly |
-| Compaction | Not needed | Automatic |
-| Max DB size | Limited by address space | Unlimited |
+| Feature           | LMDB                      | RocksDB              |
+| ----------------- | ------------------------- | -------------------- |
+| Read performance  | Excellent (memory-mapped) | Very good            |
+| Write performance | Good                      | Excellent (LSM tree) |
+| Concurrency       | MVCC, single writer       | Multi-threaded       |
+| Memory usage      | Maps entire DB            | Configurable         |
+| Browser support   | Via WebAssembly           | Via WebAssembly      |
+| Compaction        | Not needed                | Automatic            |
+| Max DB size       | Limited by address space  | Unlimited            |
 
 **Recommendation**: Start with LMDB for simplicity. Move to RocksDB if write throughput becomes a bottleneck.
 
@@ -718,6 +736,7 @@ async function sync(state: SyncState): Promise<void> {
 ## 7. Implementation Phases
 
 ### Phase 1: MVP (Current)
+
 - [x] Mock cloud storage with localStorage
 - [x] Basic file list UI
 - [x] Share toggle (public links)
@@ -727,6 +746,7 @@ async function sync(state: SyncState): Promise<void> {
 - [ ] WebAuthn authentication
 
 ### Phase 2: Multi-Device Sync
+
 - [ ] Index sync protocol
 - [ ] Conflict resolution
 - [ ] LMDB local cache
@@ -734,12 +754,14 @@ async function sync(state: SyncState): Promise<void> {
 - [ ] Background sync
 
 ### Phase 3: Collaboration
+
 - [ ] RSA key generation
 - [ ] Key wrapping for sharing
 - [ ] Real-time collaboration (WebRTC + CRDTs)
 - [ ] Permission management
 
 ### Phase 4: Decentralization (Optional)
+
 - [ ] IPFS integration (alternative to S3)
 - [ ] Blockchain access control
 - [ ] Smart contract for payments
@@ -751,13 +773,13 @@ async function sync(state: SyncState): Promise<void> {
 
 ### 8.1 Threat Model
 
-| Threat | Mitigation |
-|--------|------------|
-| S3 breach | All data encrypted; keys not stored on server |
-| Man-in-the-middle | TLS + content hash verification |
-| Key theft | Keys derived from password; WebAuthn for auth |
-| Replay attacks | Timestamps + nonces in operations |
-| Index tampering | Signed index with user's private key |
+| Threat            | Mitigation                                    |
+| ----------------- | --------------------------------------------- |
+| S3 breach         | All data encrypted; keys not stored on server |
+| Man-in-the-middle | TLS + content hash verification               |
+| Key theft         | Keys derived from password; WebAuthn for auth |
+| Replay attacks    | Timestamps + nonces in operations             |
+| Index tampering   | Signed index with user's private key          |
 
 ### 8.2 Key Storage
 
@@ -765,15 +787,15 @@ async function sync(state: SyncState): Promise<void> {
 // Browser: Use Web Crypto API + IndexedDB
 const masterKey = await crypto.subtle.deriveKey(
   {
-    name: 'PBKDF2',
+    name: "PBKDF2",
     salt: userSalt,
     iterations: 100000,
-    hash: 'SHA-256'
+    hash: "SHA-256",
   },
   passwordKey,
-  { name: 'AES-GCM', length: 256 },
-  false,  // not extractable
-  ['encrypt', 'decrypt']
+  { name: "AES-GCM", length: 256 },
+  false, // not extractable
+  ["encrypt", "decrypt"],
 );
 
 // Store only encrypted private key in IndexedDB
@@ -836,7 +858,11 @@ interface CryptoService {
 
   // Signatures
   sign(data: Uint8Array, privateKey: CryptoKey): Promise<Uint8Array>;
-  verify(data: Uint8Array, signature: Uint8Array, publicKey: CryptoKey): Promise<boolean>;
+  verify(
+    data: Uint8Array,
+    signature: Uint8Array,
+    publicKey: CryptoKey,
+  ): Promise<boolean>;
 }
 ```
 
@@ -846,11 +872,11 @@ interface CryptoService {
 
 ### 10.1 S3 Storage Costs (Infomaniak)
 
-| Usage | Size | Monthly Cost |
-|-------|------|--------------|
-| 100 files × 100KB | 10 MB | ~€0.01 |
-| 1,000 files × 1MB | 1 GB | ~€0.02 |
-| 10,000 files × 10MB | 100 GB | ~€2.00 |
+| Usage               | Size   | Monthly Cost |
+| ------------------- | ------ | ------------ |
+| 100 files × 100KB   | 10 MB  | ~€0.01       |
+| 1,000 files × 1MB   | 1 GB   | ~€0.02       |
+| 10,000 files × 10MB | 100 GB | ~€2.00       |
 
 ### 10.2 Bandwidth Costs
 
@@ -860,11 +886,11 @@ interface CryptoService {
 
 ### 10.3 Total Cost Per User
 
-| Tier | Storage | Bandwidth | Total |
-|------|---------|-----------|-------|
-| Free | 100 MB | 1 GB/mo | ~€0.02/mo |
-| Pro | 10 GB | 50 GB/mo | ~€0.70/mo |
-| Team | 100 GB | 500 GB/mo | ~€7.00/mo |
+| Tier | Storage | Bandwidth | Total     |
+| ---- | ------- | --------- | --------- |
+| Free | 100 MB  | 1 GB/mo   | ~€0.02/mo |
+| Pro  | 10 GB   | 50 GB/mo  | ~€0.70/mo |
+| Team | 100 GB  | 500 GB/mo | ~€7.00/mo |
 
 ---
 
@@ -881,6 +907,7 @@ This architecture provides:
 7. **Cost effective**: Minimal server infrastructure
 
 The design is inspired by:
+
 - **Signal Protocol**: For E2EE key management
 - **Bitcoin/Ethereum**: For content-addressable storage and sync
 - **Git**: For content hashing and version history
@@ -948,7 +975,7 @@ The design is inspired by:
 
 ```typescript
 // Current (mock)
-localStorage.setItem('eurosheets-cloud-files', JSON.stringify(files));
+localStorage.setItem("eurosheets-cloud-files", JSON.stringify(files));
 
 // Future (real)
 const encrypted = await crypto.encryptIndex(index, masterKey);
@@ -959,6 +986,6 @@ The migration is transparent to the UI layer - only the storage implementation c
 
 ---
 
-*Document Version: 0.1*
-*Last Updated: 2024-02-12*
-*Authors: EuroSheets Team*
+_Document Version: 0.1_
+_Last Updated: 2024-02-12_
+_Authors: EuroSheets Team_

@@ -11,12 +11,12 @@ class AuthStore {
 
   constructor() {
     // Load saved user from localStorage
-    const saved = localStorage.getItem('eurosheets-user');
+    const saved = localStorage.getItem("eurosheets-user");
     if (saved) {
       try {
         this.user = JSON.parse(saved);
       } catch {
-        localStorage.removeItem('eurosheets-user');
+        localStorage.removeItem("eurosheets-user");
       }
     }
   }
@@ -36,14 +36,14 @@ class AuthStore {
       username,
     };
     this.user = user;
-    localStorage.setItem('eurosheets-user', JSON.stringify(user));
+    localStorage.setItem("eurosheets-user", JSON.stringify(user));
     this.notifyListeners();
     return user;
   }
 
   logout(): void {
     this.user = null;
-    localStorage.removeItem('eurosheets-user');
+    localStorage.removeItem("eurosheets-user");
     this.notifyListeners();
   }
 
@@ -53,7 +53,7 @@ class AuthStore {
   }
 
   private notifyListeners(): void {
-    this.listeners.forEach(listener => listener(this.user));
+    this.listeners.forEach((listener) => listener(this.user));
   }
 }
 

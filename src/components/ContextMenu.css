@@ -60,7 +60,8 @@
 .context-menu-item .shortcut {
   font-size: 11px;
   color: var(--text-tertiary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .context-menu-divider {

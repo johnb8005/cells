@@ -20,7 +20,8 @@
   border: none;
   outline: none;
   resize: none;
-  font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Code', 'Consolas', monospace;
+  font-family:
+    "SF Mono", "Monaco", "Inconsolata", "Fira Code", "Consolas", monospace;
   font-size: 14px;
   line-height: 1.6;
   color: var(--text-primary);
@@ -45,7 +46,9 @@
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
   font-size: 16px;
   line-height: 1.7;
   color: var(--text-primary);
@@ -171,7 +174,7 @@
   background: var(--bg-secondary);
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Code', monospace;
+  font-family: "SF Mono", "Monaco", "Inconsolata", "Fira Code", monospace;
   font-size: 0.9em;
 }
 
@@ -244,13 +247,27 @@
 }
 
 /* Font size support - execCommand uses sizes 1-7 */
-.wysiwyg-editor font[size="1"] { font-size: 10px; }
-.wysiwyg-editor font[size="2"] { font-size: 13px; }
-.wysiwyg-editor font[size="3"] { font-size: 16px; }
-.wysiwyg-editor font[size="4"] { font-size: 18px; }
-.wysiwyg-editor font[size="5"] { font-size: 24px; }
-.wysiwyg-editor font[size="6"] { font-size: 32px; }
-.wysiwyg-editor font[size="7"] { font-size: 48px; }
+.wysiwyg-editor font[size="1"] {
+  font-size: 10px;
+}
+.wysiwyg-editor font[size="2"] {
+  font-size: 13px;
+}
+.wysiwyg-editor font[size="3"] {
+  font-size: 16px;
+}
+.wysiwyg-editor font[size="4"] {
+  font-size: 18px;
+}
+.wysiwyg-editor font[size="5"] {
+  font-size: 24px;
+}
+.wysiwyg-editor font[size="6"] {
+  font-size: 32px;
+}
+.wysiwyg-editor font[size="7"] {
+  font-size: 48px;
+}
 
 /* Selection */
 .wysiwyg-editor ::selection {

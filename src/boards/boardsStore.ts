@@ -1,6 +1,6 @@
-import { Element } from './types';
+import { Element } from "./types";
 
-const STORAGE_KEY = 'desk-boards';
+const STORAGE_KEY = "desk-boards";
 
 interface BoardsState {
   boards: {
@@ -25,8 +25,8 @@ class BoardsStore {
     if (this.state.boards.length === 0) {
       const now = Date.now();
       this.state.boards.push({
-        id: 'board-1',
-        name: 'My Board',
+        id: "board-1",
+        name: "My Board",
         created_at: now,
         updated_at: now,
       });
@@ -41,7 +41,7 @@ class BoardsStore {
         return JSON.parse(stored);
       }
     } catch (e) {
-      console.error('Failed to load boards from storage:', e);
+      console.error("Failed to load boards from storage:", e);
     }
     return { boards: [], elements: [] };
   }
@@ -50,12 +50,12 @@ class BoardsStore {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch (e) {
-      console.error('Failed to save boards to storage:', e);
+      console.error("Failed to save boards to storage:", e);
     }
   }
 
   private notify(): void {
-    this.listeners.forEach(listener => listener());
+    this.listeners.forEach((listener) => listener());
   }
 
   subscribe(listener: Listener): () => void {
@@ -69,7 +69,7 @@ class BoardsStore {
   }
 
   getBoard(id: string) {
-    return this.state.boards.find(b => b.id === id);
+    return this.state.boards.find((b) => b.id === id);
   }
 
   createBoard(name: string): string {
@@ -87,7 +87,7 @@ class BoardsStore {
   }
 
   updateBoard(id: string, name: string): void {
-    const board = this.state.boards.find(b => b.id === id);
+    const board = this.state.boards.find((b) => b.id === id);
     if (board) {
       board.name = name;
       board.updated_at = Date.now();
@@ -97,8 +97,8 @@ class BoardsStore {
   }
 
   deleteBoard(id: string): void {
-    this.state.boards = this.state.boards.filter(b => b.id !== id);
-    this.state.elements = this.state.elements.filter(e => e.board_id !== id);
+    this.state.boards = this.state.boards.filter((b) => b.id !== id);
+    this.state.elements = this.state.elements.filter((e) => e.board_id !== id);
     this.saveToStorage();
     this.notify();
   }
@@ -106,7 +106,7 @@ class BoardsStore {
   // Element operations
   getElements(boardId: string): Element[] {
     return this.state.elements
-      .filter(e => e.board_id === boardId)
+      .filter((e) => e.board_id === boardId)
       .sort((a, b) => a.z_index - b.z_index);
   }
 
@@ -118,7 +118,7 @@ class BoardsStore {
   }
 
   updateElement(id: string, updates: Partial<Element>): void {
-    const index = this.state.elements.findIndex(e => e.id === id);
+    const index = this.state.elements.findIndex((e) => e.id === id);
     if (index !== -1) {
       this.state.elements[index] = {
         ...this.state.elements[index],
@@ -131,14 +131,14 @@ class BoardsStore {
   }
 
   deleteElement(id: string): void {
-    this.state.elements = this.state.elements.filter(e => e.id !== id);
+    this.state.elements = this.state.elements.filter((e) => e.id !== id);
     this.saveToStorage();
     this.notify();
   }
 
   updateElementZIndices(updates: { id: string; z_index: number }[]): void {
     updates.forEach(({ id, z_index }) => {
-      const element = this.state.elements.find(e => e.id === id);
+      const element = this.state.elements.find((e) => e.id === id);
       if (element) {
         element.z_index = z_index;
         element.updated_at = Date.now();
@@ -152,7 +152,7 @@ class BoardsStore {
   getNextZIndex(boardId: string): number {
     const elements = this.getElements(boardId);
     if (elements.length === 0) return 0;
-    return Math.max(...elements.map(e => e.z_index)) + 1;
+    return Math.max(...elements.map((e) => e.z_index)) + 1;
   }
 }
 

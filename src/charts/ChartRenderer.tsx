@@ -1,4 +1,4 @@
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo } from "react";
 import {
   LineChart,
   Line,
@@ -17,20 +17,24 @@ import {
   Legend,
   ResponsiveContainer,
   Cell,
-} from 'recharts';
-import type { ChartConfig, ColumnData, ColorSchemeName } from './types';
-import { COLOR_SCHEMES } from './types';
-import { Download, Copy } from 'lucide-react';
-import { aggregateData, getAggregationLabel } from './aggregation';
-import { filterDataByTime, extractTimePoints } from './timeseries';
+} from "recharts";
+import type { ChartConfig, ColumnData, ColorSchemeName } from "./types";
+import { COLOR_SCHEMES } from "./types";
+import { Download, Copy } from "lucide-react";
+import { aggregateData, getAggregationLabel } from "./aggregation";
+import { filterDataByTime, extractTimePoints } from "./timeseries";
 
 interface ChartRendererProps {
   columns: ColumnData[];
   config: ChartConfig;
-  onExport: (format: 'png' | 'clipboard') => void;
+  onExport: (format: "png" | "clipboard") => void;
 }
 
-export function ChartRenderer({ columns, config, onExport }: ChartRendererProps) {
+export function ChartRenderer({
+  columns,
+  config,
+  onExport,
+}: ChartRendererProps) {
   const chartRef = useRef<HTMLDivElement>(null);
 
   const filteredColumns = useMemo(() => {
@@ -38,7 +42,9 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
       return columns;
     }
 
-    const timeCol = columns.find(c => c.name === config.timeSeries.timeColumn);
+    const timeCol = columns.find(
+      (c) => c.name === config.timeSeries.timeColumn,
+    );
     if (!timeCol) return columns;
 
     const timePoints = extractTimePoints(timeCol);
@@ -49,10 +55,10 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
       columns,
       config.timeSeries.timeColumn,
       currentTimePoint.value,
-      config.timeSeries.cumulativeMode
+      config.timeSeries.cumulativeMode,
     );
 
-    return columns.map(col => ({
+    return columns.map((col) => ({
       ...col,
       values: filteredData[col.name] || [],
     }));
@@ -61,32 +67,38 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
   const prepareData = () => {
     const dataColumns = filteredColumns;
 
-    if (config.type === 'pie' || config.type === 'donut') {
+    if (config.type === "pie" || config.type === "donut") {
       if (!config.category || !config.value) return [];
 
-      if (config.aggregation.enabled && config.aggregation.groupBy && config.aggregation.aggregateColumn) {
+      if (
+        config.aggregation.enabled &&
+        config.aggregation.groupBy &&
+        config.aggregation.aggregateColumn
+      ) {
         const aggregated = aggregateData(
           dataColumns,
           config.aggregation.groupBy,
           config.aggregation.aggregateColumn,
-          config.aggregation.aggregationType
+          config.aggregation.aggregationType,
         );
 
-        return aggregated.map(d => ({
-          name: String(d.key),
-          value: d.value,
-        })).slice(0, 5000);
+        return aggregated
+          .map((d) => ({
+            name: String(d.key),
+            value: d.value,
+          }))
+          .slice(0, 5000);
       }
 
-      const categoryCol = dataColumns.find(c => c.name === config.category);
-      const valueCol = dataColumns.find(c => c.name === config.value);
+      const categoryCol = dataColumns.find((c) => c.name === config.category);
+      const valueCol = dataColumns.find((c) => c.name === config.value);
 
       if (!categoryCol || !valueCol) return [];
 
       const dataMap = new Map<string, number>();
       categoryCol.values.forEach((cat, idx) => {
         const val = parseFloat(valueCol.values[idx]) || 0;
-        const key = String(cat || 'Unknown');
+        const key = String(cat || "Unknown");
         dataMap.set(key, (dataMap.get(key) || 0) + val);
       });
 
@@ -95,14 +107,22 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         .slice(0, 5000);
     }
 
-    if ((config.type === 'line' || config.type === 'bar' || config.type === 'area' || config.type === 'stacked-bar' || config.type === 'stacked-area') && config.yAxes && config.yAxes.length > 0) {
+    if (
+      (config.type === "line" ||
+        config.type === "bar" ||
+        config.type === "area" ||
+        config.type === "stacked-bar" ||
+        config.type === "stacked-area") &&
+      config.yAxes &&
+      config.yAxes.length > 0
+    ) {
       if (!config.xAxis) return [];
 
-      const xCol = dataColumns.find(c => c.name === config.xAxis);
+      const xCol = dataColumns.find((c) => c.name === config.xAxis);
       if (!xCol) return [];
 
       const yColumns = config.yAxes
-        .map(yAxisName => dataColumns.find(c => c.name === yAxisName))
+        .map((yAxisName) => dataColumns.find((c) => c.name === yAxisName))
         .filter(Boolean);
 
       if (yColumns.length === 0) return [];
@@ -110,35 +130,41 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
       return xCol.values
         .map((x, idx) => {
           const dataPoint: any = { x };
-          yColumns.forEach(yCol => {
+          yColumns.forEach((yCol) => {
             if (yCol) {
               dataPoint[yCol.name] = parseFloat(yCol.values[idx]) || 0;
             }
           });
           return dataPoint;
         })
-        .filter(d => d.x !== null && d.x !== undefined)
+        .filter((d) => d.x !== null && d.x !== undefined)
         .slice(0, 5000);
     }
 
     if (!config.xAxis || !config.yAxis) return [];
 
-    if (config.aggregation.enabled && config.aggregation.groupBy && config.aggregation.aggregateColumn) {
+    if (
+      config.aggregation.enabled &&
+      config.aggregation.groupBy &&
+      config.aggregation.aggregateColumn
+    ) {
       const aggregated = aggregateData(
         dataColumns,
         config.aggregation.groupBy,
         config.aggregation.aggregateColumn,
-        config.aggregation.aggregationType
+        config.aggregation.aggregationType,
       );
 
-      return aggregated.map(d => ({
-        x: d.key,
-        y: d.value,
-      })).slice(0, 5000);
+      return aggregated
+        .map((d) => ({
+          x: d.key,
+          y: d.value,
+        }))
+        .slice(0, 5000);
     }
 
-    const xCol = dataColumns.find(c => c.name === config.xAxis);
-    const yCol = dataColumns.find(c => c.name === config.yAxis);
+    const xCol = dataColumns.find((c) => c.name === config.xAxis);
+    const yCol = dataColumns.find((c) => c.name === config.yAxis);
 
     if (!xCol || !yCol) return [];
 
@@ -147,30 +173,35 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         x: x,
         y: parseFloat(yCol.values[idx]) || 0,
       }))
-      .filter(d => d.x !== null && d.x !== undefined && !isNaN(d.y))
+      .filter((d) => d.x !== null && d.x !== undefined && !isNaN(d.y))
       .slice(0, 5000);
   };
 
   const data = prepareData();
-  const colors = COLOR_SCHEMES[config.colorScheme as ColorSchemeName] || COLOR_SCHEMES.default;
+  const colors =
+    COLOR_SCHEMES[config.colorScheme as ColorSchemeName] ||
+    COLOR_SCHEMES.default;
 
   const getYAxisLabel = () => {
     if (config.aggregation.enabled && config.aggregation.aggregateColumn) {
-      return getAggregationLabel(config.aggregation.aggregationType, config.aggregation.aggregateColumn);
+      return getAggregationLabel(
+        config.aggregation.aggregationType,
+        config.aggregation.aggregateColumn,
+      );
     }
-    return config.yAxis || 'Value';
+    return config.yAxis || "Value";
   };
 
   if (data.length === 0) {
     return (
-      <div style={{
-        padding: '24px',
-        textAlign: 'center',
-        color: '#999',
-      }}>
-        <p style={{ fontSize: '13px' }}>
-          Select columns to display the chart
-        </p>
+      <div
+        style={{
+          padding: "24px",
+          textAlign: "center",
+          color: "#999",
+        }}
+      >
+        <p style={{ fontSize: "13px" }}>Select columns to display the chart</p>
       </div>
     );
   }
@@ -184,11 +215,13 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
     const yAxisLabel = getYAxisLabel();
 
     switch (config.type) {
-      case 'line':
+      case "line":
         if (config.yAxes && config.yAxes.length > 0) {
           return (
             <LineChart {...commonProps}>
-              {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+              {config.showGrid && (
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+              )}
               <XAxis dataKey="x" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
               <Tooltip />
@@ -209,7 +242,9 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         }
         return (
           <LineChart {...commonProps}>
-            {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+            {config.showGrid && (
+              <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+            )}
             <XAxis dataKey="x" tick={{ fontSize: 11 }} />
             <YAxis tick={{ fontSize: 11 }} />
             <Tooltip />
@@ -225,11 +260,13 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
           </LineChart>
         );
 
-      case 'bar':
+      case "bar":
         if (config.yAxes && config.yAxes.length > 0) {
           return (
             <BarChart {...commonProps}>
-              {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+              {config.showGrid && (
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+              )}
               <XAxis dataKey="x" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
               <Tooltip />
@@ -248,20 +285,29 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         }
         return (
           <BarChart {...commonProps}>
-            {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+            {config.showGrid && (
+              <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+            )}
             <XAxis dataKey="x" tick={{ fontSize: 11 }} />
             <YAxis tick={{ fontSize: 11 }} />
             <Tooltip />
             {config.showLegend && <Legend />}
-            <Bar dataKey="y" fill={colors[0]} name={yAxisLabel} radius={[4, 4, 0, 0]} />
+            <Bar
+              dataKey="y"
+              fill={colors[0]}
+              name={yAxisLabel}
+              radius={[4, 4, 0, 0]}
+            />
           </BarChart>
         );
 
-      case 'stacked-bar':
+      case "stacked-bar":
         if (config.yAxes && config.yAxes.length > 0) {
           return (
             <BarChart {...commonProps}>
-              {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+              {config.showGrid && (
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+              )}
               <XAxis dataKey="x" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
               <Tooltip />
@@ -280,11 +326,13 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         }
         return null;
 
-      case 'area':
+      case "area":
         if (config.yAxes && config.yAxes.length > 0) {
           return (
             <AreaChart {...commonProps}>
-              {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+              {config.showGrid && (
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+              )}
               <XAxis dataKey="x" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
               <Tooltip />
@@ -305,7 +353,9 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         }
         return (
           <AreaChart {...commonProps}>
-            {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+            {config.showGrid && (
+              <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+            )}
             <XAxis dataKey="x" tick={{ fontSize: 11 }} />
             <YAxis tick={{ fontSize: 11 }} />
             <Tooltip />
@@ -321,11 +371,13 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
           </AreaChart>
         );
 
-      case 'stacked-area':
+      case "stacked-area":
         if (config.yAxes && config.yAxes.length > 0) {
           return (
             <AreaChart {...commonProps}>
-              {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+              {config.showGrid && (
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+              )}
               <XAxis dataKey="x" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
               <Tooltip />
@@ -346,7 +398,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         }
         return null;
 
-      case 'pie':
+      case "pie":
         return (
           <PieChart>
             <Pie
@@ -356,11 +408,16 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
               cx="50%"
               cy="50%"
               outerRadius={100}
-              label={({ name, percent }) => `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`}
-              labelLine={{ stroke: '#999', strokeWidth: 1 }}
+              label={({ name, percent }) =>
+                `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`
+              }
+              labelLine={{ stroke: "#999", strokeWidth: 1 }}
             >
               {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
+                <Cell
+                  key={`cell-${index}`}
+                  fill={colors[index % colors.length]}
+                />
               ))}
             </Pie>
             <Tooltip />
@@ -368,7 +425,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
           </PieChart>
         );
 
-      case 'donut':
+      case "donut":
         return (
           <PieChart>
             <Pie
@@ -379,11 +436,16 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
               cy="50%"
               innerRadius={60}
               outerRadius={100}
-              label={({ name, percent }) => `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`}
-              labelLine={{ stroke: '#999', strokeWidth: 1 }}
+              label={({ name, percent }) =>
+                `${name} (${((percent ?? 0) * 100).toFixed(0)}%)`
+              }
+              labelLine={{ stroke: "#999", strokeWidth: 1 }}
             >
               {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
+                <Cell
+                  key={`cell-${index}`}
+                  fill={colors[index % colors.length]}
+                />
               ))}
             </Pie>
             <Tooltip />
@@ -391,26 +453,37 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
           </PieChart>
         );
 
-      case 'scatter':
+      case "scatter":
         return (
           <ScatterChart {...commonProps}>
-            {config.showGrid && <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />}
+            {config.showGrid && (
+              <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+            )}
             <XAxis dataKey="x" name={config.xAxis} tick={{ fontSize: 11 }} />
             <YAxis dataKey="y" name={config.yAxis} tick={{ fontSize: 11 }} />
-            <Tooltip cursor={{ strokeDasharray: '3 3' }} />
+            <Tooltip cursor={{ strokeDasharray: "3 3" }} />
             {config.showLegend && <Legend />}
-            <Scatter name={`${config.yAxis} vs ${config.xAxis}`} data={data} fill={colors[0]} />
+            <Scatter
+              name={`${config.yAxis} vs ${config.xAxis}`}
+              data={data}
+              fill={colors[0]}
+            />
           </ScatterChart>
         );
 
-      case 'kpi-card':
+      case "kpi-card":
         // KPI card shows a single large metric value
-        const kpiValue = data.length > 0 ? (data[0].y ?? data[0].value ?? 0) : 0;
-        const kpiLabel = config.yAxis || config.value || 'Value';
+        const kpiValue =
+          data.length > 0 ? (data[0].y ?? data[0].value ?? 0) : 0;
+        const kpiLabel = config.yAxis || config.value || "Value";
 
         // Calculate change if we have multiple data points
-        const prevValue = data.length > 1 ? (data[1].y ?? data[1].value ?? 0) : null;
-        const change = prevValue !== null ? ((kpiValue - prevValue) / Math.abs(prevValue || 1)) * 100 : null;
+        const prevValue =
+          data.length > 1 ? (data[1].y ?? data[1].value ?? 0) : null;
+        const change =
+          prevValue !== null
+            ? ((kpiValue - prevValue) / Math.abs(prevValue || 1)) * 100
+            : null;
 
         // Format the value
         const formatValue = (val: number) => {
@@ -420,44 +493,54 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
         };
 
         return (
-          <div style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            height: '100%',
-            padding: '20px',
-            textAlign: 'center',
-          }}>
-            <div style={{
-              fontSize: '48px',
-              fontWeight: 700,
-              color: colors[0],
-              lineHeight: 1.2,
-            }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              height: "100%",
+              padding: "20px",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "48px",
+                fontWeight: 700,
+                color: colors[0],
+                lineHeight: 1.2,
+              }}
+            >
               {formatValue(kpiValue)}
             </div>
-            <div style={{
-              fontSize: '14px',
-              color: '#666',
-              marginTop: '8px',
-              fontWeight: 500,
-            }}>
+            <div
+              style={{
+                fontSize: "14px",
+                color: "#666",
+                marginTop: "8px",
+                fontWeight: 500,
+              }}
+            >
               {kpiLabel}
             </div>
             {change !== null && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                marginTop: '12px',
-                fontSize: '13px',
-                fontWeight: 600,
-                color: change >= 0 ? '#34a853' : '#ea4335',
-              }}>
-                <span>{change >= 0 ? '↑' : '↓'}</span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  marginTop: "12px",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: change >= 0 ? "#34a853" : "#ea4335",
+                }}
+              >
+                <span>{change >= 0 ? "↑" : "↓"}</span>
                 <span>{Math.abs(change).toFixed(1)}%</span>
-                <span style={{ color: '#999', fontWeight: 400 }}>vs previous</span>
+                <span style={{ color: "#999", fontWeight: 400 }}>
+                  vs previous
+                </span>
               </div>
             )}
           </div>
@@ -469,49 +552,58 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
   };
 
   return (
-    <div style={{ padding: '16px' }}>
+    <div style={{ padding: "16px" }}>
       {/* Header */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: '12px',
-      }}>
-        <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#333' }}>
-          {config.title || 'Chart'}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: "12px",
+        }}
+      >
+        <h3
+          style={{
+            margin: 0,
+            fontSize: "14px",
+            fontWeight: 600,
+            color: "#333",
+          }}
+        >
+          {config.title || "Chart"}
         </h3>
-        <div style={{ display: 'flex', gap: '4px' }}>
+        <div style={{ display: "flex", gap: "4px" }}>
           <button
-            onClick={() => onExport('clipboard')}
+            onClick={() => onExport("clipboard")}
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '5px 8px',
-              border: '1px solid #ddd',
-              borderRadius: '4px',
-              background: '#fff',
-              cursor: 'pointer',
-              fontSize: '11px',
-              color: '#666',
+              display: "flex",
+              alignItems: "center",
+              gap: "4px",
+              padding: "5px 8px",
+              border: "1px solid #ddd",
+              borderRadius: "4px",
+              background: "#fff",
+              cursor: "pointer",
+              fontSize: "11px",
+              color: "#666",
             }}
           >
             <Copy size={12} />
             Copy
           </button>
           <button
-            onClick={() => onExport('png')}
+            onClick={() => onExport("png")}
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '5px 8px',
-              border: '1px solid #ddd',
-              borderRadius: '4px',
-              background: '#fff',
-              cursor: 'pointer',
-              fontSize: '11px',
-              color: '#666',
+              display: "flex",
+              alignItems: "center",
+              gap: "4px",
+              padding: "5px 8px",
+              border: "1px solid #ddd",
+              borderRadius: "4px",
+              background: "#fff",
+              cursor: "pointer",
+              fontSize: "11px",
+              color: "#666",
             }}
           >
             <Download size={12} />
@@ -521,7 +613,7 @@ export function ChartRenderer({ columns, config, onExport }: ChartRendererProps)
       </div>
 
       {/* Chart */}
-      <div ref={chartRef} style={{ width: '100%', height: '320px' }}>
+      <div ref={chartRef} style={{ width: "100%", height: "320px" }}>
         <ResponsiveContainer width="100%" height="100%">
           {renderChart()}
         </ResponsiveContainer>

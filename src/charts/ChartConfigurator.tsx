@@ -52,7 +52,9 @@ export function ChartConfigurator({
 
   const numericColumns = columns.filter((c) => c.type === "number");
   const allColumns = columns;
-  const colors = COLOR_SCHEMES[config.colorScheme as ColorSchemeName] || COLOR_SCHEMES.default;
+  const colors =
+    COLOR_SCHEMES[config.colorScheme as ColorSchemeName] ||
+    COLOR_SCHEMES.default;
 
   const aggregationTypes: { value: AggregationType; label: string }[] = [
     { value: "none", label: "None (Raw Data)" },
@@ -188,10 +190,15 @@ export function ChartConfigurator({
             </div>
 
             {/* Multi-series support */}
-            {(config.type === "line" || config.type === "bar" || config.type === "area" || config.type === "stacked-bar" || config.type === "stacked-area") && (
+            {(config.type === "line" ||
+              config.type === "bar" ||
+              config.type === "area" ||
+              config.type === "stacked-bar" ||
+              config.type === "stacked-area") && (
               <div className="space-y-2">
                 <Label>
-                  {(config.type === "stacked-bar" || config.type === "stacked-area")
+                  {config.type === "stacked-bar" ||
+                  config.type === "stacked-area"
                     ? "Y-Axis Columns (Stack)"
                     : "Y-Axis Columns (Series)"}
                 </Label>
@@ -234,7 +241,7 @@ export function ChartConfigurator({
                         onClick={() => {
                           updateConfig({
                             yAxes: (config.yAxes || []).filter(
-                              (name) => name !== seriesName
+                              (name) => name !== seriesName,
                             ),
                           });
                         }}
@@ -416,7 +423,7 @@ export function ChartConfigurator({
                       Will calculate:{" "}
                       {getAggregationLabel(
                         config.aggregation.aggregationType,
-                        config.aggregation.aggregateColumn
+                        config.aggregation.aggregateColumn,
                       )}
                     </p>
                   )}

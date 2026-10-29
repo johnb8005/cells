@@ -1,4 +1,4 @@
-export type ColumnType = 'string' | 'number' | 'date' | 'boolean';
+export type ColumnType = "string" | "number" | "date" | "boolean";
 
 export interface ColumnData {
   name: string;
@@ -7,9 +7,18 @@ export interface ColumnData {
   sample: any[];
 }
 
-export type ChartType = 'line' | 'bar' | 'pie' | 'scatter' | 'stacked-bar' | 'stacked-area' | 'area' | 'donut' | 'kpi-card';
+export type ChartType =
+  | "line"
+  | "bar"
+  | "pie"
+  | "scatter"
+  | "stacked-bar"
+  | "stacked-area"
+  | "area"
+  | "donut"
+  | "kpi-card";
 
-export type AggregationType = 'none' | 'sum' | 'avg' | 'count' | 'min' | 'max';
+export type AggregationType = "none" | "sum" | "avg" | "count" | "min" | "max";
 
 export interface AggregationConfig {
   enabled: boolean;
@@ -55,7 +64,7 @@ export interface ChartConfig {
   timeSeries: TimeSeriesConfig;
   hierarchy: HierarchyConfig;
   kpiColumn?: string;
-  kpiAggregation?: 'sum' | 'avg' | 'count' | 'count_distinct' | 'min' | 'max';
+  kpiAggregation?: "sum" | "avg" | "count" | "count_distinct" | "min" | "max";
   kpiPrefix?: string;
   kpiSuffix?: string;
   kpiDecimals?: number;
@@ -68,11 +77,11 @@ export interface ParsedData {
 }
 
 export const COLOR_SCHEMES = {
-  default: ['#1e40af', '#0891b2', '#059669', '#d97706', '#475569'],
-  vibrant: ['#1d4ed8', '#0284c7', '#047857', '#ea580c', '#0c4a6e'],
-  pastel: ['#93c5fd', '#67e8f9', '#6ee7b7', '#fcd34d', '#cbd5e1'],
-  professional: ['#1e3a8a', '#075985', '#065f46', '#92400e', '#1e293b'],
-  monochrome: ['#1f2937', '#4b5563', '#6b7280', '#9ca3af', '#d1d5db'],
+  default: ["#1e40af", "#0891b2", "#059669", "#d97706", "#475569"],
+  vibrant: ["#1d4ed8", "#0284c7", "#047857", "#ea580c", "#0c4a6e"],
+  pastel: ["#93c5fd", "#67e8f9", "#6ee7b7", "#fcd34d", "#cbd5e1"],
+  professional: ["#1e3a8a", "#075985", "#065f46", "#92400e", "#1e293b"],
+  monochrome: ["#1f2937", "#4b5563", "#6b7280", "#9ca3af", "#d1d5db"],
 } as const;
 
 export type ColorSchemeName = keyof typeof COLOR_SCHEMES;

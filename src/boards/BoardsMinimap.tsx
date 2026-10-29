@@ -1,5 +1,5 @@
-import React from 'react';
-import { Element, Point } from './types';
+import React from "react";
+import { Element, Point } from "./types";
 
 interface MinimapProps {
   elements: Element[];
@@ -12,37 +12,46 @@ interface MinimapProps {
 
 const styles = {
   container: {
-    position: 'absolute' as const,
-    bottom: '48px',
-    right: '16px',
-    background: '#ffffff',
-    borderRadius: '8px',
-    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
-    padding: '12px',
+    position: "absolute" as const,
+    bottom: "48px",
+    right: "16px",
+    background: "#ffffff",
+    borderRadius: "8px",
+    boxShadow:
+      "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)",
+    padding: "12px",
     zIndex: 50,
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   } as React.CSSProperties,
   header: {
-    marginBottom: '8px',
-    fontSize: '11px',
+    marginBottom: "8px",
+    fontSize: "11px",
     fontWeight: 500,
-    color: '#374151',
+    color: "#374151",
   } as React.CSSProperties,
   canvas: {
-    border: '1px solid #e5e7eb',
-    borderRadius: '4px',
-    cursor: 'pointer',
-    background: '#f9fafb',
-    display: 'block',
+    border: "1px solid #e5e7eb",
+    borderRadius: "4px",
+    cursor: "pointer",
+    background: "#f9fafb",
+    display: "block",
   } as React.CSSProperties,
   footer: {
-    marginTop: '8px',
-    fontSize: '11px',
-    color: '#6b7280',
+    marginTop: "8px",
+    fontSize: "11px",
+    color: "#6b7280",
   } as React.CSSProperties,
 };
 
-export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth, canvasHeight }: MinimapProps) {
+export default function Minimap({
+  elements,
+  zoom,
+  pan,
+  onPanChange,
+  canvasWidth,
+  canvasHeight,
+}: MinimapProps) {
   const minimapSize = 180;
 
   // Calculate bounds of all elements
@@ -56,7 +65,7 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
     let maxX = -Infinity;
     let maxY = -Infinity;
 
-    elements.forEach(el => {
+    elements.forEach((el) => {
       minX = Math.min(minX, el.x);
       minY = Math.min(minY, el.y);
       maxX = Math.max(maxX, el.x + (el.width || 100));
@@ -76,7 +85,10 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
   const bounds = getBounds();
   const contentWidth = bounds.maxX - bounds.minX;
   const contentHeight = bounds.maxY - bounds.minY;
-  const scale = Math.min(minimapSize / contentWidth, minimapSize / contentHeight);
+  const scale = Math.min(
+    minimapSize / contentWidth,
+    minimapSize / contentHeight,
+  );
 
   // Calculate viewport rectangle in minimap space
   const viewportWidth = canvasWidth / zoom;
@@ -104,9 +116,7 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
 
   return (
     <div style={styles.container}>
-      <div style={styles.header}>
-        Minimap - {Math.round(zoom * 100)}%
-      </div>
+      <div style={styles.header}>Minimap - {Math.round(zoom * 100)}%</div>
       <svg
         width={minimapSize}
         height={minimapSize}
@@ -114,13 +124,13 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
         onClick={handleMinimapClick}
       >
         {/* Elements */}
-        {elements.map(el => {
+        {elements.map((el) => {
           const x = (el.x - bounds.minX) * scale;
           const y = (el.y - bounds.minY) * scale;
           const w = (el.width || 100) * scale;
           const h = (el.height || 100) * scale;
 
-          if (el.type === 'box' || el.type === 'frame') {
+          if (el.type === "box" || el.type === "frame") {
             return (
               <rect
                 key={el.id}
@@ -134,7 +144,7 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
                 rx="1"
               />
             );
-          } else if (el.type === 'arrow') {
+          } else if (el.type === "arrow") {
             // Simplified arrow representation
             return (
               <line
@@ -147,7 +157,7 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
                 strokeWidth="1"
               />
             );
-          } else if (el.type === 'drawing') {
+          } else if (el.type === "drawing") {
             return (
               <circle
                 key={el.id}
@@ -177,9 +187,7 @@ export default function Minimap({ elements, zoom, pan, onPanChange, canvasWidth,
         />
       </svg>
 
-      <div style={styles.footer}>
-        Click to navigate
-      </div>
+      <div style={styles.footer}>Click to navigate</div>
     </div>
   );
 }

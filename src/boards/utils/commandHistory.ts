@@ -1,7 +1,7 @@
-import { Element } from '../types';
+import { Element } from "../types";
 
 export interface Command {
-  type: 'create' | 'update' | 'delete' | 'batch';
+  type: "create" | "update" | "delete" | "batch";
   execute: () => void;
   undo: () => void;
 }
@@ -63,10 +63,10 @@ export class CommandHistory {
 export function createElementCommand(
   element: Element,
   onCreate: (el: Element) => void,
-  onDelete: (id: string) => void
+  onDelete: (id: string) => void,
 ): Command {
   return {
-    type: 'create',
+    type: "create",
     execute: () => onCreate(element),
     undo: () => onDelete(element.id),
   };
@@ -76,10 +76,10 @@ export function updateElementCommand(
   elementId: string,
   oldData: Partial<Element>,
   newData: Partial<Element>,
-  onUpdate: (id: string, updates: Partial<Element>) => void
+  onUpdate: (id: string, updates: Partial<Element>) => void,
 ): Command {
   return {
-    type: 'update',
+    type: "update",
     execute: () => onUpdate(elementId, newData),
     undo: () => onUpdate(elementId, oldData),
   };
@@ -88,10 +88,10 @@ export function updateElementCommand(
 export function deleteElementCommand(
   element: Element,
   onCreate: (el: Element) => void,
-  onDelete: (id: string) => void
+  onDelete: (id: string) => void,
 ): Command {
   return {
-    type: 'delete',
+    type: "delete",
     execute: () => onDelete(element.id),
     undo: () => onCreate(element),
   };
@@ -99,8 +99,8 @@ export function deleteElementCommand(
 
 export function batchCommand(commands: Command[]): Command {
   return {
-    type: 'batch',
-    execute: () => commands.forEach(cmd => cmd.execute()),
-    undo: () => commands.reverse().forEach(cmd => cmd.undo()),
+    type: "batch",
+    execute: () => commands.forEach((cmd) => cmd.execute()),
+    undo: () => commands.reverse().forEach((cmd) => cmd.undo()),
   };
 }

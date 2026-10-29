@@ -1,8 +1,8 @@
-import React, { useRef, useEffect, useCallback, useState } from 'react';
-import { store } from '../../engine/store';
-import { selection } from '../../engine/selection';
-import { formulaEngine } from '../../engine/formulas';
-import { clipboard } from '../../engine/clipboard';
+import React, { useRef, useEffect, useCallback, useState } from "react";
+import { store } from "../../engine/store";
+import { selection } from "../../engine/selection";
+import { formulaEngine } from "../../engine/formulas";
+import { clipboard } from "../../engine/clipboard";
 import {
   clearRangeContents,
   fillRange,
@@ -13,8 +13,8 @@ import {
   normalizeRange,
   unionRange,
   FillDirection,
-} from '../../engine/cellOps';
-import { findJumpTarget } from '../../engine/formulaUtils';
+} from "../../engine/cellOps";
+import { findJumpTarget } from "../../engine/formulaUtils";
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
@@ -22,11 +22,11 @@ import {
   colToLetter,
   FormulaReference,
   CellRange,
-} from '../../engine/types';
-import { themeStore } from '../../theme/themeStore';
-import { localeStore } from '../../engine/localeStore';
-import { ContextMenu, ContextMenuPosition } from '../ContextMenu';
-import './Canvas.css';
+} from "../../engine/types";
+import { themeStore } from "../../theme/themeStore";
+import { localeStore } from "../../engine/localeStore";
+import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
+import "./Canvas.css";
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 50;
@@ -35,22 +35,25 @@ const MAX_COLS = 1000;
 
 // Get CSS variable value from computed style
 function getCSSVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
 }
 
 // Get all theme colors at once for efficient canvas rendering
 function getThemeColors() {
   return {
-    bgPrimary: getCSSVar('--bg-primary') || '#ffffff',
-    bgSecondary: getCSSVar('--bg-secondary') || '#f8f9fa',
-    gridLine: getCSSVar('--grid-line') || '#e2e2e2',
-    gridHeaderBg: getCSSVar('--grid-header-bg') || '#f8f9fa',
-    gridHeaderText: getCSSVar('--grid-header-text') || '#5f6368',
-    textPrimary: getCSSVar('--text-primary') || '#202124',
-    accentPrimary: getCSSVar('--accent-primary') || '#1a73e8',
-    accentSecondary: getCSSVar('--accent-secondary') || '#e8f0fe',
-    accentError: getCSSVar('--accent-error') || '#ea4335',
-    selectionBg: getCSSVar('--grid-cell-selected') || 'rgba(26, 115, 232, 0.15)',
+    bgPrimary: getCSSVar("--bg-primary") || "#ffffff",
+    bgSecondary: getCSSVar("--bg-secondary") || "#f8f9fa",
+    gridLine: getCSSVar("--grid-line") || "#e2e2e2",
+    gridHeaderBg: getCSSVar("--grid-header-bg") || "#f8f9fa",
+    gridHeaderText: getCSSVar("--grid-header-text") || "#5f6368",
+    textPrimary: getCSSVar("--text-primary") || "#202124",
+    accentPrimary: getCSSVar("--accent-primary") || "#1a73e8",
+    accentSecondary: getCSSVar("--accent-secondary") || "#e8f0fe",
+    accentError: getCSSVar("--accent-error") || "#ea4335",
+    selectionBg:
+      getCSSVar("--grid-cell-selected") || "rgba(26, 115, 232, 0.15)",
   };
 }
 
@@ -58,13 +61,23 @@ interface CanvasGridProps {
   onCellEdit: (row: number, col: number, initialValue?: string) => void;
   onSelectionChange: () => void;
   onCellClick?: (row: number, col: number, shiftKey?: boolean) => void;
-  onRangeSelect?: (startRow: number, startCol: number, endRow: number, endCol: number) => void;
+  onRangeSelect?: (
+    startRow: number,
+    startCol: number,
+    endRow: number,
+    endCol: number,
+  ) => void;
   onRangeSelectEnd?: () => void;
   onCancelRangeSelect?: () => void;
   onScrollChange?: (x: number, y: number) => void;
   isEditingFormula?: boolean;
   formulaRefs?: FormulaReference[];
-  formulaSelectingRange?: { startRow: number; startCol: number; endRow: number; endCol: number } | null;
+  formulaSelectingRange?: {
+    startRow: number;
+    startCol: number;
+    endRow: number;
+    endCol: number;
+  } | null;
 }
 
 export function CanvasGrid({
@@ -83,7 +96,10 @@ export function CanvasGrid({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Track formula range selection (for drag-to-select ranges while editing formulas)
-  const [formulaRangeStart, setFormulaRangeStart] = useState<{ row: number; col: number } | null>(null);
+  const [formulaRangeStart, setFormulaRangeStart] = useState<{
+    row: number;
+    col: number;
+  } | null>(null);
   const [isSelectingFormulaRange, setIsSelectingFormulaRange] = useState(false);
   const [scrollX, setScrollX] = useState(0);
   const [scrollY, setScrollY] = useState(0);
@@ -91,8 +107,13 @@ export function CanvasGrid({
   const [version, setVersion] = useState(0);
 
   // Resize state
-  const [resizing, setResizing] = useState<{ type: 'col' | 'row'; index: number; startPos: number; startSize: number } | null>(null);
-  const [cursor, setCursor] = useState('default');
+  const [resizing, setResizing] = useState<{
+    type: "col" | "row";
+    index: number;
+    startPos: number;
+    startSize: number;
+  } | null>(null);
+  const [cursor, setCursor] = useState("default");
 
   // Fill handle drag state
   const [isFillDragging, setIsFillDragging] = useState(false);
@@ -104,7 +125,9 @@ export function CanvasGrid({
   } | null>(null);
 
   // Header drag-select state
-  const headerDragRef = useRef<{ type: 'row' | 'col'; anchor: number } | null>(null);
+  const headerDragRef = useRef<{ type: "row" | "col"; anchor: number } | null>(
+    null,
+  );
 
   // Theme colors
   const [themeColors, setThemeColors] = useState(getThemeColors);
@@ -129,17 +152,17 @@ export function CanvasGrid({
 
   // Subscribe to locale changes (re-render to update number formatting)
   useEffect(() => {
-    return localeStore.subscribe(() => setVersion(v => v + 1));
+    return localeStore.subscribe(() => setVersion((v) => v + 1));
   }, []);
 
   // Subscribe to store, selection and clipboard-marker changes
   useEffect(() => {
-    const unsubStore = store.subscribe(() => setVersion(v => v + 1));
+    const unsubStore = store.subscribe(() => setVersion((v) => v + 1));
     const unsubSelection = selection.subscribe(() => {
-      setVersion(v => v + 1);
+      setVersion((v) => v + 1);
       onSelectionChange();
     });
-    const unsubClipboard = clipboard.subscribe(() => setVersion(v => v + 1));
+    const unsubClipboard = clipboard.subscribe(() => setVersion((v) => v + 1));
     return () => {
       unsubStore();
       unsubSelection();
@@ -166,8 +189,8 @@ export function CanvasGrid({
       canvasRef.current?.focus();
     });
 
-    window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
   }, []);
 
   // Get column X position
@@ -206,13 +229,15 @@ export function CanvasGrid({
       const cellW = store.getColumnWidth(focus.col);
       const cellH = store.getRowHeight(focus.row);
 
-      setScrollX(prev => {
-        if (cellX - HEADER_WIDTH < prev) return Math.max(0, cellX - HEADER_WIDTH);
+      setScrollX((prev) => {
+        if (cellX - HEADER_WIDTH < prev)
+          return Math.max(0, cellX - HEADER_WIDTH);
         if (cellX + cellW - prev > width) return cellX + cellW - width;
         return prev;
       });
-      setScrollY(prev => {
-        if (cellY - HEADER_HEIGHT < prev) return Math.max(0, cellY - HEADER_HEIGHT);
+      setScrollY((prev) => {
+        if (cellY - HEADER_HEIGHT < prev)
+          return Math.max(0, cellY - HEADER_HEIGHT);
         if (cellY + cellH - prev > height) return cellY + cellH - height;
         return prev;
       });
@@ -235,7 +260,7 @@ export function CanvasGrid({
       }
       return null;
     },
-    [scrollX]
+    [scrollX],
   );
 
   // Check if mouse is on a row resize handle
@@ -253,7 +278,7 @@ export function CanvasGrid({
       }
       return null;
     },
-    [scrollY]
+    [scrollY],
   );
 
   const getColAtX = useCallback(
@@ -261,13 +286,16 @@ export function CanvasGrid({
       const adjustedX = Math.max(HEADER_WIDTH, x + scrollX);
       let col = 0;
       let currentX = HEADER_WIDTH;
-      while (currentX + store.getColumnWidth(col) < adjustedX && col < MAX_COLS) {
+      while (
+        currentX + store.getColumnWidth(col) < adjustedX &&
+        col < MAX_COLS
+      ) {
         currentX += store.getColumnWidth(col);
         col++;
       }
       return col;
     },
-    [scrollX]
+    [scrollX],
   );
 
   const getRowAtY = useCallback(
@@ -281,7 +309,7 @@ export function CanvasGrid({
       }
       return row;
     },
-    [scrollY]
+    [scrollY],
   );
 
   // Find cell at position
@@ -292,7 +320,7 @@ export function CanvasGrid({
       }
       return { row: getRowAtY(y), col: getColAtX(x) };
     },
-    [scrollX, scrollY, getColAtX, getRowAtY]
+    [scrollX, scrollY, getColAtX, getRowAtY],
   );
 
   // Check if mouse is over the selection's fill handle (bottom-right corner)
@@ -306,23 +334,29 @@ export function CanvasGrid({
       for (let r = minRow; r <= maxRow; r++) cornerY += store.getRowHeight(r);
       return Math.abs(x - cornerX) <= 5 && Math.abs(y - cornerY) <= 5;
     },
-    [getColX, getRowY, scrollX, scrollY]
+    [getColX, getRowY, scrollX, scrollY],
   );
 
   // Auto-fit a column width to its content (double-click on the resize handle)
   const autofitColumn = useCallback((col: number) => {
-    const ctx = canvasRef.current?.getContext('2d');
+    const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
     let max = 40;
     store.getAllCells().forEach((cell, key) => {
-      const [, c] = key.split(',').map(Number);
+      const [, c] = key.split(",").map(Number);
       if (c !== col) return;
-      const rawValue = cell.formula && cell.computedValue !== undefined ? cell.computedValue : cell.value;
-      const text = formulaEngine.formatValue(rawValue, cell.format?.numberFormat);
+      const rawValue =
+        cell.formula && cell.computedValue !== undefined
+          ? cell.computedValue
+          : cell.value;
+      const text = formulaEngine.formatValue(
+        rawValue,
+        cell.format?.numberFormat,
+      );
       if (!text) return;
-      let fontStyle = '';
-      if (cell.format?.bold) fontStyle += 'bold ';
-      if (cell.format?.italic) fontStyle += 'italic ';
+      let fontStyle = "";
+      if (cell.format?.bold) fontStyle += "bold ";
+      if (cell.format?.italic) fontStyle += "italic ";
       const fontSize = cell.format?.fontSize || DEFAULT_FONT_SIZE;
       const fontFamily = cell.format?.fontFamily || DEFAULT_FONT_FAMILY;
       ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
@@ -348,7 +382,7 @@ export function CanvasGrid({
       ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
       ctx.setLineDash([]);
     },
-    [getColX, getRowY, scrollX, scrollY]
+    [getColX, getRowY, scrollX, scrollY],
   );
 
   // Draw the grid
@@ -356,7 +390,7 @@ export function CanvasGrid({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     const { width, height } = dimensions;
@@ -404,7 +438,7 @@ export function CanvasGrid({
 
     // Draw cells
     ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = "middle";
 
     for (let row = startRow; row <= endRow; row++) {
       for (let col = startCol; col <= endCol; col++) {
@@ -434,7 +468,13 @@ export function CanvasGrid({
         ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth, cellHeight);
 
         // Custom cell borders (user-defined)
-        if (cell?.format && (cell.format.borderTop || cell.format.borderBottom || cell.format.borderLeft || cell.format.borderRight)) {
+        if (
+          cell?.format &&
+          (cell.format.borderTop ||
+            cell.format.borderBottom ||
+            cell.format.borderLeft ||
+            cell.format.borderRight)
+        ) {
           const fmt = cell.format;
           ctx.lineWidth = 2;
 
@@ -470,43 +510,50 @@ export function CanvasGrid({
 
         // Cell value
         if (cell) {
-          const rawValue = cell.formula && cell.computedValue !== undefined
-            ? cell.computedValue
-            : cell.value;
-          const displayValue = formulaEngine.formatValue(rawValue, cell.format?.numberFormat);
+          const rawValue =
+            cell.formula && cell.computedValue !== undefined
+              ? cell.computedValue
+              : cell.value;
+          const displayValue = formulaEngine.formatValue(
+            rawValue,
+            cell.format?.numberFormat,
+          );
           const isError = formulaEngine.isErrorValue(rawValue);
 
           if (displayValue) {
             // Error values shown in red
-            ctx.fillStyle = isError ? themeColors.accentError : (cell.format?.textColor || themeColors.textPrimary);
+            ctx.fillStyle = isError
+              ? themeColors.accentError
+              : cell.format?.textColor || themeColors.textPrimary;
 
-            let fontStyle = '';
-            if (cell.format?.bold) fontStyle += 'bold ';
-            if (cell.format?.italic) fontStyle += 'italic ';
+            let fontStyle = "";
+            if (cell.format?.bold) fontStyle += "bold ";
+            if (cell.format?.italic) fontStyle += "italic ";
             const fontSize = cell.format?.fontSize || DEFAULT_FONT_SIZE;
             const fontFamily = cell.format?.fontFamily || DEFAULT_FONT_FAMILY;
             ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
 
-            ctx.textAlign = (cell.format?.horizontalAlign as CanvasTextAlign) || 'left';
+            ctx.textAlign =
+              (cell.format?.horizontalAlign as CanvasTextAlign) || "left";
 
             const alignX =
-              cell.format?.horizontalAlign === 'center'
+              cell.format?.horizontalAlign === "center"
                 ? cellX + cellWidth / 2
-                : cell.format?.horizontalAlign === 'right'
-                ? cellX + cellWidth - 4
-                : cellX + 4;
+                : cell.format?.horizontalAlign === "right"
+                  ? cellX + cellWidth - 4
+                  : cellX + 4;
 
             // Vertical alignment
-            const verticalAlign = cell.format?.verticalAlign || 'middle';
+            const verticalAlign = cell.format?.verticalAlign || "middle";
             let alignY: number;
-            if (verticalAlign === 'top') {
-              ctx.textBaseline = 'top';
+            if (verticalAlign === "top") {
+              ctx.textBaseline = "top";
               alignY = cellY + 4;
-            } else if (verticalAlign === 'bottom') {
-              ctx.textBaseline = 'bottom';
+            } else if (verticalAlign === "bottom") {
+              ctx.textBaseline = "bottom";
               alignY = cellY + cellHeight - 4;
             } else {
-              ctx.textBaseline = 'middle';
+              ctx.textBaseline = "middle";
               alignY = cellY + cellHeight / 2;
             }
 
@@ -520,8 +567,8 @@ export function CanvasGrid({
 
             // Reset font and baseline
             ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'middle';
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
           }
         }
       }
@@ -529,15 +576,23 @@ export function CanvasGrid({
 
     // Get selection bounds for header highlighting
     const selRange = selection.getEffectiveRange();
-    const selMinRow = selRange ? Math.min(selRange.start.row, selRange.end.row) : -1;
-    const selMaxRow = selRange ? Math.max(selRange.start.row, selRange.end.row) : -1;
-    const selMinCol = selRange ? Math.min(selRange.start.col, selRange.end.col) : -1;
-    const selMaxCol = selRange ? Math.max(selRange.start.col, selRange.end.col) : -1;
+    const selMinRow = selRange
+      ? Math.min(selRange.start.row, selRange.end.row)
+      : -1;
+    const selMaxRow = selRange
+      ? Math.max(selRange.start.row, selRange.end.row)
+      : -1;
+    const selMinCol = selRange
+      ? Math.min(selRange.start.col, selRange.end.col)
+      : -1;
+    const selMaxCol = selRange
+      ? Math.max(selRange.start.col, selRange.end.col)
+      : -1;
 
     // Draw row headers
     ctx.fillStyle = themeColors.gridHeaderBg;
     ctx.fillRect(0, HEADER_HEIGHT, HEADER_WIDTH, height - HEADER_HEIGHT);
-    ctx.textAlign = 'center';
+    ctx.textAlign = "center";
 
     for (let row = startRow; row <= endRow; row++) {
       const rowY = getRowY(row) - scrollY;
@@ -556,8 +611,12 @@ export function CanvasGrid({
       ctx.strokeStyle = themeColors.gridLine;
       ctx.strokeRect(0.5, rowY + 0.5, HEADER_WIDTH, rowHeight);
 
-      ctx.fillStyle = isRowSelected ? themeColors.accentPrimary : themeColors.gridHeaderText;
-      ctx.font = isRowSelected ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}` : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+      ctx.fillStyle = isRowSelected
+        ? themeColors.accentPrimary
+        : themeColors.gridHeaderText;
+      ctx.font = isRowSelected
+        ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`
+        : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
       ctx.fillText(String(row + 1), HEADER_WIDTH / 2, rowY + rowHeight / 2);
     }
 
@@ -582,8 +641,12 @@ export function CanvasGrid({
       ctx.strokeStyle = themeColors.gridLine;
       ctx.strokeRect(colX + 0.5, 0.5, colWidth, HEADER_HEIGHT);
 
-      ctx.fillStyle = isColSelected ? themeColors.accentPrimary : themeColors.gridHeaderText;
-      ctx.font = isColSelected ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}` : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
+      ctx.fillStyle = isColSelected
+        ? themeColors.accentPrimary
+        : themeColors.gridHeaderText;
+      ctx.font = isColSelected
+        ? `600 ${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`
+        : `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
       ctx.fillText(colToLetter(col), colX + colWidth / 2, HEADER_HEIGHT / 2);
     }
 
@@ -611,39 +674,47 @@ export function CanvasGrid({
 
     // Redraw active cell content
     if (activeCellData) {
-      const activeRawValue = activeCellData.formula && activeCellData.computedValue !== undefined
-        ? activeCellData.computedValue
-        : activeCellData.value;
-      const displayValue = formulaEngine.formatValue(activeRawValue, activeCellData.format?.numberFormat);
+      const activeRawValue =
+        activeCellData.formula && activeCellData.computedValue !== undefined
+          ? activeCellData.computedValue
+          : activeCellData.value;
+      const displayValue = formulaEngine.formatValue(
+        activeRawValue,
+        activeCellData.format?.numberFormat,
+      );
       const isActiveError = formulaEngine.isErrorValue(activeRawValue);
 
       if (displayValue) {
-        ctx.fillStyle = isActiveError ? themeColors.accentError : (activeCellData.format?.textColor || themeColors.textPrimary);
-        let fontStyle = '';
-        if (activeCellData.format?.bold) fontStyle += 'bold ';
-        if (activeCellData.format?.italic) fontStyle += 'italic ';
+        ctx.fillStyle = isActiveError
+          ? themeColors.accentError
+          : activeCellData.format?.textColor || themeColors.textPrimary;
+        let fontStyle = "";
+        if (activeCellData.format?.bold) fontStyle += "bold ";
+        if (activeCellData.format?.italic) fontStyle += "italic ";
         const fontSize = activeCellData.format?.fontSize || DEFAULT_FONT_SIZE;
-        const fontFamily = activeCellData.format?.fontFamily || DEFAULT_FONT_FAMILY;
+        const fontFamily =
+          activeCellData.format?.fontFamily || DEFAULT_FONT_FAMILY;
         ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
-        ctx.textAlign = (activeCellData.format?.horizontalAlign as CanvasTextAlign) || 'left';
+        ctx.textAlign =
+          (activeCellData.format?.horizontalAlign as CanvasTextAlign) || "left";
         const alignX =
-          activeCellData.format?.horizontalAlign === 'center'
+          activeCellData.format?.horizontalAlign === "center"
             ? activeCellX + activeCellWidth / 2
-            : activeCellData.format?.horizontalAlign === 'right'
-            ? activeCellX + activeCellWidth - 4
-            : activeCellX + 4;
+            : activeCellData.format?.horizontalAlign === "right"
+              ? activeCellX + activeCellWidth - 4
+              : activeCellX + 4;
 
         // Vertical alignment
-        const verticalAlign = activeCellData.format?.verticalAlign || 'middle';
+        const verticalAlign = activeCellData.format?.verticalAlign || "middle";
         let alignY: number;
-        if (verticalAlign === 'top') {
-          ctx.textBaseline = 'top';
+        if (verticalAlign === "top") {
+          ctx.textBaseline = "top";
           alignY = activeCellY + 4;
-        } else if (verticalAlign === 'bottom') {
-          ctx.textBaseline = 'bottom';
+        } else if (verticalAlign === "bottom") {
+          ctx.textBaseline = "bottom";
           alignY = activeCellY + activeCellHeight - 4;
         } else {
-          ctx.textBaseline = 'middle';
+          ctx.textBaseline = "middle";
           alignY = activeCellY + activeCellHeight / 2;
         }
 
@@ -654,8 +725,8 @@ export function CanvasGrid({
         ctx.fillText(displayValue, alignX, alignY);
         ctx.restore();
         ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
       }
     }
 
@@ -690,7 +761,7 @@ export function CanvasGrid({
         selX + selWidth - handleSize / 2 - 1,
         selY + selHeight - handleSize / 2 - 1,
         handleSize,
-        handleSize
+        handleSize,
       );
       // Border on fill handle
       ctx.strokeStyle = themeColors.bgPrimary;
@@ -699,14 +770,19 @@ export function CanvasGrid({
         selX + selWidth - handleSize / 2 - 1,
         selY + selHeight - handleSize / 2 - 1,
         handleSize,
-        handleSize
+        handleSize,
       );
     }
 
     // Draw active cell border (thicker, on top)
     ctx.strokeStyle = themeColors.accentPrimary;
     ctx.lineWidth = 3;
-    ctx.strokeRect(activeCellX + 0.5, activeCellY + 0.5, activeCellWidth - 1, activeCellHeight - 1);
+    ctx.strokeRect(
+      activeCellX + 0.5,
+      activeCellY + 0.5,
+      activeCellWidth - 1,
+      activeCellHeight - 1,
+    );
 
     // Copy/cut marquee ("marching ants")
     const marker = clipboard.getMarker();
@@ -719,7 +795,7 @@ export function CanvasGrid({
       strokeRangeDashed(
         ctx,
         unionRange(fillDragRef.current.source, fillPreview),
-        themeColors.gridHeaderText
+        themeColors.gridHeaderText,
       );
     }
 
@@ -739,7 +815,7 @@ export function CanvasGrid({
       }
 
       // Draw colored fill (semi-transparent)
-      ctx.fillStyle = color + '30'; // 30 = ~19% opacity
+      ctx.fillStyle = color + "30"; // 30 = ~19% opacity
       ctx.fillRect(refX, refY, refWidth, refHeight);
 
       // Draw colored border (thicker, more prominent)
@@ -752,7 +828,12 @@ export function CanvasGrid({
       const handleSize = 6;
       ctx.fillStyle = color;
       // Bottom-right corner handle
-      ctx.fillRect(refX + refWidth - handleSize, refY + refHeight - handleSize, handleSize, handleSize);
+      ctx.fillRect(
+        refX + refWidth - handleSize,
+        refY + refHeight - handleSize,
+        handleSize,
+        handleSize,
+      );
     }
 
     // Draw formula selecting range (live preview while dragging)
@@ -793,7 +874,20 @@ export function CanvasGrid({
       ctx.fillRect(0, 0, HEADER_WIDTH, height);
       ctx.fillRect(0, 0, width, HEADER_HEIGHT);
     }
-  }, [dimensions, scrollX, scrollY, getColX, getRowY, version, formulaRefs, formulaSelectingRange, isEditingFormula, themeColors, fillPreview, strokeRangeDashed]);
+  }, [
+    dimensions,
+    scrollX,
+    scrollY,
+    getColX,
+    getRowY,
+    version,
+    formulaRefs,
+    formulaSelectingRange,
+    isEditingFormula,
+    themeColors,
+    fillPreview,
+    strokeRangeDashed,
+  ]);
 
   // Redraw on any change
   useEffect(() => {
@@ -802,7 +896,10 @@ export function CanvasGrid({
 
   // Compute the fill target range for the current pointer cell
   const computeFillTarget = useCallback(
-    (cell: { row: number; col: number }): { target: CellRange | null; direction: FillDirection | null } => {
+    (cell: {
+      row: number;
+      col: number;
+    }): { target: CellRange | null; direction: FillDirection | null } => {
       const drag = fillDragRef.current;
       if (!drag) return { target: null, direction: null };
       const { minRow, maxRow, minCol, maxCol } = normalizeRange(drag.source);
@@ -814,32 +911,45 @@ export function CanvasGrid({
       const vertical = Math.max(down, up);
       const horizontal = Math.max(right, left);
 
-      if (vertical <= 0 && horizontal <= 0) return { target: null, direction: null };
+      if (vertical <= 0 && horizontal <= 0)
+        return { target: null, direction: null };
 
       if (vertical >= horizontal) {
         if (down > 0) {
           return {
-            target: { start: { row: maxRow + 1, col: minCol }, end: { row: cell.row, col: maxCol } },
-            direction: 'down',
+            target: {
+              start: { row: maxRow + 1, col: minCol },
+              end: { row: cell.row, col: maxCol },
+            },
+            direction: "down",
           };
         }
         return {
-          target: { start: { row: cell.row, col: minCol }, end: { row: minRow - 1, col: maxCol } },
-          direction: 'up',
+          target: {
+            start: { row: cell.row, col: minCol },
+            end: { row: minRow - 1, col: maxCol },
+          },
+          direction: "up",
         };
       }
       if (right > 0) {
         return {
-          target: { start: { row: minRow, col: maxCol + 1 }, end: { row: maxRow, col: cell.col } },
-          direction: 'right',
+          target: {
+            start: { row: minRow, col: maxCol + 1 },
+            end: { row: maxRow, col: cell.col },
+          },
+          direction: "right",
         };
       }
       return {
-        target: { start: { row: minRow, col: cell.col }, end: { row: maxRow, col: minCol - 1 } },
-        direction: 'left',
+        target: {
+          start: { row: minRow, col: cell.col },
+          end: { row: maxRow, col: minCol - 1 },
+        },
+        direction: "left",
       };
     },
-    []
+    [],
   );
 
   // Window-level listeners while dragging the fill handle (drag can leave the canvas)
@@ -849,7 +959,10 @@ export function CanvasGrid({
     const handleMove = (e: MouseEvent) => {
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const cell = getCellAtPosition(e.clientX - rect.left, e.clientY - rect.top);
+      const cell = getCellAtPosition(
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+      );
       if (!cell) return;
       const { target, direction } = computeFillTarget(cell);
       if (fillDragRef.current) {
@@ -870,11 +983,11 @@ export function CanvasGrid({
       setFillPreview(null);
     };
 
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("mouseup", handleUp);
     return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("mouseup", handleUp);
     };
   }, [isFillDragging, getCellAtPosition, computeFillTarget]);
 
@@ -891,7 +1004,7 @@ export function CanvasGrid({
       const colResize = getColResizeHandle(x, y);
       if (colResize !== null) {
         setResizing({
-          type: 'col',
+          type: "col",
           index: colResize,
           startPos: e.clientX,
           startSize: store.getColumnWidth(colResize),
@@ -903,7 +1016,7 @@ export function CanvasGrid({
       const rowResize = getRowResizeHandle(x, y);
       if (rowResize !== null) {
         setResizing({
-          type: 'row',
+          type: "row",
           index: rowResize,
           startPos: e.clientY,
           startSize: store.getRowHeight(rowResize),
@@ -920,13 +1033,13 @@ export function CanvasGrid({
         if (y <= HEADER_HEIGHT && x > HEADER_WIDTH) {
           const col = getColAtX(x);
           selection.selectColumn(col);
-          headerDragRef.current = { type: 'col', anchor: col };
+          headerDragRef.current = { type: "col", anchor: col };
           return;
         }
         if (x <= HEADER_WIDTH && y > HEADER_HEIGHT) {
           const row = getRowAtY(y);
           selection.selectRow(row);
-          headerDragRef.current = { type: 'row', anchor: row };
+          headerDragRef.current = { type: "row", anchor: row };
           return;
         }
 
@@ -968,7 +1081,16 @@ export function CanvasGrid({
         canvasRef.current?.focus();
       }
     },
-    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, getColAtX, getRowAtY, isOnFillHandle, isEditingFormula, onCellClick]
+    [
+      getCellAtPosition,
+      getColResizeHandle,
+      getRowResizeHandle,
+      getColAtX,
+      getRowAtY,
+      isOnFillHandle,
+      isEditingFormula,
+      onCellClick,
+    ],
   );
 
   const handleMouseMove = useCallback(
@@ -981,23 +1103,32 @@ export function CanvasGrid({
 
       // Handle resizing
       if (resizing) {
-        if (resizing.type === 'col') {
+        if (resizing.type === "col") {
           const delta = e.clientX - resizing.startPos;
-          store.setColumnWidth(resizing.index, Math.max(30, resizing.startSize + delta));
+          store.setColumnWidth(
+            resizing.index,
+            Math.max(30, resizing.startSize + delta),
+          );
         } else {
           const delta = e.clientY - resizing.startPos;
-          store.setRowHeight(resizing.index, Math.max(16, resizing.startSize + delta));
+          store.setRowHeight(
+            resizing.index,
+            Math.max(16, resizing.startSize + delta),
+          );
         }
         return;
       }
 
       // Header drag-select
       if (headerDragRef.current) {
-        if (headerDragRef.current.type === 'col') {
+        if (headerDragRef.current.type === "col") {
           const col = getColAtX(x);
           selection.setSelection({
             start: { row: 0, col: Math.min(headerDragRef.current.anchor, col) },
-            end: { row: 9999, col: Math.max(headerDragRef.current.anchor, col) },
+            end: {
+              row: 9999,
+              col: Math.max(headerDragRef.current.anchor, col),
+            },
           });
         } else {
           const row = getRowAtY(y);
@@ -1013,22 +1144,27 @@ export function CanvasGrid({
       const colResize = getColResizeHandle(x, y);
       const rowResize = getRowResizeHandle(x, y);
       if (colResize !== null) {
-        setCursor('col-resize');
+        setCursor("col-resize");
       } else if (rowResize !== null) {
-        setCursor('row-resize');
+        setCursor("row-resize");
       } else if (!isEditingFormula && isOnFillHandle(x, y)) {
-        setCursor('crosshair');
+        setCursor("crosshair");
       } else if (isEditingFormula) {
-        setCursor('cell');
+        setCursor("cell");
       } else {
-        setCursor('default');
+        setCursor("default");
       }
 
       // Handle formula range selection (dragging to select range like A1:B5)
       if (isSelectingFormulaRange && formulaRangeStart && onRangeSelect) {
         const cell = getCellAtPosition(x, y);
         if (cell) {
-          onRangeSelect(formulaRangeStart.row, formulaRangeStart.col, cell.row, cell.col);
+          onRangeSelect(
+            formulaRangeStart.row,
+            formulaRangeStart.col,
+            cell.row,
+            cell.col,
+          );
         }
         return;
       }
@@ -1040,7 +1176,19 @@ export function CanvasGrid({
         selection.extendSelection(cell.row, cell.col);
       }
     },
-    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, getColAtX, getRowAtY, isOnFillHandle, resizing, isEditingFormula, isSelectingFormulaRange, formulaRangeStart, onRangeSelect]
+    [
+      getCellAtPosition,
+      getColResizeHandle,
+      getRowResizeHandle,
+      getColAtX,
+      getRowAtY,
+      isOnFillHandle,
+      resizing,
+      isEditingFormula,
+      isSelectingFormulaRange,
+      formulaRangeStart,
+      onRangeSelect,
+    ],
   );
 
   const handleMouseUp = useCallback(() => {
@@ -1090,7 +1238,13 @@ export function CanvasGrid({
         onCellEdit(cell.row, cell.col);
       }
     },
-    [getCellAtPosition, getColResizeHandle, getRowResizeHandle, autofitColumn, onCellEdit]
+    [
+      getCellAtPosition,
+      getColResizeHandle,
+      getRowResizeHandle,
+      autofitColumn,
+      onCellEdit,
+    ],
   );
 
   // Wheel handler for scrolling (using native listener to avoid passive event warning)
@@ -1104,12 +1258,12 @@ export function CanvasGrid({
       setScrollY((prev) => Math.max(0, prev + e.deltaY));
     };
 
-    canvas.addEventListener('wheel', handleWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', handleWheel);
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", handleWheel);
   }, []);
 
   // Clipboard actions shared by keyboard shortcuts and the context menu
-  const doCopy = useCallback((mode: 'copy' | 'cut') => {
+  const doCopy = useCallback((mode: "copy" | "cut") => {
     const tsv = clipboard.copy(mode);
     navigator.clipboard?.writeText(tsv).catch(() => {
       // System clipboard unavailable; the internal clipboard still works
@@ -1120,7 +1274,7 @@ export function CanvasGrid({
     if (navigator.clipboard?.readText) {
       navigator.clipboard
         .readText()
-        .then(text => clipboard.paste(text))
+        .then((text) => clipboard.paste(text))
         .catch(() => clipboard.paste(null));
     } else {
       clipboard.paste(null);
@@ -1131,11 +1285,14 @@ export function CanvasGrid({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Skip if we're in an input/textarea
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
 
-      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const activeCell = selection.getActiveCell();
 
@@ -1159,16 +1316,16 @@ export function CanvasGrid({
             targetRow = findJumpTarget(
               origin.row,
               dr as 1 | -1,
-              r => cellHasContent(r, origin.col),
-              Math.max(bounds.maxRow, origin.row)
+              (r) => cellHasContent(r, origin.col),
+              Math.max(bounds.maxRow, origin.row),
             );
           }
           if (dc !== 0) {
             targetCol = findJumpTarget(
               origin.col,
               dc as 1 | -1,
-              c => cellHasContent(origin.row, c),
-              Math.max(bounds.maxCol, origin.col)
+              (c) => cellHasContent(origin.row, c),
+              Math.max(bounds.maxCol, origin.col),
             );
           }
           if (e.shiftKey) {
@@ -1183,16 +1340,16 @@ export function CanvasGrid({
       }
 
       switch (e.key) {
-        case 'Tab':
+        case "Tab":
           selection.moveActiveCell(0, e.shiftKey ? -1 : 1);
           e.preventDefault();
           break;
-        case 'Enter':
+        case "Enter":
           if (e.altKey) return;
           onCellEdit(activeCell.row, activeCell.col);
           e.preventDefault();
           break;
-        case 'Home':
+        case "Home":
           if (mod) {
             selection.setActiveCell(0, 0);
           } else {
@@ -1200,7 +1357,7 @@ export function CanvasGrid({
           }
           e.preventDefault();
           break;
-        case 'End': {
+        case "End": {
           const bounds = getDataBounds();
           if (mod) {
             selection.setActiveCell(bounds.maxRow, bounds.maxCol);
@@ -1210,48 +1367,55 @@ export function CanvasGrid({
           e.preventDefault();
           break;
         }
-        case 'PageDown':
-        case 'PageUp': {
+        case "PageDown":
+        case "PageUp": {
           const { height } = dimensionsRef.current;
-          const page = Math.max(1, Math.floor((height - HEADER_HEIGHT) / DEFAULT_ROW_HEIGHT) - 1);
-          selection.moveActiveCell(e.key === 'PageDown' ? page : -page, 0, e.shiftKey);
+          const page = Math.max(
+            1,
+            Math.floor((height - HEADER_HEIGHT) / DEFAULT_ROW_HEIGHT) - 1,
+          );
+          selection.moveActiveCell(
+            e.key === "PageDown" ? page : -page,
+            0,
+            e.shiftKey,
+          );
           e.preventDefault();
           break;
         }
-        case 'Delete':
-        case 'Backspace':
+        case "Delete":
+        case "Backspace":
           if (!e.metaKey && !e.ctrlKey) {
             clearRangeContents(selection.getEffectiveRange());
             e.preventDefault();
           }
           break;
-        case 'Escape':
+        case "Escape":
           clipboard.clearMarker();
           break;
-        case 'F2':
+        case "F2":
           onCellEdit(activeCell.row, activeCell.col);
           e.preventDefault();
           break;
         default:
           if (mod && !e.altKey) {
             const key = e.key.toLowerCase();
-            if (key === 'a') {
+            if (key === "a") {
               const bounds = getDataBounds();
               selection.selectAll(bounds.maxRow, bounds.maxCol);
               e.preventDefault();
-            } else if (key === 'c') {
-              doCopy('copy');
+            } else if (key === "c") {
+              doCopy("copy");
               e.preventDefault();
-            } else if (key === 'x') {
-              doCopy('cut');
+            } else if (key === "x") {
+              doCopy("cut");
               e.preventDefault();
-            } else if (key === 'v') {
+            } else if (key === "v") {
               doPaste();
               e.preventDefault();
-            } else if (key === 'd') {
+            } else if (key === "d") {
               fillDown(selection.getEffectiveRange());
               e.preventDefault();
-            } else if (key === 'r') {
+            } else if (key === "r") {
               fillRight(selection.getEffectiveRange());
               e.preventDefault();
             }
@@ -1266,9 +1430,9 @@ export function CanvasGrid({
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [onCellEdit, doCopy, doPaste]);
 
@@ -1295,7 +1459,7 @@ export function CanvasGrid({
         });
       }
     },
-    [getCellAtPosition]
+    [getCellAtPosition],
   );
 
   // Context menu actions
@@ -1343,7 +1507,7 @@ export function CanvasGrid({
     <div
       ref={containerRef}
       className="canvas-grid-container"
-      style={{ width: '100%', height: '100%' }}
+      style={{ width: "100%", height: "100%" }}
     >
       <canvas
         ref={canvasRef}
@@ -1366,8 +1530,8 @@ export function CanvasGrid({
           row={contextMenu.row}
           col={contextMenu.col}
           onClose={() => setContextMenu(null)}
-          onCut={() => doCopy('cut')}
-          onCopy={() => doCopy('copy')}
+          onCut={() => doCopy("cut")}
+          onCopy={() => doCopy("copy")}
           onPaste={doPaste}
           onInsertRowAbove={handleInsertRowAbove}
           onInsertRowBelow={handleInsertRowBelow}

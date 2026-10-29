@@ -1,9 +1,9 @@
-import { Cell, CellRange, cellKey, parseCellKey } from './types';
-import { store } from './store';
-import { formulaEngine } from './formulas';
+import { Cell, CellRange, cellKey, parseCellKey } from "./types";
+import { store } from "./store";
+import { formulaEngine } from "./formulas";
 
 interface HistoryEntry {
-  type: 'cell' | 'range' | 'format';
+  type: "cell" | "range" | "format";
   before: Map<string, Cell | undefined>;
   after: Map<string, Cell | undefined>;
 }
@@ -58,7 +58,7 @@ class HistoryManager {
 
     if (hasChanges) {
       this.push({
-        type: 'range',
+        type: "range",
         before: this.capturing,
         after,
       });
@@ -97,7 +97,7 @@ class HistoryManager {
     // First sync the formula engine so dependent cells recompute correctly
     snapshot.forEach((cell, key) => {
       const { row, col } = parseCellKey(key);
-      const input = cell ? cell.formula ?? cell.value : null;
+      const input = cell ? (cell.formula ?? cell.value) : null;
       formulaEngine.setCellValue(row, col, input);
     });
     // Then restore the exact cell objects, refreshing computed values

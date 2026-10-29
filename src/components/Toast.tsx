@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle, XCircle, X } from 'lucide-react';
+import React, { useEffect, useState } from "react";
+import { CheckCircle, XCircle, X } from "lucide-react";
 
 export interface ToastMessage {
   id: string;
-  type: 'success' | 'error';
+  type: "success" | "error";
   message: string;
 }
 
@@ -32,35 +32,37 @@ function Toast({ toast, onDismiss }: ToastProps) {
   return (
     <div
       style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '10px',
-        padding: '12px 16px',
-        background: '#fff',
-        borderRadius: '8px',
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-        border: `1px solid ${toast.type === 'success' ? '#34a853' : '#ea4335'}`,
-        minWidth: '280px',
-        maxWidth: '400px',
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+        padding: "12px 16px",
+        background: "#fff",
+        borderRadius: "8px",
+        boxShadow: "0 4px 12px rgba(0, 0, 0, 0.15)",
+        border: `1px solid ${toast.type === "success" ? "#34a853" : "#ea4335"}`,
+        minWidth: "280px",
+        maxWidth: "400px",
         opacity: isExiting ? 0 : 1,
-        transform: isExiting ? 'translateX(100%)' : 'translateX(0)',
-        transition: 'opacity 0.2s, transform 0.2s',
+        transform: isExiting ? "translateX(100%)" : "translateX(0)",
+        transition: "opacity 0.2s, transform 0.2s",
       }}
     >
-      {toast.type === 'success' ? (
-        <CheckCircle size={20} style={{ color: '#34a853', flexShrink: 0 }} />
+      {toast.type === "success" ? (
+        <CheckCircle size={20} style={{ color: "#34a853", flexShrink: 0 }} />
       ) : (
-        <XCircle size={20} style={{ color: '#ea4335', flexShrink: 0 }} />
+        <XCircle size={20} style={{ color: "#ea4335", flexShrink: 0 }} />
       )}
-      <span style={{ flex: 1, fontSize: '13px', color: '#333' }}>{toast.message}</span>
+      <span style={{ flex: 1, fontSize: "13px", color: "#333" }}>
+        {toast.message}
+      </span>
       <button
         onClick={handleDismiss}
         style={{
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          padding: '2px',
-          color: '#999',
+          background: "none",
+          border: "none",
+          cursor: "pointer",
+          padding: "2px",
+          color: "#999",
           flexShrink: 0,
         }}
       >
@@ -81,12 +83,12 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   return (
     <div
       style={{
-        position: 'fixed',
-        bottom: '20px',
-        right: '20px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '8px',
+        position: "fixed",
+        bottom: "20px",
+        right: "20px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "8px",
         zIndex: 2000,
       }}
     >
@@ -101,7 +103,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
 export function useToast() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const addToast = (type: 'success' | 'error', message: string) => {
+  const addToast = (type: "success" | "error", message: string) => {
     const id = crypto.randomUUID();
     setToasts((prev) => [...prev, { id, type, message }]);
   };

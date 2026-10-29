@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useCallback } from 'react';
-import { FunctionDef } from '../engine/functions';
-import './FormulaAutocomplete.css';
+import React, { useEffect, useRef, useCallback } from "react";
+import { FunctionDef } from "../engine/functions";
+import "./FormulaAutocomplete.css";
 
 interface FormulaAutocompleteProps {
   suggestions: FunctionDef[];
@@ -23,15 +23,13 @@ export function FormulaAutocomplete({
   // Scroll selected item into view
   useEffect(() => {
     if (selectedRef.current) {
-      selectedRef.current.scrollIntoView({ block: 'nearest' });
+      selectedRef.current.scrollIntoView({ block: "nearest" });
     }
   }, [selectedIndex]);
 
   if (suggestions.length === 0) return null;
 
-  const style = position
-    ? { top: position.top, left: position.left }
-    : {};
+  const style = position ? { top: position.top, left: position.left } : {};
 
   return (
     <div
@@ -44,7 +42,7 @@ export function FormulaAutocomplete({
         <div
           key={fn.name}
           ref={index === selectedIndex ? selectedRef : null}
-          className={`autocomplete-item ${index === selectedIndex ? 'selected' : ''}`}
+          className={`autocomplete-item ${index === selectedIndex ? "selected" : ""}`}
           onMouseDown={(e) => {
             e.preventDefault(); // Prevent blur
             onSelect(fn);
@@ -65,10 +63,12 @@ interface ParameterHintProps {
   position?: { top: number; left: number };
 }
 
-export function ParameterHint({ fn, paramIndex, position }: ParameterHintProps) {
-  const style = position
-    ? { top: position.top, left: position.left }
-    : {};
+export function ParameterHint({
+  fn,
+  paramIndex,
+  position,
+}: ParameterHintProps) {
+  const style = position ? { top: position.top, left: position.left } : {};
 
   return (
     <div className="parameter-hint" style={style}>
@@ -79,8 +79,16 @@ export function ParameterHint({ fn, paramIndex, position }: ParameterHintProps) 
       <div className="parameter-hint-syntax">
         {fn.params.map((param, i) => (
           <span key={param.name}>
-            {i > 0 && ', '}
-            <span className={i === paramIndex ? 'current-param' : param.optional ? 'optional-param' : ''}>
+            {i > 0 && ", "}
+            <span
+              className={
+                i === paramIndex
+                  ? "current-param"
+                  : param.optional
+                    ? "optional-param"
+                    : ""
+              }
+            >
               {param.optional ? `[${param.name}]` : param.name}
             </span>
           </span>
@@ -88,8 +96,9 @@ export function ParameterHint({ fn, paramIndex, position }: ParameterHintProps) 
       </div>
       {fn.params[paramIndex] && (
         <div className="parameter-hint-description">
-          <strong>{fn.params[paramIndex].name}:</strong> {fn.params[paramIndex].description}
-          {fn.params[paramIndex].optional && ' (optional)'}
+          <strong>{fn.params[paramIndex].name}:</strong>{" "}
+          {fn.params[paramIndex].description}
+          {fn.params[paramIndex].optional && " (optional)"}
         </div>
       )}
       {fn.example && (
@@ -98,9 +107,15 @@ export function ParameterHint({ fn, paramIndex, position }: ParameterHintProps) 
         </div>
       )}
       <div className="parameter-hint-shortcuts">
-        <span><kbd>F4</kbd> toggle $</span>
-        <span><kbd>Tab</kbd> next cell</span>
-        <span><kbd>Enter</kbd> confirm</span>
+        <span>
+          <kbd>F4</kbd> toggle $
+        </span>
+        <span>
+          <kbd>Tab</kbd> next cell
+        </span>
+        <span>
+          <kbd>Enter</kbd> confirm
+        </span>
       </div>
     </div>
   );
