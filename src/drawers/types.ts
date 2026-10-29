@@ -7,12 +7,8 @@ export interface DriveFile {
   parentId: string | null;
   createdAt: number;
   updatedAt: number;
-  content?: string; // For text-based files
-  thumbnail?: string;
-}
-
-export interface DriveFolder extends DriveFile {
-  type: "folder";
+  /** Legacy inline content from before file bodies moved to IndexedDB. */
+  content?: string;
 }
 
 export type ViewMode = "grid" | "list";
@@ -23,4 +19,22 @@ export type SortOrder = "asc" | "desc";
 export interface BreadcrumbItem {
   id: string | null;
   name: string;
+}
+
+export type FileKind =
+  | "folder"
+  | "image"
+  | "spreadsheet"
+  | "document"
+  | "text"
+  | "pdf"
+  | "audio"
+  | "video"
+  | "archive"
+  | "other";
+
+export interface DrawersNotice {
+  id: string;
+  type: "success" | "error";
+  message: string;
 }

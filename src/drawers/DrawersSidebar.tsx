@@ -1,156 +1,221 @@
-import React, { useState, useEffect } from "react";
-import {
-  HardDrive,
-  Folder,
-  Clock,
-  Star,
-  Trash2,
-  ChevronRight,
-  ChevronDown,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ChevronRight, Folder, HardDrive } from "lucide-react";
 import { drawersStore } from "./drawersStore";
-import { DriveFile } from "./types";
-import "./DrawersSidebar.css";
+import { useDrawers } from "./useDrawers";
+import {
+  hasExternalFiles,
+  readDraggedIds,
+  DRAG_MIME,
+  useDrawersUi,
+} from "./drawersActions";
+import { formatSize, isInside } from "./drawersUtils";
+import type { DriveFile } from "./types";
+
+/** Drop-target props for anything that represents a folder (sidebar, breadcrumbs, folder tiles). */
+export function useFolderDrop(folderId: string | null) {
+  const [over, setOver] = useState(false);
+  const accepts = (e: React.DragEvent) =>
+    hasExternalFiles(e) || Array.from(e.dataTransfer.types).includes(DRAG_MIME);
+  return {
+    over,
+    props: {
+      onDragOver: (e: React.DragEvent) => {
+        if (!accepts(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = hasExternalFiles(e) ? "copy" : "move";
+        setOver(true);
+      },
+      onDragLeave: () => setOver(false),
+      onDrop: (e: React.DragEvent) => {
+        setOver(false);
+        if (!accepts(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (hasExternalFiles(e)) {
+          void drawersStore.uploadFiles(
+            Array.from(e.dataTransfer.files),
+            folderId,
+          );
+        } else {
+          const ids = readDraggedIds(e);
+          if (drawersStore.canMoveInto(ids, folderId))
+            drawersStore.moveFiles(ids, folderId);
+        }
+      },
+    },
+  };
+}
 
 interface FolderTreeItemProps {
   folder: DriveFile;
   level: number;
   currentFolderId: string | null;
-  onSelect: (folderId: string | null) => void;
+  onNavigate: (folderId: string | null) => void;
 }
 
 function FolderTreeItem({
   folder,
   level,
   currentFolderId,
-  onSelect,
+  onNavigate,
 }: FolderTreeItemProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [childFolders, setChildFolders] = useState<DriveFile[]>([]);
+  const ui = useDrawersUi();
+  const children = drawersStore.getChildFolders(folder.id);
+  const containsCurrent =
+    currentFolderId !== folder.id &&
+    isInside(drawersStore.getAllFiles(), currentFolderId, folder.id);
+  const [expanded, setExpanded] = useState(containsCurrent);
+  const drop = useFolderDrop(folder.id);
 
+  // Reveal the current folder when it's navigated to from elsewhere
   useEffect(() => {
-    const updateChildren = () => {
-      const children = drawersStore
-        .getAllFiles()
-        .filter((f) => f.type === "folder" && f.parentId === folder.id);
-      setChildFolders(children);
-    };
+    if (containsCurrent) setExpanded(true);
+  }, [containsCurrent]);
 
-    updateChildren();
-    return drawersStore.subscribe(updateChildren);
-  }, [folder.id]);
-
-  const hasChildren = childFolders.length > 0;
-  const isActive = currentFolderId === folder.id;
+  const isActive = currentFolderId === folder.id && !drawersStore.isSearching();
 
   return (
-    <div className="folder-tree-item">
-      <button
-        className={`folder-tree-btn ${isActive ? "active" : ""}`}
-        style={{ paddingLeft: `${12 + level * 16}px` }}
-        onClick={() => onSelect(folder.id)}
+    <li
+      role="treeitem"
+      aria-expanded={children.length ? expanded : undefined}
+      aria-selected={isActive}
+    >
+      <div
+        className={`dr-tree-row ${isActive ? "active" : ""} ${drop.over ? "drop-over" : ""}`}
+        style={{ paddingLeft: 8 + level * 14 }}
+        {...drop.props}
+        onContextMenu={(e) => ui.openContextMenu(e, folder.id)}
       >
-        {hasChildren ? (
-          <span
-            className="folder-expand"
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded(!expanded);
-            }}
+        {children.length > 0 ? (
+          <button
+            className={`dr-tree-toggle ${expanded ? "open" : ""}`}
+            onClick={() => setExpanded(!expanded)}
+            aria-label={
+              expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`
+            }
           >
-            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </span>
+            <ChevronRight size={14} />
+          </button>
         ) : (
-          <span className="folder-expand-placeholder" />
+          <span className="dr-tree-toggle-spacer" />
         )}
-        <Folder size={16} />
-        <span className="folder-name">{folder.name}</span>
-      </button>
-      {expanded && hasChildren && (
-        <div className="folder-tree-children">
-          {childFolders.map((child) => (
+        <button
+          className="dr-tree-label"
+          onClick={() => onNavigate(folder.id)}
+          title={folder.name}
+        >
+          <Folder
+            size={16}
+            className="dr-icon dr-icon-folder"
+            fill="currentColor"
+            fillOpacity={0.2}
+            aria-hidden
+          />
+          <span>{folder.name}</span>
+        </button>
+      </div>
+      {expanded && children.length > 0 && (
+        <ul role="group">
+          {children.map((child) => (
             <FolderTreeItem
               key={child.id}
               folder={child}
               level={level + 1}
               currentFolderId={currentFolderId}
-              onSelect={onSelect}
+              onNavigate={onNavigate}
             />
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </li>
   );
 }
 
-export function DrawersSidebar() {
-  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
-  const [rootFolders, setRootFolders] = useState<DriveFile[]>([]);
-  const [stats, setStats] = useState({ used: 0, fileCount: 0, folderCount: 0 });
+export function DrawersSidebar({
+  open,
+  onNavigated,
+}: {
+  open: boolean;
+  onNavigated: () => void;
+}) {
+  useDrawers();
+  const [quota, setQuota] = useState<{ usage: number; quota: number } | null>(
+    null,
+  );
+  const currentFolderId = drawersStore.getCurrentFolderId();
+  const stats = drawersStore.getStorageStats();
+  const rootDrop = useFolderDrop(null);
 
   useEffect(() => {
-    const updateState = () => {
-      setCurrentFolderId(drawersStore.getCurrentFolderId());
-      setRootFolders(
-        drawersStore
-          .getAllFiles()
-          .filter((f) => f.type === "folder" && f.parentId === null),
-      );
-      setStats(drawersStore.getStorageStats());
-    };
+    navigator.storage
+      ?.estimate?.()
+      .then((e) => e.quota && setQuota({ usage: e.usage || 0, quota: e.quota }))
+      .catch(() => {});
+  }, [stats.used]);
 
-    updateState();
-    return drawersStore.subscribe(updateState);
-  }, []);
-
-  const handleSelect = (folderId: string | null) => {
+  const navigate = (folderId: string | null) => {
     drawersStore.setCurrentFolder(folderId);
+    onNavigated();
   };
 
-  const formatSize = (bytes: number): string => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
-  };
+  const isRoot = currentFolderId === null && !drawersStore.isSearching();
 
   return (
-    <div className="drawers-sidebar">
-      <div className="sidebar-nav">
-        <button
-          className={`sidebar-nav-btn ${currentFolderId === null ? "active" : ""}`}
-          onClick={() => handleSelect(null)}
+    <nav className={`dr-sidebar ${open ? "open" : ""}`} aria-label="Folders">
+      <div className="dr-sidebar-scroll">
+        <div
+          className={`dr-tree-row dr-root-row ${isRoot ? "active" : ""} ${rootDrop.over ? "drop-over" : ""}`}
+          {...rootDrop.props}
         >
-          <HardDrive size={18} />
-          <span>My Drawers</span>
-        </button>
-
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">Folders</div>
-          <div className="folder-tree">
-            {rootFolders.map((folder) => (
-              <FolderTreeItem
-                key={folder.id}
-                folder={folder}
-                level={0}
-                currentFolderId={currentFolderId}
-                onSelect={handleSelect}
-              />
-            ))}
-          </div>
+          <button className="dr-tree-label" onClick={() => navigate(null)}>
+            <HardDrive size={18} aria-hidden />
+            <span>My Drawers</span>
+          </button>
         </div>
+        <ul className="dr-tree" role="tree" aria-label="Folder tree">
+          {drawersStore.getChildFolders(null).map((folder) => (
+            <FolderTreeItem
+              key={folder.id}
+              folder={folder}
+              level={0}
+              currentFolderId={currentFolderId}
+              onNavigate={navigate}
+            />
+          ))}
+        </ul>
       </div>
 
-      <div className="sidebar-footer">
-        <div className="storage-info">
-          <div className="storage-label">Storage</div>
-          <div className="storage-stats">{formatSize(stats.used)} used</div>
-          <div className="storage-counts">
-            {stats.fileCount} files, {stats.folderCount} folders
+      <div className="dr-storage">
+        <div className="dr-storage-label">Stored in this browser</div>
+        <div className="dr-storage-used">{formatSize(stats.used)}</div>
+        {quota && (
+          <div
+            className="dr-storage-meter"
+            role="meter"
+            aria-label="Browser storage used"
+            aria-valuemin={0}
+            aria-valuemax={quota.quota}
+            aria-valuenow={quota.usage}
+          >
+            <span
+              style={{
+                width: `${Math.max(1, Math.min(100, (quota.usage / quota.quota) * 100))}%`,
+              }}
+            />
           </div>
+        )}
+        <div className="dr-storage-counts">
+          {stats.fileCount} {stats.fileCount === 1 ? "file" : "files"} ·{" "}
+          {stats.folderCount} {stats.folderCount === 1 ? "folder" : "folders"}
         </div>
+        {quota && (
+          <div className="dr-storage-counts">
+            {formatSize(quota.usage)} of {formatSize(quota.quota)} browser
+            storage used
+          </div>
+        )}
       </div>
-    </div>
+    </nav>
   );
 }
