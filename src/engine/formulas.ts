@@ -3,6 +3,7 @@ import { store } from "./store";
 import { parseCellKey } from "./types";
 import { assetPath } from "../config";
 import { localeStore } from "./localeStore";
+import { isErrorValue } from "./formulaUtils";
 
 class FormulaEngine {
   private model: Model | null = null;
@@ -110,8 +111,7 @@ class FormulaEngine {
 
   // Check if a value is a formula error
   isErrorValue(value: string | number | null | undefined): boolean {
-    if (typeof value !== "string") return false;
-    return value.startsWith("#") && value.endsWith("!");
+    return isErrorValue(value);
   }
 
   // Validate a formula and return error info if invalid

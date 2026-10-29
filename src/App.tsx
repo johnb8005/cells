@@ -4,7 +4,7 @@ import { FormulaBar } from "./components/FormulaBar";
 import { CanvasGrid } from "./components/Grid/Canvas";
 import { CellEditor } from "./components/Grid/Editor";
 import { SheetTabs } from "./components/SheetTabs";
-import { StatusBar } from "./components/StatusBar";
+import { StatusBar, type SaveState } from "./components/StatusBar";
 import { Sidebar } from "./components/Sidebar";
 import { CloudSidebar } from "./components/cloud/CloudSidebar";
 import { LoginModal } from "./components/auth/LoginModal";
@@ -44,6 +44,7 @@ export function App() {
   // 'full' = started with Enter/F2/double-click (arrows move the text cursor)
   const [editMode, setEditMode] = useState<"quick" | "full">("full");
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
+  const [saveState, setSaveState] = useState<SaveState>("saved");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -476,7 +477,11 @@ export function App() {
         // Save on every change (debounced to avoid too many writes)
         unsubscribe = store.subscribe(() => {
           if (saveTimeout) clearTimeout(saveTimeout);
-          saveTimeout = setTimeout(() => storage.save(), 500);
+          setSaveState("saving");
+          saveTimeout = setTimeout(async () => {
+            const ok = await storage.save();
+            setSaveState(ok ? "saved" : "error");
+          }, 500);
         });
       } catch (err) {
         console.error("Failed to initialize storage:", err);
@@ -526,6 +531,15 @@ export function App() {
         );
         store.setRangeFormat(selection.getEffectiveRange(), {
           italic: !cell?.format?.italic,
+        });
+      } else if (ctrlKey && e.key === "u") {
+        e.preventDefault();
+        const cell = store.getCell(
+          selection.getActiveCell().row,
+          selection.getActiveCell().col,
+        );
+        store.setRangeFormat(selection.getEffectiveRange(), {
+          underline: !cell?.format?.underline,
         });
       }
       // Copy/cut/paste are handled by the grid (see CanvasGrid) with full
@@ -616,7 +630,7 @@ export function App() {
           )}
         </div>
         <SheetTabs />
-        <StatusBar />
+        <StatusBar saveState={saveState} />
       </div>
       {showChartPanel && (
         <ChartPanel onClose={() => setShowChartPanel(false)} />

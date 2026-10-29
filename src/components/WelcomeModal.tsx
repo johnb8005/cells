@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { templates, Template } from "../templates";
 import { store } from "../engine/store";
 import { formulaEngine } from "../engine/formulas";
@@ -30,6 +30,15 @@ export function WelcomeModal({ onClose, onDontShowAgain }: WelcomeModalProps) {
     onClose();
   };
 
+  // Escape dismisses the dialog like any other modal
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const handleDontShowAgain = () => {
     onDontShowAgain();
     onClose();
@@ -37,7 +46,13 @@ export function WelcomeModal({ onClose, onDontShowAgain }: WelcomeModalProps) {
 
   return (
     <div className="welcome-modal-overlay" onClick={onClose}>
-      <div className="welcome-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="welcome-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="welcome-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="welcome-modal-header">
           <div className="welcome-logo">
             <svg width="48" height="48" viewBox="0 0 512 512">
@@ -95,15 +110,36 @@ export function WelcomeModal({ onClose, onDontShowAgain }: WelcomeModalProps) {
               <rect x="320" y="288" width="96" height="64" fill="#fff" />
             </svg>
           </div>
-          <h1>Welcome to Cells</h1>
+          <h1 id="welcome-title">Welcome to Cells</h1>
           <p className="welcome-subtitle">
-            Privacy-first spreadsheets, cloud-independent
+            Saved in this browser. No account needed.
           </p>
         </div>
 
         <div className="welcome-modal-body">
-          <h2>Start with a template</h2>
+          <h2>Start a new spreadsheet</h2>
           <div className="template-grid">
+            <button
+              className="template-card template-card-blank"
+              onClick={handleStartBlank}
+              autoFocus
+            >
+              <span className="template-icon template-icon-blank">
+                <svg
+                  width="28"
+                  height="28"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </span>
+              <span className="template-name">Blank spreadsheet</span>
+              <span className="template-description">Start from scratch</span>
+            </button>
             {templates.map((template) => (
               <button
                 key={template.id}
@@ -118,26 +154,6 @@ export function WelcomeModal({ onClose, onDontShowAgain }: WelcomeModalProps) {
               </button>
             ))}
           </div>
-
-          <div className="welcome-divider">
-            <span>or</span>
-          </div>
-
-          <button className="blank-button" onClick={handleStartBlank}>
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <line x1="12" y1="8" x2="12" y2="16" />
-              <line x1="8" y1="12" x2="16" y2="12" />
-            </svg>
-            Start with a blank spreadsheet
-          </button>
         </div>
 
         <div className="welcome-modal-footer">

@@ -11,11 +11,20 @@ import {
   Globe,
   Code,
   ArrowRight,
+  Check,
   Sparkles,
 } from "lucide-react";
 import { themeStore } from "../theme/themeStore";
 import { useTheme } from "../theme/useTheme";
 import "./Home.css";
+
+const PREVIEW_ROWS = [
+  ["Category", "Budget", "Spent", "Left"],
+  ["Rent", "1,200", "1,200", "0"],
+  ["Groceries", "450", "312", "138"],
+  ["Transport", "120", "86", "34"],
+  ["Total", "1,770", "1,598", "172"],
+];
 
 interface HomeProps {
   onNavigate: (path: string) => void;
@@ -78,22 +87,86 @@ export function Home({ onNavigate }: HomeProps) {
           <span className="hero-gradient">Your rules.</span>
         </h1>
         <p className="hero-subtitle">
-          Powerful spreadsheets and documents that live on your device. No cloud
-          lock-in. No subscriptions. Just work.
+          Spreadsheets, documents, files and whiteboards that live on your
+          device. No account, no cloud lock-in, no subscription.
         </p>
         <div className="hero-cta">
           <button className="btn-primary" onClick={() => onNavigate("/cells")}>
-            Get Started
+            Open Cells
             <ArrowRight size={18} />
           </button>
+          <a href="#apps" className="btn-secondary">
+            Explore all apps
+          </a>
         </div>
+        <ul className="hero-trust">
+          <li>
+            <Check size={14} /> No sign-up
+          </li>
+          <li>
+            <Check size={14} /> Works offline
+          </li>
+          <li>
+            <Check size={14} /> Export to Excel anytime
+          </li>
+        </ul>
+
+        {/* Product preview: a static mock of Cells so visitors see the app */}
+        <button
+          className="hero-preview"
+          onClick={() => onNavigate("/cells")}
+          aria-label="Open Cells"
+        >
+          <div className="hero-preview-chrome">
+            <span />
+            <span />
+            <span />
+            <div className="hero-preview-title">Monthly budget</div>
+          </div>
+          <div className="hero-preview-formula">
+            <span className="hero-preview-ref">D5</span>
+            <span className="hero-preview-fx">=SUM(D2:D4)</span>
+          </div>
+          <table className="hero-preview-grid">
+            <thead>
+              <tr>
+                <th />
+                <th>A</th>
+                <th>B</th>
+                <th>C</th>
+                <th>D</th>
+              </tr>
+            </thead>
+            <tbody>
+              {PREVIEW_ROWS.map((row, i) => (
+                <tr key={i}>
+                  <th>{i + 1}</th>
+                  {row.map((cell, j) => (
+                    <td
+                      key={j}
+                      className={
+                        i === 4 && j === 3
+                          ? "is-active"
+                          : i === 0 || i === 4
+                            ? "is-header"
+                            : undefined
+                      }
+                    >
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </button>
       </section>
 
       {/* Apps */}
       <section id="apps" className={`home-apps ${mounted ? "mounted" : ""}`}>
         <div className="section-header">
-          <h2>Choose your tool</h2>
-          <p>Your complete productivity suite</p>
+          <h2>Four apps, one desk</h2>
+          <p>Pick a tool. Everything stays on your device.</p>
         </div>
 
         <div className="apps-grid">

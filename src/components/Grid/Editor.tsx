@@ -202,7 +202,7 @@ export function CellEditor({
   const commitAndMove = useCallback(
     (deltaRow: number, deltaCol: number) => {
       commitValue();
-      selection.moveActiveCell(deltaRow, deltaCol);
+      selection.commitMove(deltaRow, deltaCol);
       onClose();
     },
     [commitValue, onClose],

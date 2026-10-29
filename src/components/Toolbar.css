@@ -139,3 +139,86 @@
 .toolbar select:hover {
   background: var(--bg-secondary);
 }
+
+/* Cells app bar (navigation, file menus, account) + formatting bar */
+.cells-appbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  min-height: 44px;
+}
+
+.cells-formatbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 12px 6px;
+}
+
+.cells-appbar > *,
+.cells-formatbar > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cells-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  margin-right: 4px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.cells-home-link:hover {
+  background: var(--toolbar-button-hover);
+}
+
+.cells-home-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #fff;
+}
+
+.cells-appbar button:focus-visible,
+.cells-formatbar button:focus-visible,
+.cells-home-link:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+@media (max-width: 720px) {
+  .cells-appbar {
+    padding: 4px 8px;
+    gap: 2px;
+  }
+
+  /* Tighten inline-styled buttons so the theme toggle stays on screen */
+  .cells-appbar button {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+
+  .cells-formatbar {
+    padding: 2px 8px 4px;
+  }
+
+  /* !important: these elements carry inline display styles */
+  .cells-appbar .tb-label,
+  .cells-appbar > span,
+  .cells-home-name,
+  .cells-formatbar .tb-optional {
+    display: none !important;
+  }
+}

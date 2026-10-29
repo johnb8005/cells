@@ -1,7 +1,6 @@
 .status-bar {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 16px;
   padding: 4px 12px;
   background: var(--bg-secondary);
@@ -101,4 +100,53 @@
 
 .status-bar-locale-item.selected .locale-currency {
   color: var(--accent-primary);
+}
+
+.status-bar-spacer {
+  flex: 1;
+}
+
+.status-bar-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.status-bar-save.error {
+  color: var(--accent-error, #ea4335);
+  font-weight: 500;
+}
+
+.status-bar-spin {
+  animation: status-bar-spin 1s linear infinite;
+}
+
+@keyframes status-bar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.status-bar-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.status-bar-stats strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .status-bar {
+    gap: 10px;
+  }
+
+  .status-bar-save {
+    font-size: 0;
+    gap: 0;
+  }
 }
