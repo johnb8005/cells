@@ -17,6 +17,8 @@ import {
 import { themeStore } from "../theme/themeStore";
 import { useTheme } from "../theme/useTheme";
 import "./Home.css";
+import { APP_VERSION } from "../version";
+import { version as packageVersion } from "../../package.json";
 
 const PREVIEW_ROWS = [
   ["Category", "Budget", "Spent", "Left"],
@@ -370,6 +372,22 @@ export function Home({ onNavigate }: HomeProps) {
         </div>
         <div className="footer-bottom">
           <p>Built for the open web. No cookies, no tracking.</p>
+          <p className="footer-version">
+            Version {packageVersion}
+            {" · "}
+            {APP_VERSION === "dev" ? (
+              "dev build"
+            ) : (
+              <a
+                href={`https://github.com/johnb8005/cells/commit/${APP_VERSION}`}
+                target="_blank"
+                rel="noreferrer"
+                title="View this build's commit"
+              >
+                {APP_VERSION}
+              </a>
+            )}
+          </p>
         </div>
       </footer>
     </div>
