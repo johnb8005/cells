@@ -10,6 +10,7 @@ import {
   getAllFunctions,
 } from "../engine/functions";
 import { formulaEngine } from "../engine/formulas";
+import { editableText } from "../engine/cellOps";
 import { FormulaAutocomplete, ParameterHint } from "./FormulaAutocomplete";
 import { Check, X, ChevronDown, ChevronUp, FunctionSquare } from "lucide-react";
 import "./FormulaBar.css";
@@ -161,9 +162,7 @@ export function FormulaBar({
 
   const activeCell = selection.getActiveCell();
   const cell = store.getCell(activeCell.row, activeCell.col);
-  const displayValue = isEditing
-    ? editingValue
-    : cell?.formula || String(cell?.value ?? "");
+  const displayValue = isEditing ? editingValue : editableText(cell);
 
   const cellAddress = cellAddressToString(activeCell.row, activeCell.col);
   const isFormula = displayValue.startsWith("=");

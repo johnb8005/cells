@@ -4,11 +4,19 @@ import { parseCellKey } from "./types";
 import { assetPath } from "../config";
 import { localeStore } from "./localeStore";
 import { isErrorValue } from "./formulaUtils";
+import {
+  type DateKind,
+  formatSerial,
+  isDateFormat,
+  parseDateInput,
+} from "./dates";
 
 class FormulaEngine {
   private model: Model | null = null;
   private initialized = false;
   private initPromise: Promise<void> | null = null;
+  // Formula cells whose result IronCalc formats as a date (TODAY(), DATE()...)
+  private dateKinds = new Map<string, DateKind>();
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
@@ -96,6 +104,22 @@ class FormulaEngine {
       if (formatted.startsWith("#")) {
         return formatted; // Return error string as-is
       }
+
+      // IronCalc formats date results itself ("10/29/2026"). Turn them back
+      // into serial numbers so they display in the user's locale and stay
+      // usable in further maths.
+      const key = `${row},${col}`;
+      // Cell type 1 is a number: text results (e.g. TEXT()) stay text
+      const isNumber = this.model.getCellType(0, ironRow, ironCol) === 1;
+      const asDate =
+        isNumber && /\d[/:]/.test(formatted)
+          ? parseDateInput(formatted, "en-US")
+          : null;
+      if (asDate) {
+        this.dateKinds.set(key, asDate.kind);
+        return asDate.serial;
+      }
+      this.dateKinds.delete(key);
 
       // Try to parse as number if it looks like one
       if (!isNaN(Number(formatted)) && formatted.trim() !== "") {
@@ -246,6 +270,11 @@ class FormulaEngine {
     }
   }
 
+  // Date/time kind of a formula result, when its function returns a date
+  getDateKind(row: number, col: number): DateKind | undefined {
+    return this.dateKinds.get(`${row},${col}`);
+  }
+
   // Format a value for display
   formatValue(
     value: string | number | null | undefined,
@@ -257,6 +286,9 @@ class FormulaEngine {
       return String((value as any).value || "#ERROR");
     }
     if (typeof value === "number") {
+      if (isDateFormat(numberFormat)) {
+        return formatSerial(value, numberFormat, localeStore.getLocale());
+      }
       // Apply number format if specified
       if (numberFormat === "currency") {
         return localeStore.formatCurrency(value);

@@ -1,6 +1,12 @@
 import ExcelJS from "exceljs";
 import { store } from "./store";
 import { colToLetter, parseCellKey } from "./types";
+import {
+  dateKindFromExcelFormat,
+  excelFormatFor,
+  isDateFormat,
+  serialFromExcelDate,
+} from "./dates";
 import { chartStore, type StoredChart } from "../charts/chartStore";
 
 export async function exportToXlsx(
@@ -36,6 +42,10 @@ export async function exportToXlsx(
       wsCell.value = { formula: cell.formula.substring(1) }; // Remove leading =
     } else if (cell.value !== null && cell.value !== undefined) {
       wsCell.value = cell.value;
+    }
+    const numberFormat = cell.format?.numberFormat;
+    if (isDateFormat(numberFormat)) {
+      wsCell.numFmt = excelFormatFor(numberFormat);
     }
 
     // Apply formatting
@@ -203,7 +213,7 @@ export async function importFromXlsx(file: File): Promise<void> {
                 } else if ("text" in cellValue) {
                   value = cellValue.text;
                 } else if (cellValue instanceof Date) {
-                  value = cellValue;
+                  value = serialFromExcelDate(cellValue);
                 } else {
                   value = String(cellValue);
                 }
@@ -218,6 +228,14 @@ export async function importFromXlsx(file: File): Promise<void> {
 
             // Import formatting
             const format: Record<string, any> = {};
+
+            // Dates and times (stored as serial numbers with a date format)
+            const dateKind = dateKindFromExcelFormat(cell.numFmt);
+            if (dateKind && (typeof value === "number" || cell.formula)) {
+              format.numberFormat = dateKind;
+            } else if (cell.value instanceof Date) {
+              format.numberFormat = "date";
+            }
 
             // Font properties
             if (cell.font) {
