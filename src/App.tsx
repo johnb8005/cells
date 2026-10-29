@@ -15,6 +15,8 @@ import { selection } from "./engine/selection";
 import { history } from "./engine/history";
 import { commitCellInput } from "./engine/cellOps";
 import { storage } from "./engine/storage";
+import { importFromCsv, importFromXlsx } from "./engine/xlsx";
+import { readDrawersFile } from "./drawers/drawersBlobs";
 import { cloudStore } from "./cloud/cloudStore";
 import { CloudFile } from "./cloud/types";
 import {
@@ -50,6 +52,10 @@ export function App() {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showChartPanel, setShowChartPanel] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(() => {
+    // Opening a file from Drawers skips the welcome modal
+    if (new URLSearchParams(window.location.search).has("drawersFile")) {
+      return false;
+    }
     // Check if user has dismissed the welcome modal before
     return !localStorage.getItem(WELCOME_MODAL_KEY);
   });
@@ -456,12 +462,23 @@ export function App() {
         const params = new URLSearchParams(window.location.search);
         const urlWorkbookId = params.get("id");
 
+        const drawersFileId = params.get("drawersFile");
+
         if (urlWorkbookId) {
           // Try to load specific workbook by ID
           const loaded = await storage.load(urlWorkbookId);
           if (!loaded) {
             // Workbook not found, create new one with this ID
             store.createNewWorkbook(urlWorkbookId);
+            // Opened from Drawers: import the file into the new workbook
+            if (drawersFileId) await importDrawersFile(drawersFileId);
+          }
+          if (drawersFileId) {
+            window.history.replaceState(
+              {},
+              "",
+              `${window.location.pathname}?id=${urlWorkbookId}`,
+            );
           }
         } else {
           // No URL ID - try to load any existing workbook
@@ -649,3 +666,21 @@ export function App() {
 }
 
 export default App;
+
+/** Import a spreadsheet stored in Drawers into the (new, empty) current workbook. */
+async function importDrawersFile(fileId: string): Promise<void> {
+  const file = await readDrawersFile(fileId);
+  if (!file) {
+    console.error("Drawers file not found:", fileId);
+    return;
+  }
+  try {
+    if (file.name.toLowerCase().endsWith(".csv")) await importFromCsv(file);
+    else await importFromXlsx(file);
+    const sheet = store.getActiveSheet();
+    store.renameSheet(sheet.id, file.name.replace(/\.(xlsx|csv)$/i, ""));
+    await storage.save();
+  } catch (err) {
+    console.error("Failed to open Drawers file in Cells:", err);
+  }
+}

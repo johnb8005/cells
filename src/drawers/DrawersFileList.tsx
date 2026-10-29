@@ -1,316 +1,499 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Folder,
-  FileText,
-  FileSpreadsheet,
-  Image,
-  File,
-  MoreVertical,
+  ArrowDown,
+  ArrowUp,
   ChevronRight,
+  Download,
+  FolderInput,
+  FolderPlus,
+  MoreVertical,
+  SearchX,
+  Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import { drawersStore } from "./drawersStore";
-import { DriveFile, ViewMode, BreadcrumbItem } from "./types";
-import "./DrawersFileList.css";
+import { useDrawers } from "./useDrawers";
+import { DRAG_MIME, downloadFiles, useDrawersUi } from "./drawersActions";
+import { useFolderDrop } from "./DrawersSidebar";
+import { FileIcon, FileThumbnail } from "./fileIcons";
+import { formatDate, formatSize, getExtension } from "./drawersUtils";
+import type { BreadcrumbItem, DriveFile, SortBy, ViewMode } from "./types";
 
-function getFileIcon(file: DriveFile) {
-  if (file.type === "folder") {
-    return <Folder size={24} className="file-icon folder" />;
-  }
+const pluralize = (n: number, word: string) =>
+  `${n} ${word}${n === 1 ? "" : "s"}`;
 
-  const mimeType = file.mimeType || "";
+const coarsePointer = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(pointer: coarse)").matches;
 
-  if (mimeType.startsWith("image/")) {
-    return <Image size={24} className="file-icon image" />;
-  }
-  if (
-    mimeType.includes("spreadsheet") ||
-    file.name.endsWith(".xlsx") ||
-    file.name.endsWith(".csv")
-  ) {
-    return <FileSpreadsheet size={24} className="file-icon spreadsheet" />;
-  }
-  if (
-    mimeType.includes("text") ||
-    mimeType.includes("document") ||
-    file.name.endsWith(".md") ||
-    file.name.endsWith(".docx")
-  ) {
-    return <FileText size={24} className="file-icon document" />;
-  }
+function RenameInput({ file }: { file: DriveFile }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState(file.name);
+  const [error, setError] = useState<string | null>(null);
+  const done = useRef(false);
 
-  return <File size={24} className="file-icon" />;
-}
+  useEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    input.focus();
+    // Select the name without the extension, like Finder / Explorer
+    const ext = file.type === "file" ? getExtension(file.name) : "";
+    input.setSelectionRange(
+      0,
+      ext ? file.name.length - ext.length - 1 : file.name.length,
+    );
+  }, []);
 
-function formatDate(timestamp: number): string {
-  const date = new Date(timestamp);
-  return date.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
+  const commit = () => {
+    if (done.current) return;
+    const result = drawersStore.renameFile(file.id, value);
+    if (result) {
+      setError(result);
+      ref.current?.focus();
+    } else {
+      done.current = true;
+    }
+  };
 
-function formatSize(bytes?: number): string {
-  if (!bytes) return "-";
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+  return (
+    <span className="dr-rename">
+      <input
+        ref={ref}
+        value={value}
+        aria-label={`Rename ${file.name}`}
+        aria-invalid={!!error}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setError(null);
+        }}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") {
+            done.current = true;
+            drawersStore.startRename(null);
+          }
+        }}
+        onBlur={() => {
+          if (done.current) return;
+          // Leaving with an invalid name keeps the old one rather than trapping focus
+          if (drawersStore.renameFile(file.id, value))
+            drawersStore.startRename(null);
+          done.current = true;
+        }}
+      />
+      {error && (
+        <span className="dr-rename-error" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
+  );
 }
 
 interface FileItemProps {
   file: DriveFile;
   viewMode: ViewMode;
   isSelected: boolean;
-  onSelect: (id: string, multi: boolean) => void;
-  onOpen: (file: DriveFile) => void;
-  onContextMenu: (e: React.MouseEvent, file: DriveFile) => void;
+  isRenaming: boolean;
+  showLocation: boolean;
 }
 
 function FileItem({
   file,
   viewMode,
   isSelected,
-  onSelect,
-  onOpen,
-  onContextMenu,
+  isRenaming,
+  showLocation,
 }: FileItemProps) {
+  const ui = useDrawersUi();
+  const drop = useFolderDrop(file.type === "folder" ? file.id : null);
+  const dropProps = file.type === "folder" ? drop.props : {};
+
   const handleClick = (e: React.MouseEvent) => {
-    onSelect(file.id, e.metaKey || e.ctrlKey);
+    e.stopPropagation();
+    if (e.shiftKey) drawersStore.select(file.id, "range");
+    else if (e.metaKey || e.ctrlKey) drawersStore.select(file.id, "toggle");
+    else if (coarsePointer() && drawersStore.getSelectedFiles().size === 0)
+      ui.openFile(file);
+    else drawersStore.select(file.id);
   };
 
-  const handleDoubleClick = () => {
-    onOpen(file);
+  const handleDragStart = (e: React.DragEvent) => {
+    if (!drawersStore.getSelectedFiles().has(file.id))
+      drawersStore.select(file.id);
+    const ids = Array.from(drawersStore.getSelectedFiles());
+    e.dataTransfer.setData(DRAG_MIME, JSON.stringify(ids));
+    e.dataTransfer.setData(
+      "text/plain",
+      drawersStore
+        .getSelectedItems()
+        .map((f) => f.name)
+        .join("\n"),
+    );
+    e.dataTransfer.effectAllowed = "move";
   };
+
+  const common = {
+    role: "option",
+    "aria-selected": isSelected,
+    tabIndex: 0,
+    draggable: !isRenaming,
+    "data-file-id": file.id,
+    onClick: handleClick,
+    onDoubleClick: () => !isRenaming && ui.openFile(file),
+    onContextMenu: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (!drawersStore.getSelectedFiles().has(file.id))
+        drawersStore.select(file.id);
+      ui.openContextMenu(e, file.id);
+    },
+    onDragStart: handleDragStart,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (isRenaming || e.target !== e.currentTarget) return;
+      if (e.key === "Enter") {
+        e.stopPropagation();
+        ui.openFile(file);
+      } else if (e.key === " ") {
+        e.preventDefault();
+        drawersStore.select(
+          file.id,
+          e.metaKey || e.ctrlKey ? "toggle" : "replace",
+        );
+      }
+    },
+    ...dropProps,
+  };
+
+  const name = isRenaming ? (
+    <RenameInput file={file} />
+  ) : (
+    <span className="dr-file-name" title={file.name}>
+      {file.name}
+    </span>
+  );
+
+  const moreButton = (
+    <button
+      className="dr-more-btn"
+      aria-label={`More actions for ${file.name}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!drawersStore.getSelectedFiles().has(file.id))
+          drawersStore.select(file.id);
+        ui.openContextMenu(e, file.id);
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      <MoreVertical size={16} />
+    </button>
+  );
+
+  const classes = `${isSelected ? "selected" : ""} ${drop.over ? "drop-over" : ""}`;
 
   if (viewMode === "grid") {
     return (
       <div
-        className={`file-grid-item ${isSelected ? "selected" : ""}`}
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
-        onContextMenu={(e) => onContextMenu(e, file)}
+        className={`dr-tile ${file.type === "folder" ? "dr-tile-folder" : ""} ${classes}`}
+        {...common}
       >
-        <div className="file-grid-icon">
-          {file.type === "file" &&
-          file.mimeType?.startsWith("image/") &&
-          file.content ? (
-            <img
-              src={file.content}
-              alt={file.name}
-              className="file-thumbnail"
-            />
-          ) : (
-            getFileIcon(file)
-          )}
-        </div>
-        <div className="file-grid-name" title={file.name}>
-          {file.name}
-        </div>
+        {file.type === "folder" ? (
+          <div className="dr-tile-folder-row">
+            <FileIcon file={file} size={20} />
+            {name}
+            {moreButton}
+          </div>
+        ) : (
+          <>
+            <div className="dr-tile-thumb">
+              <FileThumbnail file={file} />
+            </div>
+            <div className="dr-tile-footer">
+              <FileIcon file={file} size={16} />
+              {name}
+              {moreButton}
+            </div>
+          </>
+        )}
+        {showLocation && (
+          <div className="dr-tile-location">
+            {drawersStore.getLocation(file)}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
-    <div
-      className={`file-list-item ${isSelected ? "selected" : ""}`}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
-      onContextMenu={(e) => onContextMenu(e, file)}
-    >
-      <div className="file-list-icon">{getFileIcon(file)}</div>
-      <div className="file-list-name">{file.name}</div>
-      <div className="file-list-date">{formatDate(file.updatedAt)}</div>
-      <div className="file-list-size">
-        {file.type === "folder" ? "-" : formatSize(file.size)}
-      </div>
+    <div className={`dr-row ${classes}`} {...common}>
+      <span className="dr-col-name">
+        <FileIcon file={file} size={20} />
+        {name}
+      </span>
+      {showLocation && (
+        <span className="dr-col-location">
+          {drawersStore.getLocation(file)}
+        </span>
+      )}
+      <span className="dr-col-date">{formatDate(file.updatedAt)}</span>
+      <span className="dr-col-size">
+        {file.type === "folder"
+          ? pluralize(drawersStore.getChildren(file.id).length, "item")
+          : formatSize(file.size)}
+      </span>
+      {moreButton}
+    </div>
+  );
+}
+
+function Breadcrumb({
+  item,
+  isLast,
+}: {
+  item: BreadcrumbItem;
+  isLast: boolean;
+}) {
+  const drop = useFolderDrop(item.id);
+  return (
+    <li>
       <button
-        className="file-list-more"
-        onClick={(e) => onContextMenu(e, file)}
+        className={`dr-crumb ${isLast ? "current" : ""} ${drop.over ? "drop-over" : ""}`}
+        aria-current={isLast ? "page" : undefined}
+        onClick={() => drawersStore.setCurrentFolder(item.id)}
+        {...drop.props}
       >
-        <MoreVertical size={16} />
+        {item.name}
+      </button>
+    </li>
+  );
+}
+
+function SortHeader({
+  id,
+  label,
+  className,
+}: {
+  id: SortBy;
+  label: string;
+  className: string;
+}) {
+  const active = drawersStore.getSortBy() === id;
+  const Icon = drawersStore.getSortOrder() === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <button
+      className={`${className} dr-sort-header ${active ? "active" : ""}`}
+      onClick={() => drawersStore.setSort(id)}
+      aria-sort={
+        active
+          ? drawersStore.getSortOrder() === "asc"
+            ? "ascending"
+            : "descending"
+          : undefined
+      }
+    >
+      {label}
+      {active && <Icon size={12} aria-hidden />}
+    </button>
+  );
+}
+
+function SelectionBar() {
+  const ui = useDrawersUi();
+  const items = drawersStore.getSelectedItems();
+  if (items.length === 0) return null;
+  const ids = items.map((f) => f.id);
+  const hasFiles = items.some((f) => f.type === "file");
+  return (
+    <div
+      className="dr-selection-bar"
+      role="toolbar"
+      aria-label="Selection actions"
+    >
+      <button
+        className="dr-icon-btn"
+        onClick={() => drawersStore.clearSelection()}
+        aria-label="Clear selection"
+      >
+        <X size={16} />
+      </button>
+      <span className="dr-selection-count">{items.length} selected</span>
+      {hasFiles && (
+        <button className="dr-ghost-btn" onClick={() => downloadFiles(items)}>
+          <Download size={16} aria-hidden />
+          <span className="dr-hide-mobile">Download</span>
+        </button>
+      )}
+      <button className="dr-ghost-btn" onClick={() => ui.requestMove(ids)}>
+        <FolderInput size={16} aria-hidden />
+        <span className="dr-hide-mobile">Move</span>
+      </button>
+      <button
+        className="dr-ghost-btn danger"
+        onClick={() => ui.requestDelete(ids)}
+      >
+        <Trash2 size={16} aria-hidden />
+        <span className="dr-hide-mobile">Delete</span>
       </button>
     </div>
   );
 }
 
 export function DrawersFileList() {
-  const [files, setFiles] = useState<DriveFile[]>([]);
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
-  const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    file: DriveFile;
-  } | null>(null);
+  useDrawers();
+  const ui = useDrawersUi();
+  const files = drawersStore.getVisibleFiles();
+  const viewMode = drawersStore.getViewMode();
+  const selected = drawersStore.getSelectedFiles();
+  const renamingId = drawersStore.getRenamingId();
+  const searching = drawersStore.isSearching();
+  const breadcrumbs = drawersStore.getBreadcrumbs();
+  const folders = files.filter((f) => f.type === "folder");
+  const plainFiles = files.filter((f) => f.type === "file");
 
-  useEffect(() => {
-    const updateState = () => {
-      setFiles(drawersStore.getFilesInCurrentFolder());
-      setViewMode(drawersStore.getViewMode());
-      setSelectedFiles(new Set(drawersStore.getSelectedFiles()));
-      setBreadcrumbs(drawersStore.getBreadcrumbs());
-    };
-
-    updateState();
-    return drawersStore.subscribe(updateState);
-  }, []);
-
-  // Close context menu on click outside
-  useEffect(() => {
-    const handleClick = () => setContextMenu(null);
-    document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
-  }, []);
-
-  const handleSelect = (id: string, multi: boolean) => {
-    if (multi) {
-      drawersStore.toggleFileSelection(id);
-    } else {
-      drawersStore.selectFile(id);
-    }
-  };
-
-  const handleOpen = (file: DriveFile) => {
-    if (file.type === "folder") {
-      drawersStore.setCurrentFolder(file.id);
-    } else {
-      // Open file based on type
-      const mimeType = file.mimeType || "";
-      if (
-        mimeType.includes("spreadsheet") ||
-        file.name.endsWith(".xlsx") ||
-        file.name.endsWith(".csv")
-      ) {
-        window.location.href = "/cells";
-      } else if (
-        mimeType.includes("text") ||
-        mimeType.includes("document") ||
-        file.name.endsWith(".md") ||
-        file.name.endsWith(".docx")
-      ) {
-        window.location.href = "/docs";
-      } else if (mimeType.startsWith("image/") && file.content) {
-        // Show image preview
-        window.open(file.content, "_blank");
-      }
-    }
-  };
-
-  const handleContextMenu = (e: React.MouseEvent, file: DriveFile) => {
-    e.preventDefault();
-    setContextMenu({ x: e.clientX, y: e.clientY, file });
-  };
-
-  const handleBreadcrumbClick = (id: string | null) => {
-    drawersStore.setCurrentFolder(id);
-  };
-
-  const handleRename = () => {
-    if (contextMenu) {
-      const newName = prompt("Enter new name:", contextMenu.file.name);
-      if (newName) {
-        drawersStore.renameFile(contextMenu.file.id, newName);
-      }
-      setContextMenu(null);
-    }
-  };
-
-  const handleDelete = () => {
-    if (contextMenu) {
-      if (confirm(`Delete "${contextMenu.file.name}"?`)) {
-        drawersStore.deleteFile(contextMenu.file.id);
-      }
-      setContextMenu(null);
-    }
-  };
-
-  const handleDuplicate = () => {
-    if (contextMenu) {
-      drawersStore.duplicateFile(contextMenu.file.id);
-      setContextMenu(null);
-    }
-  };
+  const renderItems = (items: DriveFile[]) =>
+    items.map((file) => (
+      <FileItem
+        key={file.id}
+        file={file}
+        viewMode={viewMode}
+        isSelected={selected.has(file.id)}
+        isRenaming={renamingId === file.id}
+        showLocation={searching}
+      />
+    ));
 
   return (
-    <div className="drawers-file-list">
-      {/* Breadcrumbs */}
-      <div className="file-list-breadcrumbs">
-        {breadcrumbs.map((item, index) => (
-          <React.Fragment key={item.id ?? "root"}>
-            {index > 0 && (
-              <ChevronRight size={14} className="breadcrumb-separator" />
-            )}
-            <button
-              className={`breadcrumb-item ${index === breadcrumbs.length - 1 ? "active" : ""}`}
-              onClick={() => handleBreadcrumbClick(item.id)}
-            >
-              {item.name}
-            </button>
-          </React.Fragment>
-        ))}
+    <main
+      className="dr-content"
+      onClick={() => drawersStore.clearSelection()}
+      onContextMenu={(e) => {
+        if (searching) return;
+        drawersStore.clearSelection();
+        ui.openContextMenu(e, null);
+      }}
+    >
+      <div className="dr-content-header">
+        {searching ? (
+          <h1 className="dr-search-title">
+            {files.length} {files.length === 1 ? "result" : "results"} for “
+            {drawersStore.getSearchQuery().trim()}”
+          </h1>
+        ) : (
+          <nav aria-label="Folder path">
+            <ol className="dr-crumbs">
+              {breadcrumbs.map((item, index) => (
+                <React.Fragment key={item.id ?? "root"}>
+                  {index > 0 && (
+                    <ChevronRight
+                      size={14}
+                      className="dr-crumb-sep"
+                      aria-hidden
+                    />
+                  )}
+                  <Breadcrumb
+                    item={item}
+                    isLast={index === breadcrumbs.length - 1}
+                  />
+                </React.Fragment>
+              ))}
+            </ol>
+          </nav>
+        )}
+        <SelectionBar />
       </div>
 
-      {/* File grid/list */}
       {files.length === 0 ? (
-        <div className="file-list-empty">
-          <Folder size={48} strokeWidth={1} />
-          <p>This folder is empty</p>
-          <span>Drop files here or use the Upload button</span>
-        </div>
+        searching ? (
+          <div className="dr-empty">
+            <SearchX size={40} strokeWidth={1.5} aria-hidden />
+            <p>No files match “{drawersStore.getSearchQuery().trim()}”</p>
+            <span>
+              Search looks at file and folder names in all your drawers.
+            </span>
+            <button
+              className="dr-ghost-btn"
+              onClick={() => drawersStore.setSearchQuery("")}
+            >
+              Clear search
+            </button>
+          </div>
+        ) : (
+          <div className="dr-empty">
+            <Upload size={40} strokeWidth={1.5} aria-hidden />
+            <p>
+              {drawersStore.getCurrentFolder()
+                ? "This folder is empty"
+                : "Nothing in your drawers yet"}
+            </p>
+            <span>Drag files here from your computer, or:</span>
+            <div className="dr-empty-actions">
+              <button
+                className="dr-primary-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  ui.pickUpload();
+                }}
+              >
+                <Upload size={16} aria-hidden />
+                Upload files
+              </button>
+              <button
+                className="dr-ghost-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  drawersStore.createFolder();
+                }}
+              >
+                <FolderPlus size={16} aria-hidden />
+                New folder
+              </button>
+            </div>
+          </div>
+        )
       ) : viewMode === "grid" ? (
-        <div className="file-grid">
-          {files.map((file) => (
-            <FileItem
-              key={file.id}
-              file={file}
-              viewMode={viewMode}
-              isSelected={selectedFiles.has(file.id)}
-              onSelect={handleSelect}
-              onOpen={handleOpen}
-              onContextMenu={handleContextMenu}
-            />
-          ))}
+        <div
+          className="dr-scroll"
+          role="listbox"
+          aria-multiselectable
+          aria-label="Files"
+        >
+          {folders.length > 0 && (
+            <section>
+              <h2 className="dr-section-title">Folders</h2>
+              <div className="dr-grid dr-grid-folders">
+                {renderItems(folders)}
+              </div>
+            </section>
+          )}
+          {plainFiles.length > 0 && (
+            <section>
+              <h2 className="dr-section-title">Files</h2>
+              <div className="dr-grid">{renderItems(plainFiles)}</div>
+            </section>
+          )}
         </div>
       ) : (
-        <div className="file-list">
-          <div className="file-list-header">
-            <div className="file-list-icon" />
-            <div className="file-list-name">Name</div>
-            <div className="file-list-date">Modified</div>
-            <div className="file-list-size">Size</div>
-            <div className="file-list-more" />
-          </div>
-          {files.map((file) => (
-            <FileItem
-              key={file.id}
-              file={file}
-              viewMode={viewMode}
-              isSelected={selectedFiles.has(file.id)}
-              onSelect={handleSelect}
-              onOpen={handleOpen}
-              onContextMenu={handleContextMenu}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Context menu */}
-      {contextMenu && (
         <div
-          className="file-context-menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className={`dr-scroll dr-list ${searching ? "with-location" : ""}`}
         >
-          <button onClick={handleRename}>Rename</button>
-          <button onClick={handleDuplicate}>Duplicate</button>
-          <div className="context-menu-divider" />
-          <button className="danger" onClick={handleDelete}>
-            Delete
-          </button>
+          <div
+            className="dr-row dr-list-header"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <SortHeader id="name" label="Name" className="dr-col-name" />
+            {searching && <span className="dr-col-location">Location</span>}
+            <SortHeader id="date" label="Modified" className="dr-col-date" />
+            <SortHeader id="size" label="Size" className="dr-col-size" />
+            <span className="dr-more-spacer" />
+          </div>
+          <div role="listbox" aria-multiselectable aria-label="Files">
+            {renderItems(files)}
+          </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

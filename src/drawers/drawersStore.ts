@@ -1,87 +1,180 @@
-import {
+import type {
+  BreadcrumbItem,
+  DrawersNotice,
   DriveFile,
-  ViewMode,
   SortBy,
   SortOrder,
-  BreadcrumbItem,
+  ViewMode,
 } from "./types";
+import * as blobs from "./drawersBlobs";
+import {
+  collectDescendants,
+  getPathNames,
+  isInside,
+  sortFiles,
+  uniqueName,
+  validateName,
+} from "./drawersUtils";
 
 type DrawersListener = () => void;
 
-const STORAGE_KEY = "drawers-files";
+const PREFS_KEY = "drawers-prefs";
 
+/** Where file metadata and bodies are persisted. Swappable for tests. */
+export interface DrawersPersistence {
+  loadMeta(): DriveFile[] | null;
+  saveMeta(files: DriveFile[]): void;
+  loadPrefs(): Partial<Prefs>;
+  savePrefs(prefs: Prefs): void;
+  putBlob(id: string, blob: Blob): Promise<unknown>;
+  getBlob(id: string): Promise<Blob | null>;
+  deleteBlobs(ids: string[]): Promise<unknown>;
+}
+
+interface Prefs {
+  viewMode: ViewMode;
+  sortBy: SortBy;
+  sortOrder: SortOrder;
+}
+
+const browserPersistence: DrawersPersistence = {
+  loadMeta() {
+    // No storage outside the browser (e.g. when tests import this module)
+    if (typeof localStorage === "undefined") return [];
+    const saved = localStorage.getItem(blobs.DRAWERS_META_KEY);
+    return saved ? JSON.parse(saved) : null;
+  },
+  saveMeta(files) {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(blobs.DRAWERS_META_KEY, JSON.stringify(files));
+  },
+  loadPrefs() {
+    try {
+      return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  },
+  savePrefs(prefs) {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // Preferences are a convenience; ignore quota errors.
+    }
+  },
+  putBlob: blobs.putBlob,
+  getBlob: blobs.getBlob,
+  deleteBlobs: blobs.deleteBlobs,
+};
+
+let idCounter = 0;
 function generateId(): string {
+  idCounter = (idCounter + 1) % 1296;
   return (
-    "file_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 9)
+    "file_" +
+    Date.now().toString(36) +
+    idCounter.toString(36) +
+    Math.random().toString(36).slice(2, 7)
   );
 }
 
-// Default folders to show on first run
-const DEFAULT_FILES: DriveFile[] = [
-  {
-    id: "folder_documents",
-    name: "Documents",
-    type: "folder",
+function defaultFiles(): DriveFile[] {
+  const now = Date.now();
+  return ["Documents", "Spreadsheets", "Images"].map((name) => ({
+    id: `folder_${name.toLowerCase()}`,
+    name,
+    type: "folder" as const,
     parentId: null,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  },
-  {
-    id: "folder_spreadsheets",
-    name: "Spreadsheets",
-    type: "folder",
-    parentId: null,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  },
-  {
-    id: "folder_images",
-    name: "Images",
-    type: "folder",
-    parentId: null,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  },
-];
+    createdAt: now,
+    updatedAt: now,
+  }));
+}
 
-class DrawersStore {
+export class DrawersStore {
   private files: DriveFile[] = [];
   private currentFolderId: string | null = null;
   private selectedFiles: Set<string> = new Set();
+  private selectionAnchor: string | null = null;
+  private renamingId: string | null = null;
   private viewMode: ViewMode = "grid";
   private sortBy: SortBy = "name";
   private sortOrder: SortOrder = "asc";
-  private searchQuery: string = "";
+  private searchQuery = "";
+  private notices: DrawersNotice[] = [];
   private listeners: Set<DrawersListener> = new Set();
+  private persistence: DrawersPersistence;
+  /** Bumped on every change so React can use it as a cheap snapshot. */
+  private version = 0;
 
-  constructor() {
-    this.loadFromStorage();
+  constructor(persistence: DrawersPersistence = browserPersistence) {
+    this.persistence = persistence;
+    this.load();
   }
 
-  private loadFromStorage(): void {
+  private load(): void {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        this.files = JSON.parse(saved);
-      } else {
-        this.files = [...DEFAULT_FILES];
-        this.saveToStorage();
-      }
+      const saved = this.persistence.loadMeta();
+      this.files = saved ?? defaultFiles();
+      if (!saved) this.save();
     } catch (e) {
       console.error("Failed to load files from storage:", e);
-      this.files = [...DEFAULT_FILES];
+      this.files = defaultFiles();
     }
+    const prefs = this.persistence.loadPrefs();
+    if (prefs.viewMode === "grid" || prefs.viewMode === "list")
+      this.viewMode = prefs.viewMode;
+    if (prefs.sortBy) this.sortBy = prefs.sortBy;
+    if (prefs.sortOrder) this.sortOrder = prefs.sortOrder;
+    void this.migrateInlineContent();
   }
 
-  private saveToStorage(): void {
+  // Before file bodies moved to IndexedDB, uploads were stored inline in
+  // localStorage as text or data URLs. Move them out once.
+  private async migrateInlineContent(): Promise<void> {
+    const legacy = this.files.filter(
+      (f) => f.type === "file" && typeof f.content === "string",
+    );
+    if (legacy.length === 0) return;
+    for (const file of legacy) {
+      try {
+        const content = file.content!;
+        const blob = content.startsWith("data:")
+          ? await (await fetch(content)).blob()
+          : new Blob([content], { type: file.mimeType || "text/plain" });
+        await this.persistence.putBlob(file.id, blob);
+        delete file.content;
+      } catch (e) {
+        console.error(`Failed to migrate ${file.name}:`, e);
+      }
+    }
+    this.save();
+  }
+
+  private save(): boolean {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.files));
+      this.persistence.saveMeta(this.files);
+      return true;
     } catch (e) {
       console.error("Failed to save files to storage:", e);
+      this.noticeError("Couldn't save changes: browser storage is full");
+      return false;
     }
   }
 
-  // Getters
+  private savePrefs(): void {
+    this.persistence.savePrefs({
+      viewMode: this.viewMode,
+      sortBy: this.sortBy,
+      sortOrder: this.sortOrder,
+    });
+  }
+
+  // ---- Getters ----
+
+  getVersion(): number {
+    return this.version;
+  }
+
   getAllFiles(): DriveFile[] {
     return this.files;
   }
@@ -90,45 +183,41 @@ class DrawersStore {
     return this.currentFolderId;
   }
 
-  getFilesInCurrentFolder(): DriveFile[] {
-    let files = this.files.filter((f) => f.parentId === this.currentFolderId);
+  getChildren(parentId: string | null): DriveFile[] {
+    return this.files.filter((f) => f.parentId === parentId);
+  }
 
-    // Apply search filter
-    if (this.searchQuery) {
-      const query = this.searchQuery.toLowerCase();
-      files = files.filter((f) => f.name.toLowerCase().includes(query));
-    }
+  getChildFolders(parentId: string | null): DriveFile[] {
+    return sortFiles(
+      this.files.filter((f) => f.type === "folder" && f.parentId === parentId),
+      "name",
+      "asc",
+    );
+  }
 
-    // Sort files (folders first, then by sortBy)
-    files.sort((a, b) => {
-      // Folders always come first
-      if (a.type === "folder" && b.type !== "folder") return -1;
-      if (a.type !== "folder" && b.type === "folder") return 1;
+  /** Files shown in the main view: the current folder, or search results across all folders. */
+  getVisibleFiles(): DriveFile[] {
+    const query = this.searchQuery.trim().toLowerCase();
+    const files = query
+      ? this.files.filter((f) => f.name.toLowerCase().includes(query))
+      : this.files.filter((f) => f.parentId === this.currentFolderId);
+    return sortFiles(files, this.sortBy, this.sortOrder);
+  }
 
-      let comparison = 0;
-      switch (this.sortBy) {
-        case "name":
-          comparison = a.name.localeCompare(b.name);
-          break;
-        case "date":
-          comparison = a.updatedAt - b.updatedAt;
-          break;
-        case "size":
-          comparison = (a.size || 0) - (b.size || 0);
-          break;
-        case "type":
-          comparison = (a.mimeType || "").localeCompare(b.mimeType || "");
-          break;
-      }
-
-      return this.sortOrder === "asc" ? comparison : -comparison;
-    });
-
-    return files;
+  isSearching(): boolean {
+    return this.searchQuery.trim().length > 0;
   }
 
   getSelectedFiles(): Set<string> {
     return this.selectedFiles;
+  }
+
+  getSelectedItems(): DriveFile[] {
+    return this.files.filter((f) => this.selectedFiles.has(f.id));
+  }
+
+  getRenamingId(): string | null {
+    return this.renamingId;
   }
 
   getViewMode(): ViewMode {
@@ -147,235 +236,422 @@ class DrawersStore {
     return this.searchQuery;
   }
 
+  getNotices(): DrawersNotice[] {
+    return this.notices;
+  }
+
   getFile(id: string): DriveFile | undefined {
     return this.files.find((f) => f.id === id);
   }
 
   getCurrentFolder(): DriveFile | null {
     if (!this.currentFolderId) return null;
-    return this.files.find((f) => f.id === this.currentFolderId) || null;
+    return this.getFile(this.currentFolderId) || null;
+  }
+
+  getLocation(file: DriveFile): string {
+    return getPathNames(this.files, file.parentId).join(" / ");
   }
 
   getBreadcrumbs(): BreadcrumbItem[] {
-    const breadcrumbs: BreadcrumbItem[] = [{ id: null, name: "My Drawers" }];
-
+    const crumbs: BreadcrumbItem[] = [];
     let currentId = this.currentFolderId;
-    const path: BreadcrumbItem[] = [];
-
     while (currentId) {
-      const folder = this.files.find((f) => f.id === currentId);
-      if (folder) {
-        path.unshift({ id: folder.id, name: folder.name });
-        currentId = folder.parentId;
-      } else {
-        break;
-      }
+      const folder = this.getFile(currentId);
+      if (!folder) break;
+      crumbs.unshift({ id: folder.id, name: folder.name });
+      currentId = folder.parentId;
     }
-
-    return [...breadcrumbs, ...path];
+    return [{ id: null, name: "My Drawers" }, ...crumbs];
   }
 
-  // Setters / Actions
+  getStorageStats(): { used: number; fileCount: number; folderCount: number } {
+    let used = 0;
+    let fileCount = 0;
+    let folderCount = 0;
+    for (const f of this.files) {
+      if (f.type === "folder") folderCount++;
+      else {
+        fileCount++;
+        used += f.size || 0;
+      }
+    }
+    return { used, fileCount, folderCount };
+  }
+
+  /** Total size and item count of a folder's contents. */
+  getFolderSummary(folderId: string): { items: number; size: number } {
+    const ids = new Set(collectDescendants(this.files, folderId));
+    let size = 0;
+    for (const f of this.files) if (ids.has(f.id)) size += f.size || 0;
+    return { items: this.getChildren(folderId).length, size };
+  }
+
+  getBlob(id: string): Promise<Blob | null> {
+    return this.persistence.getBlob(id);
+  }
+
+  /** Whether `ids` can be moved into `targetId` (not into themselves or their own subfolders). */
+  canMoveInto(ids: string[], targetId: string | null): boolean {
+    if (targetId && this.getFile(targetId)?.type !== "folder") return false;
+    return ids.some((id) => {
+      const file = this.getFile(id);
+      if (!file || file.parentId === targetId) return false;
+      return !(file.type === "folder" && isInside(this.files, targetId, id));
+    });
+  }
+
+  // ---- Navigation, view and selection ----
+
   setCurrentFolder(folderId: string | null): void {
     this.currentFolderId = folderId;
+    this.searchQuery = "";
     this.selectedFiles.clear();
+    this.selectionAnchor = null;
+    this.renamingId = null;
     this.notify();
   }
 
   setViewMode(mode: ViewMode): void {
     this.viewMode = mode;
+    this.savePrefs();
     this.notify();
   }
 
-  setSortBy(sortBy: SortBy): void {
+  setSort(sortBy: SortBy, sortOrder?: SortOrder): void {
+    if (sortOrder) this.sortOrder = sortOrder;
+    else if (this.sortBy === sortBy)
+      this.sortOrder = this.sortOrder === "asc" ? "desc" : "asc";
+    else
+      this.sortOrder = sortBy === "date" || sortBy === "size" ? "desc" : "asc";
     this.sortBy = sortBy;
-    this.notify();
-  }
-
-  setSortOrder(order: SortOrder): void {
-    this.sortOrder = order;
+    this.savePrefs();
     this.notify();
   }
 
   setSearchQuery(query: string): void {
     this.searchQuery = query;
-    this.notify();
-  }
-
-  toggleFileSelection(fileId: string): void {
-    if (this.selectedFiles.has(fileId)) {
-      this.selectedFiles.delete(fileId);
-    } else {
-      this.selectedFiles.add(fileId);
-    }
-    this.notify();
-  }
-
-  selectFile(fileId: string): void {
     this.selectedFiles.clear();
-    this.selectedFiles.add(fileId);
+    this.notify();
+  }
+
+  /** Click semantics: plain replaces, `toggle` (Ctrl/Cmd) adds/removes, `range` (Shift) extends from the anchor. */
+  select(
+    fileId: string,
+    mode: "replace" | "toggle" | "range" = "replace",
+  ): void {
+    if (mode === "toggle") {
+      if (this.selectedFiles.has(fileId)) this.selectedFiles.delete(fileId);
+      else this.selectedFiles.add(fileId);
+      this.selectionAnchor = fileId;
+    } else if (mode === "range" && this.selectionAnchor) {
+      const ids = this.getVisibleFiles().map((f) => f.id);
+      const a = ids.indexOf(this.selectionAnchor);
+      const b = ids.indexOf(fileId);
+      if (a === -1 || b === -1) {
+        this.selectedFiles = new Set([fileId]);
+        this.selectionAnchor = fileId;
+      } else {
+        this.selectedFiles = new Set(
+          ids.slice(Math.min(a, b), Math.max(a, b) + 1),
+        );
+      }
+    } else {
+      this.selectedFiles = new Set([fileId]);
+      this.selectionAnchor = fileId;
+    }
     this.notify();
   }
 
   selectAll(): void {
-    const files = this.getFilesInCurrentFolder();
-    this.selectedFiles = new Set(files.map((f) => f.id));
+    this.selectedFiles = new Set(this.getVisibleFiles().map((f) => f.id));
     this.notify();
   }
 
   clearSelection(): void {
+    if (this.selectedFiles.size === 0) return;
     this.selectedFiles.clear();
+    this.selectionAnchor = null;
     this.notify();
   }
 
-  // File operations
-  createFolder(name: string): DriveFile {
+  startRename(fileId: string | null): void {
+    this.renamingId = fileId;
+    this.notify();
+  }
+
+  // ---- File operations ----
+
+  private siblingNames(parentId: string | null, exceptId?: string): string[] {
+    return this.files
+      .filter((f) => f.parentId === parentId && f.id !== exceptId)
+      .map((f) => f.name);
+  }
+
+  /** Create a folder and put it straight into rename mode. */
+  createFolder(
+    name = "Untitled folder",
+    parentId: string | null = this.currentFolderId,
+  ): DriveFile {
+    const now = Date.now();
     const folder: DriveFile = {
       id: generateId(),
-      name,
+      name: uniqueName(
+        name.trim() || "Untitled folder",
+        this.siblingNames(parentId),
+        true,
+      ),
       type: "folder",
-      parentId: this.currentFolderId,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      parentId,
+      createdAt: now,
+      updatedAt: now,
     };
-
     this.files.push(folder);
-    this.saveToStorage();
+    this.touch(parentId);
+    this.save();
+    if (parentId === this.currentFolderId && !this.isSearching()) {
+      this.selectedFiles = new Set([folder.id]);
+      this.selectionAnchor = folder.id;
+      this.renamingId = folder.id;
+    }
     this.notify();
     return folder;
   }
 
-  createFile(
-    name: string,
-    mimeType: string,
-    content?: string,
-    size?: number,
-  ): DriveFile {
-    const file: DriveFile = {
-      id: generateId(),
-      name,
-      type: "file",
-      mimeType,
-      size,
-      content,
-      parentId: this.currentFolderId,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-
-    this.files.push(file);
-    this.saveToStorage();
-    this.notify();
-    return file;
-  }
-
-  uploadFile(file: File): Promise<DriveFile> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-
-      reader.onload = () => {
-        const driveFile = this.createFile(
-          file.name,
-          file.type,
-          reader.result as string,
-          file.size,
-        );
-        resolve(driveFile);
+  async uploadFiles(
+    fileList: Iterable<File>,
+    parentId: string | null = this.currentFolderId,
+  ): Promise<DriveFile[]> {
+    const created: DriveFile[] = [];
+    const failed: string[] = [];
+    for (const file of fileList) {
+      const now = Date.now();
+      const driveFile: DriveFile = {
+        id: generateId(),
+        name: uniqueName(file.name, this.siblingNames(parentId)),
+        type: "file",
+        mimeType: file.type || undefined,
+        size: file.size,
+        parentId,
+        createdAt: now,
+        updatedAt: file.lastModified || now,
       };
-
-      reader.onerror = () => reject(reader.error);
-
-      // Read as data URL for images, text for others
-      if (file.type.startsWith("image/")) {
-        reader.readAsDataURL(file);
-      } else {
-        reader.readAsText(file);
+      try {
+        await this.persistence.putBlob(driveFile.id, file);
+        this.files.push(driveFile);
+        created.push(driveFile);
+      } catch (e) {
+        console.error(`Failed to store ${file.name}:`, e);
+        failed.push(file.name);
       }
-    });
-  }
-
-  renameFile(fileId: string, newName: string): void {
-    const file = this.files.find((f) => f.id === fileId);
-    if (file) {
-      file.name = newName;
-      file.updatedAt = Date.now();
-      this.saveToStorage();
-      this.notify();
     }
-  }
-
-  moveFile(fileId: string, newParentId: string | null): void {
-    const file = this.files.find((f) => f.id === fileId);
-    if (file) {
-      file.parentId = newParentId;
-      file.updatedAt = Date.now();
-      this.saveToStorage();
-      this.notify();
+    if (created.length) {
+      this.touch(parentId);
+      this.save();
     }
-  }
-
-  deleteFile(fileId: string): void {
-    // If it's a folder, delete all children recursively
-    const file = this.files.find((f) => f.id === fileId);
-    if (file?.type === "folder") {
-      const children = this.files.filter((f) => f.parentId === fileId);
-      children.forEach((child) => this.deleteFile(child.id));
+    if (failed.length) {
+      this.noticeError(
+        failed.length === 1
+          ? `Couldn't upload "${failed[0]}"`
+          : `Couldn't upload ${failed.length} files`,
+      );
+    } else if (created.length) {
+      const where = parentId ? `to ${this.getFile(parentId)?.name}` : "";
+      this.noticeSuccess(
+        `Uploaded ${created.length === 1 ? `"${created[0].name}"` : `${created.length} files`} ${where}`.trim(),
+      );
     }
-
-    this.files = this.files.filter((f) => f.id !== fileId);
-    this.selectedFiles.delete(fileId);
-    this.saveToStorage();
+    if (
+      parentId === this.currentFolderId &&
+      created.length &&
+      !this.isSearching()
+    ) {
+      this.selectedFiles = new Set(created.map((f) => f.id));
+    }
     this.notify();
+    return created;
   }
 
-  deleteSelected(): void {
-    const toDelete = Array.from(this.selectedFiles);
-    toDelete.forEach((id) => this.deleteFile(id));
+  /** Rename a file. Returns an error message, or null on success. */
+  renameFile(fileId: string, newName: string): string | null {
+    const file = this.getFile(fileId);
+    if (!file) return "File not found";
+    const error = validateName(newName);
+    if (error) return error;
+    const trimmed = newName.trim();
+    this.renamingId = null;
+    if (trimmed !== file.name) {
+      const taken = this.siblingNames(file.parentId, file.id).map((n) =>
+        n.toLowerCase(),
+      );
+      if (taken.includes(trimmed.toLowerCase())) {
+        this.notify();
+        return `"${trimmed}" already exists here`;
+      }
+      file.name = trimmed;
+      file.updatedAt = Date.now();
+      this.save();
+    }
+    this.notify();
+    return null;
   }
 
-  duplicateFile(fileId: string): DriveFile | null {
-    const file = this.files.find((f) => f.id === fileId);
+  /** Move items into a folder. Skips moves into the item itself or its subfolders. Returns how many moved. */
+  moveFiles(ids: string[], targetId: string | null): number {
+    if (targetId && this.getFile(targetId)?.type !== "folder") return 0;
+    let moved = 0;
+    for (const id of ids) {
+      const file = this.getFile(id);
+      if (!file || file.parentId === targetId) continue;
+      if (file.type === "folder" && isInside(this.files, targetId, id))
+        continue;
+      file.name = uniqueName(
+        file.name,
+        this.siblingNames(targetId, file.id),
+        file.type === "folder",
+      );
+      file.parentId = targetId;
+      file.updatedAt = Date.now();
+      moved++;
+    }
+    if (moved) {
+      this.touch(targetId);
+      for (const id of ids) this.selectedFiles.delete(id);
+      this.save();
+      const name = targetId ? this.getFile(targetId)?.name : "My Drawers";
+      this.noticeSuccess(
+        `Moved ${moved === 1 ? "1 item" : `${moved} items`} to ${name}`,
+      );
+    }
+    this.notify();
+    return moved;
+  }
+
+  /** Delete items and everything inside them. */
+  deleteFiles(ids: string[]): number {
+    const doomed = new Set<string>();
+    for (const id of ids) {
+      if (!this.getFile(id)) continue;
+      doomed.add(id);
+      for (const child of collectDescendants(this.files, id)) doomed.add(child);
+    }
+    if (doomed.size === 0) return 0;
+    const blobIds = this.files
+      .filter((f) => doomed.has(f.id) && f.type === "file")
+      .map((f) => f.id);
+    this.files = this.files.filter((f) => !doomed.has(f.id));
+    for (const id of doomed) this.selectedFiles.delete(id);
+    if (this.currentFolderId && doomed.has(this.currentFolderId))
+      this.currentFolderId = null;
+    this.save();
+    this.persistence
+      .deleteBlobs(blobIds)
+      .catch((e) => console.error("Failed to delete file contents:", e));
+    this.notify();
+    return ids.length;
+  }
+
+  deleteSelected(): number {
+    return this.deleteFiles(Array.from(this.selectedFiles));
+  }
+
+  /** Duplicate a file or a whole folder tree next to the original. */
+  async duplicateFile(fileId: string): Promise<DriveFile | null> {
+    const file = this.getFile(fileId);
     if (!file) return null;
+    const isFolder = file.type === "folder";
+    const ext =
+      !isFolder && file.name.includes(".")
+        ? file.name.slice(file.name.lastIndexOf("."))
+        : "";
+    const base = ext ? file.name.slice(0, -ext.length) : file.name;
+    const copyName = uniqueName(
+      `${base} copy${ext}`,
+      this.siblingNames(file.parentId),
+      isFolder,
+    );
 
-    const duplicate: DriveFile = {
-      ...file,
-      id: generateId(),
-      name: `${file.name} (copy)`,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+    const copies: DriveFile[] = [];
+    const now = Date.now();
+    const copyTree = async (
+      source: DriveFile,
+      parentId: string | null,
+      name: string,
+    ): Promise<DriveFile> => {
+      const copy: DriveFile = {
+        ...source,
+        id: generateId(),
+        name,
+        parentId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (source.type === "file") {
+        const blob = await this.persistence.getBlob(source.id);
+        if (blob) await this.persistence.putBlob(copy.id, blob);
+      }
+      copies.push(copy);
+      for (const child of this.getChildren(source.id))
+        await copyTree(child, copy.id, child.name);
+      return copy;
     };
 
-    this.files.push(duplicate);
-    this.saveToStorage();
+    try {
+      const root = await copyTree(file, file.parentId, copyName);
+      this.files.push(...copies);
+      this.save();
+      this.selectedFiles = new Set([root.id]);
+      this.selectionAnchor = root.id;
+      this.notify();
+      return root;
+    } catch (e) {
+      console.error("Failed to duplicate:", e);
+      this.noticeError(`Couldn't duplicate "${file.name}"`);
+      return null;
+    }
+  }
+
+  private touch(folderId: string | null): void {
+    const folder = folderId ? this.getFile(folderId) : null;
+    if (folder) folder.updatedAt = Date.now();
+  }
+
+  // ---- Notices (toasts) ----
+
+  private pushNotice(type: DrawersNotice["type"], message: string): void {
+    const notice = { id: generateId(), type, message };
+    this.notices = [...this.notices.slice(-2), notice];
+  }
+
+  private noticeSuccess(message: string): void {
+    this.pushNotice("success", message);
+  }
+
+  private noticeError(message: string): void {
+    this.pushNotice("error", message);
+  }
+
+  showNotice(type: DrawersNotice["type"], message: string): void {
+    this.pushNotice(type, message);
     this.notify();
-    return duplicate;
   }
 
-  // Get storage stats
-  getStorageStats(): { used: number; fileCount: number; folderCount: number } {
-    let used = 0;
-    let fileCount = 0;
-    let folderCount = 0;
-
-    this.files.forEach((f) => {
-      if (f.type === "folder") {
-        folderCount++;
-      } else {
-        fileCount++;
-        used += f.size || 0;
-      }
-    });
-
-    return { used, fileCount, folderCount };
+  dismissNotice(id: string): void {
+    this.notices = this.notices.filter((n) => n.id !== id);
+    this.notify();
   }
 
-  // Subscription
+  // ---- Subscription ----
+
   subscribe(listener: DrawersListener): () => void {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   private notify(): void {
+    this.version++;
     this.listeners.forEach((listener) => listener());
   }
 }

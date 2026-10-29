@@ -1,5 +1,11 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ChevronUp, FileSpreadsheet, FileText, Layout } from "lucide-react";
+import {
+  ChevronUp,
+  FileSpreadsheet,
+  FileText,
+  HardDrive,
+  Layout,
+} from "lucide-react";
 import { BASE_PATH } from "../router/Router";
 import "./ProductSwitcher.css";
 
@@ -29,10 +35,16 @@ const PRODUCTS: Product[] = [
     path: `${BASE_PATH}/boards`,
     icon: <Layout size={14} />,
   },
+  {
+    id: "drawers",
+    name: "Drawers",
+    path: `${BASE_PATH}/drawers`,
+    icon: <HardDrive size={14} />,
+  },
 ];
 
 interface ProductSwitcherProps {
-  currentProduct: "cells" | "letters" | "boards";
+  currentProduct: "cells" | "letters" | "boards" | "drawers";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {

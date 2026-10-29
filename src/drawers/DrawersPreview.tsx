@@ -1,0 +1,243 @@
+import React, { useEffect, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  X,
+} from "lucide-react";
+import { drawersStore } from "./drawersStore";
+import { useObjectUrl } from "./useDrawers";
+import { downloadFiles, openInCells } from "./drawersActions";
+import { FileIcon } from "./fileIcons";
+import {
+  canOpenInCells,
+  formatDate,
+  formatSize,
+  getExtension,
+  getFileKind,
+  parseCsv,
+} from "./drawersUtils";
+import type { DriveFile } from "./types";
+
+const TEXT_PREVIEW_LIMIT = 512 * 1024;
+const CSV_PREVIEW_ROWS = 200;
+
+function useBlobText(
+  file: DriveFile,
+  enabled: boolean,
+): { text: string | null; truncated: boolean } {
+  const [state, setState] = useState<{
+    text: string | null;
+    truncated: boolean;
+  }>({ text: null, truncated: false });
+  useEffect(() => {
+    let cancelled = false;
+    setState({ text: null, truncated: false });
+    if (!enabled) return;
+    drawersStore.getBlob(file.id).then(async (blob) => {
+      if (!blob || cancelled) return;
+      const truncated = blob.size > TEXT_PREVIEW_LIMIT;
+      const text = await blob.slice(0, TEXT_PREVIEW_LIMIT).text();
+      if (!cancelled) setState({ text, truncated });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [file.id, enabled]);
+  return state;
+}
+
+function PreviewBody({ file }: { file: DriveFile }) {
+  const kind = getFileKind(file);
+  const ext = getExtension(file.name);
+  const isCsv = ext === "csv" || ext === "tsv";
+  const isText = kind === "text" || isCsv;
+  const url = useObjectUrl(
+    ["image", "pdf", "audio", "video"].includes(kind) ? file.id : null,
+  );
+  const { text, truncated } = useBlobText(file, isText);
+
+  if (kind === "image")
+    return url ? (
+      <img className="dr-preview-image" src={url} alt={file.name} />
+    ) : null;
+  if (kind === "pdf")
+    return url ? (
+      <iframe className="dr-preview-frame" src={url} title={file.name} />
+    ) : null;
+  if (kind === "audio") return url ? <audio controls src={url} /> : null;
+  if (kind === "video")
+    return url ? (
+      <video className="dr-preview-image" controls src={url} />
+    ) : null;
+
+  if (isCsv && text !== null) {
+    const rows = parseCsv(text, CSV_PREVIEW_ROWS + 1);
+    const [header, ...body] = rows;
+    return (
+      <div className="dr-preview-doc">
+        <table className="dr-preview-table">
+          {header && (
+            <thead>
+              <tr>
+                {header.map((cell, i) => (
+                  <th key={i}>{cell}</th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {body.slice(0, CSV_PREVIEW_ROWS).map((row, r) => (
+              <tr key={r}>
+                {row.map((cell, i) => (
+                  <td key={i}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {(rows.length > CSV_PREVIEW_ROWS || truncated) && (
+          <p className="dr-preview-note">
+            Showing the first {CSV_PREVIEW_ROWS} rows. Open in Cells to see
+            everything.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (isText && text !== null) {
+    return (
+      <div className="dr-preview-doc">
+        <pre className="dr-preview-text">{text}</pre>
+        {truncated && (
+          <p className="dr-preview-note">
+            Preview shows the first 512 KB. Download the file to see all of it.
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (isText) return null;
+
+  return (
+    <div className="dr-preview-none">
+      <FileIcon file={file} size={56} />
+      <p>No preview for {ext ? `.${ext}` : "this"} files</p>
+      {canOpenInCells(file) ? (
+        <button className="dr-primary-btn" onClick={() => openInCells(file)}>
+          <FileSpreadsheet size={16} aria-hidden />
+          Open in Cells
+        </button>
+      ) : (
+        <button
+          className="dr-primary-btn"
+          onClick={() => downloadFiles([file])}
+        >
+          <Download size={16} aria-hidden />
+          Download
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function DrawersPreview({
+  fileId,
+  onNavigate,
+  onClose,
+}: {
+  fileId: string;
+  onNavigate: (id: string) => void;
+  onClose: () => void;
+}) {
+  const file = drawersStore.getFile(fileId);
+  const siblings = drawersStore
+    .getVisibleFiles()
+    .filter((f) => f.type === "file");
+  const index = siblings.findIndex((f) => f.id === fileId);
+  const prev = index > 0 ? siblings[index - 1] : null;
+  const next =
+    index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowLeft" && prev) onNavigate(prev.id);
+      else if (e.key === "ArrowRight" && next) onNavigate(next.id);
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [prev, next, onClose, onNavigate]);
+
+  if (!file) return null;
+
+  return (
+    <div
+      className="dr-preview"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Preview of ${file.name}`}
+    >
+      <header className="dr-preview-header">
+        <button
+          className="dr-icon-btn"
+          onClick={onClose}
+          aria-label="Close preview"
+        >
+          <X size={20} />
+        </button>
+        <FileIcon file={file} size={20} />
+        <div className="dr-preview-title">
+          <strong>{file.name}</strong>
+          <span>
+            {formatSize(file.size)} · Modified {formatDate(file.updatedAt)}
+          </span>
+        </div>
+        {canOpenInCells(file) && (
+          <button className="dr-ghost-btn" onClick={() => openInCells(file)}>
+            <FileSpreadsheet size={16} aria-hidden />
+            <span className="dr-hide-mobile">Open in Cells</span>
+          </button>
+        )}
+        <button className="dr-ghost-btn" onClick={() => downloadFiles([file])}>
+          <Download size={16} aria-hidden />
+          <span className="dr-hide-mobile">Download</span>
+        </button>
+      </header>
+      <div
+        className="dr-preview-stage"
+        onClick={(e) => e.target === e.currentTarget && onClose()}
+      >
+        {prev && (
+          <button
+            className="dr-preview-nav prev"
+            onClick={() => onNavigate(prev.id)}
+            aria-label={`Previous: ${prev.name}`}
+          >
+            <ChevronLeft size={24} />
+          </button>
+        )}
+        <PreviewBody key={file.id} file={file} />
+        {next && (
+          <button
+            className="dr-preview-nav next"
+            onClick={() => onNavigate(next.id)}
+            aria-label={`Next: ${next.name}`}
+          >
+            <ChevronRight size={24} />
+          </button>
+        )}
+      </div>
+      {siblings.length > 1 && index >= 0 && (
+        <div className="dr-preview-counter">
+          {index + 1} of {siblings.length}
+        </div>
+      )}
+    </div>
+  );
+}

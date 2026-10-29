@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { store } from "./store";
+import { applyCellData } from "./cellOps";
 import { colToLetter, parseCellKey } from "./types";
 import { chartStore, type StoredChart } from "../charts/chartStore";
 
@@ -213,7 +214,13 @@ export async function importFromXlsx(file: File): Promise<void> {
             }
 
             if (value !== undefined && value !== null && value !== "") {
-              store.setCell(r, c, value);
+              // Go through applyCellData so the formula engine computes
+              // formulas instead of showing "=A1+B1" as text
+              if (typeof value === "string" && value.startsWith("=")) {
+                applyCellData(r, c, { formula: value });
+              } else {
+                applyCellData(r, c, { value });
+              }
             }
 
             // Import formatting
@@ -305,9 +312,11 @@ export async function importFromCsv(file: File): Promise<void> {
             if (trimmed !== "") {
               const num = Number(trimmed);
               if (!isNaN(num) && trimmed !== "") {
-                store.setCell(rowIndex, colIndex, num);
+                applyCellData(rowIndex, colIndex, { value: num });
+              } else if (trimmed.startsWith("=")) {
+                applyCellData(rowIndex, colIndex, { formula: trimmed });
               } else {
-                store.setCell(rowIndex, colIndex, trimmed);
+                applyCellData(rowIndex, colIndex, { value: trimmed });
               }
             }
           });
