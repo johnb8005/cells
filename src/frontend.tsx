@@ -8,12 +8,15 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Router } from "./router/Router";
+import { initPwa } from "./pwa/client";
 
 // Import only global CSS - component CSS is loaded with components
 import "./index.css";
 import "./theme/theme.css";
 import "./router/Router.css";
 import "./router/Home.css";
+
+initPwa();
 
 const elem = document.getElementById("root")!;
 const app = (

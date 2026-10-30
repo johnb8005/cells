@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { documentStore } from "./documentStore";
 import { APP_VERSION } from "../version";
 import { ProductSwitcher } from "../components/ProductSwitcher";
+import { InstallButton } from "../pwa/PwaControls";
 import "./DocsStatusBar.css";
 
 export function DocsStatusBar() {
@@ -27,6 +28,7 @@ export function DocsStatusBar() {
       <span className="status-separator">|</span>
       <span className="status-item">v{APP_VERSION}</span>
       <span className="status-separator">|</span>
+      <InstallButton appId="letters" />
       <ProductSwitcher currentProduct="letters" />
     </div>
   );

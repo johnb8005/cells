@@ -6,18 +6,15 @@
 
     <!-- PWA Meta Tags -->
     <meta name="application-name" content="Desk" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Desk" />
     <meta name="description" content="Cloud-independent productivity suite" />
     <meta name="theme-color" content="#217346" />
 
-    <!-- Icons -->
-    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
-    <link rel="apple-touch-icon" href="./icon-192.svg" />
-
-    <!-- PWA Manifest -->
-    <link rel="manifest" href="./manifest.json" />
+    <!-- Icons and the web manifest are set per app at runtime (src/pwa/head.ts):
+         each app (Cells, Letters, Boards, Drawers, Desk) installs on its own -->
 
     <!-- Stylesheets -->
     <link rel="stylesheet" href="./index.css" />

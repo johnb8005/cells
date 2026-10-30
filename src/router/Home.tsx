@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { themeStore } from "../theme/themeStore";
+import { InstallButton } from "../pwa/PwaControls";
 import { useTheme } from "../theme/useTheme";
 import "./Home.css";
 import { APP_VERSION } from "../version";
@@ -67,6 +68,7 @@ export function Home({ onNavigate }: HomeProps) {
           <a href="#features" className="home-nav-link">
             Features
           </a>
+          <InstallButton appId="desk" variant="header" />
           <button
             className="home-theme-btn"
             onClick={toggleTheme}

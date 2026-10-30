@@ -1,0 +1,99 @@
+// Production build: bundles the app, adds one web manifest and icon set per
+// app, and generates the service worker with the precache list of the output.
+//
+//   bun run build               (add -- --sourcemap for linked source maps)
+import { rm, mkdir, readdir, copyFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import {
+  PWA_APPS,
+  buildManifest,
+  manifestFile,
+  ICON_DIR,
+} from "../src/pwa/apps";
+import { shouldPrecache, type PrecacheEntry } from "../src/pwa/precache";
+import { WASM_CDN } from "../src/config";
+
+const root = new URL("..", import.meta.url).pathname;
+const outdir = join(root, "dist");
+
+function report(result: Awaited<ReturnType<typeof Bun.build>>, label: string) {
+  if (!result.success) {
+    for (const log of result.logs) console.error(log);
+    throw new Error(`${label} build failed`);
+  }
+}
+
+async function listFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
+    .sort();
+}
+
+await rm(outdir, { recursive: true, force: true });
+
+const app = await Bun.build({
+  entrypoints: [join(root, "src/index.html")],
+  outdir,
+  target: "browser",
+  minify: true,
+  // Off by default: the static host only takes web file types
+  sourcemap: process.argv.includes("--sourcemap") ? "linked" : "none",
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  env: "BUN_PUBLIC_*",
+});
+report(app, "App");
+
+// Icons and manifests keep stable names: manifests reference them, and
+// browsers key installed apps on the manifest URL.
+const iconSrc = join(root, "src/pwa/icons");
+await mkdir(join(outdir, ICON_DIR), { recursive: true });
+for (const file of await readdir(iconSrc)) {
+  await copyFile(join(iconSrc, file), join(outdir, ICON_DIR, file));
+}
+for (const pwa of PWA_APPS) {
+  await Bun.write(
+    join(outdir, manifestFile(pwa)),
+    JSON.stringify(buildManifest(pwa), null, 2) + "\n",
+  );
+}
+
+const precache: PrecacheEntry[] = [];
+for (const file of await listFiles(outdir)) {
+  if (!shouldPrecache(file)) continue;
+  const bytes = await Bun.file(join(outdir, file)).arrayBuffer();
+  precache.push({
+    url: file.split("\\").join("/"),
+    revision: Bun.hash(bytes).toString(36),
+  });
+}
+if (!precache.some((entry) => entry.url === "index.html")) {
+  throw new Error("index.html is missing from the build output");
+}
+const version = Bun.hash(JSON.stringify(precache)).toString(36);
+
+const sw = await Bun.build({
+  entrypoints: [join(root, "src/pwa/sw.ts")],
+  outdir,
+  naming: "sw.js",
+  target: "browser",
+  minify: true,
+  define: {
+    __PRECACHE__: JSON.stringify(precache),
+    __CDN_PRECACHE__: JSON.stringify(Object.values(WASM_CDN)),
+    __VERSION__: JSON.stringify(version),
+  },
+});
+report(sw, "Service worker");
+
+const bytes = precache.length
+  ? (
+      await Promise.all(
+        precache.map((entry) => Bun.file(join(outdir, entry.url)).size),
+      )
+    ).reduce((a, b) => a + b, 0)
+  : 0;
+console.log(
+  `Built ${precache.length} precached files (${(bytes / 1024 / 1024).toFixed(2)} MB), service worker version ${version}`,
+);

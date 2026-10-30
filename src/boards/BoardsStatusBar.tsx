@@ -1,6 +1,7 @@
 import React from "react";
 import { Layout, Users, Layers, ZoomIn } from "lucide-react";
 import { ProductSwitcher } from "../components/ProductSwitcher";
+import { InstallButton } from "../pwa/PwaControls";
 
 interface BoardsStatusBarProps {
   zoom: number;
@@ -95,6 +96,7 @@ export function BoardsStatusBar({
           <span>{Math.round(zoom * 100)}%</span>
         </div>
         <span style={styles.separator}>|</span>
+        <InstallButton appId="boards" />
         <ProductSwitcher currentProduct="boards" />
       </div>
     </div>

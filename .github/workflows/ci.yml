@@ -57,8 +57,9 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      # Same build as the deploy, so the service worker and manifests are covered
       - name: Build
-        run: bun build src/index.html --outdir=./dist
+        run: bun run build
 
   # When CI is green on main, cut the next semver tag (vX.Y.Z) from the latest v* tag.
   # Default bump is patch; put [minor] or [major] in any commit message since the last tag to bump more.
@@ -151,12 +152,10 @@ jobs:
           VERSION="${RELEASE_TAG#v}" bun -e 'const f = Bun.file("package.json"); const p = await f.json(); p.version = process.env.VERSION; await Bun.write(f, JSON.stringify(p, null, 2) + "\n");'
           echo "Building $RELEASE_TAG ($SHORT_SHA)"
 
+      # Bundles the app, writes one web manifest and icon set per app (Cells, Letters,
+      # Boards, Drawers, Desk) and generates sw.js with the precache list.
       - name: Build
-        run: |
-          bun build src/index.html --outdir=./dist
-          cp src/manifest.json dist/
-          cp src/icon-192.svg dist/
-          cp src/icon-512.svg dist/
+        run: bun run build
 
       # Bramble's upload only documents web file types, so the app keeps loading its WASM from jsDelivr
       # in production (src/config.ts). The site's notFoundPage (index.html, for routes like /cells) is set

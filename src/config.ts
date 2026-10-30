@@ -26,7 +26,7 @@ export const BASE_PATH = detectBasePath();
 
 // The static host only takes web file types (no .wasm), so outside local dev the
 // WASM binaries come from jsDelivr, pinned to the installed package versions.
-const WASM_CDN: Record<string, string> = {
+export const WASM_CDN: Record<string, string> = {
   "wasm_bg.wasm": `https://cdn.jsdelivr.net/npm/@ironcalc/wasm@${ironcalcVersion}/wasm_bg.wasm`,
   "sql-wasm.wasm": `https://cdn.jsdelivr.net/npm/sql.js@${sqlJsVersion}/dist/sql-wasm.wasm`,
 };

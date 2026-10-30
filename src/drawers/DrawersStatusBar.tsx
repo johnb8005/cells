@@ -4,6 +4,7 @@ import { drawersStore } from "./drawersStore";
 import { useDrawers } from "./useDrawers";
 import { formatSize } from "./drawersUtils";
 import { ProductSwitcher } from "../components/ProductSwitcher";
+import { InstallButton } from "../pwa/PwaControls";
 
 export function DrawersStatusBar() {
   useDrawers();
@@ -21,6 +22,7 @@ export function DrawersStatusBar() {
       <span className="dr-statusbar-hint dr-hide-mobile">
         Saved on this device
       </span>
+      <InstallButton appId="drawers" />
       <ProductSwitcher currentProduct="drawers" />
     </footer>
   );

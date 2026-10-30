@@ -1049,6 +1049,15 @@
   margin-left: 0;
 }
 
+.dr-statusbar .pwa-install {
+  margin-left: auto;
+}
+
+.dr-statusbar-hint + .pwa-install,
+.dr-statusbar .pwa-install + .product-switcher {
+  margin-left: 0;
+}
+
 /* ---- Dialogs ---- */
 
 .dr-overlay {
