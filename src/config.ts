@@ -1,9 +1,9 @@
 // Base path detection for static deployments
-// The app may be deployed at a subdirectory (e.g., /desk/ or deploy-static's /p/<uuid>/<secret>/)
+// The app may be deployed at a subdirectory (e.g., /desk/ or Bramble/deploy-static /p/<id>/<secret>/)
 import { version as ironcalcVersion } from "@ironcalc/wasm/package.json";
 import { version as sqlJsVersion } from "sql.js/package.json";
 
-// deploy-static serves each project under /p/<uuid>/<secret>/
+// Bramble (and deploy-static) serve each site under /p/<id>/<secret>/
 const DEPLOY_STATIC_PREFIX = /^\/p\/[^/]+\/[^/]+(?=\/|$)/;
 
 // Returns the base path without a trailing slash ("" at the root)
@@ -24,7 +24,7 @@ function detectBasePath(): string {
 
 export const BASE_PATH = detectBasePath();
 
-// The static host doesn't accept .wasm uploads, so outside local dev the
+// The static host only takes web file types (no .wasm), so outside local dev the
 // WASM binaries come from jsDelivr, pinned to the installed package versions.
 const WASM_CDN: Record<string, string> = {
   "wasm_bg.wasm": `https://cdn.jsdelivr.net/npm/@ironcalc/wasm@${ironcalcVersion}/wasm_bg.wasm`,

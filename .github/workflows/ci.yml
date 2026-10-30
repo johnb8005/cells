@@ -158,31 +158,24 @@ jobs:
           cp src/icon-192.svg dist/
           cp src/icon-512.svg dist/
 
-      # deploy-static rejects .wasm uploads; the app loads its WASM from jsDelivr in production (src/config.ts).
-      - name: Deploy to deploy-static
+      # Bramble's upload only documents web file types, so the app keeps loading its WASM from jsDelivr
+      # in production (src/config.ts). The site's notFoundPage (index.html, for routes like /cells) is set
+      # once on the site itself, since the edit token can only upload files.
+      - name: Deploy to Bramble
         env:
-          PROJECT_URL: ${{ secrets.DEPLOY_STATIC_PROJECT_URL }}
-          EDIT_SECRET: ${{ secrets.DEPLOY_STATIC_EDIT_SECRET }}
+          BRAMBLE_EDIT_TOKEN: ${{ secrets.BRAMBLE_EDIT_TOKEN }}
+          BRAMBLE_SITE_ID: ${{ vars.BRAMBLE_SITE_ID }}
         run: |
-          if [ -z "$PROJECT_URL" ] || [ -z "$EDIT_SECRET" ]; then
-            echo "DEPLOY_STATIC_PROJECT_URL and DEPLOY_STATIC_EDIT_SECRET secrets are required"
+          if [ -z "$BRAMBLE_EDIT_TOKEN" ] || [ -z "$BRAMBLE_SITE_ID" ]; then
+            echo "BRAMBLE_EDIT_TOKEN secret and BRAMBLE_SITE_ID variable are required"
             exit 1
           fi
-          PROJECT_PATH="/${PROJECT_URL#*/p/}"
-          PROJECT_PATH="${PROJECT_PATH%/}"
           ls -la dist/
-          (cd dist && zip -r ../site.zip .)
+          (cd dist && zip -qr ../site.zip .)
           unzip -l site.zip
-          # notFoundPage serves the SPA shell for client-side routes like /cells and /docs.
-          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" -X PUT \
-            -H "x-edit-secret: $EDIT_SECRET" \
-            -F "files=@site.zip" \
-            -F "notFoundPage=/index.html" \
-            "https://deploy.usealbatross.ai/api/projects${PROJECT_PATH}")
-          echo "HTTP Code: $HTTP_CODE"
-          cat response.json; echo
-          rm site.zip response.json
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "Deploy failed with HTTP $HTTP_CODE"
-            exit 1
-          fi
+          curl -fsS -X PUT --data-binary @site.zip \
+            -H "content-type: application/zip" \
+            -H "authorization: Bearer $BRAMBLE_EDIT_TOKEN" \
+            "https://bramble-vnbtmfrr6q-ez.a.run.app/api/static-sites/$BRAMBLE_SITE_ID/files"
+          echo
+          rm site.zip
