@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { detectBase } from "../config";
 
-test("detectBase finds the deploy-static project prefix", () => {
+test("detectBase finds the static host /p/<id>/<secret> prefix", () => {
   expect(detectBase("/p/abc-123/s3cr3t/")).toBe("/p/abc-123/s3cr3t");
   expect(detectBase("/p/abc-123/s3cr3t/cells")).toBe("/p/abc-123/s3cr3t");
   expect(detectBase("/p/abc-123/s3cr3t")).toBe("/p/abc-123/s3cr3t");
