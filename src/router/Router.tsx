@@ -1,8 +1,17 @@
-import React, { useState, useEffect, Suspense, lazy } from "react";
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  Suspense,
+  lazy,
+} from "react";
 import { Home } from "./Home";
 import { Terms } from "./Terms";
 import "./Router.css";
 import { detectBase } from "../config";
+import { pwaAppForRoute } from "../pwa/apps";
+import { applyAppHead } from "../pwa/client";
+import { UpdateToast } from "../pwa/PwaControls";
 
 // Lazy load the apps for better performance
 const SheetsApp = lazy(() =>
@@ -53,6 +62,14 @@ export function Router() {
     getRouteFromPath(window.location.pathname),
   );
 
+  // Each app has its own manifest, so the browser installs the app on screen
+  useLayoutEffect(() => {
+    const path = window.location.pathname;
+    applyAppHead(
+      pwaAppForRoute(BASE_PATH ? path.replace(BASE_PATH, "") : path),
+    );
+  }, [route]);
+
   useEffect(() => {
     const handlePopState = () => {
       setRoute(getRouteFromPath(window.location.pathname));
@@ -76,6 +93,7 @@ export function Router() {
       {route === "docs" && <DocsApp />}
       {route === "drawers" && <DrawersApp />}
       {route === "boards" && <BoardsApp onNavigate={navigate} />}
+      <UpdateToast />
     </Suspense>
   );
 }

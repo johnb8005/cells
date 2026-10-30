@@ -1,0 +1,126 @@
+.pwa-install {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pwa-install-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.pwa-install-status {
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--accent-primary);
+  font-size: 12px;
+  border-radius: 4px;
+}
+
+.pwa-install-status:hover {
+  background: var(--bg-tertiary);
+}
+
+.pwa-install-header {
+  height: 40px;
+  padding: 0 14px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 10px;
+}
+
+.pwa-install-header:hover {
+  transform: scale(1.03);
+}
+
+.pwa-install-hint {
+  position: absolute;
+  right: 0;
+  width: 220px;
+  padding: 10px 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  font-size: 13px;
+  line-height: 1.5;
+  z-index: 1000;
+}
+
+.pwa-install-share svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+/* Status bars are tight on phones: "Install" is enough there */
+@media (max-width: 600px) {
+  .pwa-install-status .pwa-install-app {
+    display: none;
+  }
+}
+
+.pwa-install-hint-status {
+  bottom: 100%;
+  margin-bottom: 6px;
+}
+
+.pwa-install-hint-header {
+  top: 100%;
+  margin-top: 6px;
+}
+
+.pwa-update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 14px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  z-index: 10000;
+}
+
+.pwa-update-reload {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pwa-update-reload:hover {
+  background: var(--accent-primary-hover);
+}
+
+.pwa-update-dismiss {
+  display: flex;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pwa-update-dismiss:hover {
+  background: var(--bg-tertiary);
+}

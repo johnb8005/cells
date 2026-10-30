@@ -3,6 +3,7 @@ import { ChevronDown, Check, Loader2, AlertTriangle } from "lucide-react";
 import "./StatusBar.css";
 import { localeStore } from "../engine/localeStore";
 import { ProductSwitcher } from "./ProductSwitcher";
+import { InstallButton } from "../pwa/PwaControls";
 import { store } from "../engine/store";
 import { selection } from "../engine/selection";
 import { computeSelectionStats } from "../engine/selectionStats";
@@ -217,6 +218,7 @@ export function StatusBar({ saveState = "saved" }: StatusBarProps) {
         </>
       )}
       <span className="status-bar-separator">|</span>
+      <InstallButton appId="cells" />
       <ProductSwitcher currentProduct="cells" />
     </div>
   );

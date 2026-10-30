@@ -1,0 +1,172 @@
+// Each Desk app is its own installable PWA: same origin and service worker,
+// one web manifest per app with its own scope, name, colours and icons.
+
+export type PwaAppId = "desk" | "cells" | "letters" | "boards" | "drawers";
+
+export interface PwaApp {
+  id: PwaAppId;
+  name: string;
+  shortName: string;
+  description: string;
+  // Route relative to the deployment base ("" is the Desk home)
+  path: "" | "/cells" | "/docs" | "/boards" | "/drawers";
+  themeColor: string;
+  backgroundColor: string;
+  // Icon background, top-left to bottom-right
+  gradient: [string, string];
+}
+
+// Ordered most specific first; the Desk home matches everything else
+export const PWA_APPS: PwaApp[] = [
+  {
+    id: "cells",
+    name: "Cells",
+    shortName: "Cells",
+    description: "Spreadsheets with formulas, charts and Excel import/export",
+    path: "/cells",
+    themeColor: "#217346",
+    backgroundColor: "#ffffff",
+    gradient: ["#2a8a55", "#1b5e39"],
+  },
+  {
+    id: "letters",
+    name: "Letters",
+    shortName: "Letters",
+    description: "Rich documents with Word import/export",
+    path: "/docs",
+    themeColor: "#7c3aed",
+    backgroundColor: "#ffffff",
+    gradient: ["#8b5cf6", "#6d28d9"],
+  },
+  {
+    id: "boards",
+    name: "Boards",
+    shortName: "Boards",
+    description: "Infinite whiteboards for sketches and diagrams",
+    path: "/boards",
+    themeColor: "#4b5563",
+    backgroundColor: "#ffffff",
+    gradient: ["#6b7280", "#374151"],
+  },
+  {
+    id: "drawers",
+    name: "Drawers",
+    shortName: "Drawers",
+    description: "Files and folders stored on your device",
+    path: "/drawers",
+    themeColor: "#d97706",
+    backgroundColor: "#ffffff",
+    gradient: ["#f59e0b", "#d97706"],
+  },
+  {
+    id: "desk",
+    name: "Desk",
+    shortName: "Desk",
+    description:
+      "Spreadsheets, documents, files and whiteboards on your device",
+    path: "",
+    themeColor: "#1a73e8",
+    backgroundColor: "#ffffff",
+    gradient: ["#1a73e8", "#8b5cf6"],
+  },
+];
+
+export function getPwaApp(id: PwaAppId): PwaApp {
+  return PWA_APPS.find((app) => app.id === id)!;
+}
+
+// routePath is the pathname with the deployment base removed
+export function pwaAppForRoute(routePath: string): PwaApp {
+  return (
+    PWA_APPS.find(
+      (app) =>
+        app.path !== "" &&
+        (routePath === app.path ||
+          routePath.startsWith(`${app.path}/`) ||
+          routePath.startsWith(`${app.path}?`)),
+    ) ?? getPwaApp("desk")
+  );
+}
+
+export const ICON_DIR = "pwa";
+
+export function manifestFile(app: PwaApp): string {
+  return `${ICON_DIR}/${app.id}.manifest.json`;
+}
+
+export function iconFile(
+  app: PwaApp,
+  kind: "any" | "maskable" | "apple",
+  size: number,
+): string {
+  if (kind === "apple") return `${ICON_DIR}/${app.id}-apple-touch.png`;
+  return `${ICON_DIR}/${app.id}-${kind === "maskable" ? "maskable-" : ""}${size}.png`;
+}
+
+export function faviconFile(app: PwaApp): string {
+  return `${ICON_DIR}/${app.id}.svg`;
+}
+
+export const ICON_SIZES = [192, 512] as const;
+export const APPLE_TOUCH_SIZE = 180;
+
+// Manifests live in <base>/pwa/, so every URL in them is relative to that
+// folder and the same files work at the root, under /desk/ or under a
+// Bramble /p/<id>/<secret>/ prefix.
+export function buildManifest(app: PwaApp) {
+  // Icons sit next to the manifests
+  const fromManifest = (file: string) => file.slice(ICON_DIR.length + 1);
+  // "../cells" (no trailing slash) so the scope covers the /cells route itself
+  const scope = `../${app.path.replace(/^\//, "")}`;
+  const others = PWA_APPS.filter((other) => other.id !== app.id);
+  return {
+    // Resolved against start_url, so a bare name keeps the apps distinct
+    id: app.id,
+    name: app.name,
+    short_name: app.shortName,
+    description: app.description,
+    start_url: scope,
+    scope,
+    display: "standalone",
+    orientation: "any",
+    theme_color: app.themeColor,
+    background_color: app.backgroundColor,
+    categories: ["productivity", "business", "utilities"],
+    icons: [
+      {
+        src: fromManifest(faviconFile(app)),
+        sizes: "any",
+        type: "image/svg+xml",
+        purpose: "any",
+      },
+      ...ICON_SIZES.map((size) => ({
+        src: fromManifest(iconFile(app, "any", size)),
+        sizes: `${size}x${size}`,
+        type: "image/png",
+        purpose: "any",
+      })),
+      ...ICON_SIZES.map((size) => ({
+        src: fromManifest(iconFile(app, "maskable", size)),
+        sizes: `${size}x${size}`,
+        type: "image/png",
+        purpose: "maskable",
+      })),
+    ],
+    shortcuts:
+      app.id === "desk"
+        ? others.map((other) => ({
+            name: other.name,
+            short_name: other.shortName,
+            description: other.description,
+            url: `../${other.path.replace(/^\//, "")}`,
+            icons: [
+              {
+                src: fromManifest(iconFile(other, "any", 192)),
+                sizes: "192x192",
+                type: "image/png",
+              },
+            ],
+          }))
+        : undefined,
+  };
+}
