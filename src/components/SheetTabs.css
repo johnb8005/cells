@@ -116,3 +116,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Dragging a tab to reorder: the dragged tab fades, a bar marks the drop */
+.sheet-tabs-list.dragging {
+  cursor: grabbing;
+}
+
+.sheet-tabs-list.dragging .sheet-tab-label {
+  cursor: grabbing;
+}
+
+.sheet-tab.drag-source {
+  opacity: 0.5;
+}
+
+.sheet-tab.drop-before {
+  box-shadow: inset 3px 0 0 var(--accent-primary);
+}
+
+.sheet-tab.drop-after {
+  box-shadow: inset -3px 0 0 var(--accent-primary);
+}

@@ -5,6 +5,7 @@ import { Cell, CellRange, parseFormulaReferences } from "./types";
 import { store } from "./store";
 import { formulaEngine } from "./formulas";
 import { history } from "./history";
+import { fitRowsToWrappedText } from "./wrapText";
 import { computeFillLane, FillSourceCell } from "./formulaUtils";
 import { localeStore } from "./localeStore";
 import { editableSerial, isDateFormat, parseDateInput } from "./dates";
@@ -179,6 +180,11 @@ export function commitCellInput(
   }
 
   history.endCapture(range);
+  // Wrapped text grows its row
+  if (store.getCell(row, col)?.format?.wrap) {
+    fitRowsToWrappedText([row]);
+    store.refresh();
+  }
 }
 
 /** Delete contents of a range but keep formatting, with undo support. */

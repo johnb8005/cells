@@ -434,8 +434,12 @@ class FormulaEngine {
   }
 
   // Date/time kind of a formula result, when its function returns a date
-  getDateKind(row: number, col: number): DateKind | undefined {
-    return this.dateKinds.get(this.dateKey(row, col));
+  getDateKind(
+    row: number,
+    col: number,
+    sheetId?: string,
+  ): DateKind | undefined {
+    return this.dateKinds.get(this.dateKey(row, col, sheetId));
   }
 
   private dateKey(row: number, col: number, sheetId?: string): string {

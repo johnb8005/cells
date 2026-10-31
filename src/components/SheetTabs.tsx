@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Plus, X } from "lucide-react";
 import { store } from "../engine/store";
-import { addSheet, deleteSheet, renameSheet } from "../engine/sheetOps";
+import {
+  addSheet,
+  deleteSheet,
+  moveSheet,
+  renameSheet,
+} from "../engine/sheetOps";
 import "./SheetTabs.css";
 
 interface SheetTabsProps {
@@ -18,6 +23,57 @@ export function SheetTabs({ keepEditorFocus = false }: SheetTabsProps) {
   const [draftName, setDraftName] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Dragging a tab to reorder: which one, and the slot it would drop into
+  const [drag, setDrag] = useState<{ id: string; slot: number } | null>(null);
+  const dragStart = useRef<{ id: string; x: number; moved: boolean } | null>(
+    null,
+  );
+  const suppressClick = useRef(false);
+
+  // Slot (0..n) under the pointer: before the tab whose middle is right of it
+  const slotAt = (clientX: number): number => {
+    const tabs = listRef.current?.querySelectorAll<HTMLElement>(".sheet-tab");
+    if (!tabs) return 0;
+    let slot = tabs.length;
+    for (let i = tabs.length - 1; i >= 0; i--) {
+      const rect = tabs[i].getBoundingClientRect();
+      if (clientX < rect.left + rect.width / 2) slot = i;
+    }
+    return slot;
+  };
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const start = dragStart.current;
+      if (!start) return;
+      if (!start.moved && Math.abs(e.clientX - start.x) < 5) return;
+      start.moved = true;
+      setDrag({ id: start.id, slot: slotAt(e.clientX) });
+    };
+    const onUp = (e: PointerEvent) => {
+      const start = dragStart.current;
+      dragStart.current = null;
+      if (start?.moved) {
+        // Swallow the click that ends the drag (if it lands on a tab)
+        suppressClick.current = true;
+        setTimeout(() => (suppressClick.current = false), 0);
+        const from = store
+          .getWorkbook()
+          .sheets.findIndex((sheet) => sheet.id === start.id);
+        const slot = slotAt(e.clientX);
+        // Dropping into a slot after the tab's own place shifts it by one
+        moveSheet(start.id, slot > from ? slot - 1 : slot);
+      }
+      setDrag(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, []);
 
   useEffect(() => {
     const unsub = store.subscribe(() => forceUpdate({}));
@@ -83,8 +139,12 @@ export function SheetTabs({ keepEditorFocus = false }: SheetTabsProps) {
       >
         <Plus size={16} />
       </button>
-      <div className="sheet-tabs-list" role="tablist">
-        {workbook.sheets.map((sheet) => {
+      <div
+        className={`sheet-tabs-list${drag ? " dragging" : ""}`}
+        role="tablist"
+        ref={listRef}
+      >
+        {workbook.sheets.map((sheet, index) => {
           const isActive = sheet.id === activeSheetId;
           if (renamingId === sheet.id) {
             return (
@@ -114,7 +174,19 @@ export function SheetTabs({ keepEditorFocus = false }: SheetTabsProps) {
           return (
             <div
               key={sheet.id}
-              className={`sheet-tab ${isActive ? "active" : ""}`}
+              className={[
+                "sheet-tab",
+                isActive ? "active" : "",
+                drag?.id === sheet.id ? "drag-source" : "",
+                drag && drag.slot === index ? "drop-before" : "",
+                drag &&
+                drag.slot === workbook.sheets.length &&
+                index === workbook.sheets.length - 1
+                  ? "drop-after"
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
             >
               <button
                 className="sheet-tab-label"
@@ -124,9 +196,23 @@ export function SheetTabs({ keepEditorFocus = false }: SheetTabsProps) {
                   // Don't steal focus from the formula being typed
                   if (keepEditorFocus) e.preventDefault();
                 }}
-                onClick={() => store.setActiveSheet(sheet.id)}
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || keepEditorFocus) return;
+                  dragStart.current = {
+                    id: sheet.id,
+                    x: e.clientX,
+                    moved: false,
+                  };
+                }}
+                onClick={() => {
+                  if (suppressClick.current) {
+                    suppressClick.current = false;
+                    return;
+                  }
+                  store.setActiveSheet(sheet.id);
+                }}
                 onDoubleClick={() => startRename(sheet.id)}
-                title="Double-click to rename"
+                title="Double-click to rename, drag to move"
               >
                 {sheet.name}
               </button>

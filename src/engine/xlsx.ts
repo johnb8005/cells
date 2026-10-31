@@ -10,6 +10,7 @@ import {
   DEFAULT_ROW_HEIGHT,
   parseCellAddress,
   parseCellKey,
+  type CellRange,
   type Sheet,
 } from "./types";
 import {
@@ -21,7 +22,10 @@ import {
 import { chartStore, type StoredChart } from "../charts/chartStore";
 
 // Write one tab into an ExcelJS worksheet. Returns the last used row.
-function writeWorksheet(worksheet: ExcelJS.Worksheet, sheet: Sheet): number {
+export function writeWorksheet(
+  worksheet: ExcelJS.Worksheet,
+  sheet: Sheet,
+): number {
   // Find data extent
   let maxRow = 0;
   let maxCol = 0;
@@ -83,6 +87,7 @@ function writeWorksheet(worksheet: ExcelJS.Worksheet, sheet: Sheet): number {
         alignProps.horizontal = cell.format.horizontalAlign;
       if (cell.format.verticalAlign)
         alignProps.vertical = cell.format.verticalAlign;
+      if (cell.format.wrap) alignProps.wrapText = true;
       if (Object.keys(alignProps).length > 0) {
         wsCell.alignment = alignProps;
       }
@@ -102,6 +107,21 @@ function writeWorksheet(worksheet: ExcelJS.Worksheet, sheet: Sheet): number {
     if (height !== 21) {
       worksheet.getRow(r + 1).height = height * 0.75; // Excel uses points
     }
+  }
+
+  // Hidden rows and columns
+  for (const c of sheet.hiddenCols ?? [])
+    worksheet.getColumn(c + 1).hidden = true;
+  for (const r of sheet.hiddenRows ?? []) worksheet.getRow(r + 1).hidden = true;
+
+  // Merged cells
+  for (const m of sheet.merges ?? []) {
+    worksheet.mergeCells(
+      m.start.row + 1,
+      m.start.col + 1,
+      m.end.row + 1,
+      m.end.col + 1,
+    );
   }
 
   // Frozen panes and the filter (its range and the rows it hides)
@@ -188,7 +208,7 @@ export async function exportToXlsx(
 export const exportToXlsxWithCharts = exportToXlsx;
 
 // Import one worksheet into the active tab
-function importWorksheet(worksheet: ExcelJS.Worksheet): void {
+export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
   // Frozen panes
   const view = worksheet.views?.find((v) => v.state === "frozen") as
     ExcelJS.WorksheetViewFrozen | undefined;
@@ -215,12 +235,32 @@ function importWorksheet(worksheet: ExcelJS.Worksheet): void {
     });
   }
 
-  // Import column widths
-  worksheet.columns.forEach((col, index) => {
+  // Merged cells ("A1:B2" ranges)
+  const merges: CellRange[] = [];
+  for (const ref of (worksheet.model as { merges?: string[] }).merges ?? []) {
+    const [a, b] = ref.split(":").map(parseCellAddress);
+    if (a && b) merges.push({ start: a, end: b });
+  }
+  if (merges.length) store.setMerges(merges);
+
+  // Import column widths, and hidden columns
+  const hiddenCols: number[] = [];
+  worksheet.columns?.forEach((col, index) => {
     if (col.width && col.width > 0) {
       store.setColumnWidth(index, Math.round(col.width * 7));
     }
+    if (col.hidden) hiddenCols.push(index);
   });
+  if (hiddenCols.length) store.setHidden("col", hiddenCols);
+
+  // Hidden rows (outside the filter, whose criteria aren't read)
+  const hiddenRows: number[] = [];
+  worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    const r = rowNumber - 1;
+    const inFilter = from && to && r > from.row && r <= to.row;
+    if (row.hidden && !inFilter) hiddenRows.push(r);
+  });
+  if (hiddenRows.length) store.setHidden("row", hiddenRows);
 
   // Import cells with formatting
   worksheet.eachRow((row, rowNumber) => {
@@ -233,6 +273,8 @@ function importWorksheet(worksheet: ExcelJS.Worksheet): void {
 
     row.eachCell((cell, colNumber) => {
       const c = colNumber - 1;
+      // The other cells of a merge repeat its top-left value: skip them
+      if (cell.isMerged && cell.master.address !== cell.address) return;
 
       // Handle value - check formula first
       let value: any;
@@ -311,6 +353,7 @@ function importWorksheet(worksheet: ExcelJS.Worksheet): void {
           format.horizontalAlign = cell.alignment.horizontal;
         if (cell.alignment.vertical)
           format.verticalAlign = cell.alignment.vertical;
+        if (cell.alignment.wrapText) format.wrap = true;
       }
 
       // Apply formatting if any

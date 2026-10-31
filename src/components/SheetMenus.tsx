@@ -7,13 +7,32 @@ import {
   FunnelX,
   ListFilter,
   Plus,
+  Columns3,
+  Redo2,
+  Rows3,
+  TableCellsMerge,
+  TableCellsSplit,
+  Replace,
+  Search,
+  Undo2,
   X,
 } from "lucide-react";
+import { history } from "../engine/history";
+import { findPanel } from "../engine/findOps";
+import {
+  mergeCells,
+  mergeLosesData,
+  rangeHasMerge,
+  unmergeCells,
+} from "../engine/mergeOps";
+import { type MergeMode, isSingleCell, normalized } from "../engine/merges";
+import { FIND_SHORTCUT, REPLACE_SHORTCUT } from "./FindReplace";
 import { store } from "../engine/store";
 import { selection } from "../engine/selection";
 import {
   columnLabel,
   createFilter,
+  freeze,
   rangeHasHeader,
   removeFilter,
   sortRange,
@@ -40,9 +59,13 @@ export function toggleFilter(): void {
 // A toolbar menu button with its dropdown, closing on a click elsewhere
 function MenuButton({
   label,
+  title,
+  className = "",
   children,
 }: {
-  label: string;
+  label: React.ReactNode;
+  title?: string;
+  className?: string;
   children: (close: () => void) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -69,7 +92,9 @@ function MenuButton({
   return (
     <div className="sheet-menu" ref={ref}>
       <button
-        className={`sheet-menu-button${open ? " open" : ""}`}
+        className={`sheet-menu-button${open ? " open" : ""} ${className}`}
+        title={title}
+        aria-label={title}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -128,6 +153,108 @@ function MenuItem({
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** Format > Merge cells, as a toolbar dropdown next to the merge button. */
+export function confirmMerge(mode: MergeMode): void {
+  const range = selection.getEffectiveRange();
+  if (
+    mergeLosesData(range, mode) &&
+    !window.confirm(
+      "Merging cells only keeps the upper-left value. Merge anyway?",
+    )
+  ) {
+    return;
+  }
+  mergeCells(range, mode);
+}
+
+export function MergeMenu() {
+  return (
+    <MenuButton label="" title="Merge options" className="caret-only">
+      {(close) => {
+        const range = selection.getEffectiveRange();
+        const multi = !isSingleCell(normalized(range));
+        const run = (action: () => void) => () => {
+          close();
+          action();
+        };
+        return (
+          <>
+            <MenuItem
+              icon={<TableCellsMerge size={16} />}
+              label="Merge all"
+              disabled={!multi}
+              onClick={run(() => confirmMerge("all"))}
+            />
+            <MenuItem
+              icon={<Rows3 size={16} />}
+              label="Merge horizontally"
+              disabled={!multi}
+              onClick={run(() => confirmMerge("horizontal"))}
+            />
+            <MenuItem
+              icon={<Columns3 size={16} />}
+              label="Merge vertically"
+              disabled={!multi}
+              onClick={run(() => confirmMerge("vertical"))}
+            />
+            <MenuItem
+              icon={<TableCellsSplit size={16} />}
+              label="Unmerge"
+              disabled={!rangeHasMerge(range)}
+              onClick={run(() => unmergeCells(range))}
+            />
+          </>
+        );
+      }}
+    </MenuButton>
+  );
+}
+
+/** Edit menu: undo, redo, and find and replace. */
+export function EditMenu() {
+  return (
+    <MenuButton label="Edit">
+      {(close) => {
+        const run = (action: () => void) => () => {
+          close();
+          action();
+        };
+        return (
+          <>
+            <MenuItem
+              icon={<Undo2 size={16} />}
+              label="Undo"
+              shortcut={isMac ? "⌘Z" : "Ctrl+Z"}
+              disabled={!history.canUndo()}
+              onClick={run(() => history.undo())}
+            />
+            <MenuItem
+              icon={<Redo2 size={16} />}
+              label="Redo"
+              shortcut={isMac ? "⌘⇧Z" : "Ctrl+Y"}
+              disabled={!history.canRedo()}
+              onClick={run(() => history.redo())}
+            />
+            <div className="sheet-menu-divider" />
+            <MenuItem
+              icon={<Search size={16} />}
+              label="Find"
+              shortcut={FIND_SHORTCUT}
+              onClick={run(() => findPanel.show(false))}
+            />
+            <MenuItem
+              icon={<Replace size={16} />}
+              label="Find and replace"
+              shortcut={REPLACE_SHORTCUT}
+              onClick={run(() => findPanel.show(true))}
+            />
+          </>
+        );
+      }}
+    </MenuButton>
+  );
+}
+
 /** View menu: freeze rows and columns, like Google Sheets' View > Freeze. */
 export function ViewMenu() {
   return (
@@ -135,8 +262,8 @@ export function ViewMenu() {
       {(close) => {
         const frozen = store.getFrozen();
         const active = selection.getActiveCell();
-        const freeze = (rows: number, cols: number) => {
-          store.setFrozen(rows, cols);
+        const freezeAt = (rows: number, cols: number) => {
+          freeze(rows, cols);
           close();
         };
         const rowChoices = [0, 1, 2];
@@ -157,7 +284,7 @@ export function ViewMenu() {
                       : plural(n, "row")
                 }
                 checked={frozen.rows === n}
-                onClick={() => freeze(n, frozen.cols)}
+                onClick={() => freezeAt(n, frozen.cols)}
               />
             ))}
             <div className="sheet-menu-divider" />
@@ -173,7 +300,7 @@ export function ViewMenu() {
                       : plural(n, "column")
                 }
                 checked={frozen.cols === n}
-                onClick={() => freeze(frozen.rows, n)}
+                onClick={() => freezeAt(frozen.rows, n)}
               />
             ))}
           </>

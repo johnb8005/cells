@@ -8,7 +8,12 @@ import { store } from "./store";
 import { formulaEngine } from "./formulas";
 import { history } from "./history";
 import { selection } from "./selection";
-import { adjustFormulaReferences, toTSV, parseTSV } from "./formulaUtils";
+import {
+  adjustFormulaReferences,
+  parseTSV,
+  toTSV,
+  transposeFormula,
+} from "./formulaUtils";
 import {
   applyCellData,
   normalizeRange,
@@ -17,6 +22,9 @@ import {
 } from "./cellOps";
 
 export type ClipboardMode = "copy" | "cut";
+
+/** Edit > Paste special: values only, format only, or transposed. */
+export type PasteSpecial = "values" | "formats" | "transpose";
 
 interface InternalClipboard {
   cells: (Cell | undefined)[][];
@@ -101,7 +109,7 @@ class SpreadsheetClipboard {
    * text when available; pass null to force the internal clipboard (e.g. when
    * clipboard read permission is unavailable).
    */
-  paste(systemText: string | null): void {
+  paste(systemText: string | null, special?: PasteSpecial): void {
     const target = selection.getActiveCell();
 
     // Fall back to the internal clipboard when the system clipboard is
@@ -113,17 +121,29 @@ class SpreadsheetClipboard {
         systemText === this.internal.tsv);
 
     if (useInternal && this.internal) {
-      this.pasteInternal(target.row, target.col);
-    } else if (systemText) {
-      this.pasteExternal(target.row, target.col, systemText);
+      this.pasteInternal(target.row, target.col, special);
+    } else if (systemText && special !== "formats") {
+      this.pasteExternal(target.row, target.col, systemText, special);
     }
   }
 
-  private pasteInternal(targetRow: number, targetCol: number): void {
+  private pasteInternal(
+    targetRow: number,
+    targetCol: number,
+    special?: PasteSpecial,
+  ): void {
     const clip = this.internal!;
-    const rows = clip.cells.length;
-    const cols = clip.cells[0]?.length ?? 0;
+    // Transposed: source row r, column c lands at row c, column r
+    const transpose = special === "transpose";
+    const srcRows = clip.cells.length;
+    const srcCols = clip.cells[0]?.length ?? 0;
+    const rows = transpose ? srcCols : srcRows;
+    const cols = transpose ? srcRows : srcCols;
     if (rows === 0 || cols === 0) return;
+    const source = (r: number, c: number) =>
+      transpose ? clip.cells[c][r] : clip.cells[r][c];
+    // Values and formats leave the copied cells where they are
+    const moves = clip.mode === "cut" && !special;
 
     const deltaRow = targetRow - clip.origin.row;
     const deltaCol = targetCol - clip.origin.col;
@@ -132,12 +152,13 @@ class SpreadsheetClipboard {
       start: { row: targetRow, col: targetCol },
       end: { row: targetRow + rows - 1, col: targetCol + cols - 1 },
     };
-    const captureRange =
-      clip.mode === "cut" ? unionRange(clip.range, targetRange) : targetRange;
+    const captureRange = moves
+      ? unionRange(clip.range, targetRange)
+      : targetRange;
 
     history.startCapture(captureRange);
 
-    if (clip.mode === "cut") {
+    if (moves) {
       // Remove source cells first (the snapshot holds their data)
       const { minRow, maxRow, minCol, maxCol } = normalizeRange(clip.range);
       for (let row = minRow; row <= maxRow; row++) {
@@ -150,9 +171,37 @@ class SpreadsheetClipboard {
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const src = clip.cells[r][c];
+        const src = source(r, c);
         const row = targetRow + r;
         const col = targetCol + c;
+        const existing = store.getCell(row, col);
+        if (special === "formats") {
+          // Only the look changes; contents stay
+          const format = src?.format ? { ...src.format } : undefined;
+          if (existing || format) {
+            store.restoreCell(row, col, {
+              ...(existing ?? { value: null }),
+              format,
+            });
+          }
+          continue;
+        }
+        if (special === "values") {
+          // Results, not formulas; the target keeps its look, plus the
+          // number format the value needs (a date stays a date)
+          const value = src?.formula
+            ? (src.computedValue ?? null)
+            : (src?.value ?? null);
+          const numberFormat = src?.format?.numberFormat;
+          applyCellData(row, col, {
+            value,
+            format:
+              numberFormat && !existing?.format?.numberFormat
+                ? { ...existing?.format, numberFormat }
+                : existing?.format,
+          });
+          continue;
+        }
         if (!src) {
           applyCellData(row, col, undefined);
           continue;
@@ -160,7 +209,13 @@ class SpreadsheetClipboard {
         let formula = src.formula;
         if (formula && clip.mode === "copy") {
           // Cut keeps references intact; copy shifts relative ones
-          formula = adjustFormulaReferences(formula, deltaRow, deltaCol);
+          formula = transpose
+            ? transposeFormula(
+                formula,
+                { ...clip.origin, rows: srcRows, cols: srcCols },
+                { row: targetRow, col: targetCol },
+              )
+            : adjustFormulaReferences(formula, deltaRow, deltaCol);
         }
         applyCellData(row, col, {
           value: src.value,
@@ -173,7 +228,7 @@ class SpreadsheetClipboard {
     history.endCapture(captureRange);
 
     selection.setSelection(targetRange);
-    if (clip.mode === "cut") {
+    if (moves) {
       this.clearMarker();
     }
   }
@@ -182,9 +237,16 @@ class SpreadsheetClipboard {
     targetRow: number,
     targetCol: number,
     text: string,
+    special?: PasteSpecial,
   ): void {
-    const grid = parseTSV(text);
+    let grid = parseTSV(text);
     if (grid.length === 0) return;
+    if (special === "transpose") {
+      const width = Math.max(...grid.map((r) => r.length));
+      grid = Array.from({ length: width }, (_, c) =>
+        grid.map((row) => row[c] ?? ""),
+      );
+    }
 
     const rows = grid.length;
     const cols = Math.max(...grid.map((r) => r.length));

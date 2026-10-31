@@ -145,8 +145,16 @@ export function CellEditor({
 
   // Calculate position (frozen panes don't scroll)
   const { x: cellX, y: cellY } = cellScreenPos(row, col, scrollX, scrollY);
-  const cellWidth = store.getColumnWidth(col);
-  const cellHeight = store.getRowHeight(row);
+  // A merged cell is edited over its whole area
+  const merge = store.getMergeAt(row, col);
+  let cellWidth = 0;
+  for (let c = col; c <= (merge?.end.col ?? col); c++) {
+    cellWidth += store.getColumnWidth(c);
+  }
+  let cellHeight = 0;
+  for (let r = row; r <= (merge?.end.row ?? row); r++) {
+    cellHeight += store.getRowHeight(r);
+  }
 
   useEffect(() => {
     inputRef.current?.focus();

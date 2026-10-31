@@ -14,6 +14,7 @@ import {
   sortSheet,
 } from "../engine/dataOps";
 import { cellKey, type CellRange } from "../engine/types";
+import { deleteRows, insertColumns, insertRows } from "../engine/structureOps";
 
 // Sorting and filtering through the store and the formula engine (the test
 // preload loads the IronCalc WASM).
@@ -198,21 +199,21 @@ describe("filters", () => {
   test("inserting and deleting rows moves the filter", () => {
     createFilter();
     setColumnFilter(1, { hiddenValues: ["North"] });
-    store.insertRow(0);
+    insertRows(0);
     expect(store.getFilter()?.range.start.row).toBe(1);
     expect(store.getFilter()?.hiddenRows).toEqual([3, 5]);
-    store.deleteRow(3);
+    deleteRows(3);
     expect(store.getFilter()?.hiddenRows).toEqual([4]);
     expect(store.getFilter()?.range.end.row).toBe(4);
     // Deleting the header row removes the filter
-    store.deleteRow(1);
+    deleteRows(1);
     expect(store.getFilter()).toBeUndefined();
   });
 
   test("criteria move with their column", () => {
     createFilter();
     setColumnFilter(2, { condition: { type: "gt", value: "5" } });
-    store.insertColumn(0);
+    insertColumns(0);
     expect(Object.keys(store.getFilter()!.columns)).toEqual(["3"]);
     expect(store.getFilter()?.range.start.col).toBe(1);
   });

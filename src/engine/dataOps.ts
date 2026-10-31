@@ -218,7 +218,23 @@ export function sortSheet(col: number, ascending: boolean): void {
 // ---- Filters ----
 
 /** Data > Create a filter, on the selection or the data around the active cell. */
+/** Run a view change (filter, freeze) as one undo step on the active tab. */
+function undoable(change: () => void): void {
+  history.recordSheets([store.getActiveSheet().id], change, {
+    rebuild: false,
+  });
+}
+
+/** View > Freeze: keep rows/columns on screen. Undoable. */
+export function freeze(rows: number, cols: number): void {
+  undoable(() => store.setFrozen(rows, cols));
+}
+
 export function createFilter(range: CellRange = targetRange()): void {
+  undoable(() => setNewFilter(range));
+}
+
+function setNewFilter(range: CellRange): void {
   const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
   store.setFilter({
     range: {
@@ -231,7 +247,7 @@ export function createFilter(range: CellRange = targetRange()): void {
 }
 
 export function removeFilter(): void {
-  store.setFilter(undefined);
+  undoable(() => store.setFilter(undefined));
 }
 
 /**
@@ -280,7 +296,7 @@ export function setColumnFilter(
   } else {
     delete columns[col];
   }
-  applyFilter({ ...filter, columns });
+  undoable(() => applyFilter({ ...filter, columns }));
 }
 
 /** Values for a column's "Filter by values" list. */

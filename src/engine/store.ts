@@ -12,7 +12,16 @@ import {
   generateUUID,
 } from "./types";
 import { Template } from "../templates";
-import { shiftIndex } from "./sortFilter";
+import {
+  type Axis,
+  shiftFormula,
+  shiftFrozen,
+  shiftIndex,
+  shiftIndexList,
+  shiftIndexMap,
+  shiftSpan,
+} from "./structure";
+import { mergeAt, shiftMerges } from "./merges";
 
 // Hidden rows of each filter, as a set for quick lookups while drawing
 const hiddenRowSets = new WeakMap<SheetFilter, Set<number>>();
@@ -29,39 +38,51 @@ function hiddenRowSet(filter: SheetFilter): Set<number> {
 /** A filter after inserting/deleting rows or columns; gone with its header row. */
 function shiftFilter(
   filter: SheetFilter,
-  axis: "row" | "col",
+  axis: Axis,
   at: number,
   count: number,
 ): SheetFilter | undefined {
   const { start, end } = filter.range;
   if (axis === "row") {
-    const startRow = shiftIndex(start.row, at, count);
-    if (startRow === null) return undefined;
-    const endRow = end.row >= at ? end.row + count : end.row;
+    if (shiftIndex(start.row, at, count) === null) return undefined;
+    const rows = shiftSpan(start.row, end.row, at, count);
+    if (!rows) return undefined;
     return {
       ...filter,
       range: {
-        start: { ...start, row: startRow },
-        end: { ...end, row: endRow },
+        start: { ...start, row: rows[0] },
+        end: { ...end, row: rows[1] },
       },
-      hiddenRows: filter.hiddenRows
-        .map((r) => shiftIndex(r, at, count))
-        .filter((r): r is number => r !== null),
+      hiddenRows: shiftIndexList(filter.hiddenRows, at, count),
     };
   }
+  const cols = shiftSpan(start.col, end.col, at, count);
+  if (!cols) return undefined;
   const columns: SheetFilter["columns"] = {};
   for (const [key, criteria] of Object.entries(filter.columns)) {
     const col = shiftIndex(Number(key), at, count);
     if (col !== null) columns[col] = criteria;
   }
-  const startCol = shiftIndex(start.col, at, count) ?? at;
-  const endCol = end.col >= at ? end.col + count : end.col;
-  if (endCol < startCol) return undefined;
   return {
     ...filter,
-    range: { start: { ...start, col: startCol }, end: { ...end, col: endCol } },
+    range: {
+      start: { ...start, col: cols[0] },
+      end: { ...end, col: cols[1] },
+    },
     columns,
   };
+}
+
+// Hidden row/column lists as sets, for quick lookups while drawing
+const indexSets = new WeakMap<number[], Set<number>>();
+
+function indexSet(list: number[]): Set<number> {
+  let set = indexSets.get(list);
+  if (!set) {
+    set = new Set(list);
+    indexSets.set(list, set);
+  }
+  return set;
 }
 
 export type StoreListener = () => void;
@@ -137,6 +158,18 @@ class SpreadsheetStore {
       sheet.name = newName;
       this.notify();
     }
+  }
+
+  /** Put the tabs in this order of ids (ids not listed go last). */
+  orderSheets(ids: string[]): void {
+    const rank = (id: string) => {
+      const i = ids.indexOf(id);
+      return i === -1 ? ids.length : i;
+    };
+    this.workbook.sheets = [...this.workbook.sheets].sort(
+      (a, b) => rank(a.id) - rank(b.id),
+    );
+    this.notify();
   }
 
   deleteSheet(sheetId: string): void {
@@ -266,8 +299,31 @@ class SpreadsheetStore {
     this.notify();
   }
 
+  /** Column width on screen: 0 for hidden columns. */
   getColumnWidth(col: number): number {
+    if (this.isColHidden(col)) return 0;
     return this.getActiveSheet().columnWidths.get(col) ?? DEFAULT_COLUMN_WIDTH;
+  }
+
+  /** Hidden with right-click > Hide column. */
+  isColHidden(col: number): boolean {
+    const hidden = this.getActiveSheet().hiddenCols;
+    return !!hidden && indexSet(hidden).has(col);
+  }
+
+  /** Hidden with right-click > Hide row (not by a filter). */
+  isRowHiddenByUser(row: number): boolean {
+    const hidden = this.getActiveSheet().hiddenRows;
+    return !!hidden && indexSet(hidden).has(row);
+  }
+
+  setHidden(axis: Axis, indexes: number[]): void {
+    const sheet = this.getActiveSheet();
+    const sorted = [...new Set(indexes)].sort((a, b) => a - b);
+    const value = sorted.length ? sorted : undefined;
+    if (axis === "row") sheet.hiddenRows = value;
+    else sheet.hiddenCols = value;
+    this.notify();
   }
 
   setColumnWidth(col: number, width: number): void {
@@ -275,7 +331,7 @@ class SpreadsheetStore {
     this.notify();
   }
 
-  /** Row height on screen: 0 for rows hidden by a filter. */
+  /** Row height on screen: 0 for hidden rows and rows a filter hides. */
   getRowHeight(row: number): number {
     if (this.isRowHidden(row)) return 0;
     return this.getActiveSheet().rowHeights.get(row) ?? DEFAULT_ROW_HEIGHT;
@@ -283,7 +339,9 @@ class SpreadsheetStore {
 
   isRowHidden(row: number): boolean {
     const filter = this.getActiveSheet().filter;
-    return !!filter && hiddenRowSet(filter).has(row);
+    return (
+      (!!filter && hiddenRowSet(filter).has(row)) || this.isRowHiddenByUser(row)
+    );
   }
 
   getFrozen(): { rows: number; cols: number } {
@@ -305,6 +363,20 @@ class SpreadsheetStore {
   setFilter(filter: SheetFilter | undefined): void {
     this.getActiveSheet().filter = filter;
     this.notify();
+  }
+
+  getMerges(): CellRange[] {
+    return this.getActiveSheet().merges ?? [];
+  }
+
+  setMerges(merges: CellRange[]): void {
+    this.getActiveSheet().merges = merges.length ? merges : undefined;
+    this.notify();
+  }
+
+  /** The merged range a cell of the active sheet is part of. */
+  getMergeAt(row: number, col: number): CellRange | undefined {
+    return mergeAt(this.getActiveSheet().merges, row, col);
   }
 
   setRowHeight(row: number, height: number): void {
@@ -357,145 +429,53 @@ class SpreadsheetStore {
     this.notify();
   }
 
-  // Insert a row at the specified position, shifting all rows below down
-  insertRow(atRow: number): void {
-    const sheet = this.getActiveSheet();
-    const newCells = new Map<string, Cell>();
-    const newRowHeights = new Map<number, number>();
+  /**
+   * Insert (count > 0) or delete (count < 0) rows or columns at `at` on a
+   * sheet: cells, sizes, frozen panes and the filter move, and formulas on
+   * every sheet that point at it are rewritten. The formula engine is not
+   * touched here (see structureOps.ts).
+   */
+  shiftStructure(sheetId: string, axis: Axis, at: number, count: number): void {
+    const sheet = this.workbook.sheets.find((s) => s.id === sheetId);
+    if (!sheet || count === 0) return;
 
-    // Shift all cells
+    const cells = new Map<string, Cell>();
     sheet.cells.forEach((cell, key) => {
       const [r, c] = key.split(",").map(Number);
-      if (r >= atRow) {
-        // Shift down
-        newCells.set(cellKey(r + 1, c), cell);
-      } else {
-        newCells.set(key, cell);
-      }
+      const moved = shiftIndex(axis === "row" ? r : c, at, count);
+      if (moved === null) return;
+      cells.set(axis === "row" ? cellKey(moved, c) : cellKey(r, moved), cell);
     });
+    sheet.cells = cells;
 
-    // Shift row heights
-    sheet.rowHeights.forEach((height, row) => {
-      if (row >= atRow) {
-        newRowHeights.set(row + 1, height);
-      } else {
-        newRowHeights.set(row, height);
-      }
-    });
+    if (axis === "row") {
+      sheet.rowHeights = shiftIndexMap(sheet.rowHeights, at, count);
+      sheet.frozenRows =
+        shiftFrozen(sheet.frozenRows ?? 0, at, count) || undefined;
+    } else {
+      sheet.columnWidths = shiftIndexMap(sheet.columnWidths, at, count);
+      sheet.frozenCols =
+        shiftFrozen(sheet.frozenCols ?? 0, at, count) || undefined;
+    }
+    if (sheet.filter) sheet.filter = shiftFilter(sheet.filter, axis, at, count);
+    const hiddenKey = axis === "row" ? "hiddenRows" : "hiddenCols";
+    if (sheet[hiddenKey]) {
+      const hidden = shiftIndexList(sheet[hiddenKey]!, at, count);
+      sheet[hiddenKey] = hidden.length ? hidden : undefined;
+    }
+    if (sheet.merges) {
+      const merges = shiftMerges(sheet.merges, axis, at, count);
+      sheet.merges = merges.length ? merges : undefined;
+    }
 
-    sheet.cells = newCells;
-    sheet.rowHeights = newRowHeights;
-    if (sheet.filter) sheet.filter = shiftFilter(sheet.filter, "row", atRow, 1);
-    this.notify();
-  }
-
-  // Delete a row, shifting all rows below up
-  deleteRow(atRow: number): void {
-    const sheet = this.getActiveSheet();
-    const newCells = new Map<string, Cell>();
-    const newRowHeights = new Map<number, number>();
-
-    // Shift all cells
-    sheet.cells.forEach((cell, key) => {
-      const [r, c] = key.split(",").map(Number);
-      if (r === atRow) {
-        // Delete this row's cells
-        return;
-      } else if (r > atRow) {
-        // Shift up
-        newCells.set(cellKey(r - 1, c), cell);
-      } else {
-        newCells.set(key, cell);
-      }
-    });
-
-    // Shift row heights
-    sheet.rowHeights.forEach((height, row) => {
-      if (row === atRow) {
-        // Skip deleted row
-        return;
-      } else if (row > atRow) {
-        newRowHeights.set(row - 1, height);
-      } else {
-        newRowHeights.set(row, height);
-      }
-    });
-
-    sheet.cells = newCells;
-    sheet.rowHeights = newRowHeights;
-    if (sheet.filter)
-      sheet.filter = shiftFilter(sheet.filter, "row", atRow, -1);
-    this.notify();
-  }
-
-  // Insert a column at the specified position, shifting all columns right
-  insertColumn(atCol: number): void {
-    const sheet = this.getActiveSheet();
-    const newCells = new Map<string, Cell>();
-    const newColumnWidths = new Map<number, number>();
-
-    // Shift all cells
-    sheet.cells.forEach((cell, key) => {
-      const [r, c] = key.split(",").map(Number);
-      if (c >= atCol) {
-        // Shift right
-        newCells.set(cellKey(r, c + 1), cell);
-      } else {
-        newCells.set(key, cell);
-      }
-    });
-
-    // Shift column widths
-    sheet.columnWidths.forEach((width, col) => {
-      if (col >= atCol) {
-        newColumnWidths.set(col + 1, width);
-      } else {
-        newColumnWidths.set(col, width);
-      }
-    });
-
-    sheet.cells = newCells;
-    sheet.columnWidths = newColumnWidths;
-    if (sheet.filter) sheet.filter = shiftFilter(sheet.filter, "col", atCol, 1);
-    this.notify();
-  }
-
-  // Delete a column, shifting all columns left
-  deleteColumn(atCol: number): void {
-    const sheet = this.getActiveSheet();
-    const newCells = new Map<string, Cell>();
-    const newColumnWidths = new Map<number, number>();
-
-    // Shift all cells
-    sheet.cells.forEach((cell, key) => {
-      const [r, c] = key.split(",").map(Number);
-      if (c === atCol) {
-        // Delete this column's cells
-        return;
-      } else if (c > atCol) {
-        // Shift left
-        newCells.set(cellKey(r, c - 1), cell);
-      } else {
-        newCells.set(key, cell);
-      }
-    });
-
-    // Shift column widths
-    sheet.columnWidths.forEach((width, col) => {
-      if (col === atCol) {
-        // Skip deleted column
-        return;
-      } else if (col > atCol) {
-        newColumnWidths.set(col - 1, width);
-      } else {
-        newColumnWidths.set(col, width);
-      }
-    });
-
-    sheet.cells = newCells;
-    sheet.columnWidths = newColumnWidths;
-    if (sheet.filter) {
-      sheet.filter = shiftFilter(sheet.filter, "col", atCol, -1);
+    const change = { sheet: sheet.name, axis, at, count };
+    for (const other of this.workbook.sheets) {
+      other.cells.forEach((cell, key) => {
+        if (!cell.formula) return;
+        const formula = shiftFormula(cell.formula, change, other.name);
+        if (formula !== cell.formula)
+          other.cells.set(key, { ...cell, formula });
+      });
     }
     this.notify();
   }

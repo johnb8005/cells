@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useCallback, useState } from "react";
 import { store } from "../../engine/store";
 import { selection } from "../../engine/selection";
 import { formulaEngine } from "../../engine/formulas";
-import { clipboard } from "../../engine/clipboard";
+import { clipboard, type PasteSpecial } from "../../engine/clipboard";
 import {
   clearRangeContents,
   fillRange,
@@ -16,10 +16,21 @@ import {
 } from "../../engine/cellOps";
 import { findJumpTarget } from "../../engine/formulaUtils";
 import {
+  deleteColumns,
+  deleteRows,
+  hasHidden,
+  hide,
+  insertColumns,
+  insertRows,
+  unhide,
+} from "../../engine/structureOps";
+import { hiddenRuns } from "../../engine/structure";
+import {
   type Cell,
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
   DEFAULT_ROW_HEIGHT,
+  cellKey,
   colToLetter,
   FormulaReference,
   CellRange,
@@ -39,6 +50,7 @@ import {
 import { isColumnFiltered } from "../../engine/sortFilter";
 import {
   createFilter,
+  freeze,
   removeFilter,
   sortSheet,
   sortTargetRange,
@@ -55,6 +67,9 @@ import { FilterMenu } from "../FilterMenu";
 import { themeStore } from "../../theme/themeStore";
 import { localeStore } from "../../engine/localeStore";
 import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
+import { findPanel } from "../../engine/findOps";
+import { overlaps, wrapLines } from "../../engine/merges";
+import { wrapLineHeight } from "../../engine/wrapText";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -110,6 +125,7 @@ function getThemeColors() {
     accentError: getCSSVar("--accent-error") || "#ea4335",
     selectionBg:
       getCSSVar("--grid-cell-selected") || "rgba(26, 115, 232, 0.15)",
+    findMatch: getCSSVar("--grid-find-match") || "rgba(52, 168, 83, 0.28)",
   };
 }
 
@@ -237,7 +253,9 @@ export function CanvasGrid({
       onSelectionChange();
     });
     const unsubClipboard = clipboard.subscribe(() => setVersion((v) => v + 1));
+    const unsubFind = findPanel.subscribe(() => setVersion((v) => v + 1));
     return () => {
+      unsubFind();
       unsubStore();
       unsubSelection();
       unsubClipboard();
@@ -306,9 +324,15 @@ export function CanvasGrid({
       if (width === 0 || height === 0) return;
 
       const range = selection.getSelectionRange();
-      const focus = range ? range.end : selection.getActiveCell();
-      setScrollX((prev) => scrollToReveal(colAxis(prev), focus.col, width));
-      setScrollY((prev) => scrollToReveal(rowAxis(prev), focus.row, height));
+      const active = selection.getActiveCell();
+      const focus = range ? range.end : active;
+      // Whole rows/columns: don't jump to their far end
+      const wholeRows = !!range && range.start.col === 0 && focus.col >= 999;
+      const wholeCols = !!range && range.start.row === 0 && focus.row >= 9999;
+      const col = wholeRows ? active.col : focus.col;
+      const row = wholeCols ? active.row : focus.row;
+      setScrollX((prev) => scrollToReveal(colAxis(prev), col, width));
+      setScrollY((prev) => scrollToReveal(rowAxis(prev), row, height));
     });
     return unsub;
   }, []);
@@ -348,6 +372,99 @@ export function CanvasGrid({
       return { row: getRowAtY(y), col: getColAtX(x) };
     },
     [getColAtX, getRowAtY],
+  );
+
+  // The cell a right-click is about; on a row or column header, a cell in
+  // that row or column
+  const getContextTarget = useCallback(
+    (x: number, y: number): { row: number; col: number } | null => {
+      if (x <= HEADER_WIDTH && y <= HEADER_HEIGHT) return null;
+      if (x <= HEADER_WIDTH) {
+        return { row: getRowAtY(y), col: selection.getActiveCell().col };
+      }
+      if (y <= HEADER_HEIGHT) {
+        return { row: selection.getActiveCell().row, col: getColAtX(x) };
+      }
+      return getCellAtPosition(x, y);
+    },
+    [getCellAtPosition, getColAtX, getRowAtY],
+  );
+
+  // Arrows in the headers where rows/columns are hidden: [axis, from, to]
+  const getUnhideMarkers = useCallback((): {
+    axis: "row" | "col";
+    from: number;
+    to: number;
+    pos: number;
+  }[] => {
+    const markers: {
+      axis: "row" | "col";
+      from: number;
+      to: number;
+      pos: number;
+    }[] = [];
+    const sheet = store.getActiveSheet();
+    if (sheet.hiddenCols?.length) {
+      const last = Math.max(...sheet.hiddenCols);
+      for (const [from, to] of hiddenRuns(
+        (c) => store.isColHidden(c),
+        0,
+        last,
+      )) {
+        markers.push({ axis: "col", from, to, pos: screenX(from) });
+      }
+    }
+    if (sheet.hiddenRows?.length) {
+      const last = Math.max(...sheet.hiddenRows);
+      for (const [from, to] of hiddenRuns(
+        (r) => store.isRowHiddenByUser(r),
+        0,
+        last,
+      )) {
+        markers.push({ axis: "row", from, to, pos: screenY(from) });
+      }
+    }
+    return markers;
+  }, [screenX, screenY]);
+
+  const getUnhideMarker = useCallback(
+    (x: number, y: number) =>
+      getUnhideMarkers().find((m) =>
+        m.axis === "col"
+          ? y <= HEADER_HEIGHT && x > HEADER_WIDTH && Math.abs(x - m.pos) <= 8
+          : x <= HEADER_WIDTH && y > HEADER_HEIGHT && Math.abs(y - m.pos) <= 8,
+      ),
+    [getUnhideMarkers],
+  );
+
+  // Whether a right-click at (x, y) keeps the current selection: inside it,
+  // or on the header of a selected whole row/column
+  const keepsSelection = useCallback(
+    (x: number, y: number): boolean => {
+      const target = getContextTarget(x, y);
+      if (!target) return false;
+      const { minRow, maxRow, minCol, maxCol } = normalizeRange(
+        selection.getEffectiveRange(),
+      );
+      if (x <= HEADER_WIDTH) {
+        return (
+          minCol === 0 &&
+          maxCol >= 999 &&
+          target.row >= minRow &&
+          target.row <= maxRow
+        );
+      }
+      if (y <= HEADER_HEIGHT) {
+        return (
+          minRow === 0 &&
+          maxRow >= 9999 &&
+          target.col >= minCol &&
+          target.col <= maxCol
+        );
+      }
+      return selection.isCellSelected(target.row, target.col);
+    },
+    [getContextTarget],
   );
 
   // The freeze bar under the pointer. With nothing frozen the bars sit on
@@ -572,7 +689,29 @@ export function CanvasGrid({
 
       // Clip text to cell
       clipTo(cellX, cellY, cellWidth, cellHeight);
-      ctx.fillText(displayValue, alignX, alignY);
+      if (cell.format?.wrap) {
+        // Wrapped: as many lines as it takes, the block aligned as a whole
+        const lines = wrapLines(
+          displayValue,
+          cellWidth - 8,
+          (t) => ctx.measureText(t).width,
+        );
+        const lineHeight = wrapLineHeight(fontSize);
+        const blockHeight = lines.length * lineHeight;
+        ctx.textBaseline = "middle";
+        let y =
+          verticalAlign === "top"
+            ? cellY + 4
+            : verticalAlign === "bottom"
+              ? cellY + cellHeight - 4 - blockHeight
+              : cellY + (cellHeight - blockHeight) / 2;
+        for (const line of lines) {
+          ctx.fillText(line, alignX, y + lineHeight / 2);
+          y += lineHeight;
+        }
+      } else {
+        ctx.fillText(displayValue, alignX, alignY);
+      }
       ctx.restore();
 
       // Reset font and baseline
@@ -642,6 +781,11 @@ export function CanvasGrid({
         ctx.fillStyle = cell.format.backgroundColor;
         ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
       }
+      // Find and replace matches
+      if (findPanel.isHighlighted(activeSheetId, row, col)) {
+        ctx.fillStyle = themeColors.findMatch;
+        ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
+      }
       // Draw selection fill (light blue) for selected cells
       if (isSelected && !isActive) {
         ctx.fillStyle = themeColors.selectionBg;
@@ -704,6 +848,41 @@ export function CanvasGrid({
       }
     };
 
+    // Merged cells that reach into the visible area
+    const spanWidth = (from: number, to: number) => {
+      let w = 0;
+      for (let c = from; c <= to; c++) w += store.getColumnWidth(c);
+      return w;
+    };
+    const spanHeight = (from: number, to: number) => {
+      let h = 0;
+      for (let r = from; r <= to; r++) h += store.getRowHeight(r);
+      return h;
+    };
+    const visibleRows = rowParts.flatMap((p) => p.items.map((i) => i.index));
+    const visibleCols = colParts.flatMap((p) => p.items.map((i) => i.index));
+    const visibleArea = {
+      start: {
+        row: Math.min(...visibleRows, Infinity),
+        col: Math.min(...visibleCols, Infinity),
+      },
+      end: {
+        row: Math.max(...visibleRows, -1),
+        col: Math.max(...visibleCols, -1),
+      },
+    };
+    const visibleMerges = store
+      .getMerges()
+      .filter((m) => overlaps(m, visibleArea));
+    const mergedKeys = new Set<string>();
+    for (const m of visibleMerges) {
+      for (let r = m.start.row; r <= m.end.row; r++) {
+        for (let c = m.start.col; c <= m.end.col; c++) {
+          mergedKeys.add(cellKey(r, c));
+        }
+      }
+    }
+
     // Draw cells, one pane at a time so scrolled cells never cover frozen ones
     ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     ctx.textBaseline = "middle";
@@ -718,8 +897,20 @@ export function CanvasGrid({
         );
         for (const r of rowPart.items) {
           for (const c of colPart.items) {
+            if (mergedKeys.has(cellKey(r.index, c.index))) continue;
             drawCell(r.index, c.index, c.pos, r.pos, c.size, r.size);
           }
+        }
+        // Merged cells: drawn once, over their whole area
+        for (const m of visibleMerges) {
+          drawCell(
+            m.start.row,
+            m.start.col,
+            screenX(m.start.col),
+            screenY(m.start.row),
+            spanWidth(m.start.col, m.end.col),
+            spanHeight(m.start.row, m.end.row),
+          );
         }
         ctx.restore();
       }
@@ -801,6 +992,37 @@ export function CanvasGrid({
     ctx.strokeStyle = themeColors.gridLine;
     ctx.strokeRect(0.5, 0.5, HEADER_WIDTH, HEADER_HEIGHT);
 
+    // Arrows where rows/columns are hidden (click to show them again)
+    for (const m of getUnhideMarkers()) {
+      const vertical = m.axis === "col";
+      const edge = vertical ? HEADER_WIDTH : HEADER_HEIGHT;
+      if (m.pos <= edge) continue;
+      ctx.fillStyle = themeColors.accentPrimary;
+      const arrow = (cx: number, cy: number, dir: -1 | 1) => {
+        ctx.beginPath();
+        if (vertical) {
+          ctx.moveTo(cx + dir * 4, cy);
+          ctx.lineTo(cx, cy - 4);
+          ctx.lineTo(cx, cy + 4);
+        } else {
+          ctx.moveTo(cx, cy + dir * 4);
+          ctx.lineTo(cx - 4, cy);
+          ctx.lineTo(cx + 4, cy);
+        }
+        ctx.closePath();
+        ctx.fill();
+      };
+      if (vertical) {
+        ctx.fillRect(m.pos - 0.5, 3, 1, HEADER_HEIGHT - 6);
+        arrow(m.pos - 2, HEADER_HEIGHT / 2, -1);
+        arrow(m.pos + 2, HEADER_HEIGHT / 2, 1);
+      } else {
+        ctx.fillRect(4, m.pos - 0.5, HEADER_WIDTH - 8, 1);
+        arrow(HEADER_WIDTH / 2, m.pos - 2, -1);
+        arrow(HEADER_WIDTH / 2, m.pos + 2, 1);
+      }
+    }
+
     // Freeze bars (Google Sheets style): thick grey lines under the frozen
     // rows / right of the frozen columns, or on the corner when none are
     ctx.fillStyle = themeColors.freezeBar;
@@ -818,7 +1040,11 @@ export function CanvasGrid({
     );
 
     // Draw active cell with white background (to stand out from selection)
-    const activeRect = rangeRect({ start: activeCell, end: activeCell });
+    const activeMerge = store.getMergeAt(activeCell.row, activeCell.col);
+    const activeRange = activeMerge ?? { start: activeCell, end: activeCell };
+    const activeRect = rangeRect(activeRange);
+    const activeWidth = spanWidth(activeRange.start.col, activeRange.end.col);
+    const activeHeight = spanHeight(activeRange.start.row, activeRange.end.row);
     if (activeRect) {
       const activeCellData = store.getCell(activeCell.row, activeCell.col);
       clipTo(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
@@ -836,8 +1062,8 @@ export function CanvasGrid({
           activeCell.col,
           screenX(activeCell.col),
           screenY(activeCell.row),
-          store.getColumnWidth(activeCell.col),
-          store.getRowHeight(activeCell.row),
+          activeWidth,
+          activeHeight,
         );
       }
       if (filter && isFilterHeader(filter, activeCell.row, activeCell.col)) {
@@ -998,6 +1224,7 @@ export function CanvasGrid({
     fillPreview,
     freezeDrag,
     strokeRangeDashed,
+    getUnhideMarkers,
   ]);
 
   // Redraw on any change
@@ -1126,13 +1353,13 @@ export function CanvasGrid({
       if (freezeDragAxis === "row") {
         const rows = freezeCountAt(rowAxis(scrollY), freezeDragPos.current);
         if (rows !== frozen.rows) {
-          store.setFrozen(rows, frozen.cols);
+          freeze(rows, frozen.cols);
           setScrollY(0);
         }
       } else {
         const cols = freezeCountAt(colAxis(scrollX), freezeDragPos.current);
         if (cols !== frozen.cols) {
-          store.setFrozen(frozen.rows, cols);
+          freeze(frozen.rows, cols);
           setScrollX(0);
         }
       }
@@ -1156,12 +1383,23 @@ export function CanvasGrid({
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
 
+      // Right-click keeps the selection it lands in (for the context menu)
+      if (e.button === 2 && keepsSelection(x, y)) return;
+
       // Grab a freeze bar to freeze (or unfreeze) rows / columns
       const bar = isEditingFormula ? null : getFreezeBar(x, y);
       if (bar) {
         e.preventDefault();
         freezeDragPos.current = bar === "row" ? y : x;
         setFreezeDrag({ axis: bar, pos: freezeDragPos.current });
+        return;
+      }
+
+      // The arrows where rows/columns are hidden show them again
+      const marker = isEditingFormula ? undefined : getUnhideMarker(x, y);
+      if (marker) {
+        e.preventDefault();
+        unhide(marker.axis, marker.from, marker.to);
         return;
       }
 
@@ -1205,14 +1443,29 @@ export function CanvasGrid({
         }
         if (y <= HEADER_HEIGHT && x > HEADER_WIDTH) {
           const col = getColAtX(x);
-          selection.selectColumn(col);
-          headerDragRef.current = { type: "col", anchor: col };
+          // Shift+click extends from the active column
+          const anchor = e.shiftKey ? selection.getActiveCell().col : col;
+          selection.selectColumn(anchor);
+          if (col !== anchor) {
+            selection.setSelection({
+              start: { row: 0, col: Math.min(anchor, col) },
+              end: { row: 9999, col: Math.max(anchor, col) },
+            });
+          }
+          headerDragRef.current = { type: "col", anchor };
           return;
         }
         if (x <= HEADER_WIDTH && y > HEADER_HEIGHT) {
           const row = getRowAtY(y);
-          selection.selectRow(row);
-          headerDragRef.current = { type: "row", anchor: row };
+          const anchor = e.shiftKey ? selection.getActiveCell().row : row;
+          selection.selectRow(anchor);
+          if (row !== anchor) {
+            selection.setSelection({
+              start: { row: Math.min(anchor, row), col: 0 },
+              end: { row: Math.max(anchor, row), col: 999 },
+            });
+          }
+          headerDragRef.current = { type: "row", anchor };
           return;
         }
 
@@ -1264,6 +1517,8 @@ export function CanvasGrid({
       onCellClick,
       getFreezeBar,
       getFilterButton,
+      keepsSelection,
+      getUnhideMarker,
     ],
   );
 
@@ -1450,24 +1705,26 @@ export function CanvasGrid({
     });
   }, []);
 
-  const doPaste = useCallback(() => {
+  const doPaste = useCallback((special?: PasteSpecial) => {
     if (navigator.clipboard?.readText) {
       navigator.clipboard
         .readText()
-        .then((text) => clipboard.paste(text))
-        .catch(() => clipboard.paste(null));
+        .then((text) => clipboard.paste(text, special))
+        .catch(() => clipboard.paste(null, special));
     } else {
-      clipboard.paste(null);
+      clipboard.paste(null, special);
     }
   }, []);
 
   // Global keyboard handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Skip if we're in an input/textarea
+      // Skip if we're in an input/textarea or a panel (find and replace)
       if (
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof Element && e.target.closest("[role=dialog]"))
       ) {
         return;
       }
@@ -1596,7 +1853,8 @@ export function CanvasGrid({
               doCopy("cut");
               e.preventDefault();
             } else if (key === "v") {
-              doPaste();
+              // Ctrl+Shift+V pastes values only, like Google Sheets
+              doPaste(e.shiftKey ? "values" : undefined);
               e.preventDefault();
             } else if (key === "d") {
               fillDown(selection.getEffectiveRange());
@@ -1631,12 +1889,14 @@ export function CanvasGrid({
 
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const cell = getCellAtPosition(x, y);
+      const cell = getContextTarget(x, y);
 
       if (cell) {
-        // Select the cell if not already selected
-        if (!selection.isCellSelected(cell.row, cell.col)) {
-          selection.setActiveCell(cell.row, cell.col);
+        // Select the cell (or the row/column of a header) if not already selected
+        if (!keepsSelection(x, y)) {
+          if (x <= HEADER_WIDTH) selection.selectRow(cell.row);
+          else if (y <= HEADER_HEIGHT) selection.selectColumn(cell.col);
+          else selection.setActiveCell(cell.row, cell.col);
         }
         setContextMenu({
           position: { x: e.clientX, y: e.clientY },
@@ -1645,45 +1905,54 @@ export function CanvasGrid({
         });
       }
     },
-    [getCellAtPosition],
+    [getContextTarget, keepsSelection],
   );
 
-  // Context menu actions
+  // Context menu actions work on every selected row/column, like Google
+  // Sheets ("Insert 3 rows above")
+  const selectedSpan = useCallback(() => {
+    const { minRow, maxRow, minCol, maxCol } = normalizeRange(
+      selection.getEffectiveRange(),
+    );
+    return {
+      row: minRow,
+      rows: maxRow - minRow + 1,
+      col: minCol,
+      cols: maxCol - minCol + 1,
+      wholeRows: minCol === 0 && maxCol >= 999,
+      wholeCols: minRow === 0 && maxRow >= 9999,
+    };
+  }, []);
+
   const handleInsertRowAbove = useCallback(() => {
-    if (contextMenu) {
-      store.insertRow(contextMenu.row);
-    }
-  }, [contextMenu]);
+    const { row, rows } = selectedSpan();
+    insertRows(row, rows);
+  }, [selectedSpan]);
 
   const handleInsertRowBelow = useCallback(() => {
-    if (contextMenu) {
-      store.insertRow(contextMenu.row + 1);
-    }
-  }, [contextMenu]);
+    const { row, rows } = selectedSpan();
+    insertRows(row + rows, rows);
+  }, [selectedSpan]);
 
   const handleDeleteRow = useCallback(() => {
-    if (contextMenu) {
-      store.deleteRow(contextMenu.row);
-    }
-  }, [contextMenu]);
+    const { row, rows } = selectedSpan();
+    deleteRows(row, rows);
+  }, [selectedSpan]);
 
   const handleInsertColumnLeft = useCallback(() => {
-    if (contextMenu) {
-      store.insertColumn(contextMenu.col);
-    }
-  }, [contextMenu]);
+    const { col, cols } = selectedSpan();
+    insertColumns(col, cols);
+  }, [selectedSpan]);
 
   const handleInsertColumnRight = useCallback(() => {
-    if (contextMenu) {
-      store.insertColumn(contextMenu.col + 1);
-    }
-  }, [contextMenu]);
+    const { col, cols } = selectedSpan();
+    insertColumns(col + cols, cols);
+  }, [selectedSpan]);
 
   const handleDeleteColumn = useCallback(() => {
-    if (contextMenu) {
-      store.deleteColumn(contextMenu.col);
-    }
-  }, [contextMenu]);
+    const { col, cols } = selectedSpan();
+    deleteColumns(col, cols);
+  }, [selectedSpan]);
 
   // Sort a selected range by its active column, or the whole sheet by the
   // clicked column (Google Sheets' "Sort range" / "Sort sheet")
@@ -1742,7 +2011,50 @@ export function CanvasGrid({
           onClose={() => setContextMenu(null)}
           onCut={() => doCopy("cut")}
           onCopy={() => doCopy("copy")}
-          onPaste={doPaste}
+          onPaste={() => doPaste()}
+          onPasteSpecial={doPaste}
+          onHideRows={
+            !selectedSpan().wholeRows
+              ? undefined
+              : () => hide("row", selectedSpan().row, selectedSpan().rows)
+          }
+          onUnhideRows={
+            selectedSpan().wholeRows &&
+            hasHidden(
+              "row",
+              selectedSpan().row,
+              selectedSpan().row + selectedSpan().rows - 1,
+            )
+              ? () =>
+                  unhide(
+                    "row",
+                    selectedSpan().row,
+                    selectedSpan().row + selectedSpan().rows - 1,
+                  )
+              : undefined
+          }
+          onHideColumns={
+            !selectedSpan().wholeCols
+              ? undefined
+              : () => hide("col", selectedSpan().col, selectedSpan().cols)
+          }
+          onUnhideColumns={
+            selectedSpan().wholeCols &&
+            hasHidden(
+              "col",
+              selectedSpan().col,
+              selectedSpan().col + selectedSpan().cols - 1,
+            )
+              ? () =>
+                  unhide(
+                    "col",
+                    selectedSpan().col,
+                    selectedSpan().col + selectedSpan().cols - 1,
+                  )
+              : undefined
+          }
+          rowCount={selectedSpan().wholeCols ? 0 : selectedSpan().rows}
+          colCount={selectedSpan().wholeRows ? 0 : selectedSpan().cols}
           onInsertRowAbove={handleInsertRowAbove}
           onInsertRowBelow={handleInsertRowBelow}
           onDeleteRow={handleDeleteRow}

@@ -1,0 +1,179 @@
+/* Find / Find and replace panel over the top right of the grid */
+.find-panel {
+  position: absolute;
+  top: 8px;
+  right: 24px;
+  z-index: 900;
+  width: 360px;
+  max-width: calc(100% - 32px);
+  padding: 8px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.find-panel.expanded {
+  width: 400px;
+  padding: 12px;
+}
+
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.find-row + .find-row {
+  margin-top: 8px;
+}
+
+.find-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.find-input:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+
+.find-count {
+  min-width: 56px;
+  padding: 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.find-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.find-icon-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.find-icon-button.on {
+  background: var(--selection-bg, var(--bg-hover));
+  color: var(--accent-primary);
+}
+
+.find-icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.find-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.find-field span {
+  width: 52px;
+  color: var(--text-secondary);
+}
+
+.find-field select {
+  flex: 1;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.find-options {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.find-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.find-options input {
+  accent-color: var(--accent-primary);
+}
+
+.find-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.find-status {
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.find-panel > .find-status {
+  margin-top: 6px;
+}
+
+.find-button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border-primary);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.find-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.find-button.primary {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  color: #fff;
+}
+
+.find-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 480px) {
+  .find-panel,
+  .find-panel.expanded {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+  }
+}

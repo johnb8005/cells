@@ -13,6 +13,8 @@ export interface CellFormat {
   borderRight?: string;
   borderBottom?: string;
   borderLeft?: string;
+  /** Wrap long text onto more lines (Format > Wrapping > Wrap) */
+  wrap?: boolean;
 }
 
 export interface Cell {
@@ -44,6 +46,11 @@ export interface Sheet {
   frozenCols?: number;
   /** Data > Create a filter: at most one per sheet, like Google Sheets */
   filter?: SheetFilter;
+  /** Merged cells: each range shows as one cell, its top-left one */
+  merges?: CellRange[];
+  /** Rows and columns hidden with right-click > Hide (sorted) */
+  hiddenRows?: number[];
+  hiddenCols?: number[];
 }
 
 export type FilterConditionType =

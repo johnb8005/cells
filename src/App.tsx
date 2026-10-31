@@ -36,6 +36,8 @@ import "./components/SheetTabs.css";
 import "./components/Grid/Canvas.css";
 import "./components/Grid/Editor.css";
 import "./components/WelcomeModal.css";
+import { FindReplace } from "./components/FindReplace";
+import { findPanel } from "./engine/findOps";
 
 const WELCOME_MODAL_KEY = "eurosheets-welcome-dismissed";
 
@@ -562,6 +564,19 @@ export function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Find (Ctrl+F) and Find and replace (Ctrl+H, ⌘⇧H on a Mac), even
+      // from the find panel's own fields
+      const mac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+      const mod = mac ? e.metaKey : e.ctrlKey;
+      const key = e.key.toLowerCase();
+      if (mod && !e.altKey && (key === "f" || key === "h")) {
+        const replace = key === "h";
+        if (!replace || !mac || e.shiftKey) {
+          e.preventDefault();
+          findPanel.show(replace);
+          return;
+        }
+      }
       // Let inputs (cell editor, formula bar) handle their own keys
       if (
         e.target instanceof HTMLInputElement ||
@@ -674,6 +689,7 @@ export function App() {
             formulaRefs={visibleRefs}
             formulaSelectingRange={formulaSelectingRange}
           />
+          <FindReplace />
           {editingCell && (
             <CellEditor
               row={editingCell.row}
