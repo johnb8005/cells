@@ -52,6 +52,8 @@ import { BLOCK_STYLES, LINE_SPACINGS, type BlockStyle } from "./editor/blocks";
 import { docxToHtml, htmlToDocx } from "./editor/docx";
 import { markdownToHtml } from "./editor/html";
 import { IMAGE_ACCEPT } from "./editor/images";
+import { TablePicker } from "./TableControls";
+import type { TableCommand } from "./DocumentEditor";
 import "./DocsToolbar.css";
 
 const isMac =
@@ -460,12 +462,9 @@ export function DocsToolbar({
       },
     },
     {
-      label: "Table",
+      label: "Table…",
       icon: <Table size={16} />,
-      onSelect: () =>
-        editor?.insertHtml(
-          `<table><tbody>${"<tr><td><br></td><td><br></td><td><br></td></tr>".repeat(3)}</tbody></table><p><br></p>`,
-        ),
+      onSelect: () => setOpen("insertTable"),
     },
     {
       label: "Link…",
@@ -544,6 +543,26 @@ export function DocsToolbar({
       shortcut: s.shortcut ? `${MOD}${ALT}${s.shortcut}` : undefined,
       onSelect: () => editor?.setBlockStyle(s.id),
     })),
+    ...(state.inTable
+      ? ([
+          "divider",
+          ...(
+            [
+              ["rowAbove", "Insert row above"],
+              ["rowBelow", "Insert row below"],
+              ["columnLeft", "Insert column left"],
+              ["columnRight", "Insert column right"],
+              ["headerRow", "Table header row on/off"],
+              ["deleteRow", "Delete row"],
+              ["deleteColumn", "Delete column"],
+              ["deleteTable", "Delete table"],
+            ] as [TableCommand, string][]
+          ).map(([command, label]): MenuItem => ({
+            label,
+            onSelect: () => editor?.table(command),
+          })),
+        ] as MenuEntry[])
+      : []),
     "divider",
     {
       label: "Clear formatting",
@@ -665,6 +684,14 @@ export function DocsToolbar({
                   {name}
                 </button>
                 {open === name && <MenuList items={items} onDone={close} />}
+                {name === "Insert" && open === "insertTable" && (
+                  <TablePicker
+                    onPick={(r, c) => {
+                      close();
+                      editor?.insertTable(r, c);
+                    }}
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -925,6 +952,22 @@ export function DocsToolbar({
             onRequestLink,
             !!state.link,
           )}
+          <div className="toolbar-menu">
+            {btn(
+              "Insert table",
+              <Table size={18} />,
+              () => toggle("tableBtn"),
+              open === "tableBtn",
+            )}
+            {open === "tableBtn" && (
+              <TablePicker
+                onPick={(r, c) => {
+                  close();
+                  editor?.insertTable(r, c);
+                }}
+              />
+            )}
+          </div>
           {btn("Insert image", <ImagePlus size={18} />, () =>
             pickFile(
               IMAGE_ACCEPT,

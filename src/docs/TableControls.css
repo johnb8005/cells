@@ -1,0 +1,36 @@
+.table-picker {
+  padding: 10px;
+  min-width: 0;
+}
+
+.table-picker-grid {
+  display: grid;
+  gap: 2px;
+}
+
+.table-picker-cell {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-primary);
+  border-radius: 2px;
+  background: var(--bg-primary);
+  cursor: pointer;
+}
+
+.table-picker-cell.on {
+  background: var(--bg-selected);
+  border-color: var(--accent-primary);
+}
+
+.table-picker-label {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.table-context-menu {
+  position: fixed;
+  z-index: 2000;
+}

@@ -11,6 +11,7 @@ import { DocsWelcomeModal } from "./DocsWelcomeModal";
 import { LinkDialog } from "./LinkDialog";
 import { FindBar } from "./FindBar";
 import { ImageTools } from "./ImageTools";
+import { TableContextMenu } from "./TableControls";
 import { CloudSidebar } from "../components/cloud/CloudSidebar";
 import { LoginModal } from "../components/auth/LoginModal";
 import { documentStore } from "./documentStore";
@@ -26,6 +27,9 @@ export function DocsApp() {
   const [editor, setEditor] = useState<EditorApi | null>(null);
   const [format, setFormat] = useState<FormatState>(DEFAULT_FORMAT_STATE);
   const [link, setLink] = useState<{ text: string; url: string } | null>(null);
+  const [tableMenu, setTableMenu] = useState<{ x: number; y: number } | null>(
+    null,
+  );
   const [find, setFind] = useState<{ replace: boolean; focus: number } | null>(
     null,
   );
@@ -135,7 +139,15 @@ export function DocsApp() {
           onRequestLink={requestLink}
           onRequestFind={requestFind}
         />
-        <div className="docs-editor-area">
+        <div
+          className="docs-editor-area"
+          onContextMenu={(e) => {
+            const cell = (e.target as HTMLElement).closest?.("td, th");
+            if (!cell || !editor?.root()?.contains(cell)) return;
+            e.preventDefault();
+            setTableMenu({ x: e.clientX, y: e.clientY });
+          }}
+        >
           <DocumentEditor
             ref={editorRef}
             onReady={handleEditorReady}
@@ -158,6 +170,14 @@ export function DocsApp() {
         </div>
         <DocsStatusBar selectedWords={format.selectedWords} />
       </div>
+      {tableMenu && editor && (
+        <TableContextMenu
+          x={tableMenu.x}
+          y={tableMenu.y}
+          onClose={() => setTableMenu(null)}
+          onCommand={(command) => editor.table(command)}
+        />
+      )}
       {link && (
         <LinkDialog
           initialText={link.text}

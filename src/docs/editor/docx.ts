@@ -700,14 +700,18 @@ class Builder {
         );
       }
       if (cells.length)
-        rows.push(new TableRow({ children: cells, tableHeader: isHeader }));
+        rows.push(
+          new TableRow({ children: cells, tableHeader: isHeader || undefined }),
+        );
     }
     if (rows.length)
       this.blocks.push(
         new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }),
       );
-    // Word needs a paragraph between consecutive tables
-    this.blocks.push(new Paragraph({ children: [] }));
+    // Word needs a paragraph between consecutive tables, and after a last one
+    const next = tableEl.nextElementSibling;
+    if (!next || next.tagName === "TABLE")
+      this.blocks.push(new Paragraph({ children: [] }));
   }
 }
 
@@ -726,9 +730,30 @@ export async function htmlToDocx(
   return new Document({
     title,
     creator: "Letters",
+    // Same look as the editor (DocumentEditor.css): Arial 11pt, 1.15 lines
     styles: {
       default: {
-        document: { run: { font: "Arial", size: 22 } },
+        document: {
+          run: { font: "Arial", size: 22, color: "202124" },
+          paragraph: { spacing: { after: 160, line: 276 } },
+        },
+        title: { run: { font: "Arial", size: 52, color: "202124" } },
+        heading1: {
+          run: { font: "Arial", size: 40, bold: true, color: "202124" },
+          paragraph: { spacing: { before: 400, after: 120 } },
+        },
+        heading2: {
+          run: { font: "Arial", size: 32, bold: true, color: "202124" },
+          paragraph: { spacing: { before: 360, after: 120 } },
+        },
+        heading3: {
+          run: { font: "Arial", size: 28, bold: true, color: "434343" },
+          paragraph: { spacing: { before: 320, after: 80 } },
+        },
+        heading4: {
+          run: { font: "Arial", size: 24, bold: true, color: "666666" },
+          paragraph: { spacing: { before: 280, after: 80 } },
+        },
       },
     },
     numbering: {

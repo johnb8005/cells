@@ -35,6 +35,17 @@ import {
   type ListKind,
 } from "./editor/lists";
 import { imageFiles, imageHtml, prepareImageFile } from "./editor/images";
+import {
+  adjacentCell,
+  cellOf,
+  deleteColumn,
+  deleteRow,
+  deleteTable,
+  insertColumn,
+  insertRow,
+  tableHtml,
+  toggleHeaderRow,
+} from "./editor/tables";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -60,6 +71,16 @@ export type EditorCommand =
   | "quote"
   | "selectAll";
 
+export type TableCommand =
+  | "rowAbove"
+  | "rowBelow"
+  | "columnLeft"
+  | "columnRight"
+  | "deleteRow"
+  | "deleteColumn"
+  | "deleteTable"
+  | "headerRow";
+
 export type Alignment = "left" | "center" | "right" | "justify";
 
 export interface FormatState {
@@ -81,6 +102,8 @@ export interface FormatState {
   /** Words in the selection, or null when nothing is selected. */
   selectedWords: number | null;
   sourceView: boolean;
+  /** The caret is in a table cell. */
+  inTable: boolean;
 }
 
 export const DEFAULT_FORMAT_STATE: FormatState = {
@@ -101,6 +124,7 @@ export const DEFAULT_FORMAT_STATE: FormatState = {
   canRedo: false,
   selectedWords: null,
   sourceView: false,
+  inTable: false,
 };
 
 export interface EditorApi {
@@ -119,6 +143,8 @@ export interface EditorApi {
   /** Shrink and insert pictures at the caret (or at a point on the page). */
   insertImageFiles(files: File[], at?: { x: number; y: number }): Promise<void>;
   insertImage(src: string, alt?: string): void;
+  insertTable(rows: number, cols: number): void;
+  table(command: TableCommand): void;
   undo(): void;
   redo(): void;
   toggleSource(): void;
@@ -569,6 +595,45 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
       return li as HTMLElement;
     };
 
+    /** Put the caret in a cell (its text selected, like Word's Tab). */
+    const caretInto = (el: HTMLElement | null, selectAll = false) => {
+      const sel = document.getSelection();
+      if (!el || !sel) return;
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      if (!selectAll || !el.textContent) r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    };
+
+    const tableCommand = (command: TableCommand) =>
+      change((root) => {
+        const cell = cellOf(document.getSelection()?.anchorNode ?? null, root);
+        if (!cell) return;
+        switch (command) {
+          case "rowAbove":
+            return caretInto(insertRow(cell, false));
+          case "rowBelow":
+            return caretInto(insertRow(cell, true));
+          case "columnLeft":
+            return caretInto(insertColumn(cell, false));
+          case "columnRight":
+            return caretInto(insertColumn(cell, true));
+          case "deleteRow":
+            return caretInto(deleteRow(cell) ?? null);
+          case "deleteColumn":
+            return caretInto(deleteColumn(cell) ?? null);
+          case "deleteTable":
+            return caretInto(deleteTable(cell));
+          case "headerRow":
+            toggleHeaderRow(cell);
+            return caretInto(
+              cellOf(document.getSelection()?.anchorNode ?? null, root) ??
+                root.querySelector("th"),
+            );
+        }
+      });
+
     const exec = useCallback(
       (command: EditorCommand) => {
         if (command === "selectAll") {
@@ -805,10 +870,22 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
 
         if (e.key === "Tab" && !mod && !e.altKey) {
           const sel = document.getSelection();
-          const cell = (sel?.anchorNode?.parentElement ?? null)?.closest(
-            "td, th",
-          );
-          if (cell && root.contains(cell)) return; // tables handle Tab themselves
+          const cell = cellOf(sel?.anchorNode ?? null, root);
+          if (cell) {
+            // Tab: next cell (a new row after the last one); Shift+Tab: back
+            e.preventDefault();
+            const next = adjacentCell(cell, !e.shiftKey);
+            if (next) caretInto(next, true);
+            else if (!e.shiftKey)
+              change(() => {
+                // after the last cell: a new row, caret in its first cell
+                const added = insertRow(cell, true);
+                caretInto(
+                  added.parentElement?.firstElementChild as HTMLElement,
+                );
+              });
+            return;
+          }
           e.preventDefault();
           if (inList(root)) exec(e.shiftKey ? "outdent" : "indent");
           else if (!e.shiftKey) change(() => native("insertText", "\t"));
@@ -1020,6 +1097,29 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           }),
         insertHtml: (html) => change(() => insertAtSelection(html)),
         insertImageFiles,
+        insertTable: (rows, cols) =>
+          change((root) => {
+            // a table goes between paragraphs, not inside one
+            const tpl = document.createElement("template");
+            tpl.innerHTML = tableHtml(rows, cols);
+            const table = tpl.content.querySelector("table")!;
+            const block = blockOf(
+              root,
+              document.getSelection()?.anchorNode ?? null,
+            );
+            const top =
+              block &&
+              /^(P|H[1-6]|DIV|PRE)$/.test(block.tagName) &&
+              block.parentElement === root
+                ? block
+                : null;
+            if (top && !top.textContent && !top.querySelector("img"))
+              top.replaceWith(tpl.content);
+            else if (top) top.after(tpl.content);
+            else insertAtSelection(tpl.innerHTML);
+            caretInto(table.isConnected ? table.querySelector("td") : null);
+          }),
+        table: tableCommand,
         insertImage: (src, alt = "") =>
           change(() => {
             const img = document.createElement("img");
