@@ -29,8 +29,17 @@
 
 /* Print: only the document */
 @media print {
+  /* the page shell clips to the window; let the document flow onto pages */
+  html:has(.docs-app-container),
+  body:has(.docs-app-container),
+  :has(> .docs-app-container) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
   .docs-app-container,
-  .docs-app {
+  .docs-app,
+  .docs-editor-area {
     display: block;
     height: auto;
     width: auto;

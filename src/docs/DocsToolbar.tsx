@@ -380,6 +380,12 @@ export function DocsToolbar({
           fileName("html"),
         ),
     },
+    {
+      // the print dialog's "Save as PDF" makes a real, selectable PDF
+      label: "Download as PDF (Print → Save as PDF)",
+      icon: <Download size={16} />,
+      onSelect: () => window.print(),
+    },
     "divider",
     {
       label: "Print",

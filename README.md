@@ -33,6 +33,23 @@ bun run typecheck
 bun run build
 ```
 
+## Letters (documents)
+
+`/docs` is a word processor for everyday letters, notes and reports, saved in the browser:
+
+- A4 page view with a Google Docs style menu bar and formatting bar: paragraph styles
+  (Title, Headings), fonts and point sizes, bold/italic/underline/strike, colours and
+  highlight, alignment, line spacing, bullets, numbers and checklists, links
+- Pictures (upload, paste, drag and drop; click to resize), tables (size grid, Tab
+  between cells, right-click to add or remove rows and columns), page breaks
+- Find and replace (Ctrl+F / Ctrl+H), undo/redo for every change
+- Open Word (.docx) and Markdown; download as Word, PDF (print), Markdown or HTML
+
+The editor (`src/docs/DocumentEditor.tsx`) is a contentEditable page whose HTML is the
+document; `src/docs/editor/` holds the pieces: cleaning pasted HTML and Markdown
+conversion (`html.ts`), Word export/import (`docx.ts`), undo history, paragraph styles,
+lists, tables, pictures and find.
+
 ## Installable apps (PWA)
 
 Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
