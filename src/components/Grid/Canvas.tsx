@@ -50,6 +50,7 @@ import {
 import { isColumnFiltered } from "../../engine/sortFilter";
 import {
   createFilter,
+  freeze,
   removeFilter,
   sortSheet,
   sortTargetRange,
@@ -1352,13 +1353,13 @@ export function CanvasGrid({
       if (freezeDragAxis === "row") {
         const rows = freezeCountAt(rowAxis(scrollY), freezeDragPos.current);
         if (rows !== frozen.rows) {
-          store.setFrozen(rows, frozen.cols);
+          freeze(rows, frozen.cols);
           setScrollY(0);
         }
       } else {
         const cols = freezeCountAt(colAxis(scrollX), freezeDragPos.current);
         if (cols !== frozen.cols) {
-          store.setFrozen(frozen.rows, cols);
+          freeze(frozen.rows, cols);
           setScrollX(0);
         }
       }

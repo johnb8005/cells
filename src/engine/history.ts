@@ -26,7 +26,15 @@ interface SheetsEntry {
   rebuild: boolean;
 }
 
-type HistoryEntry = CellsEntry | SheetsEntry;
+/** The order of the tabs, before and after one was dragged. */
+interface OrderEntry {
+  type: "order";
+  sheetId: string;
+  before: string[];
+  after: string[];
+}
+
+type HistoryEntry = CellsEntry | SheetsEntry | OrderEntry;
 
 function snapshot(sheet: Sheet): SheetState {
   const { name: _name, ...state } = sheet;
@@ -134,6 +142,17 @@ class HistoryManager {
     });
   }
 
+  /** Record a change in the order of the tabs. */
+  recordOrder(before: string[], after: string[]): void {
+    if (before.join() === after.join()) return;
+    this.push({
+      type: "order",
+      sheetId: store.getActiveSheet().id,
+      before,
+      after,
+    });
+  }
+
   push(entry: HistoryEntry): void {
     this.undoStack.push(entry);
     if (this.undoStack.length > this.maxSize) {
@@ -163,6 +182,12 @@ class HistoryManager {
   private apply(entry: HistoryEntry, side: "before" | "after"): void {
     if (entry.type === "range") {
       this.applySnapshot(entry.sheetId, entry[side]);
+      return;
+    }
+    if (entry.type === "order") {
+      store.orderSheets(entry[side]);
+      store.setActiveSheet(entry.sheetId);
+      formulaEngine.loadWorkbook();
       return;
     }
     if (store.getActiveSheet().id !== entry.sheetId) {
@@ -211,7 +236,7 @@ class HistoryManager {
   forgetSheet(sheetId: string): void {
     const keep = (e: HistoryEntry) =>
       e.sheetId !== sheetId &&
-      (e.type === "range" || !e.before.some((s) => s.id === sheetId));
+      (e.type !== "sheets" || !e.before.some((s) => s.id === sheetId));
     this.undoStack = this.undoStack.filter(keep);
     this.redoStack = this.redoStack.filter(keep);
   }
@@ -221,8 +246,8 @@ class HistoryManager {
    * still use the old name.
    */
   forgetSheetSnapshots(): void {
-    this.undoStack = this.undoStack.filter((e) => e.type === "range");
-    this.redoStack = this.redoStack.filter((e) => e.type === "range");
+    this.undoStack = this.undoStack.filter((e) => e.type !== "sheets");
+    this.redoStack = this.redoStack.filter((e) => e.type !== "sheets");
   }
 
   clear(): void {

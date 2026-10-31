@@ -32,3 +32,22 @@ export function deleteSheet(sheetId: string): void {
   history.forgetSheet(sheetId);
   store.refresh();
 }
+
+/**
+ * Move a tab to position `to` (dragging tabs). The formula engine keeps one
+ * sheet per tab in the same order, so it is rebuilt. Undoable.
+ */
+export function moveSheet(sheetId: string, to: number): void {
+  const sheets = store.getWorkbook().sheets;
+  const before = sheets.map((s) => s.id);
+  const from = before.indexOf(sheetId);
+  if (from === -1) return;
+  const target = Math.max(0, Math.min(to, sheets.length - 1));
+  if (target === from) return;
+  const after = [...before];
+  after.splice(from, 1);
+  after.splice(target, 0, sheetId);
+  store.orderSheets(after);
+  formulaEngine.loadWorkbook();
+  history.recordOrder(before, after);
+}

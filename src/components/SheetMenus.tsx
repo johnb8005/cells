@@ -32,6 +32,7 @@ import { selection } from "../engine/selection";
 import {
   columnLabel,
   createFilter,
+  freeze,
   rangeHasHeader,
   removeFilter,
   sortRange,
@@ -261,8 +262,8 @@ export function ViewMenu() {
       {(close) => {
         const frozen = store.getFrozen();
         const active = selection.getActiveCell();
-        const freeze = (rows: number, cols: number) => {
-          store.setFrozen(rows, cols);
+        const freezeAt = (rows: number, cols: number) => {
+          freeze(rows, cols);
           close();
         };
         const rowChoices = [0, 1, 2];
@@ -283,7 +284,7 @@ export function ViewMenu() {
                       : plural(n, "row")
                 }
                 checked={frozen.rows === n}
-                onClick={() => freeze(n, frozen.cols)}
+                onClick={() => freezeAt(n, frozen.cols)}
               />
             ))}
             <div className="sheet-menu-divider" />
@@ -299,7 +300,7 @@ export function ViewMenu() {
                       : plural(n, "column")
                 }
                 checked={frozen.cols === n}
-                onClick={() => freeze(frozen.rows, n)}
+                onClick={() => freezeAt(frozen.rows, n)}
               />
             ))}
           </>

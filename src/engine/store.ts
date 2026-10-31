@@ -160,6 +160,18 @@ class SpreadsheetStore {
     }
   }
 
+  /** Put the tabs in this order of ids (ids not listed go last). */
+  orderSheets(ids: string[]): void {
+    const rank = (id: string) => {
+      const i = ids.indexOf(id);
+      return i === -1 ? ids.length : i;
+    };
+    this.workbook.sheets = [...this.workbook.sheets].sort(
+      (a, b) => rank(a.id) - rank(b.id),
+    );
+    this.notify();
+  }
+
   deleteSheet(sheetId: string): void {
     if (this.workbook.sheets.length <= 1) return;
     const index = this.workbook.sheets.findIndex((s) => s.id === sheetId);
