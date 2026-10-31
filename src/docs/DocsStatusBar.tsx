@@ -1,32 +1,55 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { documentStore } from "./documentStore";
 import { APP_VERSION } from "../version";
 import { ProductSwitcher } from "../components/ProductSwitcher";
 import { InstallButton } from "../pwa/PwaControls";
 import "./DocsStatusBar.css";
 
-export function DocsStatusBar() {
+interface DocsStatusBarProps {
+  /** Words in the selection, or null when nothing is selected. */
+  selectedWords?: number | null;
+}
+
+export function DocsStatusBar({ selectedWords = null }: DocsStatusBarProps) {
   const [metadata, setMetadata] = useState(documentStore.getMetadata());
+  const [saveError, setSaveError] = useState(documentStore.getSaveError());
 
-  useEffect(() => {
-    return documentStore.subscribe(() => {
-      setMetadata(documentStore.getMetadata());
-    });
-  }, []);
+  useEffect(
+    () =>
+      documentStore.subscribe(() => {
+        setMetadata(documentStore.getMetadata());
+        setSaveError(documentStore.getSaveError());
+      }),
+    [],
+  );
 
+  const words = metadata.wordCount.toLocaleString();
   return (
     <div className="docs-status-bar">
-      <span className="status-item">
-        {metadata.wordCount.toLocaleString()} words
+      <span
+        className={`status-item save-status${saveError ? " error" : ""}`}
+        title={saveError ?? "Saved in this browser"}
+      >
+        {saveError
+          ? "Not saved: document too large for browser storage"
+          : "Saved"}
       </span>
       <span className="status-separator">|</span>
       <span className="status-item">
+        {selectedWords !== null
+          ? `${selectedWords.toLocaleString()} of ${words} words`
+          : `${words} words`}
+      </span>
+      <span className="status-separator wide-only">|</span>
+      <span className="status-item wide-only">
         {metadata.charCount.toLocaleString()} characters
       </span>
-      <span className="status-separator">|</span>
-      <span className="status-item">~{metadata.readingTime} min read</span>
-      <span className="status-separator">|</span>
-      <span className="status-item">v{APP_VERSION}</span>
+      <span className="status-separator wide-only">|</span>
+      <span className="status-item wide-only">
+        ~{metadata.readingTime} min read
+      </span>
+      <span className="status-separator wide-only">|</span>
+      <span className="status-item wide-only">v{APP_VERSION}</span>
       <span className="status-separator">|</span>
       <InstallButton appId="letters" />
       <ProductSwitcher currentProduct="letters" />

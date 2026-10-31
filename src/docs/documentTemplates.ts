@@ -307,9 +307,6 @@ Your Title/Position
     name: "Blank Document",
     description: "Start from scratch",
     icon: "📄",
-    content: `# Untitled Document
-
-Start writing here...
-`,
+    content: "",
   },
 ];

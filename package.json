@@ -40,17 +40,23 @@
     "html2canvas": "^1.4.1",
     "lucide-react": "^0.563.0",
     "mammoth": "^1.11.0",
+    "marked": "^18.1.2",
     "react": "^19",
     "react-dom": "^19",
     "recharts": "^3.7.0",
     "sql.js": "^1.10.0",
     "tailwind-merge": "^3.4.0",
-    "tailwindcss": "^4.1.18"
+    "tailwindcss": "^4.1.18",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@types/bun": "latest",
     "@types/html2canvas": "^1.0.0",
     "@types/react": "^19",
-    "@types/react-dom": "^19"
+    "@types/react-dom": "^19",
+    "@types/turndown": "^5.0.6",
+    "happy-dom": "^21.0.4"
   }
 }
