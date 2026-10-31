@@ -53,3 +53,39 @@ export function insertColumns(at: number, count = 1): void {
 export function deleteColumns(at: number, count = 1): void {
   shift("col", at, -count);
 }
+
+/** Rows or columns hidden with right-click > Hide, on the active sheet. */
+function hiddenList(axis: Axis): number[] {
+  const sheet = store.getActiveSheet();
+  return (axis === "row" ? sheet.hiddenRows : sheet.hiddenCols) ?? [];
+}
+
+/** Hide `count` rows/columns from `at`. Undoable. */
+export function hide(axis: Axis, at: number, count = 1): void {
+  const added = Array.from({ length: count }, (_, i) => at + i);
+  history.recordSheets(
+    [store.getActiveSheet().id],
+    () => store.setHidden(axis, [...hiddenList(axis), ...added]),
+    { rebuild: false },
+  );
+}
+
+/** Show the hidden rows/columns between `from` and `to`. Undoable. */
+export function unhide(axis: Axis, from: number, to: number): void {
+  const list = hiddenList(axis);
+  if (!list.some((i) => i >= from && i <= to)) return;
+  history.recordSheets(
+    [store.getActiveSheet().id],
+    () =>
+      store.setHidden(
+        axis,
+        list.filter((i) => i < from || i > to),
+      ),
+    { rebuild: false },
+  );
+}
+
+/** Whether any row/column between `from` and `to` is hidden by the user. */
+export function hasHidden(axis: Axis, from: number, to: number): boolean {
+  return hiddenList(axis).some((i) => i >= from && i <= to);
+}

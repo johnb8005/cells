@@ -73,6 +73,18 @@ function shiftFilter(
   };
 }
 
+// Hidden row/column lists as sets, for quick lookups while drawing
+const indexSets = new WeakMap<number[], Set<number>>();
+
+function indexSet(list: number[]): Set<number> {
+  let set = indexSets.get(list);
+  if (!set) {
+    set = new Set(list);
+    indexSets.set(list, set);
+  }
+  return set;
+}
+
 export type StoreListener = () => void;
 
 class SpreadsheetStore {
@@ -275,8 +287,31 @@ class SpreadsheetStore {
     this.notify();
   }
 
+  /** Column width on screen: 0 for hidden columns. */
   getColumnWidth(col: number): number {
+    if (this.isColHidden(col)) return 0;
     return this.getActiveSheet().columnWidths.get(col) ?? DEFAULT_COLUMN_WIDTH;
+  }
+
+  /** Hidden with right-click > Hide column. */
+  isColHidden(col: number): boolean {
+    const hidden = this.getActiveSheet().hiddenCols;
+    return !!hidden && indexSet(hidden).has(col);
+  }
+
+  /** Hidden with right-click > Hide row (not by a filter). */
+  isRowHiddenByUser(row: number): boolean {
+    const hidden = this.getActiveSheet().hiddenRows;
+    return !!hidden && indexSet(hidden).has(row);
+  }
+
+  setHidden(axis: Axis, indexes: number[]): void {
+    const sheet = this.getActiveSheet();
+    const sorted = [...new Set(indexes)].sort((a, b) => a - b);
+    const value = sorted.length ? sorted : undefined;
+    if (axis === "row") sheet.hiddenRows = value;
+    else sheet.hiddenCols = value;
+    this.notify();
   }
 
   setColumnWidth(col: number, width: number): void {
@@ -284,7 +319,7 @@ class SpreadsheetStore {
     this.notify();
   }
 
-  /** Row height on screen: 0 for rows hidden by a filter. */
+  /** Row height on screen: 0 for hidden rows and rows a filter hides. */
   getRowHeight(row: number): number {
     if (this.isRowHidden(row)) return 0;
     return this.getActiveSheet().rowHeights.get(row) ?? DEFAULT_ROW_HEIGHT;
@@ -292,7 +327,9 @@ class SpreadsheetStore {
 
   isRowHidden(row: number): boolean {
     const filter = this.getActiveSheet().filter;
-    return !!filter && hiddenRowSet(filter).has(row);
+    return (
+      (!!filter && hiddenRowSet(filter).has(row)) || this.isRowHiddenByUser(row)
+    );
   }
 
   getFrozen(): { rows: number; cols: number } {
@@ -409,6 +446,11 @@ class SpreadsheetStore {
         shiftFrozen(sheet.frozenCols ?? 0, at, count) || undefined;
     }
     if (sheet.filter) sheet.filter = shiftFilter(sheet.filter, axis, at, count);
+    const hiddenKey = axis === "row" ? "hiddenRows" : "hiddenCols";
+    if (sheet[hiddenKey]) {
+      const hidden = shiftIndexList(sheet[hiddenKey]!, at, count);
+      sheet[hiddenKey] = hidden.length ? hidden : undefined;
+    }
     if (sheet.merges) {
       const merges = shiftMerges(sheet.merges, axis, at, count);
       sheet.merges = merges.length ? merges : undefined;

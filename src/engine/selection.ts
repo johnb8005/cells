@@ -21,6 +21,19 @@ function stepRows(from: number, delta: number): number {
   return row;
 }
 
+/** Move `delta` columns from `from`, stepping over hidden columns. */
+function stepCols(from: number, delta: number): number {
+  const dir = Math.sign(delta);
+  let col = from;
+  for (let steps = Math.abs(delta); steps > 0; steps--) {
+    let next = col + dir;
+    while (next >= 0 && store.isColHidden(next)) next += dir;
+    if (next < 0) break;
+    col = next;
+  }
+  return col;
+}
+
 export type SelectionListener = () => void;
 
 class SelectionManager {
@@ -110,7 +123,7 @@ class SelectionManager {
       // so repeated Shift+Arrow keeps extending (Google Sheets behavior)
       const range = this.getEffectiveRange();
       const newRow = stepRows(range.end.row, deltaRow);
-      const newCol = Math.max(0, range.end.col + deltaCol);
+      const newCol = stepCols(range.end.col, deltaCol);
       this.extendSelection(newRow, newCol);
       return;
     }
@@ -119,7 +132,7 @@ class SelectionManager {
     const fromRow = merge && deltaRow > 0 ? merge.end.row : this.activeCell.row;
     const fromCol = merge && deltaCol > 0 ? merge.end.col : this.activeCell.col;
     const newRow = stepRows(fromRow, deltaRow);
-    const newCol = Math.max(0, fromCol + deltaCol);
+    const newCol = stepCols(fromCol, deltaCol);
     this.activeCell = snap(newRow, newCol);
     this.selectionRange = null;
     this.notify();

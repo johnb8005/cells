@@ -14,7 +14,16 @@ import {
   ArrowDownZA,
   Funnel,
   FunnelX,
+  ClipboardType,
+  Paintbrush,
+  ArrowDownUp,
+  Eye,
+  EyeOff,
 } from "lucide-react";
+
+const isMac =
+  typeof navigator !== "undefined" &&
+  navigator.platform.toUpperCase().includes("MAC");
 import "./ContextMenu.css";
 
 export interface ContextMenuPosition {
@@ -42,6 +51,12 @@ export interface ContextMenuProps {
   onCut?: () => void;
   onCopy?: () => void;
   onPaste?: () => void;
+  /** Paste special: values only, format only, transposed */
+  onPasteSpecial?: (special: "values" | "formats" | "transpose") => void;
+  onHideRows?: () => void;
+  onUnhideRows?: () => void;
+  onHideColumns?: () => void;
+  onUnhideColumns?: () => void;
   onClearContents?: () => void;
   /** "Sort range" or "Sort sheet by column B" */
   sortLabel?: string;
@@ -67,6 +82,11 @@ export function ContextMenu({
   onCut,
   onCopy,
   onPaste,
+  onPasteSpecial,
+  onHideRows,
+  onUnhideRows,
+  onHideColumns,
+  onUnhideColumns,
   onClearContents,
   sortLabel,
   onSortAscending,
@@ -161,6 +181,34 @@ export function ContextMenu({
         </button>
       )}
 
+      {onPasteSpecial && (
+        <>
+          <div className="context-menu-label">Paste special</div>
+          <button
+            className="context-menu-item sub"
+            onClick={() => handleAction(() => onPasteSpecial("values"))}
+          >
+            <ClipboardType size={16} />
+            <span>Values only</span>
+            <span className="shortcut">{isMac ? "⌘⇧V" : "Ctrl+Shift+V"}</span>
+          </button>
+          <button
+            className="context-menu-item sub"
+            onClick={() => handleAction(() => onPasteSpecial("formats"))}
+          >
+            <Paintbrush size={16} />
+            <span>Format only</span>
+          </button>
+          <button
+            className="context-menu-item sub"
+            onClick={() => handleAction(() => onPasteSpecial("transpose"))}
+          >
+            <ArrowDownUp size={16} />
+            <span>Transposed</span>
+          </button>
+        </>
+      )}
+
       {(onCut || onCopy || onPaste) && <div className="context-menu-divider" />}
 
       {rowCount > 0 && (
@@ -187,6 +235,24 @@ export function ContextMenu({
             <Minus size={16} />
             <span>Delete {rows}</span>
           </button>
+          {onHideRows && (
+            <button
+              className="context-menu-item"
+              onClick={() => handleAction(onHideRows)}
+            >
+              <EyeOff size={16} />
+              <span>Hide {rows}</span>
+            </button>
+          )}
+          {onUnhideRows && (
+            <button
+              className="context-menu-item"
+              onClick={() => handleAction(onUnhideRows)}
+            >
+              <Eye size={16} />
+              <span>Unhide rows</span>
+            </button>
+          )}
         </>
       )}
 
@@ -216,6 +282,24 @@ export function ContextMenu({
             <Minus size={16} />
             <span>Delete {cols}</span>
           </button>
+          {onHideColumns && (
+            <button
+              className="context-menu-item"
+              onClick={() => handleAction(onHideColumns)}
+            >
+              <EyeOff size={16} />
+              <span>Hide {cols}</span>
+            </button>
+          )}
+          {onUnhideColumns && (
+            <button
+              className="context-menu-item"
+              onClick={() => handleAction(onUnhideColumns)}
+            >
+              <Eye size={16} />
+              <span>Unhide columns</span>
+            </button>
+          )}
         </>
       )}
 

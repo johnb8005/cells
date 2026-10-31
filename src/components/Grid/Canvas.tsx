@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useCallback, useState } from "react";
 import { store } from "../../engine/store";
 import { selection } from "../../engine/selection";
 import { formulaEngine } from "../../engine/formulas";
-import { clipboard } from "../../engine/clipboard";
+import { clipboard, type PasteSpecial } from "../../engine/clipboard";
 import {
   clearRangeContents,
   fillRange,
@@ -18,9 +18,13 @@ import { findJumpTarget } from "../../engine/formulaUtils";
 import {
   deleteColumns,
   deleteRows,
+  hasHidden,
+  hide,
   insertColumns,
   insertRows,
+  unhide,
 } from "../../engine/structureOps";
+import { hiddenRuns } from "../../engine/structure";
 import {
   type Cell,
   DEFAULT_FONT_SIZE,
@@ -383,6 +387,83 @@ export function CanvasGrid({
       return getCellAtPosition(x, y);
     },
     [getCellAtPosition, getColAtX, getRowAtY],
+  );
+
+  // Arrows in the headers where rows/columns are hidden: [axis, from, to]
+  const getUnhideMarkers = useCallback((): {
+    axis: "row" | "col";
+    from: number;
+    to: number;
+    pos: number;
+  }[] => {
+    const markers: {
+      axis: "row" | "col";
+      from: number;
+      to: number;
+      pos: number;
+    }[] = [];
+    const sheet = store.getActiveSheet();
+    if (sheet.hiddenCols?.length) {
+      const last = Math.max(...sheet.hiddenCols);
+      for (const [from, to] of hiddenRuns(
+        (c) => store.isColHidden(c),
+        0,
+        last,
+      )) {
+        markers.push({ axis: "col", from, to, pos: screenX(from) });
+      }
+    }
+    if (sheet.hiddenRows?.length) {
+      const last = Math.max(...sheet.hiddenRows);
+      for (const [from, to] of hiddenRuns(
+        (r) => store.isRowHiddenByUser(r),
+        0,
+        last,
+      )) {
+        markers.push({ axis: "row", from, to, pos: screenY(from) });
+      }
+    }
+    return markers;
+  }, [screenX, screenY]);
+
+  const getUnhideMarker = useCallback(
+    (x: number, y: number) =>
+      getUnhideMarkers().find((m) =>
+        m.axis === "col"
+          ? y <= HEADER_HEIGHT && x > HEADER_WIDTH && Math.abs(x - m.pos) <= 8
+          : x <= HEADER_WIDTH && y > HEADER_HEIGHT && Math.abs(y - m.pos) <= 8,
+      ),
+    [getUnhideMarkers],
+  );
+
+  // Whether a right-click at (x, y) keeps the current selection: inside it,
+  // or on the header of a selected whole row/column
+  const keepsSelection = useCallback(
+    (x: number, y: number): boolean => {
+      const target = getContextTarget(x, y);
+      if (!target) return false;
+      const { minRow, maxRow, minCol, maxCol } = normalizeRange(
+        selection.getEffectiveRange(),
+      );
+      if (x <= HEADER_WIDTH) {
+        return (
+          minCol === 0 &&
+          maxCol >= 999 &&
+          target.row >= minRow &&
+          target.row <= maxRow
+        );
+      }
+      if (y <= HEADER_HEIGHT) {
+        return (
+          minRow === 0 &&
+          maxRow >= 9999 &&
+          target.col >= minCol &&
+          target.col <= maxCol
+        );
+      }
+      return selection.isCellSelected(target.row, target.col);
+    },
+    [getContextTarget],
   );
 
   // The freeze bar under the pointer. With nothing frozen the bars sit on
@@ -910,6 +991,37 @@ export function CanvasGrid({
     ctx.strokeStyle = themeColors.gridLine;
     ctx.strokeRect(0.5, 0.5, HEADER_WIDTH, HEADER_HEIGHT);
 
+    // Arrows where rows/columns are hidden (click to show them again)
+    for (const m of getUnhideMarkers()) {
+      const vertical = m.axis === "col";
+      const edge = vertical ? HEADER_WIDTH : HEADER_HEIGHT;
+      if (m.pos <= edge) continue;
+      ctx.fillStyle = themeColors.accentPrimary;
+      const arrow = (cx: number, cy: number, dir: -1 | 1) => {
+        ctx.beginPath();
+        if (vertical) {
+          ctx.moveTo(cx + dir * 4, cy);
+          ctx.lineTo(cx, cy - 4);
+          ctx.lineTo(cx, cy + 4);
+        } else {
+          ctx.moveTo(cx, cy + dir * 4);
+          ctx.lineTo(cx - 4, cy);
+          ctx.lineTo(cx + 4, cy);
+        }
+        ctx.closePath();
+        ctx.fill();
+      };
+      if (vertical) {
+        ctx.fillRect(m.pos - 0.5, 3, 1, HEADER_HEIGHT - 6);
+        arrow(m.pos - 2, HEADER_HEIGHT / 2, -1);
+        arrow(m.pos + 2, HEADER_HEIGHT / 2, 1);
+      } else {
+        ctx.fillRect(4, m.pos - 0.5, HEADER_WIDTH - 8, 1);
+        arrow(HEADER_WIDTH / 2, m.pos - 2, -1);
+        arrow(HEADER_WIDTH / 2, m.pos + 2, 1);
+      }
+    }
+
     // Freeze bars (Google Sheets style): thick grey lines under the frozen
     // rows / right of the frozen columns, or on the corner when none are
     ctx.fillStyle = themeColors.freezeBar;
@@ -1111,6 +1223,7 @@ export function CanvasGrid({
     fillPreview,
     freezeDrag,
     strokeRangeDashed,
+    getUnhideMarkers,
   ]);
 
   // Redraw on any change
@@ -1270,10 +1383,7 @@ export function CanvasGrid({
       const y = e.clientY - rect.top;
 
       // Right-click keeps the selection it lands in (for the context menu)
-      if (e.button === 2) {
-        const target = getContextTarget(x, y);
-        if (target && selection.isCellSelected(target.row, target.col)) return;
-      }
+      if (e.button === 2 && keepsSelection(x, y)) return;
 
       // Grab a freeze bar to freeze (or unfreeze) rows / columns
       const bar = isEditingFormula ? null : getFreezeBar(x, y);
@@ -1281,6 +1391,14 @@ export function CanvasGrid({
         e.preventDefault();
         freezeDragPos.current = bar === "row" ? y : x;
         setFreezeDrag({ axis: bar, pos: freezeDragPos.current });
+        return;
+      }
+
+      // The arrows where rows/columns are hidden show them again
+      const marker = isEditingFormula ? undefined : getUnhideMarker(x, y);
+      if (marker) {
+        e.preventDefault();
+        unhide(marker.axis, marker.from, marker.to);
         return;
       }
 
@@ -1398,7 +1516,8 @@ export function CanvasGrid({
       onCellClick,
       getFreezeBar,
       getFilterButton,
-      getContextTarget,
+      keepsSelection,
+      getUnhideMarker,
     ],
   );
 
@@ -1585,14 +1704,14 @@ export function CanvasGrid({
     });
   }, []);
 
-  const doPaste = useCallback(() => {
+  const doPaste = useCallback((special?: PasteSpecial) => {
     if (navigator.clipboard?.readText) {
       navigator.clipboard
         .readText()
-        .then((text) => clipboard.paste(text))
-        .catch(() => clipboard.paste(null));
+        .then((text) => clipboard.paste(text, special))
+        .catch(() => clipboard.paste(null, special));
     } else {
-      clipboard.paste(null);
+      clipboard.paste(null, special);
     }
   }, []);
 
@@ -1733,7 +1852,8 @@ export function CanvasGrid({
               doCopy("cut");
               e.preventDefault();
             } else if (key === "v") {
-              doPaste();
+              // Ctrl+Shift+V pastes values only, like Google Sheets
+              doPaste(e.shiftKey ? "values" : undefined);
               e.preventDefault();
             } else if (key === "d") {
               fillDown(selection.getEffectiveRange());
@@ -1772,7 +1892,7 @@ export function CanvasGrid({
 
       if (cell) {
         // Select the cell (or the row/column of a header) if not already selected
-        if (!selection.isCellSelected(cell.row, cell.col)) {
+        if (!keepsSelection(x, y)) {
           if (x <= HEADER_WIDTH) selection.selectRow(cell.row);
           else if (y <= HEADER_HEIGHT) selection.selectColumn(cell.col);
           else selection.setActiveCell(cell.row, cell.col);
@@ -1784,7 +1904,7 @@ export function CanvasGrid({
         });
       }
     },
-    [getContextTarget],
+    [getContextTarget, keepsSelection],
   );
 
   // Context menu actions work on every selected row/column, like Google
@@ -1890,7 +2010,48 @@ export function CanvasGrid({
           onClose={() => setContextMenu(null)}
           onCut={() => doCopy("cut")}
           onCopy={() => doCopy("copy")}
-          onPaste={doPaste}
+          onPaste={() => doPaste()}
+          onPasteSpecial={doPaste}
+          onHideRows={
+            !selectedSpan().wholeRows
+              ? undefined
+              : () => hide("row", selectedSpan().row, selectedSpan().rows)
+          }
+          onUnhideRows={
+            selectedSpan().wholeRows &&
+            hasHidden(
+              "row",
+              selectedSpan().row,
+              selectedSpan().row + selectedSpan().rows - 1,
+            )
+              ? () =>
+                  unhide(
+                    "row",
+                    selectedSpan().row,
+                    selectedSpan().row + selectedSpan().rows - 1,
+                  )
+              : undefined
+          }
+          onHideColumns={
+            !selectedSpan().wholeCols
+              ? undefined
+              : () => hide("col", selectedSpan().col, selectedSpan().cols)
+          }
+          onUnhideColumns={
+            selectedSpan().wholeCols &&
+            hasHidden(
+              "col",
+              selectedSpan().col,
+              selectedSpan().col + selectedSpan().cols - 1,
+            )
+              ? () =>
+                  unhide(
+                    "col",
+                    selectedSpan().col,
+                    selectedSpan().col + selectedSpan().cols - 1,
+                  )
+              : undefined
+          }
           rowCount={selectedSpan().wholeCols ? 0 : selectedSpan().rows}
           colCount={selectedSpan().wholeRows ? 0 : selectedSpan().cols}
           onInsertRowAbove={handleInsertRowAbove}

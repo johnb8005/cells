@@ -131,6 +131,44 @@ export function moveRowFormula(
   );
 }
 
+/**
+ * A formula pasted transposed. References into the copied block point at
+ * where those cells landed (rows become columns), so a row of totals still
+ * adds up its own figures; other relative references shift by how far the
+ * block moved.
+ */
+export function transposeFormula(
+  formula: string,
+  block: { row: number; col: number; rows: number; cols: number },
+  target: { row: number; col: number },
+): string {
+  if (!formula.startsWith("=")) return formula;
+  const deltaRow = target.row - block.row;
+  const deltaCol = target.col - block.col;
+  return mapCellReferences(formula, (ref) => {
+    const inside =
+      !ref.qualified &&
+      ref.row >= block.row &&
+      ref.row < block.row + block.rows &&
+      ref.col >= block.col &&
+      ref.col < block.col + block.cols;
+    if (inside) {
+      return writeRef(
+        ref.colAnchor,
+        target.col + (ref.row - block.row),
+        ref.rowAnchor,
+        target.row + (ref.col - block.col),
+      );
+    }
+    return writeRef(
+      ref.colAnchor,
+      ref.colAnchor === "$" ? ref.col : ref.col + deltaCol,
+      ref.rowAnchor,
+      ref.rowAnchor === "$" ? ref.row : ref.row + deltaRow,
+    );
+  });
+}
+
 export interface FillSourceCell {
   value: string | number | null;
   formula?: string;

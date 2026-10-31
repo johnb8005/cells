@@ -3,7 +3,15 @@ import { store } from "./store";
 import { formulaEngine } from "./formulas";
 import { Cell, CellFormat, Sheet } from "./types";
 
-type SheetView = Pick<Sheet, "frozenRows" | "frozenCols" | "filter" | "merges">;
+type SheetView = Pick<
+  Sheet,
+  | "frozenRows"
+  | "frozenCols"
+  | "filter"
+  | "merges"
+  | "hiddenRows"
+  | "hiddenCols"
+>;
 import { assetPath } from "../config";
 
 // Persist SQL instance across HMR using globalThis
@@ -222,6 +230,8 @@ class StorageEngine {
           frozenCols: sheet.frozenCols,
           filter: sheet.filter,
           merges: sheet.merges,
+          hiddenRows: sheet.hiddenRows,
+          hiddenCols: sheet.hiddenCols,
         };
         if (Object.values(view).some((v) => v !== undefined)) {
           this.db.run(

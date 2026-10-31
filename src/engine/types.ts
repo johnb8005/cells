@@ -48,6 +48,9 @@ export interface Sheet {
   filter?: SheetFilter;
   /** Merged cells: each range shows as one cell, its top-left one */
   merges?: CellRange[];
+  /** Rows and columns hidden with right-click > Hide (sorted) */
+  hiddenRows?: number[];
+  hiddenCols?: number[];
 }
 
 export type FilterConditionType =

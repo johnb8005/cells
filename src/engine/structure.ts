@@ -238,3 +238,25 @@ export function shiftFormula(
   }
   return result;
 }
+
+/**
+ * Runs of hidden indexes between `first` and `last`, as [start, end]
+ * pairs, for the unhide arrows in the headers.
+ */
+export function hiddenRuns(
+  isHidden: (index: number) => boolean,
+  first: number,
+  last: number,
+): [number, number][] {
+  const runs: [number, number][] = [];
+  let start: number | null = null;
+  for (let i = first; i <= last + 1; i++) {
+    if (i <= last && isHidden(i)) {
+      if (start === null) start = i;
+    } else if (start !== null) {
+      runs.push([start, i - 1]);
+      start = null;
+    }
+  }
+  return runs;
+}

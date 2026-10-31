@@ -109,6 +109,11 @@ export function writeWorksheet(
     }
   }
 
+  // Hidden rows and columns
+  for (const c of sheet.hiddenCols ?? [])
+    worksheet.getColumn(c + 1).hidden = true;
+  for (const r of sheet.hiddenRows ?? []) worksheet.getRow(r + 1).hidden = true;
+
   // Merged cells
   for (const m of sheet.merges ?? []) {
     worksheet.mergeCells(
@@ -238,12 +243,24 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
   }
   if (merges.length) store.setMerges(merges);
 
-  // Import column widths
-  worksheet.columns.forEach((col, index) => {
+  // Import column widths, and hidden columns
+  const hiddenCols: number[] = [];
+  worksheet.columns?.forEach((col, index) => {
     if (col.width && col.width > 0) {
       store.setColumnWidth(index, Math.round(col.width * 7));
     }
+    if (col.hidden) hiddenCols.push(index);
   });
+  if (hiddenCols.length) store.setHidden("col", hiddenCols);
+
+  // Hidden rows (outside the filter, whose criteria aren't read)
+  const hiddenRows: number[] = [];
+  worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    const r = rowNumber - 1;
+    const inFilter = from && to && r > from.row && r <= to.row;
+    if (row.hidden && !inFilter) hiddenRows.push(r);
+  });
+  if (hiddenRows.length) store.setHidden("row", hiddenRows);
 
   // Import cells with formatting
   worksheet.eachRow((row, rowNumber) => {
