@@ -9,6 +9,7 @@ import {
 import { DocsStatusBar } from "./DocsStatusBar";
 import { DocsWelcomeModal } from "./DocsWelcomeModal";
 import { LinkDialog } from "./LinkDialog";
+import { FindBar } from "./FindBar";
 import { CloudSidebar } from "../components/cloud/CloudSidebar";
 import { LoginModal } from "../components/auth/LoginModal";
 import { documentStore } from "./documentStore";
@@ -24,6 +25,9 @@ export function DocsApp() {
   const [editor, setEditor] = useState<EditorApi | null>(null);
   const [format, setFormat] = useState<FormatState>(DEFAULT_FORMAT_STATE);
   const [link, setLink] = useState<{ text: string; url: string } | null>(null);
+  const [find, setFind] = useState<{ replace: boolean; focus: number } | null>(
+    null,
+  );
   const editorRef = useRef<EditorApi>(null);
 
   useEffect(() => {
@@ -78,6 +82,31 @@ export function DocsApp() {
     if (api) setLink(api.linkAtSelection());
   }, []);
 
+  const requestFind = useCallback((replace: boolean) => {
+    setFind((f) => ({
+      replace: replace || !!f?.replace,
+      focus: (f?.focus ?? 0) + 1,
+    }));
+  }, []);
+
+  // Ctrl+F / Ctrl+H also work when the focus is outside the page
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "f" && !e.shiftKey) {
+        e.preventDefault();
+        requestFind(false);
+      } else if (key === "h") {
+        e.preventDefault();
+        requestFind(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [requestFind]);
+
   const closeLink = useCallback(() => {
     setLink(null);
     editorRef.current?.focus();
@@ -103,13 +132,28 @@ export function DocsApp() {
           cloudOpen={cloudSidebarOpen}
           onShowLogin={() => setShowLoginModal(true)}
           onRequestLink={requestLink}
+          onRequestFind={requestFind}
         />
-        <DocumentEditor
-          ref={editorRef}
-          onReady={handleEditorReady}
-          onStateChange={setFormat}
-          onRequestLink={requestLink}
-        />
+        <div className="docs-editor-area">
+          <DocumentEditor
+            ref={editorRef}
+            onReady={handleEditorReady}
+            onStateChange={setFormat}
+            onRequestLink={requestLink}
+            onRequestFind={requestFind}
+          />
+          {find && editor && (
+            <FindBar
+              editor={editor}
+              replace={find.replace}
+              focusRequest={find.focus}
+              onToggleReplace={() =>
+                setFind((f) => f && { ...f, replace: !f.replace })
+              }
+              onClose={() => setFind(null)}
+            />
+          )}
+        </div>
         <DocsStatusBar selectedWords={format.selectedWords} />
       </div>
       {link && (

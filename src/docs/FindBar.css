@@ -1,0 +1,26 @@
+/* Letters' find panel reuses the Cells panel (FindReplace.css) */
+.find-panel.letters-find {
+  top: 12px;
+  right: 24px;
+}
+
+.find-panel .letters-find-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+/* Matches in the document (CSS Custom Highlight API) */
+::highlight(find-match) {
+  background-color: #fce8b2;
+}
+
+::highlight(find-current) {
+  background-color: #f9ab00;
+}
+
+@media print {
+  .find-panel {
+    display: none;
+  }
+}
