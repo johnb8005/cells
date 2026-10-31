@@ -19,6 +19,7 @@ export function renameSheet(sheetId: string, name: string): string | null {
   const error = formulaEngine.renameSheet(sheetId, trimmed);
   if (error) return error;
   store.renameSheet(sheetId, trimmed);
+  history.forgetSheetSnapshots();
   return null;
 }
 

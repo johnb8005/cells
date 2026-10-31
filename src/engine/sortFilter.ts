@@ -314,12 +314,4 @@ export function distinctColumnValues(
   );
 }
 
-/** Move a row index after inserting (count > 0) or deleting (count < 0) rows at `at`. */
-export function shiftIndex(
-  index: number,
-  at: number,
-  count: number,
-): number | null {
-  if (count < 0 && index >= at && index < at - count) return null;
-  return index >= at ? index + count : index;
-}
+export { shiftIndex } from "./structure";

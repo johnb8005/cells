@@ -26,6 +26,12 @@ export interface ContextMenuProps {
   position: ContextMenuPosition;
   row: number;
   col: number;
+  /**
+   * Rows / columns the insert and delete items act on (the selection);
+   * 0 hides those items (whole columns selected have no row items)
+   */
+  rowCount?: number;
+  colCount?: number;
   onClose: () => void;
   onInsertRowAbove: () => void;
   onInsertRowBelow: () => void;
@@ -49,6 +55,8 @@ export function ContextMenu({
   position,
   row,
   col,
+  rowCount = 1,
+  colCount = 1,
   onClose,
   onInsertRowAbove,
   onInsertRowBelow,
@@ -107,6 +115,9 @@ export function ContextMenu({
     }
   }, [position]);
 
+  const rows = rowCount > 1 ? `${rowCount} rows` : "row";
+  const cols = colCount > 1 ? `${colCount} columns` : "column";
+
   const handleAction = (action: () => void) => {
     action();
     onClose();
@@ -152,53 +163,61 @@ export function ContextMenu({
 
       {(onCut || onCopy || onPaste) && <div className="context-menu-divider" />}
 
-      {/* Row actions */}
-      <button
-        className="context-menu-item"
-        onClick={() => handleAction(onInsertRowAbove)}
-      >
-        <ArrowUp size={16} />
-        <span>Insert row above</span>
-      </button>
-      <button
-        className="context-menu-item"
-        onClick={() => handleAction(onInsertRowBelow)}
-      >
-        <ArrowDown size={16} />
-        <span>Insert row below</span>
-      </button>
-      <button
-        className="context-menu-item danger"
-        onClick={() => handleAction(onDeleteRow)}
-      >
-        <Minus size={16} />
-        <span>Delete row</span>
-      </button>
+      {rowCount > 0 && (
+        <>
+          {/* Row actions */}
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onInsertRowAbove)}
+          >
+            <ArrowUp size={16} />
+            <span>Insert {rows} above</span>
+          </button>
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onInsertRowBelow)}
+          >
+            <ArrowDown size={16} />
+            <span>Insert {rows} below</span>
+          </button>
+          <button
+            className="context-menu-item danger"
+            onClick={() => handleAction(onDeleteRow)}
+          >
+            <Minus size={16} />
+            <span>Delete {rows}</span>
+          </button>
+        </>
+      )}
 
-      <div className="context-menu-divider" />
+      {rowCount > 0 && colCount > 0 && <div className="context-menu-divider" />}
 
-      {/* Column actions */}
-      <button
-        className="context-menu-item"
-        onClick={() => handleAction(onInsertColumnLeft)}
-      >
-        <ArrowLeft size={16} />
-        <span>Insert column left</span>
-      </button>
-      <button
-        className="context-menu-item"
-        onClick={() => handleAction(onInsertColumnRight)}
-      >
-        <ArrowRight size={16} />
-        <span>Insert column right</span>
-      </button>
-      <button
-        className="context-menu-item danger"
-        onClick={() => handleAction(onDeleteColumn)}
-      >
-        <Minus size={16} />
-        <span>Delete column</span>
-      </button>
+      {colCount > 0 && (
+        <>
+          {/* Column actions */}
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onInsertColumnLeft)}
+          >
+            <ArrowLeft size={16} />
+            <span>Insert {cols} left</span>
+          </button>
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onInsertColumnRight)}
+          >
+            <ArrowRight size={16} />
+            <span>Insert {cols} right</span>
+          </button>
+          <button
+            className="context-menu-item danger"
+            onClick={() => handleAction(onDeleteColumn)}
+          >
+            <Minus size={16} />
+            <span>Delete {cols}</span>
+          </button>
+        </>
+      )}
 
       {onSortAscending && onSortDescending && (
         <>

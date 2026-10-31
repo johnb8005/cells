@@ -16,6 +16,12 @@ import {
 } from "../../engine/cellOps";
 import { findJumpTarget } from "../../engine/formulaUtils";
 import {
+  deleteColumns,
+  deleteRows,
+  insertColumns,
+  insertRows,
+} from "../../engine/structureOps";
+import {
   type Cell,
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
@@ -306,9 +312,15 @@ export function CanvasGrid({
       if (width === 0 || height === 0) return;
 
       const range = selection.getSelectionRange();
-      const focus = range ? range.end : selection.getActiveCell();
-      setScrollX((prev) => scrollToReveal(colAxis(prev), focus.col, width));
-      setScrollY((prev) => scrollToReveal(rowAxis(prev), focus.row, height));
+      const active = selection.getActiveCell();
+      const focus = range ? range.end : active;
+      // Whole rows/columns: don't jump to their far end
+      const wholeRows = !!range && range.start.col === 0 && focus.col >= 999;
+      const wholeCols = !!range && range.start.row === 0 && focus.row >= 9999;
+      const col = wholeRows ? active.col : focus.col;
+      const row = wholeCols ? active.row : focus.row;
+      setScrollX((prev) => scrollToReveal(colAxis(prev), col, width));
+      setScrollY((prev) => scrollToReveal(rowAxis(prev), row, height));
     });
     return unsub;
   }, []);
@@ -348,6 +360,22 @@ export function CanvasGrid({
       return { row: getRowAtY(y), col: getColAtX(x) };
     },
     [getColAtX, getRowAtY],
+  );
+
+  // The cell a right-click is about; on a row or column header, a cell in
+  // that row or column
+  const getContextTarget = useCallback(
+    (x: number, y: number): { row: number; col: number } | null => {
+      if (x <= HEADER_WIDTH && y <= HEADER_HEIGHT) return null;
+      if (x <= HEADER_WIDTH) {
+        return { row: getRowAtY(y), col: selection.getActiveCell().col };
+      }
+      if (y <= HEADER_HEIGHT) {
+        return { row: selection.getActiveCell().row, col: getColAtX(x) };
+      }
+      return getCellAtPosition(x, y);
+    },
+    [getCellAtPosition, getColAtX, getRowAtY],
   );
 
   // The freeze bar under the pointer. With nothing frozen the bars sit on
@@ -1156,6 +1184,12 @@ export function CanvasGrid({
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
 
+      // Right-click keeps the selection it lands in (for the context menu)
+      if (e.button === 2) {
+        const target = getContextTarget(x, y);
+        if (target && selection.isCellSelected(target.row, target.col)) return;
+      }
+
       // Grab a freeze bar to freeze (or unfreeze) rows / columns
       const bar = isEditingFormula ? null : getFreezeBar(x, y);
       if (bar) {
@@ -1205,14 +1239,29 @@ export function CanvasGrid({
         }
         if (y <= HEADER_HEIGHT && x > HEADER_WIDTH) {
           const col = getColAtX(x);
-          selection.selectColumn(col);
-          headerDragRef.current = { type: "col", anchor: col };
+          // Shift+click extends from the active column
+          const anchor = e.shiftKey ? selection.getActiveCell().col : col;
+          selection.selectColumn(anchor);
+          if (col !== anchor) {
+            selection.setSelection({
+              start: { row: 0, col: Math.min(anchor, col) },
+              end: { row: 9999, col: Math.max(anchor, col) },
+            });
+          }
+          headerDragRef.current = { type: "col", anchor };
           return;
         }
         if (x <= HEADER_WIDTH && y > HEADER_HEIGHT) {
           const row = getRowAtY(y);
-          selection.selectRow(row);
-          headerDragRef.current = { type: "row", anchor: row };
+          const anchor = e.shiftKey ? selection.getActiveCell().row : row;
+          selection.selectRow(anchor);
+          if (row !== anchor) {
+            selection.setSelection({
+              start: { row: Math.min(anchor, row), col: 0 },
+              end: { row: Math.max(anchor, row), col: 999 },
+            });
+          }
+          headerDragRef.current = { type: "row", anchor };
           return;
         }
 
@@ -1264,6 +1313,7 @@ export function CanvasGrid({
       onCellClick,
       getFreezeBar,
       getFilterButton,
+      getContextTarget,
     ],
   );
 
@@ -1631,12 +1681,14 @@ export function CanvasGrid({
 
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const cell = getCellAtPosition(x, y);
+      const cell = getContextTarget(x, y);
 
       if (cell) {
-        // Select the cell if not already selected
+        // Select the cell (or the row/column of a header) if not already selected
         if (!selection.isCellSelected(cell.row, cell.col)) {
-          selection.setActiveCell(cell.row, cell.col);
+          if (x <= HEADER_WIDTH) selection.selectRow(cell.row);
+          else if (y <= HEADER_HEIGHT) selection.selectColumn(cell.col);
+          else selection.setActiveCell(cell.row, cell.col);
         }
         setContextMenu({
           position: { x: e.clientX, y: e.clientY },
@@ -1645,45 +1697,54 @@ export function CanvasGrid({
         });
       }
     },
-    [getCellAtPosition],
+    [getContextTarget],
   );
 
-  // Context menu actions
+  // Context menu actions work on every selected row/column, like Google
+  // Sheets ("Insert 3 rows above")
+  const selectedSpan = useCallback(() => {
+    const { minRow, maxRow, minCol, maxCol } = normalizeRange(
+      selection.getEffectiveRange(),
+    );
+    return {
+      row: minRow,
+      rows: maxRow - minRow + 1,
+      col: minCol,
+      cols: maxCol - minCol + 1,
+      wholeRows: minCol === 0 && maxCol >= 999,
+      wholeCols: minRow === 0 && maxRow >= 9999,
+    };
+  }, []);
+
   const handleInsertRowAbove = useCallback(() => {
-    if (contextMenu) {
-      store.insertRow(contextMenu.row);
-    }
-  }, [contextMenu]);
+    const { row, rows } = selectedSpan();
+    insertRows(row, rows);
+  }, [selectedSpan]);
 
   const handleInsertRowBelow = useCallback(() => {
-    if (contextMenu) {
-      store.insertRow(contextMenu.row + 1);
-    }
-  }, [contextMenu]);
+    const { row, rows } = selectedSpan();
+    insertRows(row + rows, rows);
+  }, [selectedSpan]);
 
   const handleDeleteRow = useCallback(() => {
-    if (contextMenu) {
-      store.deleteRow(contextMenu.row);
-    }
-  }, [contextMenu]);
+    const { row, rows } = selectedSpan();
+    deleteRows(row, rows);
+  }, [selectedSpan]);
 
   const handleInsertColumnLeft = useCallback(() => {
-    if (contextMenu) {
-      store.insertColumn(contextMenu.col);
-    }
-  }, [contextMenu]);
+    const { col, cols } = selectedSpan();
+    insertColumns(col, cols);
+  }, [selectedSpan]);
 
   const handleInsertColumnRight = useCallback(() => {
-    if (contextMenu) {
-      store.insertColumn(contextMenu.col + 1);
-    }
-  }, [contextMenu]);
+    const { col, cols } = selectedSpan();
+    insertColumns(col + cols, cols);
+  }, [selectedSpan]);
 
   const handleDeleteColumn = useCallback(() => {
-    if (contextMenu) {
-      store.deleteColumn(contextMenu.col);
-    }
-  }, [contextMenu]);
+    const { col, cols } = selectedSpan();
+    deleteColumns(col, cols);
+  }, [selectedSpan]);
 
   // Sort a selected range by its active column, or the whole sheet by the
   // clicked column (Google Sheets' "Sort range" / "Sort sheet")
@@ -1743,6 +1804,8 @@ export function CanvasGrid({
           onCut={() => doCopy("cut")}
           onCopy={() => doCopy("copy")}
           onPaste={doPaste}
+          rowCount={selectedSpan().wholeCols ? 0 : selectedSpan().rows}
+          colCount={selectedSpan().wholeRows ? 0 : selectedSpan().cols}
           onInsertRowAbove={handleInsertRowAbove}
           onInsertRowBelow={handleInsertRowBelow}
           onDeleteRow={handleDeleteRow}

@@ -1,13 +1,52 @@
-import { Cell, CellRange, cellKey, parseCellKey } from "./types";
+import { Cell, CellRange, Sheet, cellKey, parseCellKey } from "./types";
 import { store } from "./store";
 import { formulaEngine } from "./formulas";
 
-interface HistoryEntry {
-  type: "cell" | "range" | "format";
+/** Everything about a tab except its name: cells, sizes, view settings. */
+export type SheetState = Omit<Sheet, "name">;
+
+interface CellsEntry {
+  type: "range";
   /** The tab the change was made on */
   sheetId: string;
   before: Map<string, Cell | undefined>;
   after: Map<string, Cell | undefined>;
+}
+
+/**
+ * Whole-sheet snapshots, for edits that move or restyle many cells at once
+ * (inserting rows, freezing, filtering) or touch several tabs.
+ */
+interface SheetsEntry {
+  type: "sheets";
+  sheetId: string;
+  before: SheetState[];
+  after: SheetState[];
+  /** Cell contents changed, so the formula engine must be rebuilt */
+  rebuild: boolean;
+}
+
+type HistoryEntry = CellsEntry | SheetsEntry;
+
+function snapshot(sheet: Sheet): SheetState {
+  const { name: _name, ...state } = sheet;
+  return structuredClone(state);
+}
+
+function serialize(states: SheetState[]): string {
+  return JSON.stringify(states, (_key, value) =>
+    value instanceof Map ? [...value] : value,
+  );
+}
+
+/** Put a snapshot back on the tab with the same id (if it still exists). */
+function restore(state: SheetState): void {
+  const sheet = store.getWorkbook().sheets.find((s) => s.id === state.id);
+  if (!sheet) return;
+  for (const key of Object.keys(sheet) as (keyof Sheet)[]) {
+    if (key !== "id" && key !== "name") delete sheet[key];
+  }
+  Object.assign(sheet, structuredClone(state));
 }
 
 class HistoryManager {
@@ -70,6 +109,31 @@ class HistoryManager {
     this.capturing = null;
   }
 
+  /**
+   * Run `mutate` and record the listed tabs before and after it as one
+   * undo step. `rebuild` says whether cell contents change (undo then
+   * reloads the formula engine); view-only changes like freezing don't.
+   */
+  recordSheets(
+    sheetIds: string[],
+    mutate: () => void,
+    { rebuild = true }: { rebuild?: boolean } = {},
+  ): void {
+    const sheets = () =>
+      store.getWorkbook().sheets.filter((s) => sheetIds.includes(s.id));
+    const before = sheets().map(snapshot);
+    mutate();
+    const after = sheets().map(snapshot);
+    if (serialize(before) === serialize(after)) return;
+    this.push({
+      type: "sheets",
+      sheetId: store.getActiveSheet().id,
+      before,
+      after,
+      rebuild,
+    });
+  }
+
   push(entry: HistoryEntry): void {
     this.undoStack.push(entry);
     if (this.undoStack.length > this.maxSize) {
@@ -82,7 +146,7 @@ class HistoryManager {
     const entry = this.undoStack.pop();
     if (!entry) return false;
 
-    this.applySnapshot(entry.sheetId, entry.before);
+    this.apply(entry, "before");
     this.redoStack.push(entry);
     return true;
   }
@@ -91,9 +155,22 @@ class HistoryManager {
     const entry = this.redoStack.pop();
     if (!entry) return false;
 
-    this.applySnapshot(entry.sheetId, entry.after);
+    this.apply(entry, "after");
     this.undoStack.push(entry);
     return true;
+  }
+
+  private apply(entry: HistoryEntry, side: "before" | "after"): void {
+    if (entry.type === "range") {
+      this.applySnapshot(entry.sheetId, entry[side]);
+      return;
+    }
+    if (store.getActiveSheet().id !== entry.sheetId) {
+      store.setActiveSheet(entry.sheetId);
+    }
+    entry[side].forEach(restore);
+    if (entry.rebuild) formulaEngine.loadWorkbook();
+    store.refresh();
   }
 
   private applySnapshot(
@@ -132,8 +209,20 @@ class HistoryManager {
 
   /** Drop the entries of a deleted sheet. */
   forgetSheet(sheetId: string): void {
-    this.undoStack = this.undoStack.filter((e) => e.sheetId !== sheetId);
-    this.redoStack = this.redoStack.filter((e) => e.sheetId !== sheetId);
+    const keep = (e: HistoryEntry) =>
+      e.sheetId !== sheetId &&
+      (e.type === "range" || !e.before.some((s) => s.id === sheetId));
+    this.undoStack = this.undoStack.filter(keep);
+    this.redoStack = this.redoStack.filter(keep);
+  }
+
+  /**
+   * Drop whole-sheet snapshots after a tab is renamed: their formulas
+   * still use the old name.
+   */
+  forgetSheetSnapshots(): void {
+    this.undoStack = this.undoStack.filter((e) => e.type === "range");
+    this.redoStack = this.redoStack.filter((e) => e.type === "range");
   }
 
   clear(): void {
