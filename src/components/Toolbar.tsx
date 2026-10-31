@@ -28,6 +28,7 @@ import { authStore, User as AuthUser } from "../auth/authStore";
 import { BASE_PATH } from "../router/Router";
 import {
   DataMenu,
+  EditMenu,
   FILTER_SHORTCUT,
   ViewMenu,
   toggleFilter,
@@ -693,6 +694,7 @@ export function Toolbar({
           )}
         </div>
 
+        <EditMenu />
         <ViewMenu />
         <DataMenu />
 

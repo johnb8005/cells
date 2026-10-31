@@ -7,8 +7,15 @@ import {
   FunnelX,
   ListFilter,
   Plus,
+  Redo2,
+  Replace,
+  Search,
+  Undo2,
   X,
 } from "lucide-react";
+import { history } from "../engine/history";
+import { findPanel } from "../engine/findOps";
+import { FIND_SHORTCUT, REPLACE_SHORTCUT } from "./FindReplace";
 import { store } from "../engine/store";
 import { selection } from "../engine/selection";
 import {
@@ -127,6 +134,51 @@ function MenuItem({
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Edit menu: undo, redo, and find and replace. */
+export function EditMenu() {
+  return (
+    <MenuButton label="Edit">
+      {(close) => {
+        const run = (action: () => void) => () => {
+          close();
+          action();
+        };
+        return (
+          <>
+            <MenuItem
+              icon={<Undo2 size={16} />}
+              label="Undo"
+              shortcut={isMac ? "⌘Z" : "Ctrl+Z"}
+              disabled={!history.canUndo()}
+              onClick={run(() => history.undo())}
+            />
+            <MenuItem
+              icon={<Redo2 size={16} />}
+              label="Redo"
+              shortcut={isMac ? "⌘⇧Z" : "Ctrl+Y"}
+              disabled={!history.canRedo()}
+              onClick={run(() => history.redo())}
+            />
+            <div className="sheet-menu-divider" />
+            <MenuItem
+              icon={<Search size={16} />}
+              label="Find"
+              shortcut={FIND_SHORTCUT}
+              onClick={run(() => findPanel.show(false))}
+            />
+            <MenuItem
+              icon={<Replace size={16} />}
+              label="Find and replace"
+              shortcut={REPLACE_SHORTCUT}
+              onClick={run(() => findPanel.show(true))}
+            />
+          </>
+        );
+      }}
+    </MenuButton>
+  );
+}
 
 /** View menu: freeze rows and columns, like Google Sheets' View > Freeze. */
 export function ViewMenu() {

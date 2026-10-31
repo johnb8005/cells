@@ -61,6 +61,7 @@ import { FilterMenu } from "../FilterMenu";
 import { themeStore } from "../../theme/themeStore";
 import { localeStore } from "../../engine/localeStore";
 import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
+import { findPanel } from "../../engine/findOps";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -116,6 +117,7 @@ function getThemeColors() {
     accentError: getCSSVar("--accent-error") || "#ea4335",
     selectionBg:
       getCSSVar("--grid-cell-selected") || "rgba(26, 115, 232, 0.15)",
+    findMatch: getCSSVar("--grid-find-match") || "rgba(52, 168, 83, 0.28)",
   };
 }
 
@@ -243,7 +245,9 @@ export function CanvasGrid({
       onSelectionChange();
     });
     const unsubClipboard = clipboard.subscribe(() => setVersion((v) => v + 1));
+    const unsubFind = findPanel.subscribe(() => setVersion((v) => v + 1));
     return () => {
+      unsubFind();
       unsubStore();
       unsubSelection();
       unsubClipboard();
@@ -668,6 +672,11 @@ export function CanvasGrid({
 
       if (cell?.format?.backgroundColor) {
         ctx.fillStyle = cell.format.backgroundColor;
+        ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
+      }
+      // Find and replace matches
+      if (findPanel.isHighlighted(activeSheetId, row, col)) {
+        ctx.fillStyle = themeColors.findMatch;
         ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
       }
       // Draw selection fill (light blue) for selected cells
@@ -1514,10 +1523,12 @@ export function CanvasGrid({
   // Global keyboard handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Skip if we're in an input/textarea
+      // Skip if we're in an input/textarea or a panel (find and replace)
       if (
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof Element && e.target.closest("[role=dialog]"))
       ) {
         return;
       }
