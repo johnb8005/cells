@@ -7,7 +7,16 @@
 // and later Cells, Letter and Boards, all share it.
 import {
   configure,
+  createTree,
   createVault,
+  deriveRecoveryKey,
+  generateRecoveryPhrase,
+  generateUserKey,
+  getRecoveryId,
+  openVault,
+  putRecoveryBlob,
+  vaultProof,
+  wrapKey,
   ensureCryptoReady,
   fromBase64,
   importKey,
@@ -19,6 +28,15 @@ import {
 } from "@nexys/zk-store";
 import { assetPath } from "../config";
 import { decodeBase64 } from "./zkTree";
+import {
+  browserWebAuthn,
+  describePasskeyError,
+  registerPasskey,
+  signInWithPasskey,
+  storeWrappedKey,
+  type PasskeySignIn,
+  type WebAuthnApi,
+} from "./zkPasskey";
 
 export const ZK_DEFAULT_SERVER = "https://zk.nexys.io";
 const SERVER_KEY = "zk-server";
@@ -48,6 +66,7 @@ export interface ZkEnvironment {
   fetch?: (request: Request) => Promise<Response>;
   local?: Storage | null;
   session?: Storage | null;
+  webauthn?: WebAuthnApi;
 }
 
 type Listener = () => void;
@@ -70,6 +89,8 @@ export class ZkSession {
   private listeners = new Set<Listener>();
   private ready: Promise<void> | null = null;
   private restoring: Promise<boolean> | null = null;
+  /** A passkey sign-in that still needs the phrase once (no PRF or no stored key). */
+  private pendingPasskey: PasskeySignIn | null = null;
   private env: ZkEnvironment;
 
   constructor(env: ZkEnvironment = {}) {
@@ -167,8 +188,101 @@ export class ZkSession {
 
   async unlock(phrase: string, remember = false): Promise<void> {
     await this.run(async () => {
-      this.opened(await unlockWithRecoveryPhrase(phrase), remember);
+      const vault = await unlockWithRecoveryPhrase(phrase);
+      // Finishing a passkey sign-in: tie the passkey to this vault and, when
+      // it supports PRF, let it unlock by itself from now on
+      const pending = this.pendingPasskey;
+      this.pendingPasskey = null;
+      if (pending) await this.bindPasskey(pending, vault.exportKey());
+      this.opened(vault, remember);
     });
+  }
+
+  // ---- Passkeys ----
+
+  /** Whether the last passkey sign-in is waiting for the recovery phrase. */
+  needsPhraseForPasskey(): boolean {
+    return !!this.pendingPasskey;
+  }
+
+  /**
+   * Make a new vault tied to a new passkey on this device. Returns the
+   * recovery phrase (still the way in on other devices) and whether the
+   * passkey can unlock the vault by itself (PRF support).
+   */
+  async createWithPasskey(
+    remember = false,
+  ): Promise<{ recoveryPhrase: string; passkeyUnlocks: boolean }> {
+    return this.run(async () => {
+      const webauthn = this.env.webauthn ?? browserWebAuthn;
+      const passkey = await registerPasskey(webauthn);
+      const userKeyRaw = generateUserKey();
+      await openVault(vaultProof(userKeyRaw), passkey.token);
+      const recoveryPhrase = generateRecoveryPhrase();
+      const recoveryId = await getRecoveryId(recoveryPhrase);
+      await putRecoveryBlob(
+        recoveryId,
+        await wrapKey(userKeyRaw, await deriveRecoveryKey(recoveryPhrase)),
+      );
+      await createTree(await importKey(userKeyRaw), {
+        files: {},
+        recoveryId,
+      });
+      let passkeyUnlocks = false;
+      if (passkey.prf) {
+        // A second touch: PRF output is only given when signing in
+        const signIn = await signInWithPasskey(webauthn, passkey.credentialId);
+        passkeyUnlocks = await storeWrappedKey(signIn, userKeyRaw);
+      }
+      this.opened(await unlockWithKey(userKeyRaw), remember);
+      return { recoveryPhrase, passkeyUnlocks };
+    });
+  }
+
+  /**
+   * Sign in with a passkey. Returns false when the vault opened; true when
+   * this passkey can't unlock by itself yet and the phrase is needed once
+   * (then call `unlock(phrase)`).
+   */
+  async unlockWithPasskey(remember = false): Promise<boolean> {
+    return this.run(async () => {
+      const signIn = await signInWithPasskey(
+        this.env.webauthn ?? browserWebAuthn,
+      );
+      if (!signIn.userKeyRaw) {
+        this.pendingPasskey = signIn;
+        return true;
+      }
+      const vault = await unlockWithKey(signIn.userKeyRaw);
+      await openVault(vaultProof(signIn.userKeyRaw), signIn.token);
+      this.opened(vault, remember);
+      return false;
+    });
+  }
+
+  /** Add a passkey on this device to the unlocked vault. Returns whether it unlocks by itself. */
+  async addPasskey(): Promise<boolean> {
+    const vault = this.vault;
+    if (!vault) throw new Error("Unlock the vault first.");
+    const remembered = this.state.remembered;
+    return this.run(async () => {
+      const webauthn = this.env.webauthn ?? browserWebAuthn;
+      const userKeyRaw = vault.exportKey();
+      const passkey = await registerPasskey(webauthn);
+      await openVault(vaultProof(userKeyRaw), passkey.token);
+      let unlocks = false;
+      if (passkey.prf) {
+        const signIn = await signInWithPasskey(webauthn, passkey.credentialId);
+        unlocks = await storeWrappedKey(signIn, userKeyRaw);
+      }
+      this.set({ remembered });
+      return unlocks;
+    });
+  }
+
+  private async bindPasskey(signIn: PasskeySignIn, userKeyRaw: Uint8Array) {
+    await openVault(vaultProof(userKeyRaw), signIn.token);
+    await storeWrappedKey(signIn, userKeyRaw).catch(() => false);
   }
 
   /** Unlock with the key kept on this device, if any. Returns whether it worked. */
@@ -254,9 +368,18 @@ export class ZkSession {
     this.set({ status: "busy", error: null });
     try {
       await this.init();
-      return await fn();
+      const result = await fn();
+      // Calls that don't open a vault (passkey awaiting the phrase, adding a passkey)
+      if (this.state.status === "busy")
+        this.set({
+          status: this.vault || this.offlineKey ? "unlocked" : "locked",
+        });
+      return result;
     } catch (e) {
-      const message = describeError(e, this.state.server);
+      const message =
+        e instanceof DOMException
+          ? describePasskeyError(e)
+          : describeError(e, this.state.server);
       this.set({
         status: this.vault || this.offlineKey ? "unlocked" : "locked",
         error: message,

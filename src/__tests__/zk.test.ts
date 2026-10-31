@@ -5,6 +5,8 @@ import { DrawersStore, type DrawersPersistence } from "../drawers/drawersStore";
 import { zkPersistence } from "../drawers/drawersZk";
 import { memoryCacheStore, type ZkCacheStore } from "../zk/zkCache";
 import { fakeZkServer, type FakeZkServer } from "./helpers/fakeZkServer";
+import { fakeAuthenticator } from "./helpers/fakeAuthenticator";
+import type { WebAuthnApi } from "../zk/zkPasskey";
 import type { Tree } from "@nexys/zk-store";
 
 const wasm = await Bun.file(
@@ -28,12 +30,17 @@ function memoryStorage(): Storage {
 let server: FakeZkServer;
 
 /** A browser profile: its own storage, talking to the shared fake server. */
-function device(local = memoryStorage(), session = memoryStorage()) {
+function device(
+  local = memoryStorage(),
+  session = memoryStorage(),
+  webauthn?: WebAuthnApi,
+) {
   return new ZkSession({
     wasm: () => wasm,
     fetch: server.fetch,
     local,
     session,
+    webauthn,
   });
 }
 
@@ -340,6 +347,66 @@ describe("Offline", () => {
     server.offline = false;
     await store.reload();
     expect(store.isOffline()).toBe(false);
+  });
+});
+
+describe("Passkeys", () => {
+  test("sign up with a passkey, then sign in with it alone", async () => {
+    const authenticator = fakeAuthenticator();
+    const a = device(memoryStorage(), memoryStorage(), authenticator);
+    const { recoveryPhrase, passkeyUnlocks } = await a.createWithPasskey();
+    expect(recoveryPhrase.split(/[\s-]+/)).toHaveLength(12);
+    expect(passkeyUnlocks).toBe(true);
+    expect(a.getState().status).toBe("unlocked");
+    const vaultId = a.getState().vaultId;
+
+    // The server holds only a wrapped key for the passkey, bound to the vault
+    const [cred] = [...server.credentials.values()];
+    expect(cred.wrapped).toBeTruthy();
+    expect(cred.vault).toBe(vaultId);
+
+    // Later, a fresh tab on the same device: one touch, no phrase
+    const b = device(memoryStorage(), memoryStorage(), authenticator);
+    expect(await b.unlockWithPasskey()).toBe(false);
+    expect(b.getState()).toMatchObject({ status: "unlocked", vaultId });
+    // And the recovery phrase still works on other devices
+    const c = device();
+    await c.unlock(recoveryPhrase);
+    expect(c.getState().vaultId).toBe(vaultId);
+  });
+
+  test("a passkey without PRF asks for the phrase once, then the vault opens", async () => {
+    const authenticator = fakeAuthenticator(false);
+    const a = device(memoryStorage(), memoryStorage(), authenticator);
+    const { recoveryPhrase, passkeyUnlocks } = await a.createWithPasskey();
+    expect(passkeyUnlocks).toBe(false);
+
+    const b = device(memoryStorage(), memoryStorage(), authenticator);
+    expect(await b.unlockWithPasskey()).toBe(true);
+    expect(b.needsPhraseForPasskey()).toBe(true);
+    expect(b.getState().status).toBe("locked");
+    await b.unlock(recoveryPhrase);
+    expect(b.getState().vaultId).toBe(a.getState().vaultId);
+    expect(b.needsPhraseForPasskey()).toBe(false);
+  });
+
+  test("adding a passkey to a phrase vault lets it unlock by itself", async () => {
+    const authenticator = fakeAuthenticator();
+    const a = device(memoryStorage(), memoryStorage(), authenticator);
+    await a.create();
+    expect(await a.addPasskey()).toBe(true);
+    expect(a.getState().status).toBe("unlocked");
+
+    const b = device(memoryStorage(), memoryStorage(), authenticator);
+    expect(await b.unlockWithPasskey()).toBe(false);
+    expect(b.getState().vaultId).toBe(a.getState().vaultId);
+  });
+
+  test("a cancelled passkey prompt gives a readable error and stays locked", async () => {
+    const empty = fakeAuthenticator();
+    const a = device(memoryStorage(), memoryStorage(), empty);
+    await expect(a.unlockWithPasskey()).rejects.toThrow(/cancelled/);
+    expect(a.getState().status).toBe("locked");
   });
 });
 
