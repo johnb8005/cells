@@ -5,7 +5,12 @@ import {
   manifestFile,
   pwaAppForRoute,
 } from "../pwa/apps";
-import { isCacheableCdnUrl, shouldPrecache } from "../pwa/precache";
+import {
+  isCacheableCdnUrl,
+  reachableFiles,
+  referencedFiles,
+  shouldPrecache,
+} from "../pwa/precache";
 import { WASM_CDN } from "../config";
 
 const ICON_DIR = new URL("../pwa/icons/", import.meta.url).pathname;
@@ -107,5 +112,39 @@ describe("service worker caching rules", () => {
     expect(shouldPrecache("pwa/cells-192.png")).toBe(true);
     expect(shouldPrecache("chunk-abc.js.map")).toBe(false);
     expect(shouldPrecache("sw.js")).toBe(false);
+  });
+
+  test("finds the chunks a built file references", () => {
+    expect(
+      referencedFiles(
+        'import{a}from"./chunk-a1.js";const b=()=>import("./chunk-b2.js")',
+      ),
+    ).toEqual(["chunk-a1.js", "chunk-b2.js"]);
+    expect(
+      referencedFiles('<link href="./chunk-c.css"><script src="./chunk-e.js">'),
+    ).toEqual(["chunk-c.css", "chunk-e.js"]);
+  });
+
+  test("walks from index.html to every loadable chunk", () => {
+    const files: Record<string, string> = {
+      "index.html": '<link href="./main.css"><script src="./entry.js">',
+      "main.css": "body{}",
+      "entry.js": 'import("./cells.js");import("./letter.js")',
+      "cells.js": 'import{x}from"./shared.js"',
+      "letter.js": 'import{x}from"./shared.js";import("./docx.js")',
+      "shared.js": "",
+      "docx.js": "",
+      "lazy-orphan.css": "body{}",
+    };
+    const reachable = reachableFiles("index.html", (f) => files[f]);
+    expect([...reachable].sort()).toEqual([
+      "cells.js",
+      "docx.js",
+      "entry.js",
+      "index.html",
+      "letter.js",
+      "main.css",
+      "shared.js",
+    ]);
   });
 });

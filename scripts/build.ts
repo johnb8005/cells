@@ -10,7 +10,11 @@ import {
   manifestFile,
   ICON_DIR,
 } from "../src/pwa/apps";
-import { shouldPrecache, type PrecacheEntry } from "../src/pwa/precache";
+import {
+  reachableFiles,
+  shouldPrecache,
+  type PrecacheEntry,
+} from "../src/pwa/precache";
 import { WASM_CDN } from "../src/config";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -37,6 +41,9 @@ const app = await Bun.build({
   entrypoints: [join(root, "src/index.html")],
   outdir,
   target: "browser",
+  // Each app (and heavy libraries such as docx or mammoth) becomes its own
+  // chunk, loaded by the router's dynamic import() when the app opens
+  splitting: true,
   minify: true,
   // Off by default: the static host only takes web file types
   sourcemap: process.argv.includes("--sourcemap") ? "linked" : "none",
@@ -44,6 +51,21 @@ const app = await Bun.build({
   env: "BUN_PUBLIC_*",
 });
 report(app, "App");
+
+// Drop the stylesheets Bun emits for lazy chunks: nothing loads them, and
+// their rules are already in the entry stylesheet
+const sources = new Map<string, string>();
+for (const file of await readdir(outdir)) {
+  if (/\.(html|js|css)$/.test(file)) {
+    sources.set(file, await Bun.file(join(outdir, file)).text());
+  }
+}
+const reachable = reachableFiles("index.html", (file) => sources.get(file));
+for (const file of sources.keys()) {
+  if (file.endsWith(".css") && !reachable.has(file)) {
+    await rm(join(outdir, file));
+  }
+}
 
 // Icons and manifests keep stable names: manifests reference them, and
 // browsers key installed apps on the manifest URL.

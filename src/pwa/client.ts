@@ -196,6 +196,14 @@ export function initPwa() {
     setState({ installPrompt: null });
   });
 
-  // The dev server has no sw.js, and HMR and a precache don't mix
-  if (!import.meta.hot) void registerServiceWorker();
+  // The dev server has no sw.js, and HMR and a precache don't mix.
+  // Wait for the page to load: the install precaches every app's chunks for
+  // offline use, which must not compete with the chunk of the app on screen.
+  if (import.meta.hot) return;
+  if (document.readyState === "complete") void registerServiceWorker();
+  else {
+    window.addEventListener("load", () => void registerServiceWorker(), {
+      once: true,
+    });
+  }
 }
