@@ -147,8 +147,10 @@ jobs:
       - name: Inject version
         run: |
           SHORT_SHA=$(git rev-parse --short=7 HEAD)
-          echo "export const APP_VERSION = '$SHORT_SHA';" > src/version.ts
-          # Footer reads package.json; stamp the release version into it for this build only.
+          # The UI shows the release tag (APP_RELEASE) with the commit sha (APP_VERSION) beside it.
+          printf "export const APP_RELEASE = '%s';\nexport const APP_VERSION = '%s';\n" "$RELEASE_TAG" "$SHORT_SHA" > src/version.ts
+          cat src/version.ts
+          # Keep package.json's version in step with the tag for this build too.
           VERSION="${RELEASE_TAG#v}" bun -e 'const f = Bun.file("package.json"); const p = await f.json(); p.version = process.env.VERSION; await Bun.write(f, JSON.stringify(p, null, 2) + "\n");'
           echo "Building $RELEASE_TAG ($SHORT_SHA)"
 

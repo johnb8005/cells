@@ -11,8 +11,7 @@ import { computeSelectionStats } from "../engine/selectionStats";
 export type SaveState = "saved" | "saving" | "error";
 
 // Version is injected at build time via src/version.ts
-import { APP_VERSION } from "../version";
-const VERSION = APP_VERSION;
+import { APP_RELEASE, APP_VERSION } from "../version";
 
 const AVAILABLE_LOCALES = [
   { code: "en-US", label: "English (US)", region: "US" },
@@ -211,10 +210,12 @@ export function StatusBar({ saveState = "saved" }: StatusBarProps) {
           </div>
         )}
       </div>
-      {VERSION !== "dev" && (
+      {APP_RELEASE !== "dev" && (
         <>
           <span className="status-bar-separator">|</span>
-          <span className="status-bar-item">v{VERSION}</span>
+          <span className="status-bar-item" title={`Build ${APP_VERSION}`}>
+            {APP_RELEASE}
+          </span>
         </>
       )}
       <span className="status-bar-separator">|</span>

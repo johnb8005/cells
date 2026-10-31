@@ -18,8 +18,7 @@ import { themeStore } from "../theme/themeStore";
 import { InstallButton } from "../pwa/PwaControls";
 import { useTheme } from "../theme/useTheme";
 import "./Home.css";
-import { APP_VERSION } from "../version";
-import { version as packageVersion } from "../../package.json";
+import { APP_RELEASE, APP_VERSION } from "../version";
 
 const PREVIEW_ROWS = [
   ["Category", "Budget", "Spent", "Left"],
@@ -375,19 +374,29 @@ export function Home({ onNavigate }: HomeProps) {
         <div className="footer-bottom">
           <p>Built for the open web. No cookies, no tracking.</p>
           <p className="footer-version">
-            Version {packageVersion}
-            {" · "}
-            {APP_VERSION === "dev" ? (
-              "dev build"
+            {APP_RELEASE === "dev" ? (
+              "Version: dev build"
             ) : (
-              <a
-                href={`https://github.com/johnb8005/cells/commit/${APP_VERSION}`}
-                target="_blank"
-                rel="noreferrer"
-                title="View this build's commit"
-              >
-                {APP_VERSION}
-              </a>
+              <>
+                Version{" "}
+                <a
+                  href={`https://github.com/johnb8005/cells/releases/tag/${APP_RELEASE}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="View this release"
+                >
+                  {APP_RELEASE}
+                </a>
+                {" · "}
+                <a
+                  href={`https://github.com/johnb8005/cells/commit/${APP_VERSION}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="View this build's commit"
+                >
+                  {APP_VERSION}
+                </a>
+              </>
             )}
           </p>
         </div>
