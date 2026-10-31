@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { documentStore } from "./documentStore";
-import { APP_VERSION } from "../version";
+import { APP_RELEASE, APP_VERSION } from "../version";
 import { ProductSwitcher } from "../components/ProductSwitcher";
 import { InstallButton } from "../pwa/PwaControls";
 import "./DocsStatusBar.css";
@@ -48,8 +48,17 @@ export function DocsStatusBar({ selectedWords = null }: DocsStatusBarProps) {
       <span className="status-item wide-only">
         ~{metadata.readingTime} min read
       </span>
-      <span className="status-separator wide-only">|</span>
-      <span className="status-item wide-only">v{APP_VERSION}</span>
+      {APP_RELEASE !== "dev" && (
+        <>
+          <span className="status-separator wide-only">|</span>
+          <span
+            className="status-item wide-only"
+            title={`Build ${APP_VERSION}`}
+          >
+            {APP_RELEASE}
+          </span>
+        </>
+      )}
       <span className="status-separator">|</span>
       <InstallButton appId="letters" />
       <ProductSwitcher currentProduct="letters" />
