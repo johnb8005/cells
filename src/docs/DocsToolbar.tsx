@@ -17,6 +17,7 @@ import {
   FolderOpen,
   Highlighter,
   Image,
+  ImagePlus,
   IndentDecrease,
   IndentIncrease,
   Italic,
@@ -50,6 +51,7 @@ import type { EditorApi, EditorCommand, FormatState } from "./DocumentEditor";
 import { BLOCK_STYLES, LINE_SPACINGS, type BlockStyle } from "./editor/blocks";
 import { docxToHtml, htmlToDocx } from "./editor/docx";
 import { markdownToHtml } from "./editor/html";
+import { IMAGE_ACCEPT } from "./editor/images";
 import "./DocsToolbar.css";
 
 const isMac =
@@ -167,13 +169,17 @@ function fileName(ext: string) {
   return `${title.replace(/[\\/:*?"<>|]/g, "-")}.${ext}`;
 }
 
-function pickFile(accept: string, onFile: (file: File) => void) {
+function pickFile(
+  accept: string,
+  onFile: (file: File) => void,
+  multiple = false,
+) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = accept;
+  input.multiple = multiple;
   input.onchange = () => {
-    const file = input.files?.[0];
-    if (file) onFile(file);
+    for (const file of Array.from(input.files ?? [])) onFile(file);
   };
   input.click();
 }
@@ -436,14 +442,21 @@ export function DocsToolbar({
 
   const insertItems: MenuEntry[] = [
     {
-      label: "Image from URL…",
+      label: "Image from your computer…",
+      icon: <ImagePlus size={16} />,
+      onSelect: () =>
+        pickFile(
+          IMAGE_ACCEPT,
+          (file) => void editor?.insertImageFiles([file]),
+          true,
+        ),
+    },
+    {
+      label: "Image by URL…",
       icon: <Image size={16} />,
       onSelect: () => {
-        const url = prompt("Image address (https://…)");
-        if (url)
-          editor?.insertHtml(
-            `<img src="${url.replace(/"/g, "&quot;")}" alt="">`,
-          );
+        const url = prompt("Address of the picture (https://…)")?.trim();
+        if (url) editor?.insertImage(url);
       },
     },
     {
@@ -911,6 +924,13 @@ export function DocsToolbar({
             <Link2 size={18} />,
             onRequestLink,
             !!state.link,
+          )}
+          {btn("Insert image", <ImagePlus size={18} />, () =>
+            pickFile(
+              IMAGE_ACCEPT,
+              (file) => void editor?.insertImageFiles([file]),
+              true,
+            ),
           )}
           {btn(
             `Clear formatting (${MOD}\\)`,

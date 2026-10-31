@@ -309,9 +309,15 @@
 
 /* Images */
 .wysiwyg-editor img {
+  display: inline; /* the app's reset makes images blocks */
   max-width: 100%;
   height: auto;
   vertical-align: bottom;
+}
+
+/* a selected picture shows its frame instead of being tinted */
+.wysiwyg-editor img::selection {
+  background: transparent;
 }
 
 .wysiwyg-editor ::selection {

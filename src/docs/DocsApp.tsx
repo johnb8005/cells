@@ -10,6 +10,7 @@ import { DocsStatusBar } from "./DocsStatusBar";
 import { DocsWelcomeModal } from "./DocsWelcomeModal";
 import { LinkDialog } from "./LinkDialog";
 import { FindBar } from "./FindBar";
+import { ImageTools } from "./ImageTools";
 import { CloudSidebar } from "../components/cloud/CloudSidebar";
 import { LoginModal } from "../components/auth/LoginModal";
 import { documentStore } from "./documentStore";
@@ -142,6 +143,7 @@ export function DocsApp() {
             onRequestLink={requestLink}
             onRequestFind={requestFind}
           />
+          {editor && <ImageTools editor={editor} />}
           {find && editor && (
             <FindBar
               editor={editor}

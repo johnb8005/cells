@@ -212,3 +212,37 @@ describe("undo history", () => {
     expect(document.getSelection()!.anchorOffset).toBe(1);
   });
 });
+
+describe("pictures", () => {
+  test("fit the page width and keep proportions when resized", async () => {
+    const { fitToPage, resizeKeepingRatio, PAGE_CONTENT_WIDTH } =
+      await import("../docs/editor/images");
+    expect(fitToPage(1200, 700)).toEqual({
+      width: PAGE_CONTENT_WIDTH,
+      height: 353,
+    });
+    expect(fitToPage(300, 200)).toEqual({ width: 300, height: 200 });
+    expect(resizeKeepingRatio(605, 353, 302.5)).toEqual({
+      width: 303,
+      height: 177,
+    });
+    expect(resizeKeepingRatio(100, 50, 2).width).toBe(16); // never vanishes
+  });
+
+  test("pasted or imported pictures survive cleaning; scripts in URLs don't", async () => {
+    const { sanitizeHtml } = await import("../docs/editor/html");
+    expect(
+      sanitizeHtml(
+        '<p><img src="data:image/png;base64,AAAA" width="10" height="5" onerror="x()"></p>',
+      ),
+    ).toBe(
+      '<p><img src="data:image/png;base64,AAAA" width="10" height="5"></p>',
+    );
+    expect(sanitizeHtml('<p><img src="javascript:alert(1)"></p>')).toBe(
+      "<p></p>",
+    );
+    expect(sanitizeHtml('<p><a href="javascript:alert(1)">x</a></p>')).toBe(
+      "<p><a>x</a></p>",
+    );
+  });
+});

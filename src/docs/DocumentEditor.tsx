@@ -34,6 +34,7 @@ import {
   toggleList,
   type ListKind,
 } from "./editor/lists";
+import { imageFiles, imageHtml, prepareImageFile } from "./editor/images";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -115,6 +116,9 @@ export interface EditorApi {
   setLink(url: string, text: string): void;
   removeLink(): void;
   insertHtml(html: string): void;
+  /** Shrink and insert pictures at the caret (or at a point on the page). */
+  insertImageFiles(files: File[], at?: { x: number; y: number }): Promise<void>;
+  insertImage(src: string, alt?: string): void;
   undo(): void;
   redo(): void;
   toggleSource(): void;
@@ -466,6 +470,50 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
       return blocksInRange(root, sel.getRangeAt(0));
     };
 
+    /** Insert HTML at the selection without the styles insertHTML adds. */
+    const insertAtSelection = (html: string) => {
+      const sel = document.getSelection();
+      if (!sel?.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+      const tpl = document.createElement("template");
+      tpl.innerHTML = html;
+      const last = tpl.content.lastChild;
+      range.insertNode(tpl.content);
+      if (last) {
+        range.setStartAfter(last);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    };
+
+    const insertImageFiles = async (
+      files: File[],
+      at?: { x: number; y: number },
+    ) => {
+      const prepared: Awaited<ReturnType<typeof prepareImageFile>>[] = [];
+      for (const f of files) {
+        try {
+          prepared.push(await prepareImageFile(f));
+        } catch (err) {
+          console.error("Couldn't read picture", err);
+        }
+      }
+      if (!prepared.length) return;
+      if (at) {
+        const r = (document as any).caretRangeFromPoint?.(
+          at.x,
+          at.y,
+        ) as Range | null;
+        if (r && editorRef.current?.contains(r.startContainer))
+          savedRangeRef.current = r;
+      }
+      change(() =>
+        insertAtSelection(prepared.map((img) => imageHtml(img)).join("")),
+      );
+    };
+
     /** Run a structural change and put the caret back on the same text. */
     const restructure = (fn: () => HTMLElement[] | HTMLElement | void) => {
       const sel = document.getSelection();
@@ -655,12 +703,36 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         e.preventDefault();
         const html = e.clipboardData.getData("text/html");
         const text = e.clipboardData.getData("text/plain");
+        // A copied picture (screenshot, image from a web page). Word also
+        // puts a picture of copied text on the clipboard: text wins then
+        const files = imageFiles(e.clipboardData);
+        if (files.length && !text.trim()) {
+          void insertImageFiles(files);
+          return;
+        }
         change(() => {
           if (html) native("insertHTML", sanitizeHtml(html));
           else if (text) native("insertText", text);
         });
       },
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       [change, native],
+    );
+
+    const handleDragOver = useCallback((e: React.DragEvent) => {
+      if (Array.from(e.dataTransfer.types).includes("Files"))
+        e.preventDefault();
+    }, []);
+
+    const handleDrop = useCallback(
+      (e: React.DragEvent) => {
+        const files = imageFiles(e.dataTransfer);
+        if (!files.length) return;
+        e.preventDefault();
+        void insertImageFiles(files, { x: e.clientX, y: e.clientY });
+      },
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [change],
     );
 
     // Task-list checkboxes toggle on click; Ctrl/Cmd+click opens a link
@@ -946,7 +1018,15 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
             }
             native("unlink");
           }),
-        insertHtml: (html) => change(() => native("insertHTML", html)),
+        insertHtml: (html) => change(() => insertAtSelection(html)),
+        insertImageFiles,
+        insertImage: (src, alt = "") =>
+          change(() => {
+            const img = document.createElement("img");
+            img.src = src;
+            img.alt = alt;
+            insertAtSelection(img.outerHTML);
+          }),
         undo,
         redo,
         toggleSource,
@@ -987,6 +1067,8 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
               aria-label="Document"
               onInput={handleInput}
               onPaste={handlePaste}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
               onKeyDown={handleKeyDown}
               onMouseDown={handleMouseDown}
               onClick={handleClick}
