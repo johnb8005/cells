@@ -6,6 +6,16 @@ const DB_NAME = "DeskDrawers";
 const STORE = "blobs";
 
 export const DRAWERS_META_KEY = "drawers-files";
+/** Which storage Drawers uses on this device: unset (this browser) or "zk". */
+export const DRAWERS_BACKEND_KEY = "drawers-backend";
+
+export function savedBackend(): "local" | "zk" {
+  try {
+    return localStorage.getItem(DRAWERS_BACKEND_KEY) === "zk" ? "zk" : "local";
+  } catch {
+    return "local";
+  }
+}
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -65,6 +75,10 @@ export function deleteBlobs(ids: string[]): Promise<unknown> {
  * spreadsheet. Reads storage directly so it doesn't need the Drawers store.
  */
 export async function readDrawersFile(id: string): Promise<File | null> {
+  if (savedBackend() === "zk") {
+    const { readVaultFile } = await import("./drawersZk");
+    return readVaultFile(id);
+  }
   try {
     const files = JSON.parse(
       localStorage.getItem(DRAWERS_META_KEY) || "[]",

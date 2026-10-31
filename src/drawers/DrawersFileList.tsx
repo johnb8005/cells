@@ -6,7 +6,11 @@ import {
   Download,
   FolderInput,
   FolderPlus,
+  HardDrive,
+  Loader2,
+  Lock,
   MoreVertical,
+  RotateCw,
   SearchX,
   Trash2,
   Upload,
@@ -16,6 +20,7 @@ import { drawersStore } from "./drawersStore";
 import { useDrawers } from "./useDrawers";
 import { DRAG_MIME, downloadFiles, useDrawersUi } from "./drawersActions";
 import { useFolderDrop } from "./DrawersSidebar";
+import { switchToLocal } from "./drawersBackend";
 import { FileIcon, FileThumbnail } from "./fileIcons";
 import { formatDate, formatSize, getExtension } from "./drawersUtils";
 import type { BreadcrumbItem, DriveFile, SortBy, ViewMode } from "./types";
@@ -352,6 +357,7 @@ export function DrawersFileList() {
   const breadcrumbs = drawersStore.getBreadcrumbs();
   const folders = files.filter((f) => f.type === "folder");
   const plainFiles = files.filter((f) => f.type === "file");
+  const status = drawersStore.getStatus();
 
   const renderItems = (items: DriveFile[]) =>
     items.map((file) => (
@@ -405,7 +411,9 @@ export function DrawersFileList() {
         <SelectionBar />
       </div>
 
-      {files.length === 0 ? (
+      {status !== "ready" ? (
+        <StorageState status={status} />
+      ) : files.length === 0 ? (
         searching ? (
           <div className="dr-empty">
             <SearchX size={40} strokeWidth={1.5} aria-hidden />
@@ -495,5 +503,68 @@ export function DrawersFileList() {
         </div>
       )}
     </main>
+  );
+}
+
+/** What the main view shows while the vault is locked, loading or unreachable. */
+function StorageState({ status }: { status: "loading" | "locked" | "error" }) {
+  const ui = useDrawersUi();
+  const stop = (fn: () => void) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    fn();
+  };
+  if (status === "loading") {
+    return (
+      <div className="dr-empty" role="status">
+        <Loader2 size={36} strokeWidth={1.5} className="dr-spin" aria-hidden />
+        <p>Opening your vault…</p>
+        <span>Decrypting the file list in this browser.</span>
+      </div>
+    );
+  }
+  if (status === "error") {
+    return (
+      <div className="dr-empty" role="alert">
+        <Lock size={40} strokeWidth={1.5} aria-hidden />
+        <p>Couldn't open your vault</p>
+        <span>{drawersStore.getLoadError()}</span>
+        <div className="dr-empty-actions">
+          <button
+            className="dr-primary-btn"
+            onClick={stop(() => void drawersStore.reload())}
+          >
+            <RotateCw size={16} aria-hidden />
+            Try again
+          </button>
+          <button
+            className="dr-ghost-btn"
+            onClick={stop(() => switchToLocal())}
+          >
+            <HardDrive size={16} aria-hidden />
+            Use this browser
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="dr-empty">
+      <Lock size={40} strokeWidth={1.5} aria-hidden />
+      <p>Your vault is locked</p>
+      <span>
+        Files in your vault are end-to-end encrypted. Unlock it with your
+        recovery phrase to see them.
+      </span>
+      <div className="dr-empty-actions">
+        <button className="dr-primary-btn" onClick={stop(() => ui.openVault())}>
+          <Lock size={16} aria-hidden />
+          Unlock vault
+        </button>
+        <button className="dr-ghost-btn" onClick={stop(() => switchToLocal())}>
+          <HardDrive size={16} aria-hidden />
+          Use this browser
+        </button>
+      </div>
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 // The app may be deployed at a subdirectory (e.g., /desk/ or Bramble/deploy-static /p/<id>/<secret>/)
 import { version as ironcalcVersion } from "@ironcalc/wasm/package.json";
 import { version as sqlJsVersion } from "sql.js/package.json";
+import { version as zkCryptoVersion } from "@nexys/zk-store-crypto/package.json";
 
 // Bramble (and deploy-static) serve each site under /p/<id>/<secret>/
 const DEPLOY_STATIC_PREFIX = /^\/p\/[^/]+\/[^/]+(?=\/|$)/;
@@ -29,6 +30,7 @@ export const BASE_PATH = detectBasePath();
 export const WASM_CDN: Record<string, string> = {
   "wasm_bg.wasm": `https://cdn.jsdelivr.net/npm/@ironcalc/wasm@${ironcalcVersion}/wasm_bg.wasm`,
   "sql-wasm.wasm": `https://cdn.jsdelivr.net/npm/sql.js@${sqlJsVersion}/dist/sql-wasm.wasm`,
+  "zk_store_crypto_bg.wasm": `https://cdn.jsdelivr.net/npm/@nexys/zk-store-crypto@${zkCryptoVersion}/pkg/zk_store_crypto_bg.wasm`,
 };
 
 function isLocalDev(): boolean {

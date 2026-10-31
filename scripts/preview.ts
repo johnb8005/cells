@@ -12,6 +12,8 @@ const port = Number(process.env.PORT ?? 4173);
 const wasm: Record<string, string> = {
   "/wasm_bg.wasm": "node_modules/@ironcalc/wasm/wasm_bg.wasm",
   "/sql-wasm.wasm": "node_modules/sql.js/dist/sql-wasm.wasm",
+  "/zk_store_crypto_bg.wasm":
+    "node_modules/@nexys/zk-store-crypto/pkg/zk_store_crypto_bg.wasm",
 };
 
 const server = Bun.serve({

@@ -354,6 +354,15 @@
   background: var(--dr-border);
 }
 
+.dr-vault-btn svg {
+  color: var(--accent-success);
+}
+
+.dr-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .dr-user-dot {
   position: absolute;
   top: 6px;
@@ -494,6 +503,63 @@
   background: var(--bg-tertiary);
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.dr-storage[hidden] {
+  display: none;
+}
+
+.dr-backend {
+  margin: 8px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dr-backend-switch {
+  display: flex;
+}
+
+.dr-backend-switch button {
+  flex: 1;
+  width: auto;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dr-backend-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dr-backend-status:hover {
+  background: var(--bg-hover);
+}
+
+.dr-backend-status svg {
+  flex-shrink: 0;
+  color: var(--accent-success);
+}
+
+.dr-backend-status.locked svg {
+  color: var(--text-tertiary);
+}
+
+.dr-backend-status span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dr-storage-label {
@@ -974,6 +1040,16 @@
 
 .dr-empty .dr-ghost-btn {
   margin-top: 12px;
+}
+
+.dr-spin {
+  animation: dr-spin 1s linear infinite;
+}
+
+@keyframes dr-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .dr-empty-actions {

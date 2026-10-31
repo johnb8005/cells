@@ -12,6 +12,8 @@ import {
   Moon,
   Plus,
   Search,
+  ShieldCheck,
+  Lock,
   Sun,
   Upload,
   User,
@@ -104,6 +106,8 @@ export function DrawersToolbar({
   const sortOrder = drawersStore.getSortOrder();
   const query = drawersStore.getSearchQuery();
   const SortIcon = sortOrder === "asc" ? ArrowUp : ArrowDown;
+  const ready = drawersStore.isReady();
+  const inVault = drawersStore.getStorageKind() === "zk";
 
   return (
     <header className="dr-appbar">
@@ -125,6 +129,7 @@ export function DrawersToolbar({
         <button
           className="dr-primary-btn"
           onClick={() => setNewMenuOpen(!newMenuOpen)}
+          disabled={!ready}
           aria-haspopup="menu"
           aria-expanded={newMenuOpen}
         >
@@ -269,6 +274,17 @@ export function DrawersToolbar({
         </div>
 
         <span className="dr-divider dr-hide-mobile" />
+
+        {inVault && (
+          <button
+            className={`dr-icon-btn ${ready ? "dr-vault-btn" : ""}`}
+            onClick={() => ui.openVault()}
+            title={ready ? "Vault unlocked" : "Vault locked"}
+            aria-label={ready ? "Vault unlocked" : "Vault locked"}
+          >
+            {ready ? <ShieldCheck size={18} /> : <Lock size={18} />}
+          </button>
+        )}
 
         <button
           className={`dr-icon-btn dr-hide-mobile ${cloudOpen ? "active" : ""}`}

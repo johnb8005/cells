@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { ChevronRight, Folder, HardDrive } from "lucide-react";
+import {
+  ChevronRight,
+  Folder,
+  HardDrive,
+  Lock,
+  ShieldCheck,
+} from "lucide-react";
+import { useZkState } from "../components/zk/ZkVaultDialog";
+import { switchToLocal, switchToVault } from "./drawersBackend";
 import { drawersStore } from "./drawersStore";
 import { useDrawers } from "./useDrawers";
 import {
@@ -160,6 +168,8 @@ export function DrawersSidebar({
   };
 
   const isRoot = currentFolderId === null && !drawersStore.isSearching();
+  const kind = drawersStore.getStorageKind();
+  const ready = drawersStore.isReady();
 
   return (
     <nav className={`dr-sidebar ${open ? "open" : ""}`} aria-label="Folders">
@@ -169,7 +179,11 @@ export function DrawersSidebar({
           {...rootDrop.props}
         >
           <button className="dr-tree-label" onClick={() => navigate(null)}>
-            <HardDrive size={18} aria-hidden />
+            {kind === "zk" ? (
+              <ShieldCheck size={18} aria-hidden />
+            ) : (
+              <HardDrive size={18} aria-hidden />
+            )}
             <span>My Drawers</span>
           </button>
         </div>
@@ -186,10 +200,13 @@ export function DrawersSidebar({
         </ul>
       </div>
 
-      <div className="dr-storage">
-        <div className="dr-storage-label">Stored in this browser</div>
+      <StoragePanel />
+      <div className="dr-storage" hidden={!ready}>
+        <div className="dr-storage-label">
+          {kind === "zk" ? "Encrypted in your vault" : "Stored in this browser"}
+        </div>
         <div className="dr-storage-used">{formatSize(stats.used)}</div>
-        {quota && (
+        {quota && kind === "local" && (
           <div
             className="dr-storage-meter"
             role="meter"
@@ -209,7 +226,7 @@ export function DrawersSidebar({
           {stats.fileCount} {stats.fileCount === 1 ? "file" : "files"} ·{" "}
           {stats.folderCount} {stats.folderCount === 1 ? "folder" : "folders"}
         </div>
-        {quota && (
+        {quota && kind === "local" && (
           <div className="dr-storage-counts">
             {formatSize(quota.usage)} of {formatSize(quota.quota)} browser
             storage used
@@ -217,5 +234,61 @@ export function DrawersSidebar({
         )}
       </div>
     </nav>
+  );
+}
+
+/** Where Drawers keeps files: this browser or the encrypted ZK vault. */
+function StoragePanel() {
+  const ui = useDrawersUi();
+  const zk = useZkState();
+  const kind = drawersStore.getStorageKind();
+  return (
+    <div className="dr-backend">
+      <div
+        className="dr-segmented dr-backend-switch"
+        role="group"
+        aria-label="Storage"
+      >
+        <button
+          className={kind === "local" ? "active" : ""}
+          aria-pressed={kind === "local"}
+          onClick={() => switchToLocal()}
+        >
+          <HardDrive size={14} aria-hidden />
+          This browser
+        </button>
+        <button
+          className={kind === "zk" ? "active" : ""}
+          aria-pressed={kind === "zk"}
+          onClick={() => {
+            switchToVault();
+            if (zk.status !== "unlocked") ui.openVault();
+          }}
+        >
+          <ShieldCheck size={14} aria-hidden />
+          Vault
+        </button>
+      </div>
+      {kind === "zk" && (
+        <button
+          className={`dr-backend-status ${zk.status === "unlocked" ? "" : "locked"}`}
+          onClick={() => ui.openVault()}
+        >
+          {zk.status === "unlocked" ? (
+            <>
+              <ShieldCheck size={14} aria-hidden />
+              <span>Unlocked · {zk.server.replace(/^https?:\/\//, "")}</span>
+            </>
+          ) : (
+            <>
+              <Lock size={14} aria-hidden />
+              <span>
+                {zk.status === "busy" ? "Unlocking…" : "Locked · unlock"}
+              </span>
+            </>
+          )}
+        </button>
+      )}
+    </div>
   );
 }

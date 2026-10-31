@@ -13,6 +13,8 @@ export interface DrawersUi {
     fileId: string | null,
   ): void;
   pickUpload(): void;
+  /** Open the vault dialog (unlock, create, lock). */
+  openVault(): void;
 }
 
 export const DrawersUiContext = createContext<DrawersUi | null>(null);

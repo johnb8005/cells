@@ -21,6 +21,8 @@ import {
   type DrawersUi,
 } from "./drawersActions";
 import type { DriveFile } from "./types";
+import { startDrawersBackend } from "./drawersBackend";
+import { ZkVaultDialog } from "../components/zk/ZkVaultDialog";
 import { CloudSidebar } from "../components/cloud/CloudSidebar";
 import { LoginModal } from "../components/auth/LoginModal";
 import "./Drawers.css";
@@ -38,6 +40,9 @@ export function DrawersApp() {
     fileId: string | null;
   } | null>(null);
   const [dropActive, setDropActive] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+
+  useEffect(() => startDrawersBackend(), []);
   const dragDepth = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -53,7 +58,8 @@ export function DrawersApp() {
         e.preventDefault();
         setMenu({ x: e.clientX, y: e.clientY, fileId });
       },
-      pickUpload: () => fileInputRef.current?.click(),
+      pickUpload: () => drawersStore.isReady() && fileInputRef.current?.click(),
+      openVault: () => setVaultOpen(true),
     }),
     [],
   );
@@ -73,7 +79,13 @@ export function DrawersApp() {
     };
   }, [menu]);
 
-  const modalOpen = !!(previewId || deleteIds || moveIds || showLoginModal);
+  const modalOpen = !!(
+    previewId ||
+    deleteIds ||
+    moveIds ||
+    showLoginModal ||
+    vaultOpen
+  );
 
   // Keyboard shortcuts for the file view
   useEffect(() => {
@@ -240,6 +252,12 @@ export function DrawersApp() {
           />
         )}
         <DrawersToasts />
+        {vaultOpen && (
+          <ZkVaultDialog
+            appName="Drawers"
+            onClose={() => setVaultOpen(false)}
+          />
+        )}
         {showLoginModal && (
           <LoginModal onClose={() => setShowLoginModal(false)} />
         )}

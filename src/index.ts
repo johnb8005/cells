@@ -7,6 +7,9 @@ const ironCalcWasmBuffer = await Bun.file(
 const sqlJsWasmBuffer = await Bun.file(
   "./node_modules/sql.js/dist/sql-wasm.wasm",
 ).arrayBuffer();
+const zkCryptoWasmBuffer = await Bun.file(
+  "./node_modules/@nexys/zk-store-crypto/pkg/zk_store_crypto_bg.wasm",
+).arrayBuffer();
 
 // WebSocket connection management
 interface WSData {
@@ -57,6 +60,10 @@ const server = Bun.serve<WSData>({
       }),
     "/sql-wasm.wasm": () =>
       new Response(sqlJsWasmBuffer, {
+        headers: { "Content-Type": "application/wasm" },
+      }),
+    "/zk_store_crypto_bg.wasm": () =>
+      new Response(zkCryptoWasmBuffer, {
         headers: { "Content-Type": "application/wasm" },
       }),
 

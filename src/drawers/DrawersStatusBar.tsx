@@ -20,7 +20,9 @@ export function DrawersStatusBar() {
           : `${visible.length} ${visible.length === 1 ? "item" : "items"}`}
       </span>
       <span className="dr-statusbar-hint dr-hide-mobile">
-        Saved on this device
+        {drawersStore.getStorageKind() === "zk"
+          ? "End-to-end encrypted in your vault"
+          : "Saved on this device"}
       </span>
       <InstallButton appId="drawers" />
       <ProductSwitcher currentProduct="drawers" />
