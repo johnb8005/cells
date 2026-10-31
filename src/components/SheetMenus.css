@@ -241,3 +241,9 @@
     flex-wrap: wrap;
   }
 }
+
+/* A dropdown that is only a caret, next to a toolbar button (merge) */
+.sheet-menu-button.caret-only {
+  padding: 6px 2px;
+  margin-left: -4px;
+}

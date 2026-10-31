@@ -21,6 +21,7 @@ import {
   shiftIndexMap,
   shiftSpan,
 } from "./structure";
+import { mergeAt, shiftMerges } from "./merges";
 
 // Hidden rows of each filter, as a set for quick lookups while drawing
 const hiddenRowSets = new WeakMap<SheetFilter, Set<number>>();
@@ -315,6 +316,20 @@ class SpreadsheetStore {
     this.notify();
   }
 
+  getMerges(): CellRange[] {
+    return this.getActiveSheet().merges ?? [];
+  }
+
+  setMerges(merges: CellRange[]): void {
+    this.getActiveSheet().merges = merges.length ? merges : undefined;
+    this.notify();
+  }
+
+  /** The merged range a cell of the active sheet is part of. */
+  getMergeAt(row: number, col: number): CellRange | undefined {
+    return mergeAt(this.getActiveSheet().merges, row, col);
+  }
+
   setRowHeight(row: number, height: number): void {
     this.getActiveSheet().rowHeights.set(row, Math.max(16, height));
     this.notify();
@@ -394,6 +409,10 @@ class SpreadsheetStore {
         shiftFrozen(sheet.frozenCols ?? 0, at, count) || undefined;
     }
     if (sheet.filter) sheet.filter = shiftFilter(sheet.filter, axis, at, count);
+    if (sheet.merges) {
+      const merges = shiftMerges(sheet.merges, axis, at, count);
+      sheet.merges = merges.length ? merges : undefined;
+    }
 
     const change = { sheet: sheet.name, axis, at, count };
     for (const other of this.workbook.sheets) {

@@ -22,13 +22,18 @@ import {
   User,
   FileSpreadsheet,
   Funnel,
+  TableCellsMerge,
+  WrapText,
 } from "lucide-react";
 import { useTheme } from "../theme/useTheme";
 import { authStore, User as AuthUser } from "../auth/authStore";
 import { BASE_PATH } from "../router/Router";
+import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
 import {
   DataMenu,
   EditMenu,
+  MergeMenu,
+  confirmMerge,
   FILTER_SHORTCUT,
   ViewMenu,
   toggleFilter,
@@ -448,6 +453,7 @@ export function Toolbar({
     store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
 
   const activeFormat = getCell()?.format;
+  const selectionMerged = isMergedRange(selection.getEffectiveRange());
 
   const btnStyle = (id: string, active = false): React.CSSProperties => ({
     ...styles.button,
@@ -993,6 +999,37 @@ export function Toolbar({
               <path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z" />
             </svg>
           </button>
+        </div>
+
+        {/* Wrap text and merge cells */}
+        <div style={styles.btnGroup} className="tb-optional">
+          <button
+            style={btnStyle("wrap", !!activeFormat?.wrap)}
+            onMouseEnter={() => setHoveredBtn("wrap")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() =>
+              setWrap(selection.getEffectiveRange(), !activeFormat?.wrap)
+            }
+            title="Wrap text"
+            aria-pressed={!!activeFormat?.wrap}
+          >
+            <WrapText size={18} />
+          </button>
+          <button
+            style={btnStyle("merge", selectionMerged)}
+            onMouseEnter={() => setHoveredBtn("merge")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() =>
+              selectionMerged
+                ? unmergeCells(selection.getEffectiveRange())
+                : confirmMerge("all")
+            }
+            title={selectionMerged ? "Unmerge cells" : "Merge cells"}
+            aria-pressed={selectionMerged}
+          >
+            <TableCellsMerge size={18} />
+          </button>
+          <MergeMenu />
         </div>
 
         <span style={styles.sep} />

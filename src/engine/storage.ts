@@ -3,7 +3,7 @@ import { store } from "./store";
 import { formulaEngine } from "./formulas";
 import { Cell, CellFormat, Sheet } from "./types";
 
-type SheetView = Pick<Sheet, "frozenRows" | "frozenCols" | "filter">;
+type SheetView = Pick<Sheet, "frozenRows" | "frozenCols" | "filter" | "merges">;
 import { assetPath } from "../config";
 
 // Persist SQL instance across HMR using globalThis
@@ -128,7 +128,7 @@ class StorageEngine {
       )
     `);
 
-    // Per-sheet view settings as JSON: frozen panes and the filter
+    // Per-sheet view settings as JSON: frozen panes, the filter, merges
     this.db.run(`
       CREATE TABLE IF NOT EXISTS sheet_views (
         sheet_id TEXT PRIMARY KEY,
@@ -221,8 +221,9 @@ class StorageEngine {
           frozenRows: sheet.frozenRows,
           frozenCols: sheet.frozenCols,
           filter: sheet.filter,
+          merges: sheet.merges,
         };
-        if (view.frozenRows || view.frozenCols || view.filter) {
+        if (Object.values(view).some((v) => v !== undefined)) {
           this.db.run(
             "INSERT INTO sheet_views (sheet_id, view) VALUES (?, ?)",
             [sheet.id, JSON.stringify(view)],

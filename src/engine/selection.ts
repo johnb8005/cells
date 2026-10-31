@@ -1,5 +1,12 @@
 import { CellAddress, CellRange } from "./types";
 import { store } from "./store";
+import { expandToMerges, normalized } from "./merges";
+
+/** A cell inside a merged range stands for the range's top-left cell. */
+function snap(row: number, col: number): CellAddress {
+  const merge = store.getMergeAt(row, col);
+  return merge ? { ...merge.start } : { row, col };
+}
 
 /** Move `delta` rows from `from`, stepping over rows a filter hides. */
 function stepRows(from: number, delta: number): number {
@@ -41,14 +48,14 @@ class SelectionManager {
     return this.selectionRange;
   }
 
+  /** The selected cells, grown to take in whole merged cells. */
   getEffectiveRange(): CellRange {
-    if (this.selectionRange) {
-      return this.selectionRange;
-    }
-    return {
+    const range = this.selectionRange ?? {
       start: this.activeCell,
       end: this.activeCell,
     };
+    const merges = store.getMerges();
+    return merges.length ? expandToMerges(range, merges) : range;
   }
 
   setActiveCell(
@@ -56,7 +63,7 @@ class SelectionManager {
     col: number,
     clearSelection: boolean = true,
   ): void {
-    this.activeCell = { row: Math.max(0, row), col: Math.max(0, col) };
+    this.activeCell = snap(Math.max(0, row), Math.max(0, col));
     if (clearSelection) {
       this.selectionRange = null;
     }
@@ -64,7 +71,7 @@ class SelectionManager {
   }
 
   startSelection(row: number, col: number): void {
-    this.activeCell = { row, col };
+    this.activeCell = snap(row, col);
     this.selectionRange = {
       start: { row, col },
       end: { row, col },
@@ -107,9 +114,13 @@ class SelectionManager {
       this.extendSelection(newRow, newCol);
       return;
     }
-    const newRow = stepRows(this.activeCell.row, deltaRow);
-    const newCol = Math.max(0, this.activeCell.col + deltaCol);
-    this.activeCell = { row: newRow, col: newCol };
+    // Leave a merged cell from its far side
+    const merge = store.getMergeAt(this.activeCell.row, this.activeCell.col);
+    const fromRow = merge && deltaRow > 0 ? merge.end.row : this.activeCell.row;
+    const fromCol = merge && deltaCol > 0 ? merge.end.col : this.activeCell.col;
+    const newRow = stepRows(fromRow, deltaRow);
+    const newCol = Math.max(0, fromCol + deltaCol);
+    this.activeCell = snap(newRow, newCol);
     this.selectionRange = null;
     this.notify();
   }
@@ -171,28 +182,13 @@ class SelectionManager {
   }
 
   isCellSelected(row: number, col: number): boolean {
-    if (!this.selectionRange) {
+    if (!this.selectionRange && store.getMerges().length === 0) {
       return row === this.activeCell.row && col === this.activeCell.col;
     }
-
-    const minRow = Math.min(
-      this.selectionRange.start.row,
-      this.selectionRange.end.row,
+    const { start, end } = normalized(this.getEffectiveRange());
+    return (
+      row >= start.row && row <= end.row && col >= start.col && col <= end.col
     );
-    const maxRow = Math.max(
-      this.selectionRange.start.row,
-      this.selectionRange.end.row,
-    );
-    const minCol = Math.min(
-      this.selectionRange.start.col,
-      this.selectionRange.end.col,
-    );
-    const maxCol = Math.max(
-      this.selectionRange.start.col,
-      this.selectionRange.end.col,
-    );
-
-    return row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
   }
 
   isCellActive(row: number, col: number): boolean {

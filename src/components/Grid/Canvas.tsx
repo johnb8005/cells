@@ -26,6 +26,7 @@ import {
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
   DEFAULT_ROW_HEIGHT,
+  cellKey,
   colToLetter,
   FormulaReference,
   CellRange,
@@ -62,6 +63,8 @@ import { themeStore } from "../../theme/themeStore";
 import { localeStore } from "../../engine/localeStore";
 import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
 import { findPanel } from "../../engine/findOps";
+import { overlaps, wrapLines } from "../../engine/merges";
+import { wrapLineHeight } from "../../engine/wrapText";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -604,7 +607,29 @@ export function CanvasGrid({
 
       // Clip text to cell
       clipTo(cellX, cellY, cellWidth, cellHeight);
-      ctx.fillText(displayValue, alignX, alignY);
+      if (cell.format?.wrap) {
+        // Wrapped: as many lines as it takes, the block aligned as a whole
+        const lines = wrapLines(
+          displayValue,
+          cellWidth - 8,
+          (t) => ctx.measureText(t).width,
+        );
+        const lineHeight = wrapLineHeight(fontSize);
+        const blockHeight = lines.length * lineHeight;
+        ctx.textBaseline = "middle";
+        let y =
+          verticalAlign === "top"
+            ? cellY + 4
+            : verticalAlign === "bottom"
+              ? cellY + cellHeight - 4 - blockHeight
+              : cellY + (cellHeight - blockHeight) / 2;
+        for (const line of lines) {
+          ctx.fillText(line, alignX, y + lineHeight / 2);
+          y += lineHeight;
+        }
+      } else {
+        ctx.fillText(displayValue, alignX, alignY);
+      }
       ctx.restore();
 
       // Reset font and baseline
@@ -741,6 +766,41 @@ export function CanvasGrid({
       }
     };
 
+    // Merged cells that reach into the visible area
+    const spanWidth = (from: number, to: number) => {
+      let w = 0;
+      for (let c = from; c <= to; c++) w += store.getColumnWidth(c);
+      return w;
+    };
+    const spanHeight = (from: number, to: number) => {
+      let h = 0;
+      for (let r = from; r <= to; r++) h += store.getRowHeight(r);
+      return h;
+    };
+    const visibleRows = rowParts.flatMap((p) => p.items.map((i) => i.index));
+    const visibleCols = colParts.flatMap((p) => p.items.map((i) => i.index));
+    const visibleArea = {
+      start: {
+        row: Math.min(...visibleRows, Infinity),
+        col: Math.min(...visibleCols, Infinity),
+      },
+      end: {
+        row: Math.max(...visibleRows, -1),
+        col: Math.max(...visibleCols, -1),
+      },
+    };
+    const visibleMerges = store
+      .getMerges()
+      .filter((m) => overlaps(m, visibleArea));
+    const mergedKeys = new Set<string>();
+    for (const m of visibleMerges) {
+      for (let r = m.start.row; r <= m.end.row; r++) {
+        for (let c = m.start.col; c <= m.end.col; c++) {
+          mergedKeys.add(cellKey(r, c));
+        }
+      }
+    }
+
     // Draw cells, one pane at a time so scrolled cells never cover frozen ones
     ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     ctx.textBaseline = "middle";
@@ -755,8 +815,20 @@ export function CanvasGrid({
         );
         for (const r of rowPart.items) {
           for (const c of colPart.items) {
+            if (mergedKeys.has(cellKey(r.index, c.index))) continue;
             drawCell(r.index, c.index, c.pos, r.pos, c.size, r.size);
           }
+        }
+        // Merged cells: drawn once, over their whole area
+        for (const m of visibleMerges) {
+          drawCell(
+            m.start.row,
+            m.start.col,
+            screenX(m.start.col),
+            screenY(m.start.row),
+            spanWidth(m.start.col, m.end.col),
+            spanHeight(m.start.row, m.end.row),
+          );
         }
         ctx.restore();
       }
@@ -855,7 +927,11 @@ export function CanvasGrid({
     );
 
     // Draw active cell with white background (to stand out from selection)
-    const activeRect = rangeRect({ start: activeCell, end: activeCell });
+    const activeMerge = store.getMergeAt(activeCell.row, activeCell.col);
+    const activeRange = activeMerge ?? { start: activeCell, end: activeCell };
+    const activeRect = rangeRect(activeRange);
+    const activeWidth = spanWidth(activeRange.start.col, activeRange.end.col);
+    const activeHeight = spanHeight(activeRange.start.row, activeRange.end.row);
     if (activeRect) {
       const activeCellData = store.getCell(activeCell.row, activeCell.col);
       clipTo(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
@@ -873,8 +949,8 @@ export function CanvasGrid({
           activeCell.col,
           screenX(activeCell.col),
           screenY(activeCell.row),
-          store.getColumnWidth(activeCell.col),
-          store.getRowHeight(activeCell.row),
+          activeWidth,
+          activeHeight,
         );
       }
       if (filter && isFilterHeader(filter, activeCell.row, activeCell.col)) {
