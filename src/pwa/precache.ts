@@ -33,3 +33,33 @@ export function isCacheableCdnUrl(url: URL): boolean {
 export function shouldPrecache(file: string): boolean {
   return !file.endsWith(".map") && file !== "sw.js" && !file.startsWith(".");
 }
+
+// Relative file references ("./chunk-abc.js") in a built HTML, JS or CSS file
+export function referencedFiles(source: string): string[] {
+  const found = new Set<string>();
+  for (const match of source.matchAll(/\.\/([\w.-]+\.[a-z0-9]+)\b/g)) {
+    found.add(match[1]!);
+  }
+  return [...found];
+}
+
+// Every top-level output file the page can load, starting from index.html.
+// With code splitting, Bun also emits one stylesheet per lazy chunk that no
+// page loads (its rules are already in the entry stylesheet); those are left
+// out of this set so they are neither deployed nor precached.
+export function reachableFiles(
+  entry: string,
+  read: (file: string) => string | undefined,
+): Set<string> {
+  const seen = new Set<string>();
+  const queue = [entry];
+  while (queue.length) {
+    const file = queue.pop()!;
+    if (seen.has(file)) continue;
+    const source = read(file);
+    if (source === undefined) continue;
+    seen.add(file);
+    if (/\.(html|js|css)$/.test(file)) queue.push(...referencedFiles(source));
+  }
+  return seen;
+}
