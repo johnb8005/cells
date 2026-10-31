@@ -128,10 +128,12 @@ export function ZkVaultDialog({
         <div className="zk-status">
           <ShieldCheck size={20} aria-hidden />
           <div>
-            <strong>Vault unlocked</strong>
+            <strong>
+              {state.offline ? "Vault unlocked, offline" : "Vault unlocked"}
+            </strong>
             <span>
-              {state.server.replace(/^https?:\/\//, "")} · vault{" "}
-              {state.vaultId?.slice(0, 8)}
+              {state.server.replace(/^https?:\/\//, "")}
+              {state.vaultId ? ` · vault ${state.vaultId.slice(0, 8)}` : ""}
             </span>
           </div>
         </div>

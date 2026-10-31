@@ -9,6 +9,8 @@ export interface FakeZkServer {
   allBytes(): Uint8Array[];
   blobIds(): string[];
   requests: string[];
+  /** While true every call fails like fetch does without a network. */
+  offline: boolean;
 }
 
 export function fakeZkServer(): FakeZkServer {
@@ -24,6 +26,17 @@ export function fakeZkServer(): FakeZkServer {
     sessions.get(
       req.headers.get("Authorization")?.replace("Bearer ", "") ?? "",
     );
+
+  const server: FakeZkServer = {
+    fetch: async (req) => {
+      if (server.offline) throw new TypeError("Failed to fetch");
+      return handle(req);
+    },
+    allBytes: () => [...blobs.values()].map((b) => b.data),
+    blobIds: () => [...blobs.keys()].map((k) => k.split("/")[1]),
+    requests,
+    offline: false,
+  };
 
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -94,10 +107,5 @@ export function fakeZkServer(): FakeZkServer {
     return json({ error: `No route for ${req.method} ${path}` }, 404);
   }
 
-  return {
-    fetch: handle,
-    allBytes: () => [...blobs.values()].map((b) => b.data),
-    blobIds: () => [...blobs.keys()].map((k) => k.split("/")[1]),
-    requests,
-  };
+  return server;
 }

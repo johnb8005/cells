@@ -552,6 +552,10 @@
   color: var(--accent-success);
 }
 
+.dr-backend-status.offline svg {
+  color: var(--accent-warning);
+}
+
 .dr-backend-status.locked svg {
   color: var(--text-tertiary);
 }
@@ -1040,6 +1044,25 @@
 
 .dr-empty .dr-ghost-btn {
   margin-top: 12px;
+}
+
+.dr-offline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  border-radius: var(--dr-radius);
+  background: color-mix(in srgb, var(--accent-warning) 14%, transparent);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dr-offline svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-warning);
 }
 
 .dr-spin {
@@ -1564,4 +1587,14 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+.dr-preview-hint {
+  max-width: 300px;
+  font-size: 13px;
+  color: #a3a3a3;
+}
+
+.dr-preview-none > svg {
+  color: #a3a3a3;
 }

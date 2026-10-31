@@ -3,6 +3,7 @@ import { ZkSession } from "../zk/zkSession";
 import { applyDiff, diffSnapshots, treeToEntries } from "../zk/zkTree";
 import { DrawersStore, type DrawersPersistence } from "../drawers/drawersStore";
 import { zkPersistence } from "../drawers/drawersZk";
+import { memoryCacheStore, type ZkCacheStore } from "../zk/zkCache";
 import { fakeZkServer, type FakeZkServer } from "./helpers/fakeZkServer";
 import type { Tree } from "@nexys/zk-store";
 
@@ -50,9 +51,17 @@ const prefs: DrawersPersistence = {
 };
 
 /** A Drawers store on the session's vault, loaded and ready. */
-async function drawersOn(session: ZkSession) {
+async function drawersOn(
+  session: ZkSession,
+  cacheStore: ZkCacheStore = memoryCacheStore(),
+) {
   const store = new DrawersStore(null);
-  await store.setPersistence(zkPersistence(session.getVault()!, prefs));
+  await store.setPersistence(
+    zkPersistence(session.getUserKey()!, prefs, {
+      offline: session.getState().offline,
+      cacheStore,
+    }),
+  );
   return store;
 }
 
@@ -242,6 +251,95 @@ describe("Drawers on a ZK vault", () => {
     await settle(store).catch(() => {});
     await new Promise((r) => setTimeout(r, 0));
     expect(store.getNotices().some((n) => n.type === "error")).toBe(true);
+  });
+});
+
+describe("Offline", () => {
+  test("a device shows its last synced vault and opened files, read-only, until back online", async () => {
+    const local = memoryStorage();
+    const session = memoryStorage();
+    const cache = memoryCacheStore();
+    const online = device(local, session);
+    await online.create(true);
+    const store = await drawersOn(online, cache);
+    const docs = store.createFolder("Docs")!;
+    const [seen] = await store.uploadFiles(
+      [new File(["opened before"], "seen.txt", { type: "text/plain" })],
+      docs.id,
+    );
+    await settle(store);
+
+    // Another device adds a file this one never opened
+    const elsewhere = device(local, memoryStorage());
+    await elsewhere.restore();
+    const otherStore = await drawersOn(elsewhere);
+    const [unseen] = await otherStore.uploadFiles(
+      [new File(["never opened here"], "unseen.txt")],
+      docs.id,
+    );
+    await settle(otherStore);
+    await store.reload(); // this device syncs the list, not the body
+
+    server.offline = true;
+    // The page reloads offline: the key is kept, the session is "offline"
+    const reopened = device(local, session);
+    expect(await reopened.restore()).toBe(true);
+    expect(reopened.getState()).toMatchObject({
+      status: "unlocked",
+      offline: true,
+    });
+    expect(local.getItem("zk-vault-key")).toBeTruthy();
+
+    const offlineStore = await drawersOn(reopened, cache);
+    expect(offlineStore.getStatus()).toBe("ready");
+    expect(offlineStore.isOffline()).toBe(true);
+    expect(names(offlineStore, docs.id)).toEqual(["seen.txt", "unseen.txt"]);
+    expect(await (await offlineStore.getBlob(seen.id))!.text()).toBe(
+      "opened before",
+    );
+    expect(await offlineStore.getBlob(unseen.id)).toBeNull();
+
+    // Changes are paused, with a reason
+    expect(offlineStore.createFolder("Nope")).toBeNull();
+    expect(await offlineStore.uploadFiles([new File(["x"], "x.txt")])).toEqual(
+      [],
+    );
+    expect(offlineStore.getNotices().at(-1)?.message).toMatch(/offline/);
+
+    // Back online: the session reconnects and edits flow again
+    server.offline = false;
+    expect(await reopened.restore()).toBe(true);
+    expect(reopened.getState().offline).toBe(false);
+    const back = await drawersOn(reopened, cache);
+    expect(back.isOffline()).toBe(false);
+    expect(back.createFolder("Back")).not.toBeNull();
+  });
+
+  test("a vault never opened on this device can't be shown offline", async () => {
+    const local = memoryStorage();
+    await device(local).create(true);
+    server.offline = true;
+    const tab = device(local, memoryStorage());
+    expect(await tab.restore()).toBe(true);
+    const store = await drawersOn(tab, memoryCacheStore());
+    expect(store.getStatus()).toBe("error");
+    expect(store.getLoadError()).toMatch(/hasn't been opened on this device/);
+  });
+
+  test("losing the network mid-session falls back to the offline copy", async () => {
+    const a = device();
+    await a.create();
+    const cache = memoryCacheStore();
+    const store = await drawersOn(a, cache);
+    store.createFolder("Kept")!;
+    await settle(store);
+    server.offline = true;
+    await store.reload();
+    expect(store.isOffline()).toBe(true);
+    expect(names(store)).toEqual(["Kept"]);
+    server.offline = false;
+    await store.reload();
+    expect(store.isOffline()).toBe(false);
   });
 });
 

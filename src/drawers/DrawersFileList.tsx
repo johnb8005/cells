@@ -11,6 +11,7 @@ import {
   Lock,
   MoreVertical,
   RotateCw,
+  WifiOff,
   SearchX,
   Trash2,
   Upload,
@@ -358,6 +359,7 @@ export function DrawersFileList() {
   const folders = files.filter((f) => f.type === "folder");
   const plainFiles = files.filter((f) => f.type === "file");
   const status = drawersStore.getStatus();
+  const offline = drawersStore.isOffline();
 
   const renderItems = (items: DriveFile[]) =>
     items.map((file) => (
@@ -411,6 +413,16 @@ export function DrawersFileList() {
         <SelectionBar />
       </div>
 
+      {offline && status === "ready" && (
+        <div className="dr-offline" role="status">
+          <WifiOff size={16} aria-hidden />
+          <span>
+            <strong>You're offline.</strong> Showing your vault as last synced
+            on this device. Files you've opened here before still open; changes
+            are paused until you're back online.
+          </span>
+        </div>
+      )}
       {status !== "ready" ? (
         <StorageState status={status} />
       ) : files.length === 0 ? (

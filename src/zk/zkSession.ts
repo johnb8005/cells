@@ -10,6 +10,7 @@ import {
   createVault,
   ensureCryptoReady,
   fromBase64,
+  importKey,
   toBase64,
   unlockWithKey,
   unlockWithRecoveryPhrase,
@@ -17,6 +18,7 @@ import {
   type WasmSource,
 } from "@nexys/zk-store";
 import { assetPath } from "../config";
+import { decodeBase64 } from "./zkTree";
 
 export const ZK_DEFAULT_SERVER = "https://zk.nexys.io";
 const SERVER_KEY = "zk-server";
@@ -32,6 +34,12 @@ export interface ZkState {
   server: string;
   /** Whether the key is kept across browser restarts on this device. */
   remembered: boolean;
+  /**
+   * Unlocked with the key kept on this device but the server is unreachable:
+   * apps can read what they cached, and the session reconnects when the
+   * browser is back online.
+   */
+  offline: boolean;
 }
 
 /** Where the session keeps its settings and key. Swappable for tests. */
@@ -56,6 +64,8 @@ function safeStorage(get: () => Storage): Storage | null {
 
 export class ZkSession {
   private vault: Vault | null = null;
+  /** The vault key while offline (no server session, so no `Vault`). */
+  private offlineKey: CryptoKey | null = null;
   private state: ZkState;
   private listeners = new Set<Listener>();
   private ready: Promise<void> | null = null;
@@ -76,7 +86,14 @@ export class ZkSession {
       error: null,
       server,
       remembered: !!this.read(this.env.local, KEY_STORAGE),
+      offline: false,
     };
+    if (typeof window !== "undefined" && window.addEventListener) {
+      // Reconnect an offline session as soon as the network is back
+      window.addEventListener("online", () => {
+        if (this.state.offline) void this.restore();
+      });
+    }
   }
 
   // ---- State ----
@@ -85,9 +102,14 @@ export class ZkSession {
     return this.state;
   }
 
-  /** The unlocked vault, or null while locked. */
+  /** The unlocked vault, or null while locked or offline. */
   getVault(): Vault | null {
     return this.vault;
+  }
+
+  /** The vault key, online or offline; null while locked. */
+  getUserKey(): CryptoKey | null {
+    return this.vault?.userKey ?? this.offlineKey;
   }
 
   /** Whether a key is stored on this device, so `restore()` can unlock without the phrase. */
@@ -152,6 +174,8 @@ export class ZkSession {
   /** Unlock with the key kept on this device, if any. Returns whether it worked. */
   restore(): Promise<boolean> {
     if (this.vault) return Promise.resolve(true);
+    // Offline and already holding the key: only retry when the network is back
+    if (this.offlineKey && !isOnline()) return Promise.resolve(true);
     // Several callers (an app and a file it opens) may ask at once: open once
     this.restoring ??= this.restoreOnce().finally(() => {
       this.restoring = null;
@@ -166,13 +190,29 @@ export class ZkSession {
       this.read(this.env.local, KEY_STORAGE);
     if (!saved) return false;
     try {
+      // Offline, skip the server (and the WASM fetch, which the SDK would
+      // remember as failed for the rest of the page's life)
+      if (!isOnline()) throw new TypeError("Failed to fetch");
       await this.run(async () => {
         this.opened(await unlockWithKey(fromBase64(saved)), remembered);
       });
       return true;
-    } catch {
+    } catch (e) {
+      if (isNetworkError(e)) {
+        // Keep the key: the vault is still ours, just unreachable right now
+        this.offlineKey ??= await importKey(decodeBase64(saved));
+        this.set({
+          status: "unlocked",
+          offline: true,
+          error: null,
+          remembered,
+        });
+        return true;
+      }
       // A rotated or revoked key: forget it so we stop retrying
+      this.offlineKey = null;
       this.forgetKey();
+      this.set({ status: "locked", offline: false });
       return false;
     }
   }
@@ -181,12 +221,14 @@ export class ZkSession {
   lock(): void {
     this.vault?.lock();
     this.vault = null;
+    this.offlineKey = null;
     this.forgetKey();
     this.set({
       status: "locked",
       vaultId: null,
       error: null,
       remembered: false,
+      offline: false,
     });
   }
 
@@ -194,6 +236,7 @@ export class ZkSession {
     // No lock() on a previous vault: the SDK has one session per page, and
     // locking would end the one just opened
     this.vault = vault;
+    this.offlineKey = null;
     const key = toBase64(vault.exportKey());
     this.forgetKey();
     this.write(this.env.session, KEY_STORAGE, key);
@@ -203,6 +246,7 @@ export class ZkSession {
       vaultId: vault.id,
       error: null,
       remembered: remember,
+      offline: false,
     });
   }
 
@@ -214,10 +258,12 @@ export class ZkSession {
     } catch (e) {
       const message = describeError(e, this.state.server);
       this.set({
-        status: this.vault ? "unlocked" : "locked",
+        status: this.vault || this.offlineKey ? "unlocked" : "locked",
         error: message,
       });
-      throw new Error(message);
+      const error = new Error(message);
+      if (isNetworkError(e)) error.cause = e;
+      throw error;
     }
   }
 
@@ -258,10 +304,27 @@ export class ZkSession {
   }
 }
 
+function isOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
+/** Whether an error means the server couldn't be reached (offline, DNS, CORS). */
+export function isNetworkError(e: unknown): boolean {
+  if (e instanceof Error && e.cause && isNetworkError(e.cause)) return true;
+  const message = e instanceof Error ? e.message : String(e);
+  return (
+    (e instanceof TypeError && /fetch|network|load failed/i.test(message)) ||
+    /Failed to fetch|NetworkError|Load failed|fetch failed|Unable to connect|ECONNREFUSED/i.test(
+      message,
+    ) ||
+    !isOnline()
+  );
+}
+
 /** Turn SDK and network errors into something a person can act on. */
 export function describeError(e: unknown, server = ZK_DEFAULT_SERVER): string {
   const message = e instanceof Error ? e.message : String(e);
-  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(message))
+  if (isNetworkError(e))
     return `Couldn't reach ${server.replace(/^https?:\/\//, "")}. Check your connection.`;
   if (/Invalid recovery phrase/i.test(message))
     return "That isn't a valid recovery phrase. Check the 12 words and their order.";

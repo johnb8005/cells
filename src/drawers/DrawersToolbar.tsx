@@ -129,7 +129,7 @@ export function DrawersToolbar({
         <button
           className="dr-primary-btn"
           onClick={() => setNewMenuOpen(!newMenuOpen)}
-          disabled={!ready}
+          disabled={!ready || drawersStore.isOffline()}
           aria-haspopup="menu"
           aria-expanded={newMenuOpen}
         >

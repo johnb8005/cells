@@ -8,7 +8,6 @@
 import {
   decrypt,
   encrypt,
-  fromBase64,
   generateKey,
   importKey,
   toBase64,
@@ -35,6 +34,17 @@ export interface ZkEntry {
 // app ignores them and keeps them when it rewrites an entry.
 type FileExtras = { mimeType?: string; modified?: number };
 type FolderExtras = { modified?: number };
+
+/**
+ * Base64 without the WASM module, so reading cached files works offline even
+ * when the crypto WASM couldn't load (encryption itself is Web Crypto).
+ */
+export function decodeBase64(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
 
 /** The blob id the SDK stores a file's ciphertext under. */
 export const fileBlobId = (id: string) => `file_${id}`;
@@ -172,7 +182,7 @@ export async function openBody(
   userKey: CryptoKey,
 ): Promise<ArrayBuffer> {
   const fileKey = await importKey(
-    await unwrapKey(fromBase64(wrappedFileKey), userKey),
+    await unwrapKey(decodeBase64(wrappedFileKey), userKey),
   );
   return decrypt(ciphertext, fileKey);
 }

@@ -26,6 +26,8 @@ export interface DrawersPersistence {
   kind?: "local" | "zk";
   /** Ids for new items; the store makes its own when absent. */
   newId?(): string;
+  /** Showing a cached copy because the server is unreachable: changes are paused. */
+  isOffline?(): boolean;
   /** `null` means nothing saved yet (first run). */
   loadMeta(): DriveFile[] | null | Promise<DriveFile[] | null>;
   /** May finish later; a rejection reloads from the source of truth. */
@@ -200,6 +202,9 @@ export class DrawersStore {
     this.files = files;
     this.status = "ready";
     this.loadError = null;
+    // Back online: "changes are paused" toasts no longer apply
+    if (!persistence.isOffline?.())
+      this.notices = this.notices.filter((n) => !/offline/i.test(n.message));
     const known = new Set(files.map((f) => f.id));
     if (this.currentFolderId && !known.has(this.currentFolderId))
       this.currentFolderId = null;
@@ -282,9 +287,27 @@ export class DrawersStore {
     );
   }
 
-  /** Whether files can be changed right now (storage loaded). */
+  /** Whether files are loaded (possibly from an offline copy). */
   isReady(): boolean {
     return this.status === "ready" && !!this.persistence;
+  }
+
+  /** Showing an offline copy of the vault: files open, changes are paused. */
+  isOffline(): boolean {
+    return !!this.persistence?.isOffline?.();
+  }
+
+  /** Whether files can be changed right now. Says why not in a toast. */
+  canEdit(): boolean {
+    if (!this.isReady()) return false;
+    if (this.isOffline()) {
+      this.showNotice(
+        "error",
+        "You're offline. Changes are paused until you're back online.",
+      );
+      return false;
+    }
+    return true;
   }
 
   getAllFiles(): DriveFile[] {
@@ -509,7 +532,7 @@ export class DrawersStore {
     name = "Untitled folder",
     parentId: string | null = this.currentFolderId,
   ): DriveFile | null {
-    if (!this.isReady()) return null;
+    if (!this.canEdit()) return null;
     const now = Date.now();
     const folder: DriveFile = {
       id: this.newId(),
@@ -540,7 +563,7 @@ export class DrawersStore {
     parentId: string | null = this.currentFolderId,
   ): Promise<DriveFile[]> {
     const persistence = this.persistence;
-    if (!persistence || !this.isReady()) return [];
+    if (!persistence || !this.canEdit()) return [];
     const created: DriveFile[] = [];
     const failed: string[] = [];
     for (const file of fileList) {
@@ -595,6 +618,11 @@ export class DrawersStore {
   renameFile(fileId: string, newName: string): string | null {
     const file = this.getFile(fileId);
     if (!file) return "File not found";
+    if (this.isOffline()) {
+      this.renamingId = null;
+      this.notify();
+      return "You're offline. Changes are paused.";
+    }
     const error = validateName(newName);
     if (error) return error;
     const trimmed = newName.trim();
@@ -617,6 +645,7 @@ export class DrawersStore {
 
   /** Move items into a folder. Skips moves into the item itself or its subfolders. Returns how many moved. */
   moveFiles(ids: string[], targetId: string | null): number {
+    if (!this.canEdit()) return 0;
     if (targetId && this.getFile(targetId)?.type !== "folder") return 0;
     let moved = 0;
     for (const id of ids) {
@@ -648,6 +677,7 @@ export class DrawersStore {
 
   /** Delete items and everything inside them. */
   deleteFiles(ids: string[]): number {
+    if (!this.canEdit()) return 0;
     const doomed = new Set<string>();
     for (const id of ids) {
       if (!this.getFile(id)) continue;
@@ -678,7 +708,7 @@ export class DrawersStore {
   async duplicateFile(fileId: string): Promise<DriveFile | null> {
     const persistence = this.persistence;
     const file = this.getFile(fileId);
-    if (!file || !persistence) return null;
+    if (!file || !persistence || !this.canEdit()) return null;
     const isFolder = file.type === "folder";
     const ext =
       !isFolder && file.name.includes(".")

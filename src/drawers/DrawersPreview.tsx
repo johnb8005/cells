@@ -5,6 +5,7 @@ import {
   Download,
   FileSpreadsheet,
   X,
+  WifiOff,
 } from "lucide-react";
 import { drawersStore } from "./drawersStore";
 import { useObjectUrl } from "./useDrawers";
@@ -48,7 +49,25 @@ function useBlobText(
   return state;
 }
 
+/** True once it's known the body can't be read (offline and never opened here). */
+function useBodyMissing(id: string): boolean {
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setMissing(false);
+    drawersStore
+      .getBlob(id)
+      .then((blob) => !cancelled && setMissing(!blob))
+      .catch(() => !cancelled && setMissing(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+  return missing;
+}
+
 function PreviewBody({ file }: { file: DriveFile }) {
+  const missing = useBodyMissing(file.id);
   const kind = getFileKind(file);
   const ext = getExtension(file.name);
   const isCsv = ext === "csv" || ext === "tsv";
@@ -57,6 +76,29 @@ function PreviewBody({ file }: { file: DriveFile }) {
     ["image", "pdf", "audio", "video"].includes(kind) ? file.id : null,
   );
   const { text, truncated } = useBlobText(file, isText);
+
+  if (missing) {
+    const offline = drawersStore.isOffline();
+    return (
+      <div className="dr-preview-none">
+        {offline ? (
+          <WifiOff size={48} strokeWidth={1.5} aria-hidden />
+        ) : (
+          <FileIcon file={file} size={56} />
+        )}
+        <p>
+          {offline
+            ? "Not available offline yet"
+            : "This file's contents couldn't be loaded"}
+        </p>
+        {offline && (
+          <span className="dr-preview-hint">
+            Open it once while online and it stays available on this device.
+          </span>
+        )}
+      </div>
+    );
+  }
 
   if (kind === "image")
     return url ? (

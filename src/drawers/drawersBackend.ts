@@ -23,6 +23,7 @@ function saveBackend(backend: DrawersBackend): void {
   }
 }
 
+/** The session key and mode the store is wired to, to rewire only on change. */
 let wiredVault: unknown = null;
 
 /** Point the store at whatever the backend and vault session say now. */
@@ -34,10 +35,16 @@ function sync(store: DrawersStore): void {
     }
     return;
   }
-  const vault = zkSession.getVault();
-  if (vault && vault !== wiredVault) {
+  // Online: the Vault. Offline: just its key (there is no server session)
+  const vault = zkSession.getVault() ?? zkSession.getUserKey();
+  const userKey = zkSession.getUserKey();
+  if (vault && userKey && vault !== wiredVault) {
     wiredVault = vault;
-    void store.setPersistence(zkPersistence(vault, browserPersistence));
+    void store.setPersistence(
+      zkPersistence(userKey, browserPersistence, {
+        offline: !zkSession.getVault(),
+      }),
+    );
   } else if (!vault && store.getStatus() !== "locked") {
     wiredVault = null;
     void store.setPersistence(null);
@@ -53,6 +60,12 @@ export function startDrawersBackend(store: DrawersStore = drawersStore): void {
   zkSession.subscribe(() => sync(store));
   if (getBackend() === "zk") void zkSession.restore();
   sync(store);
+  // Back online with a live session: leave the offline copy for the server's.
+  // (A session that started offline reconnects itself and rewires above.)
+  window.addEventListener("online", () => {
+    if (store.getStorageKind() === "zk" && zkSession.getVault())
+      void store.reload();
+  });
   // Pick up changes made on other devices when coming back to the tab
   document.addEventListener("visibilitychange", () => {
     if (

@@ -5,6 +5,7 @@ import {
   HardDrive,
   Lock,
   ShieldCheck,
+  WifiOff,
 } from "lucide-react";
 import { useZkState } from "../components/zk/ZkVaultDialog";
 import { switchToLocal, switchToVault } from "./drawersBackend";
@@ -271,10 +272,15 @@ function StoragePanel() {
       </div>
       {kind === "zk" && (
         <button
-          className={`dr-backend-status ${zk.status === "unlocked" ? "" : "locked"}`}
+          className={`dr-backend-status ${zk.status !== "unlocked" ? "locked" : drawersStore.isOffline() ? "offline" : ""}`}
           onClick={() => ui.openVault()}
         >
-          {zk.status === "unlocked" ? (
+          {zk.status === "unlocked" && drawersStore.isOffline() ? (
+            <>
+              <WifiOff size={14} aria-hidden />
+              <span>Offline · last synced copy</span>
+            </>
+          ) : zk.status === "unlocked" ? (
             <>
               <ShieldCheck size={14} aria-hidden />
               <span>Unlocked · {zk.server.replace(/^https?:\/\//, "")}</span>
