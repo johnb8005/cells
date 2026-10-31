@@ -8,7 +8,7 @@ const dist = new URL("../dist/", import.meta.url).pathname;
 const base = process.env.PREVIEW_BASE ?? "/desk/";
 const port = Number(process.env.PORT ?? 4173);
 
-// On localhost the app loads its WASM from the origin root (src/config.ts)
+// On localhost the app loads its WASM from the origin root (packages/platform/config.ts)
 const wasm: Record<string, string> = {
   "/wasm_bg.wasm": "node_modules/@ironcalc/wasm/wasm_bg.wasm",
   "/sql-wasm.wasm": "node_modules/sql.js/dist/sql-wasm.wasm",

@@ -1,0 +1,15 @@
+{
+  "name": "@desk/shell",
+  "version": "0.0.0",
+  "private": true,
+  "description": "App chrome shared by every app: product switcher, sign-in, cloud sidebar, shared styles",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "lucide-react": "^0.563.0",
+    "react": "^19"
+  }
+}

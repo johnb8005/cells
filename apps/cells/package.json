@@ -1,0 +1,22 @@
+{
+  "name": "@desk/cells",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cells, the spreadsheet",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "@desk/shell": "workspace:*",
+    "@desk/ui": "workspace:*",
+    "@ironcalc/wasm": "^0.7.0",
+    "exceljs": "^4.4.0",
+    "html2canvas": "^1.4.1",
+    "lucide-react": "^0.563.0",
+    "react": "^19",
+    "recharts": "^3.7.0",
+    "sql.js": "^1.10.0"
+  }
+}
