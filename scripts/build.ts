@@ -9,13 +9,13 @@ import {
   buildManifest,
   manifestFile,
   ICON_DIR,
-} from "../src/pwa/apps";
+} from "../packages/platform/pwa/apps";
 import {
   reachableFiles,
   shouldPrecache,
   type PrecacheEntry,
-} from "../src/pwa/precache";
-import { WASM_CDN } from "../src/config";
+} from "../packages/platform/pwa/precache";
+import { WASM_CDN } from "../packages/platform/config";
 
 const root = new URL("..", import.meta.url).pathname;
 const outdir = join(root, "dist");
@@ -38,7 +38,7 @@ async function listFiles(dir: string): Promise<string[]> {
 await rm(outdir, { recursive: true, force: true });
 
 const app = await Bun.build({
-  entrypoints: [join(root, "src/index.html")],
+  entrypoints: [join(root, "apps/desk/index.html")],
   outdir,
   target: "browser",
   // Each app (and heavy libraries such as docx or mammoth) becomes its own
@@ -69,7 +69,7 @@ for (const file of sources.keys()) {
 
 // Icons and manifests keep stable names: manifests reference them, and
 // browsers key installed apps on the manifest URL.
-const iconSrc = join(root, "src/pwa/icons");
+const iconSrc = join(root, "packages/platform/pwa/icons");
 await mkdir(join(outdir, ICON_DIR), { recursive: true });
 for (const file of await readdir(iconSrc)) {
   await copyFile(join(iconSrc, file), join(outdir, ICON_DIR, file));
@@ -96,7 +96,7 @@ if (!precache.some((entry) => entry.url === "index.html")) {
 const version = Bun.hash(JSON.stringify(precache)).toString(36);
 
 const sw = await Bun.build({
-  entrypoints: [join(root, "src/pwa/sw.ts")],
+  entrypoints: [join(root, "packages/platform/pwa/sw.ts")],
   outdir,
   naming: "sw.js",
   target: "browser",

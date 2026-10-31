@@ -1,0 +1,16 @@
+{
+  "name": "@desk/drawers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drawers, the file manager",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "@desk/shell": "workspace:*",
+    "lucide-react": "^0.563.0",
+    "react": "^19"
+  }
+}

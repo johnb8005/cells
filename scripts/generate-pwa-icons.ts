@@ -1,4 +1,4 @@
-// Generates the PWA icon set for every Desk app into src/pwa/icons/:
+// Generates the PWA icon set for every Desk app into packages/platform/pwa/icons/:
 // an SVG favicon plus "any", "maskable" and Apple touch PNGs.
 //
 //   bun scripts/generate-pwa-icons.ts
@@ -16,9 +16,10 @@ import {
   PWA_APPS,
   type PwaApp,
   type PwaAppId,
-} from "../src/pwa/apps";
+} from "../packages/platform/pwa/apps";
 
-const OUT_DIR = new URL("../src/pwa/icons/", import.meta.url).pathname;
+const OUT_DIR = new URL("../packages/platform/pwa/icons/", import.meta.url)
+  .pathname;
 
 const LUCIDE = {
   letters: FileText,
@@ -27,7 +28,7 @@ const LUCIDE = {
   desk: Sparkles,
 };
 
-// The Cells grid from src/logo.svg
+// The Cells grid
 const CELLS_GLYPH = `<svg viewBox="6 8 20 14" preserveAspectRatio="xMidYMid meet" GEOMETRY>
   <rect x="6" y="8" width="6" height="4" fill="#fff"/>
   <rect x="13" y="8" width="6" height="4" fill="#fff" opacity="0.7"/>

@@ -1,0 +1,23 @@
+{
+  "name": "@desk/letter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Letters, the document editor",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "@desk/shell": "workspace:*",
+    "docx": "^9.5.1",
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.563.0",
+    "mammoth": "^1.11.0",
+    "marked": "^18.1.2",
+    "react": "^19",
+    "react-dom": "^19",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2"
+  }
+}

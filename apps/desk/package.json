@@ -1,0 +1,21 @@
+{
+  "name": "@desk/desk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Desk shell: home page, router, dev server and the one build that bundles every app",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/boards": "workspace:*",
+    "@desk/cells": "workspace:*",
+    "@desk/drawers": "workspace:*",
+    "@desk/letter": "workspace:*",
+    "@desk/platform": "workspace:*",
+    "lucide-react": "^0.563.0",
+    "react": "^19",
+    "react-dom": "^19",
+    "tailwindcss": "^4.1.18"
+  }
+}
