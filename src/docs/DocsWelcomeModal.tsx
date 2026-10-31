@@ -2,6 +2,7 @@ import React from "react";
 import { FileText, X } from "lucide-react";
 import { documentTemplates, DocumentTemplate } from "./documentTemplates";
 import { documentStore } from "./documentStore";
+import { markdownToHtml } from "./editor/html";
 import "./DocsWelcomeModal.css";
 
 interface DocsWelcomeModalProps {
@@ -14,7 +15,7 @@ export function DocsWelcomeModal({
   onDontShowAgain,
 }: DocsWelcomeModalProps) {
   const handleSelectTemplate = (template: DocumentTemplate) => {
-    documentStore.setContent(template.content);
+    documentStore.setContent(markdownToHtml(template.content));
     if (template.id !== "blank") {
       documentStore.setTitle(template.name);
     }

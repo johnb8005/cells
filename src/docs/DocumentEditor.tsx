@@ -7,6 +7,12 @@ import React, {
   useCallback,
 } from "react";
 import { documentStore } from "./documentStore";
+import {
+  contentToHtml,
+  htmlToMarkdown,
+  markdownToHtml,
+  sanitizeHtml,
+} from "./editor/html";
 import "./DocumentEditor.css";
 
 export interface EditorCommands {
@@ -64,142 +70,6 @@ interface DocumentEditorProps {
   onReady?: () => void;
 }
 
-// Convert HTML to basic markdown for source view
-function htmlToMarkdown(html: string): string {
-  const temp = document.createElement("div");
-  temp.innerHTML = html;
-
-  let markdown = "";
-
-  function processNode(node: Node): string {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return node.textContent || "";
-    }
-
-    if (node.nodeType !== Node.ELEMENT_NODE) {
-      return "";
-    }
-
-    const el = node as HTMLElement;
-    const tag = el.tagName.toLowerCase();
-    const children = Array.from(el.childNodes).map(processNode).join("");
-
-    switch (tag) {
-      case "h1":
-        return `# ${children}\n\n`;
-      case "h2":
-        return `## ${children}\n\n`;
-      case "h3":
-        return `### ${children}\n\n`;
-      case "h4":
-        return `#### ${children}\n\n`;
-      case "p":
-        return `${children}\n\n`;
-      case "strong":
-      case "b":
-        return `**${children}**`;
-      case "em":
-      case "i":
-        return `*${children}*`;
-      case "u":
-        return `<u>${children}</u>`;
-      case "s":
-      case "del":
-        return `~~${children}~~`;
-      case "a":
-        return `[${children}](${el.getAttribute("href") || ""})`;
-      case "code":
-        return `\`${children}\``;
-      case "pre":
-        return `\`\`\`\n${children}\n\`\`\`\n\n`;
-      case "blockquote":
-        return `> ${children}\n`;
-      case "ul":
-        return children;
-      case "ol":
-        return children;
-      case "li":
-        return `- ${children}\n`;
-      case "hr":
-        return `---\n\n`;
-      case "br":
-        return "\n";
-      case "div":
-        return `${children}\n`;
-      default:
-        return children;
-    }
-  }
-
-  markdown = processNode(temp);
-  return markdown.replace(/\n{3,}/g, "\n\n").trim();
-}
-
-// Convert markdown to HTML for preview
-function markdownToHtml(md: string): string {
-  let html = md
-    // Escape HTML first
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    // Headers
-    .replace(/^#### (.*$)/gim, "<h4>$1</h4>")
-    .replace(/^### (.*$)/gim, "<h3>$1</h3>")
-    .replace(/^## (.*$)/gim, "<h2>$1</h2>")
-    .replace(/^# (.*$)/gim, "<h1>$1</h1>")
-    // Bold & Italic
-    .replace(/\*\*\*(.*?)\*\*\*/g, "<strong><em>$1</em></strong>")
-    .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.*?)\*/g, "<em>$1</em>")
-    .replace(/~~(.*?)~~/g, "<del>$1</del>")
-    // Code
-    .replace(
-      /```(\w*)\n([\s\S]*?)```/g,
-      '<pre><code class="language-$1">$2</code></pre>',
-    )
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    // Links & Images
-    .replace(/!\[(.*?)\]\((.*?)\)/g, '<img alt="$1" src="$2" />')
-    .replace(
-      /\[(.*?)\]\((.*?)\)/g,
-      '<a href="$2" target="_blank" rel="noopener">$1</a>',
-    )
-    // Lists
-    .replace(
-      /^\s*- \[(x|X)\] (.*$)/gim,
-      '<li class="task-done"><input type="checkbox" checked disabled /> $2</li>',
-    )
-    .replace(
-      /^\s*- \[ \] (.*$)/gim,
-      '<li class="task"><input type="checkbox" disabled /> $1</li>',
-    )
-    .replace(/^\s*[-*] (.*$)/gim, "<li>$1</li>")
-    .replace(/^\s*\d+\. (.*$)/gim, '<li class="ordered">$1</li>')
-    // Blockquotes
-    .replace(/^> (.*$)/gim, "<blockquote>$1</blockquote>")
-    // Horizontal rules
-    .replace(/^---$/gim, "<hr />")
-    .replace(/^\*\*\*$/gim, "<hr />")
-    // Paragraphs
-    .replace(/\n\n/g, "</p><p>")
-    .replace(/\n/g, "<br />");
-
-  // Wrap consecutive list items
-  html = html.replace(/(<li>[^<]*<\/li>)+/g, "<ul>$&</ul>");
-  html = html.replace(/(<li class="ordered">[^<]*<\/li>)+/g, "<ol>$&</ol>");
-  html = html.replace(
-    /(<li class="task(?:-done)?">[^<]*<\/li>)+/g,
-    '<ul class="task-list">$&</ul>',
-  );
-
-  // Wrap in paragraph if not already structured
-  if (!html.startsWith("<")) {
-    html = `<p>${html}</p>`;
-  }
-
-  return html;
-}
-
 export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
   function DocumentEditor({ onContentChange, onReady }, ref) {
     const editorRef = useRef<HTMLDivElement>(null);
@@ -212,15 +82,7 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
     useEffect(() => {
       if (!initializedRef.current && editorRef.current) {
         const stored = documentStore.getContent();
-        if (stored) {
-          // Check if content is HTML or markdown
-          if (stored.startsWith("<") || stored.includes("</")) {
-            editorRef.current.innerHTML = stored;
-          } else {
-            editorRef.current.innerHTML = markdownToHtml(stored);
-          }
-          setMarkdownContent(stored);
-        }
+        editorRef.current.innerHTML = contentToHtml(stored);
         initializedRef.current = true;
       }
     }, []);
@@ -270,17 +132,7 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
         const text = e.clipboardData.getData("text/plain");
 
         if (html) {
-          // Clean up HTML - remove scripts, styles, and dangerous content
-          const temp = document.createElement("div");
-          temp.innerHTML = html;
-
-          // Remove unwanted elements
-          temp
-            .querySelectorAll("script, style, meta, link")
-            .forEach((el) => el.remove());
-
-          // Insert cleaned HTML
-          document.execCommand("insertHTML", false, temp.innerHTML);
+          document.execCommand("insertHTML", false, sanitizeHtml(html));
         } else {
           // Insert plain text
           document.execCommand("insertText", false, text);
@@ -441,11 +293,7 @@ export const DocumentEditor = forwardRef<EditorCommands, DocumentEditorProps>(
         // Content
         setContent: (content: string) => {
           if (editorRef.current) {
-            if (content.startsWith("<") || content.includes("</")) {
-              editorRef.current.innerHTML = content;
-            } else {
-              editorRef.current.innerHTML = markdownToHtml(content);
-            }
+            editorRef.current.innerHTML = contentToHtml(content);
             documentStore.setContent(editorRef.current.innerHTML);
           }
         },

@@ -1,7 +1,7 @@
 export interface Document {
   id: string;
   title: string;
-  content: string; // Markdown content
+  content: string; // HTML (older documents were Markdown, converted on load)
   createdAt: number;
   updatedAt: number;
 }

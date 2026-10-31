@@ -1,4 +1,12 @@
 import { Document, DocumentMetadata } from "./types";
+import {
+  contentToHtml,
+  contentToText,
+  htmlDocument,
+  htmlToMarkdown,
+  isHtml,
+  textStats,
+} from "./editor/html";
 
 type DocumentListener = () => void;
 
@@ -9,28 +17,6 @@ function generateId(): string {
 }
 
 const DEFAULT_CONTENT = "";
-
-export const WELCOME_CONTENT = `# Welcome to Letters
-
-Start typing to create your document. This editor supports **Markdown** natively.
-
-## Features
-
-- **Bold**, *italic*, and ~~strikethrough~~ text
-- [Links](https://example.com)
-- Lists (ordered and unordered)
-- Code blocks with syntax highlighting
-- Tables
-- And more!
-
-## Getting Started
-
-Just start typing. Your document is automatically saved locally.
-
----
-
-*Built with love, cloud-independent.*
-`;
 
 class DocumentStore {
   private document: Document;
@@ -54,7 +40,11 @@ class DocumentStore {
     try {
       const saved = localStorage.getItem("letters-document");
       if (saved) {
-        return JSON.parse(saved);
+        const doc: Document = JSON.parse(saved);
+        // Documents used to be stored as Markdown; the editor works in HTML
+        if (doc.content && !isHtml(doc.content))
+          doc.content = contentToHtml(doc.content);
+        return doc;
       }
     } catch (e) {
       console.error("Failed to load document from storage:", e);
@@ -109,60 +99,27 @@ class DocumentStore {
   }
 
   getMetadata(): DocumentMetadata {
-    const text = this.document.content.replace(/[#*_~`\[\]()]/g, ""); // Strip markdown
-    const words = text
-      .trim()
-      .split(/\s+/)
-      .filter((w) => w.length > 0);
-    const wordCount = words.length;
-    const charCount = text.length;
+    const { wordCount, charCount } = textStats(
+      contentToText(this.document.content),
+    );
     const readingTime = Math.max(1, Math.ceil(wordCount / 200)); // ~200 wpm average
-
     return { wordCount, charCount, readingTime };
   }
 
   exportMarkdown(): string {
-    return this.document.content;
+    return htmlToMarkdown(this.document.content) + "\n";
   }
 
   isNewDocument(): boolean {
-    // Check if this is a fresh/empty document (no user content yet)
-    const content = this.document.content.trim();
-    return content === "" || content === WELCOME_CONTENT.trim();
+    // A fresh/empty document (no text and no pictures or tables yet)
+    const content = this.document.content;
+    return (
+      !contentToText(content).trim() && !/<(img|table|hr)\b/i.test(content)
+    );
   }
 
   exportHtml(): string {
-    // Basic markdown to HTML conversion for export
-    let html = this.document.content
-      .replace(/^### (.*$)/gim, "<h3>$1</h3>")
-      .replace(/^## (.*$)/gim, "<h2>$1</h2>")
-      .replace(/^# (.*$)/gim, "<h1>$1</h1>")
-      .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-      .replace(/\*(.*?)\*/g, "<em>$1</em>")
-      .replace(/~~(.*?)~~/g, "<del>$1</del>")
-      .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2">$1</a>')
-      .replace(/^- (.*$)/gim, "<li>$1</li>")
-      .replace(/^---$/gim, "<hr>")
-      .replace(/\n\n/g, "</p><p>")
-      .replace(/\n/g, "<br>");
-
-    return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>${this.document.title}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.6; }
-    h1, h2, h3 { margin-top: 1.5em; }
-    code { background: #f4f4f4; padding: 2px 6px; border-radius: 3px; }
-    pre { background: #f4f4f4; padding: 16px; border-radius: 6px; overflow-x: auto; }
-    blockquote { border-left: 4px solid #ddd; margin: 0; padding-left: 16px; color: #666; }
-  </style>
-</head>
-<body>
-<p>${html}</p>
-</body>
-</html>`;
+    return htmlDocument(this.document.title, this.document.content);
   }
 
   subscribe(listener: DocumentListener): () => void {

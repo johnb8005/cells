@@ -38,6 +38,8 @@ import { themeStore } from "../theme/themeStore";
 import { useTheme } from "../theme/useTheme";
 import { authStore } from "../auth/authStore";
 import { EditorCommands } from "./DocumentEditor";
+import { docxToHtml, htmlToDocx } from "./editor/docx";
+import { markdownToHtml } from "./editor/html";
 import "./DocsToolbar.css";
 
 interface DocsToolbarProps {
@@ -170,7 +172,7 @@ export function DocsToolbar({
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
         const text = await file.text();
-        documentStore.setContent(text);
+        documentStore.setContent(markdownToHtml(text));
         documentStore.setTitle(file.name.replace(/\.(md|markdown|txt)$/, ""));
         window.location.reload();
       }
@@ -187,35 +189,8 @@ export function DocsToolbar({
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
         try {
-          // Dynamically import mammoth for DOCX conversion
-          const mammoth = await import("mammoth");
-          const arrayBuffer = await file.arrayBuffer();
-          // Convert to HTML first, then basic markdown conversion
-          const result = await mammoth.convertToHtml({ arrayBuffer });
-          // Basic HTML to Markdown conversion
-          let markdown = result.value
-            .replace(/<h1[^>]*>(.*?)<\/h1>/gi, "# $1\n\n")
-            .replace(/<h2[^>]*>(.*?)<\/h2>/gi, "## $1\n\n")
-            .replace(/<h3[^>]*>(.*?)<\/h3>/gi, "### $1\n\n")
-            .replace(/<h4[^>]*>(.*?)<\/h4>/gi, "#### $1\n\n")
-            .replace(/<strong[^>]*>(.*?)<\/strong>/gi, "**$1**")
-            .replace(/<b[^>]*>(.*?)<\/b>/gi, "**$1**")
-            .replace(/<em[^>]*>(.*?)<\/em>/gi, "*$1*")
-            .replace(/<i[^>]*>(.*?)<\/i>/gi, "*$1*")
-            .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, "[$2]($1)")
-            .replace(/<li[^>]*>(.*?)<\/li>/gi, "- $1\n")
-            .replace(/<ul[^>]*>|<\/ul>/gi, "\n")
-            .replace(/<ol[^>]*>|<\/ol>/gi, "\n")
-            .replace(/<p[^>]*>(.*?)<\/p>/gi, "$1\n\n")
-            .replace(/<br\s*\/?>/gi, "\n")
-            .replace(/<[^>]+>/g, "") // Remove remaining HTML tags
-            .replace(/&nbsp;/g, " ")
-            .replace(/&amp;/g, "&")
-            .replace(/&lt;/g, "<")
-            .replace(/&gt;/g, ">")
-            .replace(/\n{3,}/g, "\n\n") // Normalize multiple newlines
-            .trim();
-          documentStore.setContent(markdown);
+          const html = await docxToHtml(await file.arrayBuffer());
+          documentStore.setContent(html);
           documentStore.setTitle(file.name.replace(/\.docx$/, ""));
           window.location.reload();
         } catch (err) {
@@ -229,65 +204,13 @@ export function DocsToolbar({
   };
 
   const handleExportDocx = async () => {
+    setFileMenuOpen(false);
     try {
-      // Dynamically import docx library
-      const { Document, Packer, Paragraph, TextRun, HeadingLevel } =
-        await import("docx");
-
-      const content = documentStore.getContent();
-      const lines = content.split("\n");
-      const children: any[] = [];
-
-      for (const line of lines) {
-        if (line.startsWith("### ")) {
-          children.push(
-            new Paragraph({
-              text: line.slice(4),
-              heading: HeadingLevel.HEADING_3,
-            }),
-          );
-        } else if (line.startsWith("## ")) {
-          children.push(
-            new Paragraph({
-              text: line.slice(3),
-              heading: HeadingLevel.HEADING_2,
-            }),
-          );
-        } else if (line.startsWith("# ")) {
-          children.push(
-            new Paragraph({
-              text: line.slice(2),
-              heading: HeadingLevel.HEADING_1,
-            }),
-          );
-        } else if (line.startsWith("- ")) {
-          children.push(
-            new Paragraph({
-              text: line.slice(2),
-              bullet: { level: 0 },
-            }),
-          );
-        } else if (line.trim() === "") {
-          children.push(new Paragraph({ text: "" }));
-        } else {
-          // Handle basic markdown formatting
-          const text = line
-            .replace(/\*\*(.*?)\*\*/g, "$1") // Remove bold markers (basic)
-            .replace(/\*(.*?)\*/g, "$1") // Remove italic markers
-            .replace(/~~(.*?)~~/g, "$1"); // Remove strikethrough markers
-
-          children.push(
-            new Paragraph({
-              children: [new TextRun(text)],
-            }),
-          );
-        }
-      }
-
-      const doc = new Document({
-        sections: [{ children }],
-      });
-
+      const { Packer } = await import("docx");
+      const doc = await htmlToDocx(
+        documentStore.getContent(),
+        documentStore.getTitle(),
+      );
       const blob = await Packer.toBlob(doc);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -299,7 +222,6 @@ export function DocsToolbar({
       console.error("Failed to export DOCX:", err);
       alert("Failed to export DOCX file. Please try again.");
     }
-    setFileMenuOpen(false);
   };
 
   const handlePrint = () => {
