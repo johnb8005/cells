@@ -23,7 +23,8 @@ export function DocsWelcomeModal({
   };
 
   const handleStartBlank = () => {
-    handleSelectTemplate(documentTemplates.find((t) => t.id === "blank")!);
+    // the document is already empty: just start typing
+    onClose(false);
   };
 
   const handleDontShowAgain = () => {

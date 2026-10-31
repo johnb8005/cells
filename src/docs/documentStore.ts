@@ -21,6 +21,7 @@ const DEFAULT_CONTENT = "";
 class DocumentStore {
   private document: Document;
   private listeners: Set<DocumentListener> = new Set();
+  private saveError: string | null = null;
 
   constructor() {
     this.document = this.loadFromStorage() || this.createNewDocument();
@@ -55,13 +56,20 @@ class DocumentStore {
   private saveToStorage(): void {
     try {
       localStorage.setItem("letters-document", JSON.stringify(this.document));
+      this.saveError = null;
     } catch (e) {
       console.error("Failed to save document to storage:", e);
+      this.saveError = e instanceof Error ? e.message : String(e);
     }
   }
 
   getDocument(): Document {
     return this.document;
+  }
+
+  /** Why the last save failed (usually: storage full), or null. */
+  getSaveError(): string | null {
+    return this.saveError;
   }
 
   getContent(): string {

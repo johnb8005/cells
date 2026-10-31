@@ -3,7 +3,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-primary);
+  min-height: 0;
+  background: var(--bg-tertiary);
 }
 
 /* Source mode - full screen textarea */
@@ -33,268 +34,362 @@
   color: var(--text-tertiary);
 }
 
-.markdown-textarea:focus {
-  outline: none;
-}
+/* ---------- the page ---------- */
 
-/* WYSIWYG Editor */
-.wysiwyg-editor {
+.doc-scroll {
   flex: 1;
-  overflow-y: auto;
-  padding: 60px;
-  max-width: 900px;
-  margin: 0 auto;
-  width: 100%;
-  box-sizing: border-box;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, sans-serif;
-  font-size: 16px;
-  line-height: 1.7;
-  color: var(--text-primary);
-  outline: none;
-  min-height: 100%;
+  overflow: auto;
+  padding: 24px 16px 48px;
 }
 
-.wysiwyg-editor:empty::before {
-  content: attr(data-placeholder);
-  color: var(--text-tertiary);
-  font-style: italic;
+/* An A4 sheet: 21 cm wide, 2.5 cm margins. The paper stays white in dark
+   mode, so the colours people choose look the same as when printed. */
+.doc-page {
+  position: relative;
+  box-sizing: border-box;
+  width: 794px;
+  max-width: 100%;
+  min-height: 1123px;
+  margin: 0 auto;
+  padding: 96px 94px;
+  background: #ffffff;
+  color: #202124;
+  box-shadow:
+    0 1px 3px rgba(60, 64, 67, 0.15),
+    0 4px 8px rgba(60, 64, 67, 0.1);
+  cursor: text;
+}
+
+/* ---------- document typography (matches the Word export) ---------- */
+
+.wysiwyg-editor {
+  min-height: 931px;
+  outline: none;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11pt;
+  line-height: 1.15;
+  color: #202124;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 4;
+  caret-color: #202124;
+}
+
+.wysiwyg-editor:has(> p:only-child > br:only-child) > p::before {
+  content: "Start writing…";
+  position: absolute;
+  color: #9aa0a6;
   pointer-events: none;
 }
 
-/* Typography */
-.wysiwyg-editor h1 {
-  font-size: 2.25em;
+.wysiwyg-editor p {
+  margin: 0 0 8pt;
+}
+
+.wysiwyg-editor .doc-title {
+  font-size: 26pt;
+  line-height: 1.15;
+  margin: 0 0 3pt;
+}
+
+.wysiwyg-editor .doc-subtitle {
+  font-size: 15pt;
+  color: #666666;
+  margin: 0 0 16pt;
+}
+
+.wysiwyg-editor h1,
+.wysiwyg-editor h2,
+.wysiwyg-editor h3,
+.wysiwyg-editor h4,
+.wysiwyg-editor h5,
+.wysiwyg-editor h6 {
   font-weight: 700;
-  margin: 0 0 0.5em;
-  padding-bottom: 0.3em;
-  border-bottom: 1px solid var(--border-color);
-  color: var(--text-primary);
+  line-height: 1.15;
+  border: none;
+  padding: 0;
+}
+
+.wysiwyg-editor h1 {
+  font-size: 20pt;
+  margin: 20pt 0 6pt;
 }
 
 .wysiwyg-editor h2 {
-  font-size: 1.75em;
-  font-weight: 600;
-  margin: 1.5em 0 0.5em;
-  padding-bottom: 0.3em;
-  border-bottom: 1px solid var(--border-color);
-  color: var(--text-primary);
+  font-size: 16pt;
+  margin: 18pt 0 6pt;
 }
 
 .wysiwyg-editor h3 {
-  font-size: 1.25em;
-  font-weight: 600;
-  margin: 1.25em 0 0.5em;
-  color: var(--text-primary);
+  font-size: 14pt;
+  color: #434343;
+  margin: 16pt 0 4pt;
 }
 
-.wysiwyg-editor h4 {
-  font-size: 1em;
-  font-weight: 600;
-  margin: 1em 0 0.5em;
-  color: var(--text-primary);
+.wysiwyg-editor h4,
+.wysiwyg-editor h5,
+.wysiwyg-editor h6 {
+  font-size: 12pt;
+  color: #666666;
+  margin: 14pt 0 4pt;
 }
 
-.wysiwyg-editor p {
-  margin: 0 0 1em;
-}
-
-.wysiwyg-editor strong,
-.wysiwyg-editor b {
-  font-weight: 600;
-}
-
-.wysiwyg-editor em,
-.wysiwyg-editor i {
-  font-style: italic;
-}
-
-.wysiwyg-editor u {
-  text-decoration: underline;
+.wysiwyg-editor > :first-child {
+  margin-top: 0;
 }
 
 .wysiwyg-editor del,
-.wysiwyg-editor s {
+.wysiwyg-editor s,
+.wysiwyg-editor strike {
   text-decoration: line-through;
-  color: var(--text-secondary);
 }
 
-/* Links */
 .wysiwyg-editor a {
-  color: var(--accent-primary);
-  text-decoration: none;
-}
-
-.wysiwyg-editor a:hover {
+  color: #1155cc;
   text-decoration: underline;
 }
 
 /* Lists */
 .wysiwyg-editor ul,
 .wysiwyg-editor ol {
-  margin: 0 0 1em;
-  padding-left: 2em;
+  margin: 0 0 8pt;
+  padding-left: 36px;
+}
+
+.wysiwyg-editor li > ul,
+.wysiwyg-editor li > ol {
+  margin: 0;
 }
 
 .wysiwyg-editor li {
-  margin: 0.25em 0;
+  margin: 0 0 2pt;
+}
+
+.wysiwyg-editor li > p {
+  margin: 0;
 }
 
 .wysiwyg-editor ul > li {
   list-style-type: disc;
 }
 
+.wysiwyg-editor ul ul > li {
+  list-style-type: circle;
+}
+
+.wysiwyg-editor ul ul ul > li {
+  list-style-type: square;
+}
+
 .wysiwyg-editor ol > li {
   list-style-type: decimal;
 }
 
+.wysiwyg-editor ol ol > li {
+  list-style-type: lower-alpha;
+}
+
+.wysiwyg-editor ol ol ol > li {
+  list-style-type: lower-roman;
+}
+
 .wysiwyg-editor ul.task-list {
+  padding-left: 4px;
+}
+
+.wysiwyg-editor ul.task-list > li {
   list-style: none;
-  padding-left: 0;
 }
 
-.wysiwyg-editor ul.task-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+.wysiwyg-editor ul.task-list input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0 8px 0 0;
+  vertical-align: -2px;
+  cursor: pointer;
+  accent-color: #1a73e8;
 }
 
-.wysiwyg-editor ul.task-list li input[type="checkbox"] {
-  margin-top: 4px;
-}
-
-.wysiwyg-editor li.task-done {
-  color: var(--text-secondary);
+.wysiwyg-editor ul.task-list > li:has(> input[type="checkbox"][checked]) {
+  color: #80868b;
   text-decoration: line-through;
 }
 
 /* Code */
 .wysiwyg-editor code {
-  background: var(--bg-secondary);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: "SF Mono", "Monaco", "Inconsolata", "Fira Code", monospace;
-  font-size: 0.9em;
+  font-family: "Courier New", Courier, monospace;
+  background: #f1f3f4;
+  padding: 1px 4px;
+  border-radius: 3px;
 }
 
 .wysiwyg-editor pre {
-  background: var(--bg-secondary);
-  padding: 16px;
-  border-radius: 8px;
-  overflow-x: auto;
-  margin: 1em 0;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 10pt;
+  background: #f4f4f4;
+  padding: 10px 12px;
+  border-radius: 4px;
+  margin: 0 0 8pt;
+  white-space: pre-wrap;
 }
 
 .wysiwyg-editor pre code {
   background: transparent;
   padding: 0;
-  font-size: 0.875em;
-  line-height: 1.5;
 }
 
-/* Blockquotes */
+/* Quotes */
 .wysiwyg-editor blockquote {
-  border-left: 4px solid var(--accent-primary);
-  margin: 1em 0;
-  padding: 0.5em 0 0.5em 1em;
-  color: var(--text-secondary);
-  background: var(--bg-secondary);
-  border-radius: 0 8px 8px 0;
+  border-left: 3px solid #dadce0;
+  margin: 0 0 8pt;
+  padding: 0 0 0 16px;
+  color: #5f6368;
 }
 
-/* Horizontal rule */
+.wysiwyg-editor blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+/* Horizontal line */
 .wysiwyg-editor hr {
   border: none;
-  border-top: 1px solid var(--border-color);
-  margin: 2em 0;
+  border-top: 1px solid #bdc1c6;
+  margin: 12pt 0;
+}
+
+/* Page break: a dashed line on screen, a new page when printed */
+.wysiwyg-editor .page-break {
+  position: relative;
+  height: 0;
+  margin: 24px -94px;
+  border-top: 1px dashed #bdc1c6;
+  user-select: none;
+}
+
+.wysiwyg-editor .page-break::after {
+  content: "Page break";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 8px;
+  background: #ffffff;
+  color: #9aa0a6;
+  font:
+    11px Arial,
+    sans-serif;
 }
 
 /* Tables */
 .wysiwyg-editor table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1em 0;
+  margin: 0 0 8pt;
+  table-layout: fixed;
 }
 
 .wysiwyg-editor th,
 .wysiwyg-editor td {
-  border: 1px solid var(--border-color);
-  padding: 8px 12px;
+  border: 1px solid #bdc1c6;
+  padding: 4px 8px;
   text-align: left;
+  vertical-align: top;
+  min-width: 24px;
 }
 
 .wysiwyg-editor th {
-  background: var(--bg-secondary);
-  font-weight: 600;
+  font-weight: 700;
+  background: #f8f9fa;
 }
 
-.wysiwyg-editor tr:nth-child(even) td {
-  background: var(--bg-tertiary);
+.wysiwyg-editor td > p:last-child,
+.wysiwyg-editor th > p:last-child {
+  margin-bottom: 0;
 }
 
 /* Images */
 .wysiwyg-editor img {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
-  margin: 1em 0;
+  vertical-align: bottom;
 }
 
-/* Font family support */
-.wysiwyg-editor [style*="font-family"] {
-  font-family: inherit;
-}
-
-/* Font size support - execCommand uses sizes 1-7 */
-.wysiwyg-editor font[size="1"] {
-  font-size: 10px;
-}
-.wysiwyg-editor font[size="2"] {
-  font-size: 13px;
-}
-.wysiwyg-editor font[size="3"] {
-  font-size: 16px;
-}
-.wysiwyg-editor font[size="4"] {
-  font-size: 18px;
-}
-.wysiwyg-editor font[size="5"] {
-  font-size: 24px;
-}
-.wysiwyg-editor font[size="6"] {
-  font-size: 32px;
-}
-.wysiwyg-editor font[size="7"] {
-  font-size: 48px;
-}
-
-/* Selection */
 .wysiwyg-editor ::selection {
-  background: var(--accent-primary);
-  color: white;
+  background: #c6dafc;
 }
 
-/* Responsive */
-@media (max-width: 768px) {
+/* Small screens: the page fills the width */
+@media (max-width: 840px) {
+  .doc-scroll {
+    padding: 0;
+  }
+
+  .doc-page {
+    width: 100%;
+    min-height: 100%;
+    padding: 24px 20px;
+    box-shadow: none;
+  }
+
+  .wysiwyg-editor .page-break {
+    margin-left: -20px;
+    margin-right: -20px;
+  }
+
   .markdown-textarea {
     padding: 20px;
   }
-
-  .wysiwyg-editor {
-    padding: 20px;
-  }
 }
 
-/* Print styles */
+/* Print: only the document, on A4 with 2.5 cm margins */
+@page {
+  size: A4;
+  margin: 2.5cm;
+}
+
 @media print {
-  .document-editor-container {
+  .document-editor-container,
+  .doc-scroll {
     display: block;
     overflow: visible;
+    background: none;
+    padding: 0;
+  }
+
+  .doc-page {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    box-shadow: none;
   }
 
   .wysiwyg-editor {
-    padding: 0;
-    max-width: none;
+    min-height: 0;
+  }
+
+  .wysiwyg-editor .page-break {
+    break-after: page;
+    border: none;
+    margin: 0;
+  }
+
+  .wysiwyg-editor .page-break::after {
+    display: none;
+  }
+
+  .wysiwyg-editor h1,
+  .wysiwyg-editor h2,
+  .wysiwyg-editor h3,
+  .wysiwyg-editor h4 {
+    break-after: avoid;
+  }
+
+  .wysiwyg-editor img,
+  .wysiwyg-editor tr {
+    break-inside: avoid;
+  }
+
+  .editor-source-mode {
+    display: none;
   }
 }
