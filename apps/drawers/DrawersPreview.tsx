@@ -1,11 +1,5 @@
 import React, { useEffect, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  X,
-  WifiOff,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, X, WifiOff } from "lucide-react";
 import { drawersStore } from "./drawersStore";
 import { useObjectUrl } from "./useDrawers";
 import { downloadFiles } from "./drawersActions";
@@ -237,7 +231,11 @@ export function DrawersPreview({
             {formatSize(file.size)} · Modified {formatDate(file.updatedAt)}
           </span>
         </div>
-        <OpenWithButton className="dr-ghost-btn" file={file} hideLabelOnMobile />
+        <OpenWithButton
+          className="dr-ghost-btn"
+          file={file}
+          hideLabelOnMobile
+        />
         <button className="dr-ghost-btn" onClick={() => downloadFiles([file])}>
           <Download size={16} aria-hidden />
           <span className="dr-hide-mobile">Download</span>

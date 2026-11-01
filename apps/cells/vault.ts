@@ -8,6 +8,12 @@ import { store } from "./engine/store";
 import { storage } from "./engine/storage";
 import { formulaEngine } from "./engine/formulas";
 import { renameSheet } from "./engine/sheetOps";
+import { sniffFile } from "@desk/platform/storage/fileSniff";
+import {
+  assertReadable,
+  importSpreadsheetFile,
+  sheetNameFromFile,
+} from "./engine/importFile";
 
 export const CELLS_LIBRARY = {
   folderName: "Cells",
@@ -25,7 +31,7 @@ function names(): Record<string, string> {
   }
 }
 
-const stem = (name: string) => name.replace(/\.(xlsx|csv)$/i, "");
+const stem = (name: string) => name.replace(/\.(xlsx|xls|csv)$/i, "");
 
 /** The open workbook's name (Cells has no title field; it's set in the vault sidebar). */
 export function workbookName(id = store.getWorkbook().id): string {
@@ -57,8 +63,9 @@ export function vaultFileUrl(doc: VaultDoc): string {
 
 /**
  * Open vault file `fileId` as workbook `workbookId` (by default the file's
- * own document id, so saves go back to the same vault entry; a CSV opens as
- * a copy). This browser's copy of that workbook is replaced. Returns the
+ * own document id, so saves go back to the same vault entry; a CSV or .xls
+ * opens as a copy). Throws UnsupportedSpreadsheetError for files Cells
+ * can't read. This browser's copy of that workbook is replaced. Returns the
  * workbook id; "locked" when the vault needs signing in first; null when
  * the file can't be read (gone, or offline and never opened here).
  *
@@ -77,24 +84,22 @@ export async function openVaultFile(
   if (!opened) return null;
   const { doc, data } = opened;
   const file = new File([data], doc.name, { type: doc.mimeType ?? "" });
-  const csv = doc.name.toLowerCase().endsWith(".csv");
-  workbookId ??= csv ? `wb_${crypto.randomUUID()}` : doc.docId;
-  const { importFromCsv, importFromXlsx } = await import("./engine/xlsx");
+  // Only a real .xlsx is the vault file itself; anything else (CSV, an
+  // .xls) opens as a copy, so saving doesn't change the original's format
+  const format = await sniffFile(file);
+  assertReadable(file, format);
+  const bound = format === "zip" && /\.xlsx$/i.test(doc.name);
+  workbookId ??= bound ? doc.docId : `wb_${crypto.randomUUID()}`;
 
   await storage.deleteWorkbook(workbookId);
   store.createNewWorkbook(workbookId);
   await formulaEngine.initialize();
   formulaEngine.loadWorkbook();
-  if (csv) {
-    await importFromCsv(file);
-    renameSheet(store.getActiveSheet().id, stem(doc.name));
-  } else {
-    await importFromXlsx(file);
-  }
+  if ((await importSpreadsheetFile(file, format)) === "rows")
+    renameSheet(store.getActiveSheet().id, sheetNameFromFile(doc.name));
   await storage.save();
   setWorkbookNameQuietly(workbookId, doc.name);
-  // A CSV is a copy until saved; an .xlsx is the vault file itself
-  if (!csv) cellsSync.opened(doc);
+  if (bound) cellsSync.opened(doc);
   else cellsSync.refresh();
   return workbookId;
 }

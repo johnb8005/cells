@@ -112,7 +112,11 @@ export function DrawersContextMenu({
             </button>
           )}
           {!multiple && (
-            <OpenWithButton role="menuitem" file={file} onBeforeOpen={onClose} />
+            <OpenWithButton
+              role="menuitem"
+              file={file}
+              onBeforeOpen={onClose}
+            />
           )}
           {targets.some((f) => f.type === "file") && (
             <button role="menuitem" onClick={run(() => downloadFiles(targets))}>

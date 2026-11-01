@@ -28,7 +28,11 @@ export function sniffFormat(bytes: Uint8Array): SniffedFormat {
     .trimStart()
     .toLowerCase();
   if (head.startsWith("{\\rtf")) return "rtf";
-  if (/^<(!doctype html|html|\?xml[^>]*>\s*<html|table|meta|head|body)\b/.test(head))
+  if (
+    /^<(!doctype html|html|\?xml[^>]*>\s*<html|table|meta|head|body)\b/.test(
+      head,
+    )
+  )
     return "html";
   // Text has no NUL bytes in its first KB
   return bytes.subarray(0, 1024).includes(0) ? "binary" : "text";

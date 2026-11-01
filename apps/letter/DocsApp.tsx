@@ -19,6 +19,7 @@ import { FileText } from "lucide-react";
 import { LoginModal } from "@desk/shell/auth/LoginModal";
 import { documentStore } from "./documentStore";
 import { LETTER_LIBRARY, letterSync, openVaultDocument } from "./vault";
+import { openDrawersFile, UnsupportedFileError } from "./openFromDrawers";
 import "./DocsApp.css";
 
 const STORAGE_KEY = "letters-hide-welcome";
@@ -92,9 +93,15 @@ export function DocsApp() {
       )
     )
       return false;
-    if (await openVaultDocument(fileId)) {
-      window.location.replace(window.location.pathname);
-      return true;
+    try {
+      if (await openVaultDocument(fileId)) {
+        window.location.replace(window.location.pathname);
+        return true;
+      }
+    } catch (e) {
+      if (!(e instanceof UnsupportedFileError)) throw e;
+      alert(e.message);
+      return false;
     }
     alert(
       `Couldn't open ${name ? `“${name}”` : "this vault document"}. Check your connection and try again.`,
@@ -128,6 +135,39 @@ export function DocsApp() {
     });
     return stop;
   }, [openFromVault]);
+
+  // /docs?drawersFile=<id>: "Open with Letter" on a file Drawers keeps in
+  // this browser. It opens as a new document; the Drawers file stays as is.
+  const drawersHandled = useRef(false);
+  useEffect(() => {
+    const fileId = new URLSearchParams(location.search).get("drawersFile");
+    if (!fileId || drawersHandled.current) return;
+    drawersHandled.current = true;
+    setShowWelcomeModal(false);
+    const clearUrl = () =>
+      window.history.replaceState({}, "", location.pathname);
+    if (
+      !letterSync.isLinked() &&
+      !documentStore.isNewDocument() &&
+      !confirm(
+        "Open this file from Drawers? The document open now is only in this browser and will be replaced. Save it to your vault first to keep it.",
+      )
+    ) {
+      clearUrl();
+      return;
+    }
+    openDrawersFile(fileId).then(
+      () => window.location.replace(location.pathname),
+      (e) => {
+        clearUrl();
+        alert(
+          e instanceof UnsupportedFileError
+            ? e.message
+            : "Couldn't open this file from Drawers.",
+        );
+      },
+    );
+  }, []);
 
   const handleEditorReady = useCallback(() => {
     if (editorRef.current) setEditor(editorRef.current);

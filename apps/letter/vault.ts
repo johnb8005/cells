@@ -4,6 +4,7 @@
 import { VaultDocSync } from "@desk/zk/zkDocSync";
 import { sessionLibrary } from "@desk/zk/zkLibrary";
 import { documentStore } from "./documentStore";
+import { fileToDocument, titleFromName } from "./openFromDrawers";
 
 export const LETTER_LIBRARY = {
   folderName: "Letters",
@@ -32,9 +33,12 @@ export const letterSync = new VaultDocSync({
 });
 
 /**
- * Make vault file `fileId` the open document; later saves go back to the
- * same vault entry. Returns false when it can't be read (locked, gone, or
- * offline and never opened on this device).
+ * Make vault file `fileId` the open document. A Word file (.docx) is the
+ * vault document itself: later saves go back to the same entry. Markdown and
+ * other formats open as a new document (saving it adds a .docx to Letters),
+ * so the original file keeps its format. Returns false when it can't be read
+ * (locked, gone, or offline and never opened on this device); throws
+ * UnsupportedFileError when the file isn't one Letter can read.
  *
  * The entry point other apps use: /docs?vaultFile=<file id>
  */
@@ -45,16 +49,19 @@ export async function openVaultDocument(fileId: string): Promise<boolean> {
     return null;
   });
   if (!opened) return false;
-  const { docxToHtml } = await import("./editor/docx");
-  const content = await docxToHtml(opened.data);
+  const { doc, data } = opened;
+  const file = new File([data], doc.name, { type: doc.mimeType ?? "" });
+  const { content, format } = await fileToDocument(file);
+  const word = format === "zip" && /\.docx$/i.test(doc.name);
   documentStore.loadDocument({
-    id: opened.doc.docId,
-    title: opened.doc.name.replace(/\.docx$/i, ""),
+    id: word ? doc.docId : `doc_${crypto.randomUUID()}`,
+    title: titleFromName(doc.name),
     content,
-    createdAt: opened.doc.updatedAt,
+    createdAt: doc.updatedAt,
     // The vault's time, so loading isn't taken for an edit to save back
-    updatedAt: opened.doc.updatedAt,
+    updatedAt: doc.updatedAt,
   });
-  letterSync.opened(opened.doc);
+  if (word) letterSync.opened(doc);
+  else letterSync.refresh();
   return true;
 }

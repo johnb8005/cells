@@ -19,7 +19,11 @@ import { commitCellInput, editableText } from "./engine/cellOps";
 import { formulaEngine } from "./engine/formulas";
 import { renameSheet } from "./engine/sheetOps";
 import { storage } from "./engine/storage";
-import { importFromCsv, importFromXlsx } from "./engine/xlsx";
+import {
+  importSpreadsheetFile,
+  sheetNameFromFile,
+  UnsupportedSpreadsheetError,
+} from "./engine/importFile";
 import {
   readDrawersFile,
   savedBackend,
@@ -544,7 +548,11 @@ export function App() {
           const opened = await openVaultFile(
             vaultFileId,
             urlWorkbookId ?? undefined,
-          );
+          ).catch((e) => {
+            if (!(e instanceof UnsupportedSpreadsheetError)) throw e;
+            alert(e.message);
+            return null;
+          });
           const workbookId =
             opened && opened !== "locked"
               ? opened
@@ -814,12 +822,12 @@ async function importDrawersFile(fileId: string): Promise<void> {
     return;
   }
   try {
-    if (file.name.toLowerCase().endsWith(".csv")) await importFromCsv(file);
-    else await importFromXlsx(file);
+    await importSpreadsheetFile(file);
     const sheet = store.getActiveSheet();
-    renameSheet(sheet.id, file.name.replace(/\.(xlsx|csv)$/i, ""));
+    renameSheet(sheet.id, sheetNameFromFile(file.name));
     await storage.save();
   } catch (err) {
-    console.error("Failed to open Drawers file in Cells:", err);
+    if (err instanceof UnsupportedSpreadsheetError) alert(err.message);
+    else console.error("Failed to open Drawers file in Cells:", err);
   }
 }

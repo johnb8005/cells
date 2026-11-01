@@ -76,25 +76,31 @@ export async function downloadFiles(files: DriveFile[]): Promise<void> {
 }
 
 /**
- * Open a file in the app that edits it: spreadsheets in Cells (as a new
- * workbook), documents in Letter. The app reads the file from Drawers (this
- * browser or the vault) on load.
+ * Open a file in the app that edits it: spreadsheets in Cells, documents in
+ * Letter. The app reads the file itself on load. From the vault, the app
+ * opens the vault entry and saves back to it; from this browser, it imports
+ * a copy.
  */
 export function openWith(file: DriveFile): void {
   const app = openWithApp(file);
   if (!app) return;
-  window.location.href = openWithUrl(file, app);
+  window.location.href = openWithUrl(file, app, drawersStore.getStorageKind());
 }
 
-export function openWithUrl(file: DriveFile, app: OpenWithApp): string {
-  if (app === "cells") {
-    const workbookId =
-      "wb_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    const params = new URLSearchParams({
-      id: workbookId,
-      drawersFile: file.id,
-    });
-    return `${BASE_PATH}/cells?${params}`;
-  }
-  return `${BASE_PATH}/docs?${new URLSearchParams({ drawersFile: file.id })}`;
+export function openWithUrl(
+  file: DriveFile,
+  app: OpenWithApp,
+  storage: "local" | "zk",
+): string {
+  const path = `${BASE_PATH}/${app === "cells" ? "cells" : "docs"}`;
+  if (storage === "zk")
+    return `${path}?${new URLSearchParams({ vaultFile: file.id })}`;
+  const params = new URLSearchParams({ drawersFile: file.id });
+  // Cells imports into a new workbook with this id
+  if (app === "cells")
+    params.set(
+      "id",
+      "wb_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    );
+  return `${path}?${params}`;
 }

@@ -36,7 +36,11 @@ export function OpenWithButton({
       }}
     >
       <Icon size={16} aria-hidden />
-      {hideLabelOnMobile ? <span className="dr-hide-mobile">{label}</span> : label}
+      {hideLabelOnMobile ? (
+        <span className="dr-hide-mobile">{label}</span>
+      ) : (
+        label
+      )}
     </button>
   );
 }
