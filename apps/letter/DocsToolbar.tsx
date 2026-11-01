@@ -313,7 +313,10 @@ export function DocsToolbar({
   const openDocx = () =>
     pickFile(".docx", async (file) => {
       try {
-        documentStore.setContent(await docxToHtml(await file.arrayBuffer()));
+        const content = await docxToHtml(await file.arrayBuffer());
+        // A new document, so one kept in the vault isn't overwritten
+        documentStore.newDocument();
+        documentStore.setContent(content);
         documentStore.setTitle(file.name.replace(/\.docx$/i, ""));
         window.location.reload();
       } catch (err) {
@@ -324,7 +327,9 @@ export function DocsToolbar({
 
   const openMarkdown = () =>
     pickFile(".md,.markdown,.txt", async (file) => {
-      documentStore.setContent(markdownToHtml(await file.text()));
+      const content = markdownToHtml(await file.text());
+      documentStore.newDocument();
+      documentStore.setContent(content);
       documentStore.setTitle(file.name.replace(/\.(md|markdown|txt)$/i, ""));
       window.location.reload();
     });

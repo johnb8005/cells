@@ -1,0 +1,75 @@
+/* Additions to the shell's CloudSidebar styles for the vault sidebar */
+
+.vault-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #5f6368);
+}
+
+.vault-name-field input {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 8px 10px;
+  border: 1px solid var(--border-primary, #e0e0e0);
+  border-radius: 6px;
+  background: var(--bg-primary, #fff);
+  color: var(--text-primary, #202124);
+}
+
+.vault-name-field input:focus {
+  outline: 2px solid #217346;
+  outline-offset: -1px;
+}
+
+.vault-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary, #5f6368);
+  overflow-wrap: anywhere;
+}
+
+.vault-note.error {
+  color: var(--accent-error, #d93025);
+}
+
+.cloud-sidebar-login-prompt .vault-note {
+  margin: 0 0 16px;
+}
+
+/* The file name is a real button, for the keyboard */
+.vault-open {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.vault-sidebar .file-menu-dropdown button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.vault-spinner {
+  border-color: var(--border-primary, #e0e0e0);
+  border-top-color: #217346;
+}
+
+@media (max-width: 640px) {
+  .vault-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(320px, 100vw);
+    z-index: 50;
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.2);
+  }
+}

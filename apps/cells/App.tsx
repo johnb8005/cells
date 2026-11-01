@@ -6,7 +6,9 @@ import { CellEditor } from "./components/Grid/Editor";
 import { SheetTabs } from "./components/SheetTabs";
 import { StatusBar, type SaveState } from "./components/StatusBar";
 import { Sidebar } from "./components/Sidebar";
-import { CloudSidebar } from "@desk/shell/cloud/CloudSidebar";
+import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
+import { zkSession } from "@desk/zk/zkSession";
+import { FileSpreadsheet } from "lucide-react";
 import { LoginModal } from "@desk/shell/auth/LoginModal";
 import { ChartPanel } from "./charts/ChartPanel";
 import { WelcomeModal } from "./components/WelcomeModal";
@@ -17,13 +19,24 @@ import { commitCellInput, editableText } from "./engine/cellOps";
 import { formulaEngine } from "./engine/formulas";
 import { renameSheet } from "./engine/sheetOps";
 import { storage } from "./engine/storage";
-import { importFromCsv, importFromXlsx } from "./engine/xlsx";
+import {
+  importSpreadsheetFile,
+  sheetNameFromFile,
+  UnsupportedSpreadsheetError,
+} from "./engine/importFile";
 import {
   readDrawersFile,
   savedBackend,
 } from "@desk/platform/storage/drawersBlobs";
-import { cloudStore } from "@desk/platform/cloud/cloudStore";
-import { CloudFile } from "@desk/platform/cloud/types";
+import type { VaultDoc } from "@desk/zk/zkLibrary";
+import {
+  CELLS_LIBRARY,
+  cellsSync,
+  openVaultFile,
+  setWorkbookName,
+  vaultFileUrl,
+  workbookName,
+} from "./vault";
 import {
   cellAddressToString,
   parseFormulaReferences,
@@ -73,8 +86,9 @@ export function App() {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showChartPanel, setShowChartPanel] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(() => {
-    // Opening a file from Drawers skips the welcome modal
-    if (new URLSearchParams(window.location.search).has("drawersFile")) {
+    // Opening a file from Drawers or the vault skips the welcome modal
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("drawersFile") || params.has("vaultFile")) {
       return false;
     }
     // Check if user has dismissed the welcome modal before
@@ -89,17 +103,17 @@ export function App() {
     localStorage.setItem(WELCOME_MODAL_KEY, "true");
   }, []);
 
-  // Handle opening a file from cloud storage
-  const handleOpenCloudFile = useCallback((file: CloudFile) => {
-    // For now, just update URL and reload
-    // In production, this would load from actual cloud storage
-    const newUrl = `${window.location.pathname}?id=${file.id}`;
-    window.location.href = newUrl;
+  // Open a vault file (this workbook stays saved in this browser)
+  const handleOpenVaultFile = useCallback((doc: VaultDoc) => {
+    window.location.href = vaultFileUrl(doc);
   }, []);
 
-  // Get current workbook info for cloud save
-  const currentWorkbookId = store.getWorkbook().id;
-  const currentWorkbookName = store.getActiveSheet().name;
+  // The name the workbook is saved to the vault under
+  const [workbookTitle, setWorkbookTitle] = useState(() => workbookName());
+  const handleWorkbookRename = useCallback((name: string) => {
+    setWorkbookName(name);
+    setWorkbookTitle(workbookName());
+  }, []);
 
   // Track formula range selection (for drag-to-select)
   const [formulaSelectingRange, setFormulaSelectingRange] = useState<{
@@ -507,6 +521,15 @@ export function App() {
 
     (async () => {
       try {
+        // Reconnect the vault: a key kept in this tab or device, or back
+        // from signing in on zk.nexys.io (then show the vault sidebar)
+        const signingIn = zkSession.hasSignInAnswer();
+        const restoring =
+          signingIn || zkSession.hasStoredKey()
+            ? zkSession.restore()
+            : Promise.resolve(false);
+        if (signingIn) setCloudSidebarOpen(true);
+
         await storage.initialize();
 
         // Get workbook ID from URL
@@ -514,8 +537,50 @@ export function App() {
         const urlWorkbookId = params.get("id");
 
         const drawersFileId = params.get("drawersFile");
+        const vaultFileId = params.get("vaultFile");
+        // Signing in rewrites the URL: let it finish before touching it
+        if (signingIn) await restoring;
 
-        if (urlWorkbookId) {
+        if (vaultFileId) {
+          // Opened from the vault (sidebar, or "Open with Cells" in
+          // Drawers): the vault copy replaces this browser's, unless it
+          // can't be read (then keep what's here)
+          const opened = await openVaultFile(
+            vaultFileId,
+            urlWorkbookId ?? undefined,
+          ).catch((e) => {
+            if (!(e instanceof UnsupportedSpreadsheetError)) throw e;
+            alert(e.message);
+            return null;
+          });
+          const workbookId =
+            opened && opened !== "locked"
+              ? opened
+              : (urlWorkbookId ?? `wb_${crypto.randomUUID()}`);
+          if (
+            (!opened || opened === "locked") &&
+            !(await storage.load(workbookId))
+          ) {
+            store.createNewWorkbook(workbookId);
+            await formulaEngine.initialize();
+            formulaEngine.loadWorkbook();
+          }
+          // Locked: keep the file in the URL and open it after signing in
+          if (opened === "locked") {
+            setCloudSidebarOpen(true);
+            const stop = zkSession.subscribe(() => {
+              if (zkSession.getState().status !== "unlocked") return;
+              stop();
+              window.location.reload();
+            });
+          }
+          if (opened !== "locked")
+            window.history.replaceState(
+              {},
+              "",
+              `${window.location.pathname}?id=${workbookId}`,
+            );
+        } else if (urlWorkbookId) {
           // Try to load specific workbook by ID
           const loaded = await storage.load(urlWorkbookId);
           if (!loaded) {
@@ -544,8 +609,15 @@ export function App() {
           }
         }
 
-        // Save on every change (debounced to avoid too many writes)
+        setWorkbookTitle(workbookName());
+        cellsSync.refresh();
+        // Changes waiting since last time (closed while offline or locked)
+        void restoring.then(() => cellsSync.resume());
+
+        // Save on every change (debounced to avoid too many writes); the
+        // vault copy follows when this workbook is kept there
         unsubscribe = store.subscribe(() => {
+          cellsSync.changed();
           if (saveTimeout) clearTimeout(saveTimeout);
           setSaveState("saving");
           saveTimeout = setTimeout(async () => {
@@ -642,16 +714,20 @@ export function App() {
           setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
         }}
       />
-      <CloudSidebar
+      <VaultSidebar
         isOpen={cloudSidebarOpen}
         onClose={() => {
           setCloudSidebarOpen(false);
           setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
         }}
-        currentWorkbookId={currentWorkbookId}
-        currentWorkbookName={currentWorkbookName}
-        onOpenFile={handleOpenCloudFile}
-        onShowLogin={() => setShowLoginModal(true)}
+        appName="Cells"
+        noun="spreadsheet"
+        library={CELLS_LIBRARY}
+        sync={cellsSync}
+        name={workbookTitle}
+        onNameChange={handleWorkbookRename}
+        onOpen={handleOpenVaultFile}
+        icon={<FileSpreadsheet size={20} />}
       />
       <div className="app">
         <Toolbar
@@ -746,12 +822,12 @@ async function importDrawersFile(fileId: string): Promise<void> {
     return;
   }
   try {
-    if (file.name.toLowerCase().endsWith(".csv")) await importFromCsv(file);
-    else await importFromXlsx(file);
+    await importSpreadsheetFile(file);
     const sheet = store.getActiveSheet();
-    renameSheet(sheet.id, file.name.replace(/\.(xlsx|csv)$/i, ""));
+    renameSheet(sheet.id, sheetNameFromFile(file.name));
     await storage.save();
   } catch (err) {
-    console.error("Failed to open Drawers file in Cells:", err);
+    if (err instanceof UnsupportedSpreadsheetError) alert(err.message);
+    else console.error("Failed to open Drawers file in Cells:", err);
   }
 }

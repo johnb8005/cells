@@ -3,7 +3,6 @@ import {
   Copy,
   Download,
   Eye,
-  FileSpreadsheet,
   FolderInput,
   FolderOpen,
   FolderPlus,
@@ -12,8 +11,8 @@ import {
   Upload,
 } from "lucide-react";
 import { drawersStore } from "./drawersStore";
-import { downloadFiles, openInCells, useDrawersUi } from "./drawersActions";
-import { canOpenInCells } from "./drawersUtils";
+import { downloadFiles, useDrawersUi } from "./drawersActions";
+import { OpenWithButton } from "./OpenWithButton";
 
 interface DrawersContextMenuProps {
   x: number;
@@ -112,11 +111,12 @@ export function DrawersContextMenu({
               <kbd>Enter</kbd>
             </button>
           )}
-          {!multiple && canOpenInCells(file) && (
-            <button role="menuitem" onClick={run(() => openInCells(file))}>
-              <FileSpreadsheet size={16} aria-hidden />
-              Open in Cells
-            </button>
+          {!multiple && (
+            <OpenWithButton
+              role="menuitem"
+              file={file}
+              onBeforeOpen={onClose}
+            />
           )}
           {targets.some((f) => f.type === "file") && (
             <button role="menuitem" onClick={run(() => downloadFiles(targets))}>

@@ -250,6 +250,26 @@ class StorageEngine {
     }
   }
 
+  /** Forget a workbook on this device (before replacing it with its vault copy). */
+  async deleteWorkbook(workbookId: string): Promise<void> {
+    if (!this.db) return;
+    const sheets = this.db.exec("SELECT id FROM sheets WHERE workbook_id = ?", [
+      workbookId,
+    ]);
+    for (const [sheetId] of sheets[0]?.values ?? []) {
+      for (const table of [
+        "cells",
+        "column_widths",
+        "row_heights",
+        "sheet_views",
+      ])
+        this.db.run(`DELETE FROM ${table} WHERE sheet_id = ?`, [sheetId]);
+    }
+    this.db.run("DELETE FROM sheets WHERE workbook_id = ?", [workbookId]);
+    this.db.run("DELETE FROM workbooks WHERE id = ?", [workbookId]);
+    await this.saveToIndexedDB();
+  }
+
   // Load workbook from SQLite by ID (or first available if no ID specified)
   async load(workbookId?: string): Promise<boolean> {
     if (!this.db) {

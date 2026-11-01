@@ -145,14 +145,25 @@ export function writeWorksheet(
   return maxRow;
 }
 
+export const XLSX_MIME =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export async function exportToXlsx(
   filename: string = "spreadsheet.xlsx",
 ): Promise<void> {
+  const blob = await workbookToXlsx();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** The whole workbook as an .xlsx file (every tab, plus chart configs). */
+export async function workbookToXlsx(): Promise<Blob> {
   const sheet = store.getActiveSheet();
-  if (!sheet) {
-    console.error("No active sheet");
-    return;
-  }
+  if (!sheet) throw new Error("No active sheet");
 
   // Every tab becomes a worksheet, so cross-sheet formulas keep working
   const workbook = new ExcelJS.Workbook();
@@ -187,21 +198,8 @@ export async function exportToXlsx(
     };
   }
 
-  // Generate and download
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-
-  console.log(
-    `Exported to ${filename} with ${charts.length} chart configuration(s) saved`,
-  );
+  return new Blob([buffer], { type: XLSX_MIME });
 }
 
 // Alias for backwards compatibility
@@ -438,45 +436,40 @@ export async function importFromXlsx(file: File): Promise<void> {
 
 // CSV Import/Export functions
 export async function importFromCsv(file: File): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+  const rows = parseCSV(await file.text());
+  importRows(rows);
+  console.log(`Imported CSV with ${rows.length} rows`);
+}
 
-    reader.onload = (e) => {
-      try {
-        const text = e.target?.result as string;
-        const rows = parseCSV(text);
-
-        // Clear current data
-        store.clearAllCells();
-
-        // Import cells
-        rows.forEach((row, rowIndex) => {
-          row.forEach((value, colIndex) => {
-            const trimmed = value.trim();
-            if (trimmed !== "") {
-              const num = Number(trimmed);
-              if (!isNaN(num) && trimmed !== "") {
-                applyCellData(rowIndex, colIndex, { value: num });
-              } else if (trimmed.startsWith("=")) {
-                applyCellData(rowIndex, colIndex, { formula: trimmed });
-              } else {
-                applyCellData(rowIndex, colIndex, { value: trimmed });
-              }
-            }
-          });
-        });
-
-        console.log(`Imported CSV with ${rows.length} rows`);
-        resolve();
-      } catch (error) {
-        console.error("Error importing CSV:", error);
-        reject(error);
+/** Replace the current tab's cells with these rows of text. */
+export function importRows(rows: string[][]): void {
+  store.clearAllCells();
+  rows.forEach((row, rowIndex) => {
+    row.forEach((value, colIndex) => {
+      const trimmed = value.trim();
+      if (trimmed === "") return;
+      const num = Number(trimmed);
+      if (!isNaN(num)) {
+        applyCellData(rowIndex, colIndex, { value: num });
+      } else if (trimmed.startsWith("=")) {
+        applyCellData(rowIndex, colIndex, { formula: trimmed });
+      } else {
+        applyCellData(rowIndex, colIndex, { value: trimmed });
       }
-    };
-
-    reader.onerror = reject;
-    reader.readAsText(file);
+    });
   });
+}
+
+/** The rows of the first table in an HTML page (Excel's "Web page" .xls). */
+export function htmlTableRows(html: string): string[][] {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const table = doc.querySelector("table");
+  if (!table) return [];
+  return Array.from(table.querySelectorAll("tr")).map((tr) =>
+    Array.from(tr.querySelectorAll("td, th")).map((cell) =>
+      (cell.textContent ?? "").replace(/\s+/g, " ").trim(),
+    ),
+  );
 }
 
 export function exportToCsv(filename: string = "spreadsheet.csv"): void {
@@ -521,7 +514,25 @@ export function exportToCsv(filename: string = "spreadsheet.csv"): void {
 }
 
 // Helper function to parse CSV with proper handling of quoted fields
-function parseCSV(text: string): string[][] {
+/** The separator a CSV file uses: comma, semicolon or tab, from its first line. */
+export function detectDelimiter(text: string): string {
+  const firstLine = text.slice(0, text.search(/\r?\n|$/));
+  let best = ",";
+  let bestCount = 0;
+  for (const d of [",", ";", "\t"]) {
+    const count = firstLine.split(d).length - 1;
+    if (count > bestCount) {
+      best = d;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+export function parseCSV(
+  text: string,
+  delimiter: string = detectDelimiter(text),
+): string[][] {
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentField = "";
@@ -546,7 +557,7 @@ function parseCSV(text: string): string[][] {
       if (char === '"') {
         // Start of quoted field
         inQuotes = true;
-      } else if (char === ",") {
+      } else if (char === delimiter) {
         // End of field
         currentRow.push(currentField);
         currentField = "";
