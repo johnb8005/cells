@@ -3,7 +3,6 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  Cloud,
   FolderPlus,
   HardDrive,
   LayoutGrid,
@@ -37,8 +36,6 @@ const SORT_OPTIONS: { id: SortBy; label: string }[] = [
 
 interface DrawersToolbarProps {
   onToggleSidebar: () => void;
-  onToggleCloud: () => void;
-  cloudOpen: boolean;
   onShowLogin: () => void;
 }
 
@@ -64,8 +61,6 @@ function useClickOutside(
 
 export function DrawersToolbar({
   onToggleSidebar,
-  onToggleCloud,
-  cloudOpen,
   onShowLogin,
 }: DrawersToolbarProps) {
   useDrawers();
@@ -286,14 +281,6 @@ export function DrawersToolbar({
           </button>
         )}
 
-        <button
-          className={`dr-icon-btn dr-hide-mobile ${cloudOpen ? "active" : ""}`}
-          onClick={onToggleCloud}
-          title="Cloud storage"
-          aria-label="Cloud storage"
-        >
-          <Cloud size={18} />
-        </button>
         <button
           className="dr-icon-btn dr-hide-mobile dr-user-btn"
           onClick={onShowLogin}

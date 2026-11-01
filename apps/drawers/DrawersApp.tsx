@@ -23,12 +23,10 @@ import {
 import type { DriveFile } from "./types";
 import { startDrawersBackend } from "./drawersBackend";
 import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
-import { CloudSidebar } from "@desk/shell/cloud/CloudSidebar";
 import { LoginModal } from "@desk/shell/auth/LoginModal";
 import "./Drawers.css";
 
 export function DrawersApp() {
-  const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -195,19 +193,9 @@ export function DrawersApp() {
   return (
     <DrawersUiContext.Provider value={ui}>
       <div className="drawers-app-container">
-        <CloudSidebar
-          isOpen={cloudSidebarOpen}
-          onClose={() => setCloudSidebarOpen(false)}
-          currentWorkbookId="drawers"
-          currentWorkbookName="Drawers"
-          onOpenFile={() => {}}
-          onShowLogin={() => setShowLoginModal(true)}
-        />
         <div className="drawers-app" {...dropHandlers}>
           <DrawersToolbar
             onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-            onToggleCloud={() => setCloudSidebarOpen(!cloudSidebarOpen)}
-            cloudOpen={cloudSidebarOpen}
             onShowLogin={() => setShowLoginModal(true)}
           />
           <div className="dr-body">
