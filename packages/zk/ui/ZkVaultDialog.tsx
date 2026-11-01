@@ -8,6 +8,8 @@ import React, {
 } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Fingerprint,
   KeyRound,
@@ -50,6 +52,8 @@ export function ZkVaultDialog({
   );
   const [passkeyNote, setPasskeyNote] = useState<string | null>(null);
   const [showPhraseForm, setShowPhraseForm] = useState(false);
+  /** The recovery phrase / device passkey ways in, tucked under SSO. */
+  const [showDeviceOptions, setShowDeviceOptions] = useState(false);
   const canPasskey = passkeysSupported();
   const ref = useRef<HTMLDivElement>(null);
   const busy = state.status === "busy";
@@ -270,124 +274,141 @@ export function ZkVaultDialog({
               Use the ZK Store account and passkey you already have, on any
               device. New to ZK Store? You can create your vault there.
             </p>
-            <div className="zk-or">
-              <span>or on this device only</span>
-            </div>
           </div>
         )}
-        <div className="zk-tabs" role="tablist">
-          {(["unlock", "create"] as const).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              className={tab === t ? "active" : ""}
-              onClick={() => setTab(t)}
-            >
-              {t === "unlock" ? "Unlock vault" : "New vault"}
-            </button>
-          ))}
-        </div>
         {state.error && (
           <p className="zk-error zk-error-top" role="alert">
             {state.error}
           </p>
         )}
-        {tab === "unlock" ? (
+        {!needsPhrase && (
+          <button
+            className="zk-link-btn"
+            aria-expanded={showDeviceOptions}
+            onClick={() => setShowDeviceOptions((v) => !v)}
+          >
+            {showDeviceOptions ? (
+              <ChevronDown size={14} aria-hidden />
+            ) : (
+              <ChevronRight size={14} aria-hidden />
+            )}
+            Use a recovery phrase or passkey instead
+          </button>
+        )}
+        {(needsPhrase || showDeviceOptions) && (
           <>
-            {canPasskey && !needsPhrase && (
-              <>
+            <div className="zk-tabs" role="tablist">
+              {(["unlock", "create"] as const).map((t) => (
                 <button
-                  className="zk-btn zk-btn-ghost zk-btn-wide"
-                  onClick={unlockWithPasskey}
-                  disabled={busy}
+                  key={t}
+                  role="tab"
+                  aria-selected={tab === t}
+                  className={tab === t ? "active" : ""}
+                  onClick={() => setTab(t)}
                 >
-                  <Fingerprint size={16} aria-hidden />
-                  {busy ? "Waiting for passkey…" : "Passkey on this device"}
+                  {t === "unlock" ? "Unlock vault" : "New vault"}
                 </button>
-                <div className="zk-or">
-                  <span>or your recovery phrase</span>
+              ))}
+            </div>
+            {tab === "unlock" ? (
+              <>
+                {canPasskey && !needsPhrase && (
+                  <>
+                    <button
+                      className="zk-btn zk-btn-ghost zk-btn-wide"
+                      onClick={unlockWithPasskey}
+                      disabled={busy}
+                    >
+                      <Fingerprint size={16} aria-hidden />
+                      {busy ? "Waiting for passkey…" : "Passkey on this device"}
+                    </button>
+                    <div className="zk-or">
+                      <span>or your recovery phrase</span>
+                    </div>
+                  </>
+                )}
+                {needsPhrase && (
+                  <p className="zk-text">
+                    This passkey can't unlock the vault by itself yet. Enter
+                    your recovery phrase once; after that the passkey is enough
+                    on this device.
+                  </p>
+                )}
+                <form onSubmit={unlock}>
+                  <label className="zk-label" htmlFor="zk-phrase">
+                    Recovery phrase
+                  </label>
+                  <textarea
+                    id="zk-phrase"
+                    className="zk-input"
+                    rows={3}
+                    value={phrase}
+                    onChange={(e) => setPhrase(e.target.value)}
+                    placeholder="12 words, separated by spaces"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    {...(canPasskey && !needsPhrase
+                      ? {}
+                      : { "data-autofocus": true })}
+                  />
+                  <RememberBox remember={remember} setRemember={setRemember} />
+                  <div className="zk-actions">
+                    <button
+                      type="submit"
+                      className={`zk-btn ${canPasskey && !needsPhrase ? "zk-btn-ghost" : "zk-btn-primary"}`}
+                      disabled={
+                        busy || phrase.trim().split(/[\s-]+/).length < 12
+                      }
+                    >
+                      <KeyRound size={15} aria-hidden />
+                      {busy ? "Unlocking…" : "Unlock with phrase"}
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <>
+                <p className="zk-text">
+                  A vault is your own end-to-end encrypted storage on ZK Store.
+                  {` ${appName}`} encrypts every file in this browser before
+                  uploading it, so only your devices can read them.
+                  {canPasskey
+                    ? " Sign in with a passkey on this device (Face ID, Touch ID, Windows Hello or a security key); you also get a 12-word recovery phrase for other devices."
+                    : " You'll get a 12-word recovery phrase to open it anywhere."}
+                </p>
+                <RememberBox remember={remember} setRemember={setRemember} />
+                <div className="zk-actions">
+                  {canPasskey && (
+                    <button
+                      className="zk-btn zk-btn-ghost"
+                      onClick={create}
+                      disabled={busy}
+                    >
+                      <KeyRound size={15} aria-hidden />
+                      Phrase only
+                    </button>
+                  )}
+                  <button
+                    className="zk-btn zk-btn-primary"
+                    onClick={canPasskey ? createWithPasskey : create}
+                    disabled={busy}
+                    data-autofocus
+                  >
+                    {canPasskey ? (
+                      <Fingerprint size={15} aria-hidden />
+                    ) : (
+                      <ShieldCheck size={15} aria-hidden />
+                    )}
+                    {busy
+                      ? "Creating…"
+                      : canPasskey
+                        ? "Create with passkey"
+                        : "Create vault"}
+                  </button>
                 </div>
               </>
             )}
-            {needsPhrase && (
-              <p className="zk-text">
-                This passkey can't unlock the vault by itself yet. Enter your
-                recovery phrase once; after that the passkey is enough on this
-                device.
-              </p>
-            )}
-            <form onSubmit={unlock}>
-              <label className="zk-label" htmlFor="zk-phrase">
-                Recovery phrase
-              </label>
-              <textarea
-                id="zk-phrase"
-                className="zk-input"
-                rows={3}
-                value={phrase}
-                onChange={(e) => setPhrase(e.target.value)}
-                placeholder="12 words, separated by spaces"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                {...(canPasskey && !needsPhrase
-                  ? {}
-                  : { "data-autofocus": true })}
-              />
-              <RememberBox remember={remember} setRemember={setRemember} />
-              <div className="zk-actions">
-                <button
-                  type="submit"
-                  className={`zk-btn ${canPasskey && !needsPhrase ? "zk-btn-ghost" : "zk-btn-primary"}`}
-                  disabled={busy || phrase.trim().split(/[\s-]+/).length < 12}
-                >
-                  <KeyRound size={15} aria-hidden />
-                  {busy ? "Unlocking…" : "Unlock with phrase"}
-                </button>
-              </div>
-            </form>
-          </>
-        ) : (
-          <>
-            <p className="zk-text">
-              A vault is your own end-to-end encrypted storage on ZK Store.
-              {` ${appName}`} encrypts every file in this browser before
-              uploading it, so only your devices can read them.
-              {canPasskey
-                ? " Sign in with a passkey on this device (Face ID, Touch ID, Windows Hello or a security key); you also get a 12-word recovery phrase for other devices."
-                : " You'll get a 12-word recovery phrase to open it anywhere."}
-            </p>
-            <RememberBox remember={remember} setRemember={setRemember} />
-            <div className="zk-actions">
-              {canPasskey && (
-                <button
-                  className="zk-btn zk-btn-ghost"
-                  onClick={create}
-                  disabled={busy}
-                >
-                  <KeyRound size={15} aria-hidden />
-                  Phrase only
-                </button>
-              )}
-              <button
-                className="zk-btn zk-btn-primary"
-                onClick={canPasskey ? createWithPasskey : create}
-                disabled={busy}
-                data-autofocus
-              >
-                {canPasskey ? (
-                  <Fingerprint size={15} aria-hidden />
-                ) : (
-                  <ShieldCheck size={15} aria-hidden />
-                )}
-                {busy
-                  ? "Creating…"
-                  : canPasskey
-                    ? "Create with passkey"
-                    : "Create vault"}
-              </button>
-            </div>
           </>
         )}
         <details className="zk-advanced">

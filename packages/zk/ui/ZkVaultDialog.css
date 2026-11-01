@@ -297,3 +297,21 @@
   margin: 0;
   text-align: center;
 }
+
+.zk-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 12px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.zk-link-btn:hover {
+  color: var(--text-primary);
+}
