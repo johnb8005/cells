@@ -21,8 +21,19 @@
     "noUncheckedIndexedAccess": false,
     "noImplicitOverride": true,
 
+    // Workspace packages export their files by path ("@desk/ui/button").
+    // Bun resolves them through each package's exports; TypeScript needs
+    // these paths to add the .ts/.tsx extension.
     "paths": {
-      "@/*": ["./src/*"]
+      "@desk/ui/*": ["./packages/ui/*"],
+      "@desk/platform/*": ["./packages/platform/*"],
+      "@desk/shell/*": ["./packages/shell/*"],
+      "@desk/zk/*": ["./packages/zk/*"],
+      "@desk/cells/*": ["./apps/cells/*"],
+      "@desk/letter/*": ["./apps/letter/*"],
+      "@desk/drawers/*": ["./apps/drawers/*"],
+      "@desk/boards/*": ["./apps/boards/*"],
+      "@desk/desk/*": ["./apps/desk/*"]
     },
 
     // Some stricter flags (disabled by default)

@@ -1,0 +1,17 @@
+{
+  "name": "@desk/platform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runtime every app shares: config and base path, PWA, theme, auth, cloud, Drawers file store",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@ironcalc/wasm": "^0.7.0",
+    "@nexys/zk-store-crypto": "0.1.5",
+    "lucide-react": "^0.563.0",
+    "react": "^19",
+    "sql.js": "^1.10.0"
+  }
+}

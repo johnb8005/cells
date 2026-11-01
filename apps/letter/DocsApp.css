@@ -1,0 +1,53 @@
+.docs-app-container {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+.docs-app {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg-primary);
+}
+
+.docs-editor-area {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.docs-status-bar .save-status.error {
+  color: var(--accent-error);
+  font-weight: 600;
+}
+
+/* Print: only the document */
+@media print {
+  /* the page shell clips to the window; let the document flow onto pages */
+  html:has(.docs-app-container),
+  body:has(.docs-app-container),
+  :has(> .docs-app-container) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .docs-app-container,
+  .docs-app,
+  .docs-editor-area {
+    display: block;
+    height: auto;
+    width: auto;
+    overflow: visible;
+    background: none;
+  }
+
+  .cloud-sidebar {
+    display: none;
+  }
+}

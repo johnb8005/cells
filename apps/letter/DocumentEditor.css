@@ -1,0 +1,401 @@
+.document-editor-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  background: var(--bg-tertiary);
+}
+
+/* Source mode - full screen textarea */
+.editor-source-mode {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+.markdown-textarea {
+  flex: 1;
+  width: 100%;
+  padding: 40px 60px;
+  border: none;
+  outline: none;
+  resize: none;
+  font-family:
+    "SF Mono", "Monaco", "Inconsolata", "Fira Code", "Consolas", monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  tab-size: 2;
+}
+
+.markdown-textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* ---------- the page ---------- */
+
+.doc-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 24px 16px 48px;
+}
+
+/* An A4 sheet: 21 cm wide, 2.5 cm margins. The paper stays white in dark
+   mode, so the colours people choose look the same as when printed. */
+.doc-page {
+  position: relative;
+  box-sizing: border-box;
+  width: 794px;
+  max-width: 100%;
+  min-height: 1123px;
+  margin: 0 auto;
+  padding: 96px 94px;
+  background: #ffffff;
+  color: #202124;
+  box-shadow:
+    0 1px 3px rgba(60, 64, 67, 0.15),
+    0 4px 8px rgba(60, 64, 67, 0.1);
+  cursor: text;
+}
+
+/* ---------- document typography (matches the Word export) ---------- */
+
+.wysiwyg-editor {
+  min-height: 931px;
+  outline: none;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11pt;
+  line-height: 1.15;
+  color: #202124;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 4;
+  caret-color: #202124;
+}
+
+.wysiwyg-editor:has(> p:only-child > br:only-child) > p::before {
+  content: "Start writing…";
+  position: absolute;
+  color: #9aa0a6;
+  pointer-events: none;
+}
+
+.wysiwyg-editor p {
+  margin: 0 0 8pt;
+}
+
+.wysiwyg-editor .doc-title {
+  font-size: 26pt;
+  line-height: 1.15;
+  margin: 0 0 3pt;
+}
+
+.wysiwyg-editor .doc-subtitle {
+  font-size: 15pt;
+  color: #666666;
+  margin: 0 0 16pt;
+}
+
+.wysiwyg-editor h1,
+.wysiwyg-editor h2,
+.wysiwyg-editor h3,
+.wysiwyg-editor h4,
+.wysiwyg-editor h5,
+.wysiwyg-editor h6 {
+  font-weight: 700;
+  line-height: 1.15;
+  border: none;
+  padding: 0;
+}
+
+.wysiwyg-editor h1 {
+  font-size: 20pt;
+  margin: 20pt 0 6pt;
+}
+
+.wysiwyg-editor h2 {
+  font-size: 16pt;
+  margin: 18pt 0 6pt;
+}
+
+.wysiwyg-editor h3 {
+  font-size: 14pt;
+  color: #434343;
+  margin: 16pt 0 4pt;
+}
+
+.wysiwyg-editor h4,
+.wysiwyg-editor h5,
+.wysiwyg-editor h6 {
+  font-size: 12pt;
+  color: #666666;
+  margin: 14pt 0 4pt;
+}
+
+.wysiwyg-editor > :first-child {
+  margin-top: 0;
+}
+
+.wysiwyg-editor del,
+.wysiwyg-editor s,
+.wysiwyg-editor strike {
+  text-decoration: line-through;
+}
+
+.wysiwyg-editor a {
+  color: #1155cc;
+  text-decoration: underline;
+}
+
+/* Lists */
+.wysiwyg-editor ul,
+.wysiwyg-editor ol {
+  margin: 0 0 8pt;
+  padding-left: 36px;
+}
+
+.wysiwyg-editor li > ul,
+.wysiwyg-editor li > ol {
+  margin: 0;
+}
+
+.wysiwyg-editor li {
+  margin: 0 0 2pt;
+}
+
+.wysiwyg-editor li > p {
+  margin: 0;
+}
+
+.wysiwyg-editor ul > li {
+  list-style-type: disc;
+}
+
+.wysiwyg-editor ul ul > li {
+  list-style-type: circle;
+}
+
+.wysiwyg-editor ul ul ul > li {
+  list-style-type: square;
+}
+
+.wysiwyg-editor ol > li {
+  list-style-type: decimal;
+}
+
+.wysiwyg-editor ol ol > li {
+  list-style-type: lower-alpha;
+}
+
+.wysiwyg-editor ol ol ol > li {
+  list-style-type: lower-roman;
+}
+
+.wysiwyg-editor ul.task-list {
+  padding-left: 4px;
+}
+
+.wysiwyg-editor ul.task-list > li {
+  list-style: none;
+}
+
+.wysiwyg-editor ul.task-list input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0 8px 0 0;
+  vertical-align: -2px;
+  cursor: pointer;
+  accent-color: #1a73e8;
+}
+
+.wysiwyg-editor ul.task-list > li:has(> input[type="checkbox"][checked]) {
+  color: #80868b;
+  text-decoration: line-through;
+}
+
+/* Code */
+.wysiwyg-editor code {
+  font-family: "Courier New", Courier, monospace;
+  background: #f1f3f4;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.wysiwyg-editor pre {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 10pt;
+  background: #f4f4f4;
+  padding: 10px 12px;
+  border-radius: 4px;
+  margin: 0 0 8pt;
+  white-space: pre-wrap;
+}
+
+.wysiwyg-editor pre code {
+  background: transparent;
+  padding: 0;
+}
+
+/* Quotes */
+.wysiwyg-editor blockquote {
+  border-left: 3px solid #dadce0;
+  margin: 0 0 8pt;
+  padding: 0 0 0 16px;
+  color: #5f6368;
+}
+
+.wysiwyg-editor blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+/* Horizontal line */
+.wysiwyg-editor hr {
+  border: none;
+  border-top: 1px solid #bdc1c6;
+  margin: 12pt 0;
+}
+
+/* Page break: a dashed line on screen, a new page when printed */
+.wysiwyg-editor .page-break {
+  position: relative;
+  height: 0;
+  margin: 24px -94px;
+  border-top: 1px dashed #bdc1c6;
+  user-select: none;
+}
+
+.wysiwyg-editor .page-break::after {
+  content: "Page break";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 8px;
+  background: #ffffff;
+  color: #9aa0a6;
+  font:
+    11px Arial,
+    sans-serif;
+}
+
+/* Tables */
+.wysiwyg-editor table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 8pt;
+  table-layout: fixed;
+}
+
+.wysiwyg-editor th,
+.wysiwyg-editor td {
+  border: 1px solid #bdc1c6;
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+  min-width: 24px;
+}
+
+.wysiwyg-editor th {
+  font-weight: 700;
+  background: #f8f9fa;
+}
+
+.wysiwyg-editor td > p:last-child,
+.wysiwyg-editor th > p:last-child {
+  margin-bottom: 0;
+}
+
+/* Images */
+.wysiwyg-editor img {
+  display: inline; /* the app's reset makes images blocks */
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}
+
+/* a selected picture shows its frame instead of being tinted */
+.wysiwyg-editor img::selection {
+  background: transparent;
+}
+
+.wysiwyg-editor ::selection {
+  background: #c6dafc;
+}
+
+/* Small screens: the page fills the width */
+@media (max-width: 840px) {
+  .doc-scroll {
+    padding: 0;
+  }
+
+  .doc-page {
+    width: 100%;
+    min-height: 100%;
+    padding: 24px 20px;
+    box-shadow: none;
+  }
+
+  .wysiwyg-editor .page-break {
+    margin-left: -20px;
+    margin-right: -20px;
+  }
+
+  .markdown-textarea {
+    padding: 20px;
+  }
+}
+
+/* Print: only the document, on A4 with 2.5 cm margins */
+@page {
+  size: A4;
+  margin: 2.5cm;
+}
+
+@media print {
+  .document-editor-container,
+  .doc-scroll {
+    display: block;
+    overflow: visible;
+    background: none;
+    padding: 0;
+  }
+
+  .doc-page {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .wysiwyg-editor {
+    min-height: 0;
+  }
+
+  .wysiwyg-editor .page-break {
+    break-after: page;
+    border: none;
+    margin: 0;
+  }
+
+  .wysiwyg-editor .page-break::after {
+    display: none;
+  }
+
+  .wysiwyg-editor h1,
+  .wysiwyg-editor h2,
+  .wysiwyg-editor h3,
+  .wysiwyg-editor h4 {
+    break-after: avoid;
+  }
+
+  .wysiwyg-editor img,
+  .wysiwyg-editor tr {
+    break-inside: avoid;
+  }
+
+  .editor-source-mode {
+    display: none;
+  }
+}

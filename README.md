@@ -33,11 +33,50 @@ bun run typecheck
 bun run build
 ```
 
+## Repository layout
+
+A Bun workspace: one package per app, plus the shared packages they build on.
+
+| Path                | Package          | What's in it                                                                         |
+| ------------------- | ---------------- | ------------------------------------------------------------------------------------ |
+| `apps/desk`         | `@desk/desk`     | Home page, router, dev server; the one build entry (`index.html`)                    |
+| `apps/cells`        | `@desk/cells`    | Spreadsheet: grid, formula engine, charts, templates                                 |
+| `apps/letter`       | `@desk/letter`   | Letters, the document editor (`/docs`)                                               |
+| `apps/drawers`      | `@desk/drawers`  | File manager                                                                         |
+| `apps/boards`       | `@desk/boards`   | Whiteboard                                                                           |
+| `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
+| `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
+| `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                    |
+
+Import shared code by package and path, such as `@desk/platform/config` or
+`@desk/ui/button`; each package declares what it imports in its own `package.json`.
+Apps never import each other: only `apps/desk` loads them, each with a dynamic
+`import()`, so the build splits every app into its own chunks and a page downloads
+only the app on screen. `test/boundaries.test.ts` enforces this. Tests live next to
+the code in each package's `__tests__/`; `test/` holds the shared test setup.
+
+## Letters (documents)
+
+`/docs` is a word processor for everyday letters, notes and reports, saved in the browser:
+
+- A4 page view with a Google Docs style menu bar and formatting bar: paragraph styles
+  (Title, Headings), fonts and point sizes, bold/italic/underline/strike, colours and
+  highlight, alignment, line spacing, bullets, numbers and checklists, links
+- Pictures (upload, paste, drag and drop; click to resize), tables (size grid, Tab
+  between cells, right-click to add or remove rows and columns), page breaks
+- Find and replace (Ctrl+F / Ctrl+H), undo/redo for every change
+- Open Word (.docx) and Markdown; download as Word, PDF (print), Markdown or HTML
+
+The editor (`apps/letter/DocumentEditor.tsx`) is a contentEditable page whose HTML is the
+document; `apps/letter/editor/` holds the pieces: cleaning pasted HTML and Markdown
+conversion (`html.ts`), Word export/import (`docx.ts`), undo history, paragraph styles,
+lists, tables, pictures and find.
+
 ## Installable apps (PWA)
 
 Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
 (`/boards`) and Drawers (`/drawers`) each have a web manifest with its own scope, name,
-colour and icons (`src/pwa/apps.ts`). The router swaps the manifest link when the app on
+colour and icons (`packages/platform/pwa/apps.ts`). The router swaps the manifest link when the app on
 screen changes, and an "Install" button appears in each app's status bar (and in the Desk
 header) when the browser offers to install it; on iOS it explains Add to Home Screen.
 
@@ -48,7 +87,7 @@ installs in the background and shows a "new version" toast; Reload switches to i
 
 ```bash
 bun run build && bun run preview   # http://localhost:4173/desk/
-bun scripts/generate-pwa-icons.ts  # regenerate src/pwa/icons (needs Playwright)
+bun scripts/generate-pwa-icons.ts  # regenerate packages/platform/pwa/icons (needs Playwright)
 ```
 
 ## Tech Stack
