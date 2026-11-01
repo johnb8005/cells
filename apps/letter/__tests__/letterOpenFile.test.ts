@@ -26,7 +26,7 @@ describe("opening files in Letter", () => {
     );
     for (const name of ["a.docx", "renamed.doc"]) {
       const { content, format } = await fileToDocument(
-        new File([buffer], name),
+        new File([new Uint8Array(buffer)], name),
       );
       expect(format).toBe("zip");
       expect(content).toContain("<strong>Word</strong>");
