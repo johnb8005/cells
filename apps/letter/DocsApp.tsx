@@ -12,9 +12,13 @@ import { LinkDialog } from "./LinkDialog";
 import { FindBar } from "./FindBar";
 import { ImageTools } from "./ImageTools";
 import { TableContextMenu } from "./TableControls";
-import { CloudSidebar } from "@desk/shell/cloud/CloudSidebar";
+import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
+import { zkSession } from "@desk/zk/zkSession";
+import type { VaultDoc } from "@desk/zk/zkLibrary";
+import { FileText } from "lucide-react";
 import { LoginModal } from "@desk/shell/auth/LoginModal";
 import { documentStore } from "./documentStore";
+import { LETTER_LIBRARY, letterSync, openVaultDocument } from "./vault";
 import "./DocsApp.css";
 
 const STORAGE_KEY = "letters-hide-welcome";
@@ -47,9 +51,25 @@ export function DocsApp() {
   }, []);
 
   useEffect(
-    () => documentStore.subscribe(() => setTitle(documentStore.getTitle())),
+    () =>
+      documentStore.subscribe(() => {
+        setTitle(documentStore.getTitle());
+        // The vault copy follows when this document is kept there
+        letterSync.changed(documentStore.getDocument().updatedAt);
+      }),
     [],
   );
+
+  // Reconnect the vault: a key kept in this tab or device, or back from
+  // signing in on zk.nexys.io (then show the vault sidebar)
+  useEffect(() => {
+    const signingIn = zkSession.hasSignInAnswer();
+    if (signingIn) setCloudSidebarOpen(true);
+    letterSync.refresh();
+    if (signingIn || zkSession.hasStoredKey())
+      // Then send changes waiting since last time (closed offline or locked)
+      void zkSession.restore().then(() => letterSync.resume());
+  }, []);
 
   useEffect(() => {
     document.title = `${title.trim() || "Untitled Document"} - Letters`;
@@ -60,9 +80,54 @@ export function DocsApp() {
     documentStore.setTitle(newTitle);
   }, []);
 
-  const handleOpenCloudFile = useCallback((file: any) => {
-    window.location.href = `${window.location.pathname}?id=${file.id}`;
+  /** Open a vault file here, then reload the editor on it. */
+  const openFromVault = useCallback(async (fileId: string, name?: string) => {
+    // Only one document is kept in this browser: don't lose one that isn't
+    // in the vault
+    if (
+      !letterSync.isLinked() &&
+      !documentStore.isNewDocument() &&
+      !confirm(
+        `Open ${name ? `“${name}”` : "this vault document"}? The document open now is only in this browser and will be replaced. Save it to your vault first to keep it.`,
+      )
+    )
+      return false;
+    if (await openVaultDocument(fileId)) {
+      window.location.replace(window.location.pathname);
+      return true;
+    }
+    alert(
+      `Couldn't open ${name ? `“${name}”` : "this vault document"}. Check your connection and try again.`,
+    );
+    return false;
   }, []);
+
+  const handleOpenVaultDocument = useCallback(
+    (doc: VaultDoc) => void openFromVault(doc.id, doc.name),
+    [openFromVault],
+  );
+
+  // /docs?vaultFile=<id>: open a vault file (sidebar, or "Open with Letter"
+  // in Drawers). Locked: show the sign-in and open it once unlocked.
+  useEffect(() => {
+    const fileId = new URLSearchParams(location.search).get("vaultFile");
+    if (!fileId) return;
+    setShowWelcomeModal(false);
+    let done = false;
+    const tryOpen = async () => {
+      if (done || !(await zkSession.restore())) return;
+      done = true;
+      if (!(await openFromVault(fileId)))
+        window.history.replaceState({}, "", location.pathname);
+    };
+    const stop = zkSession.subscribe(() => {
+      if (zkSession.getState().status === "unlocked") void tryOpen();
+    });
+    void tryOpen().then(() => {
+      if (!done) setCloudSidebarOpen(true);
+    });
+    return stop;
+  }, [openFromVault]);
 
   const handleEditorReady = useCallback(() => {
     if (editorRef.current) setEditor(editorRef.current);
@@ -119,13 +184,16 @@ export function DocsApp() {
 
   return (
     <div className="docs-app-container">
-      <CloudSidebar
+      <VaultSidebar
         isOpen={cloudSidebarOpen}
         onClose={() => setCloudSidebarOpen(false)}
-        currentWorkbookId={documentStore.getDocument().id}
-        currentWorkbookName={title}
-        onOpenFile={handleOpenCloudFile}
-        onShowLogin={() => setShowLoginModal(true)}
+        appName="Letters"
+        noun="document"
+        library={LETTER_LIBRARY}
+        sync={letterSync}
+        name={title}
+        onOpen={handleOpenVaultDocument}
+        icon={<FileText size={20} />}
       />
       <div className="docs-app">
         <DocsToolbar

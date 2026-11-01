@@ -145,14 +145,25 @@ export function writeWorksheet(
   return maxRow;
 }
 
+export const XLSX_MIME =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export async function exportToXlsx(
   filename: string = "spreadsheet.xlsx",
 ): Promise<void> {
+  const blob = await workbookToXlsx();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** The whole workbook as an .xlsx file (every tab, plus chart configs). */
+export async function workbookToXlsx(): Promise<Blob> {
   const sheet = store.getActiveSheet();
-  if (!sheet) {
-    console.error("No active sheet");
-    return;
-  }
+  if (!sheet) throw new Error("No active sheet");
 
   // Every tab becomes a worksheet, so cross-sheet formulas keep working
   const workbook = new ExcelJS.Workbook();
@@ -187,21 +198,8 @@ export async function exportToXlsx(
     };
   }
 
-  // Generate and download
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-
-  console.log(
-    `Exported to ${filename} with ${charts.length} chart configuration(s) saved`,
-  );
+  return new Blob([buffer], { type: XLSX_MIME });
 }
 
 // Alias for backwards compatibility
