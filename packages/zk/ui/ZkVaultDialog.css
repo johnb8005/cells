@@ -286,3 +286,14 @@
 .zk-error-top {
   margin: 0 0 12px;
 }
+
+.zk-sso {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.zk-sso .zk-hint {
+  margin: 0;
+  text-align: center;
+}

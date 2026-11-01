@@ -58,6 +58,8 @@ export function startDrawersBackend(store: DrawersStore = drawersStore): void {
   if (started) return;
   started = true;
   zkSession.subscribe(() => sync(store));
+  // Back from signing in on ZK Store: that was a switch to the vault
+  if (zkSession.hasSignInAnswer()) saveBackend("zk");
   if (getBackend() === "zk") void zkSession.restore();
   sync(store);
   // Back online with a live session: leave the offline copy for the server's.

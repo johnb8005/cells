@@ -95,6 +95,15 @@ export function ZkVaultDialog({
     }
   };
 
+  const continueWithZkStore = async () => {
+    try {
+      // This page goes to ZK Store and comes back signed in
+      await zkSession.signInWithZkStore(remember, appName);
+    } catch {
+      // Shown from state.error
+    }
+  };
+
   const unlockWithPasskey = async () => {
     try {
       if (await zkSession.unlockWithPasskey(remember)) {
@@ -246,6 +255,26 @@ export function ZkVaultDialog({
   } else {
     body = (
       <>
+        {!needsPhrase && (
+          <div className="zk-sso">
+            <button
+              className="zk-btn zk-btn-primary zk-btn-wide"
+              onClick={continueWithZkStore}
+              disabled={busy}
+              data-autofocus
+            >
+              <ShieldCheck size={16} aria-hidden />
+              Continue with ZK Store
+            </button>
+            <p className="zk-hint">
+              Use the ZK Store account and passkey you already have, on any
+              device. New to ZK Store? You can create your vault there.
+            </p>
+            <div className="zk-or">
+              <span>or on this device only</span>
+            </div>
+          </div>
+        )}
         <div className="zk-tabs" role="tablist">
           {(["unlock", "create"] as const).map((t) => (
             <button
@@ -269,16 +298,15 @@ export function ZkVaultDialog({
             {canPasskey && !needsPhrase && (
               <>
                 <button
-                  className="zk-btn zk-btn-primary zk-btn-wide"
+                  className="zk-btn zk-btn-ghost zk-btn-wide"
                   onClick={unlockWithPasskey}
                   disabled={busy}
-                  data-autofocus
                 >
                   <Fingerprint size={16} aria-hidden />
-                  {busy ? "Waiting for passkey…" : "Sign in with passkey"}
+                  {busy ? "Waiting for passkey…" : "Passkey on this device"}
                 </button>
                 <div className="zk-or">
-                  <span>or use your recovery phrase</span>
+                  <span>or your recovery phrase</span>
                 </div>
               </>
             )}

@@ -22,7 +22,7 @@ import {
 } from "./drawersActions";
 import type { DriveFile } from "./types";
 import { startDrawersBackend } from "./drawersBackend";
-import { ZkVaultDialog } from "@desk/zk/ui/ZkVaultDialog";
+import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
 import { CloudSidebar } from "@desk/shell/cloud/CloudSidebar";
 import { LoginModal } from "@desk/shell/auth/LoginModal";
 import "./Drawers.css";
@@ -41,8 +41,13 @@ export function DrawersApp() {
   } | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const vaultError = useZkState().error;
 
   useEffect(() => startDrawersBackend(), []);
+  // A ZK Store sign-in that came back declined or failed: say why
+  useEffect(() => {
+    if (vaultError) setVaultOpen(true);
+  }, [vaultError]);
   const dragDepth = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 

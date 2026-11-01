@@ -25,6 +25,8 @@ import {
   unlockWithRecoveryPhrase,
   type Vault,
   type WasmSource,
+  handleSignInRedirect,
+  signInWithZkStore,
 } from "@nexys/zk-store";
 import { assetPath } from "@desk/platform/config";
 import { decodeBase64 } from "./zkTree";
@@ -42,6 +44,10 @@ export const ZK_DEFAULT_SERVER = "https://zk.nexys.io";
 const SERVER_KEY = "zk-server";
 /** The raw vault key, base64. In sessionStorage unless the user chose "remember". */
 const KEY_STORAGE = "zk-vault-key";
+/** "Keep unlocked" chosen before going to ZK Store to sign in. */
+const CONNECT_REMEMBER = "zk-connect-remember";
+/** What ZK Store puts in the URL fragment when it sends the user back. */
+const CONNECT_ANSWER = "#zk-store:";
 
 export type ZkStatus = "locked" | "busy" | "unlocked";
 
@@ -198,6 +204,45 @@ export class ZkSession {
     });
   }
 
+  // ---- Sign in with ZK Store ----
+
+  /** Whether this page was just opened by ZK Store sending the user back. */
+  hasSignInAnswer(): boolean {
+    return (
+      typeof location !== "undefined" &&
+      location.hash.startsWith(CONNECT_ANSWER)
+    );
+  }
+
+  /**
+   * Sign in with the ZK Store account the user already has, like SSO: this
+   * page goes to ZK Store, the user signs in there with their passkey and
+   * approves this site, and comes back here, where `restore()` finishes.
+   * No new passkey or key on this device. The vault key comes back
+   * encrypted to a one-time key that only this tab holds.
+   */
+  async signInWithZkStore(remember = false, appName = "Desk"): Promise<void> {
+    if (remember) this.write(this.env.session, CONNECT_REMEMBER, "1");
+    else this.remove(this.env.session, CONNECT_REMEMBER);
+    await this.run(async () => {
+      await signInWithZkStore({ appName });
+    });
+  }
+
+  private async finishSignIn(): Promise<boolean> {
+    const remember = this.read(this.env.session, CONNECT_REMEMBER) === "1";
+    this.remove(this.env.session, CONNECT_REMEMBER);
+    try {
+      await this.run(async () => {
+        const vault = await handleSignInRedirect();
+        if (vault) this.opened(vault, remember);
+      });
+    } catch {
+      // Declined or not for this tab: shown from state.error
+    }
+    return !!this.vault;
+  }
+
   // ---- Passkeys ----
 
   /** Whether the last passkey sign-in is waiting for the recovery phrase. */
@@ -298,6 +343,7 @@ export class ZkSession {
   }
 
   private async restoreOnce(): Promise<boolean> {
+    if (this.hasSignInAnswer()) return this.finishSignIn();
     const remembered = !!this.read(this.env.local, KEY_STORAGE);
     const saved =
       this.read(this.env.session, KEY_STORAGE) ||

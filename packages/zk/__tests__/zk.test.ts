@@ -1,4 +1,4 @@
-import { test, expect, describe, beforeEach } from "bun:test";
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
 import { applyDiff, diffSnapshots, treeToEntries } from "../zkTree";
 import { ZkSession } from "../zkSession";
 import {
@@ -8,7 +8,7 @@ import {
 } from "../../../test/zkTestbed";
 import { fakeZkServer } from "../../../test/fakeZkServer";
 import { fakeAuthenticator } from "../../../test/fakeAuthenticator";
-import type { Tree } from "@nexys/zk-store";
+import { connectAnswerUrl, parseConnectHash, type Tree } from "@nexys/zk-store";
 
 const bed = zkTestbed();
 beforeEach(() => bed.reset());
@@ -71,6 +71,85 @@ describe("ZkSession", () => {
       session: memoryStorage(),
     });
     await expect(c.unlock(phrase)).rejects.toThrow(/No vault/);
+  });
+});
+
+describe("Sign in with ZK Store", () => {
+  // The page's URL and tab storage, which the SDK's redirect sign-in uses
+  let page: { origin: string; pathname: string; search: string; hash: string };
+  let wentTo: string | null;
+  const g = globalThis as Record<string, unknown>;
+  const saved = {
+    location: g.location,
+    history: g.history,
+    sessionStorage: g.sessionStorage,
+  };
+
+  beforeEach(() => {
+    wentTo = null;
+    page = {
+      origin: "https://desk.example",
+      pathname: "/desk/drawers",
+      search: "",
+      hash: "",
+    };
+    g.location = Object.assign(page, {
+      assign: (url: string) => void (wentTo = url),
+    });
+    g.history = { replaceState: () => void (page.hash = "") };
+    g.sessionStorage = memoryStorage();
+  });
+  afterEach(() => Object.assign(globalThis, saved));
+
+  /** Go to ZK Store from a new device and come back with ZK Store's answer. */
+  async function roundTrip(
+    answer: { userKeyRaw: Uint8Array } | { error: string },
+  ) {
+    const local = memoryStorage();
+    const session = memoryStorage();
+    await bed.device(local, session).signInWithZkStore(true);
+    expect(wentTo).toStartWith("https://zk.nexys.io/#connect:");
+    const request = parseConnectHash(new URL(wentTo!).hash)!;
+    expect(request.origin).toBe("https://desk.example");
+    expect(request.returnTo).toBe("https://desk.example/desk/drawers");
+    expect(request.appName).toBe("Desk");
+    // ZK Store's web app answers; the page loads again with it
+    page.hash = new URL(await connectAnswerUrl(request, answer)).hash;
+    return { back: bed.device(local, session), local, session };
+  }
+
+  test("brings back the account's vault, without its phrase or a new passkey", async () => {
+    const a = bed.device();
+    await a.create();
+    const userKeyRaw = a.getVault()!.exportKey();
+
+    const { back, local } = await roundTrip({ userKeyRaw });
+    expect(back.hasSignInAnswer()).toBe(true);
+    expect(await back.restore()).toBe(true);
+    expect(back.getState().vaultId).toBe(a.getState().vaultId);
+    expect(back.getState().remembered).toBe(true);
+    expect(local.getItem("zk-vault-key")).toBeTruthy();
+    // The key left the URL
+    expect(page.hash).toBe("");
+    expect(back.hasSignInAnswer()).toBe(false);
+  });
+
+  test("a declined sign-in stays locked and says why", async () => {
+    const { back } = await roundTrip({ error: "Access was declined." });
+    expect(await back.restore()).toBe(false);
+    expect(back.getState().status).toBe("locked");
+    expect(back.getState().error).toContain("declined");
+  });
+
+  test("an answer meant for another tab is refused", async () => {
+    const a = bed.device();
+    await a.create();
+    const { back } = await roundTrip({
+      userKeyRaw: a.getVault()!.exportKey(),
+    });
+    (g.sessionStorage as Storage).clear();
+    expect(await back.restore()).toBe(false);
+    expect(back.getState().error).toBeTruthy();
   });
 });
 

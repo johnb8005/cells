@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@desk/platform": "workspace:*",
-    "@nexys/zk-store": "0.1.5",
+    "@nexys/zk-store": "0.1.7",
     "lucide-react": "^0.563.0",
     "react": "^19"
   }
