@@ -11,6 +11,7 @@ import {
   collectDescendants,
   getPathNames,
   isInside,
+  resolveMimeType,
   sortFiles,
   uniqueName,
   validateName,
@@ -572,7 +573,9 @@ export class DrawersStore {
         id: this.newId(),
         name: uniqueName(file.name, this.siblingNames(parentId)),
         type: "file",
-        mimeType: file.type || undefined,
+        mimeType:
+          resolveMimeType({ name: file.name, mimeType: file.type }) ||
+          undefined,
         size: file.size,
         parentId,
         createdAt: now,

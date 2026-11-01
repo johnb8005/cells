@@ -5,6 +5,7 @@ import {
   sortFiles,
   uniqueName,
   getFileKind,
+  resolveMimeType,
   validateName,
 } from "../drawersUtils";
 import type { DriveFile } from "../types";
@@ -184,6 +185,23 @@ describe("drawers utils", () => {
     expect(k("a.md")).toBe("text");
     expect(k("a.pdf")).toBe("pdf");
     expect(k("a.bin", "image/png")).toBe("image");
+    // Vault files from zk.nexys.io carry no MIME type: go by the extension
+    expect(k("photo.png")).toBe("image");
+    expect(k("photo.JPG")).toBe("image");
+    expect(k("photo.jpeg", "application/octet-stream")).toBe("image");
+    expect(k("scan.pdf", "")).toBe("pdf");
+  });
+
+  test("resolveMimeType falls back to the extension", () => {
+    expect(resolveMimeType({ name: "a.png" })).toBe("image/png");
+    expect(resolveMimeType({ name: "a.jpg", mimeType: "" })).toBe("image/jpeg");
+    expect(
+      resolveMimeType({ name: "a.pdf", mimeType: "application/octet-stream" }),
+    ).toBe("application/pdf");
+    expect(resolveMimeType({ name: "a.png", mimeType: "image/webp" })).toBe(
+      "image/webp",
+    );
+    expect(resolveMimeType({ name: "a.unknown" })).toBe("");
   });
 
   test("validateName", () => {

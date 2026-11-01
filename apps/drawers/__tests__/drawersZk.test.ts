@@ -1,6 +1,7 @@
 import { test, expect, describe, beforeEach } from "bun:test";
 import { DrawersStore, type DrawersPersistence } from "../drawersStore";
 import { zkPersistence } from "../drawersZk";
+import { getFileKind } from "../drawersUtils";
 import type { ZkSession } from "@desk/zk/zkSession";
 import { memoryCacheStore, type ZkCacheStore } from "@desk/zk/zkCache";
 import { contains, memoryStorage, zkTestbed } from "../../../test/zkTestbed";
@@ -138,6 +139,46 @@ describe("Drawers on a ZK vault", () => {
     await first.reload();
     expect(names(first)).toEqual(["Mine", "Team"]);
     expect(names(second)).toEqual(["Mine", "Team"]);
+  });
+
+  test("images and PDFs without a MIME type preview on every device, online and offline", async () => {
+    const local = memoryStorage();
+    const session = memoryStorage();
+    const cache = memoryCacheStore();
+    const online = bed.device(local, session);
+    await online.create(true);
+    const store = await drawersOn(online, cache);
+    // Browsers (and zk.nexys.io's tree) can leave the type empty
+    const uploaded = await store.uploadFiles([
+      new File(["png"], "photo.png"),
+      new File(["jpg"], "photo.JPG"),
+      new File(["jpeg"], "photo.jpeg", { type: "application/octet-stream" }),
+      new File(["%PDF"], "scan.pdf"),
+    ]);
+    await settle(store);
+    const expected = [
+      "image/png",
+      "image/jpeg",
+      "image/jpeg",
+      "application/pdf",
+    ];
+
+    const check = async (s: DrawersStore) => {
+      for (const [i, f] of uploaded.entries()) {
+        const file = s.getFile(f.id)!;
+        expect(getFileKind(file)).toBe(i === 3 ? "pdf" : "image");
+        expect((await s.getBlob(f.id))!.type).toBe(expected[i]);
+      }
+    };
+    await check(store);
+
+    // Offline, from this device's encrypted cache
+    bed.server.offline = true;
+    const reopened = bed.device(local, session);
+    expect(await reopened.restore()).toBe(true);
+    const offlineStore = await drawersOn(reopened, cache);
+    expect(offlineStore.isOffline()).toBe(true);
+    await check(offlineStore);
   });
 
   test("a failed save shows an error and reloads what the vault holds", async () => {

@@ -26,6 +26,7 @@ import { ZkCache, type ZkCacheStore } from "@desk/zk/zkCache";
 import { readBody, readTree } from "@desk/zk/zkFiles";
 import { isNetworkError } from "@desk/zk/zkSession";
 import type { DrawersPersistence } from "./drawersStore";
+import { resolveMimeType } from "./drawersUtils";
 import type { DriveFile } from "./types";
 
 /** ZK Store's per-file upload limit. */
@@ -129,7 +130,8 @@ export function zkPersistence(
       const ciphertext = await readBody(id, cache, offline);
       if (!ciphertext) return null;
       const data = await openBody(ciphertext, wrapped, userKey);
-      const type = synced.find((f) => f.id === id)?.mimeType ?? "";
+      const file = synced.find((f) => f.id === id);
+      const type = file ? resolveMimeType(file) : "";
       return new Blob([data], { type });
     },
 
