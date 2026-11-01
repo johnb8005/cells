@@ -26,11 +26,59 @@ const TEXT_EXTENSIONS = new Set([
   "sql",
 ]);
 
+/**
+ * MIME types by extension, for files stored without one: the ZK Store tree
+ * (and so anything uploaded from zk.nexys.io) keeps no MIME type, and some
+ * browsers hand over an empty `File.type`.
+ */
+const MIME_BY_EXTENSION: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  jpe: "image/jpeg",
+  jfif: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  txt: "text/plain",
+  md: "text/markdown",
+  json: "application/json",
+};
+
+/** Generic types that say nothing about the content; the extension decides instead. */
+function isGenericMime(mime: string): boolean {
+  return !mime || mime === "application/octet-stream";
+}
+
+/** The file's MIME type, falling back to one guessed from its extension. */
+export function resolveMimeType(
+  file: Pick<DriveFile, "name" | "mimeType">,
+): string {
+  const mime = file.mimeType || "";
+  if (!isGenericMime(mime)) return mime;
+  return MIME_BY_EXTENSION[getExtension(file.name)] ?? mime;
+}
+
 export function getFileKind(
   file: Pick<DriveFile, "type" | "name" | "mimeType">,
 ): FileKind {
   if (file.type === "folder") return "folder";
-  const mime = file.mimeType || "";
+  const mime = resolveMimeType(file);
   const ext = getExtension(file.name);
   if (mime.startsWith("image/")) return "image";
   if (
