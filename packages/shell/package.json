@@ -2,7 +2,7 @@
   "name": "@desk/shell",
   "version": "0.0.0",
   "private": true,
-  "description": "App chrome shared by every app: product switcher, sign-in, cloud sidebar, shared styles",
+  "description": "App chrome shared by every app: product switcher, sidebar and shared styles",
   "type": "module",
   "exports": {
     "./*": "./*"

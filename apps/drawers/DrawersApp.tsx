@@ -23,11 +23,9 @@ import {
 import type { DriveFile } from "./types";
 import { startDrawersBackend } from "./drawersBackend";
 import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
-import { LoginModal } from "@desk/shell/auth/LoginModal";
 import "./Drawers.css";
 
 export function DrawersApp() {
-  const [showLoginModal, setShowLoginModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
@@ -82,13 +80,7 @@ export function DrawersApp() {
     };
   }, [menu]);
 
-  const modalOpen = !!(
-    previewId ||
-    deleteIds ||
-    moveIds ||
-    showLoginModal ||
-    vaultOpen
-  );
+  const modalOpen = !!(previewId || deleteIds || moveIds || vaultOpen);
 
   // Keyboard shortcuts for the file view
   useEffect(() => {
@@ -196,7 +188,6 @@ export function DrawersApp() {
         <div className="drawers-app" {...dropHandlers}>
           <DrawersToolbar
             onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-            onShowLogin={() => setShowLoginModal(true)}
           />
           <div className="dr-body">
             <DrawersSidebar
@@ -250,9 +241,6 @@ export function DrawersApp() {
             appName="Drawers"
             onClose={() => setVaultOpen(false)}
           />
-        )}
-        {showLoginModal && (
-          <LoginModal onClose={() => setShowLoginModal(false)} />
         )}
       </div>
     </DrawersUiContext.Provider>

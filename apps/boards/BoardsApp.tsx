@@ -5,8 +5,6 @@ import BoardsCanvas from "./BoardsCanvas";
 import { BoardsStatusBar } from "./BoardsStatusBar";
 import BoardsPropertiesPanel from "./BoardsPropertiesPanel";
 import Minimap from "./BoardsMinimap";
-import { CloudSidebar } from "@desk/shell/cloud/CloudSidebar";
-import { LoginModal } from "@desk/shell/auth/LoginModal";
 import { Element, Tool, Point } from "./types";
 import { boardsStore } from "./boardsStore";
 import {
@@ -46,8 +44,6 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
   const [canRedo, setCanRedo] = useState(false);
   const [clipboard, setClipboard] = useState<Element[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
-  const [showLoginModal, setShowLoginModal] = useState(false);
   const [currentBoardId, setCurrentBoardId] = useState("board-1");
   const [currentBoardName, setCurrentBoardName] = useState("My Board");
 
@@ -505,17 +501,6 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
         }}
         onNavigate={onNavigate}
       />
-      <CloudSidebar
-        isOpen={cloudSidebarOpen}
-        onClose={() => {
-          setCloudSidebarOpen(false);
-          setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
-        }}
-        currentWorkbookId={currentBoardId}
-        currentWorkbookName={currentBoardName}
-        onOpenFile={() => {}}
-        onShowLogin={() => setShowLoginModal(true)}
-      />
       <div className="app">
         <BoardsToolbar
           tool={tool}
@@ -682,9 +667,6 @@ export function BoardsApp({ onNavigate }: BoardsAppProps) {
           connectedUsers={connectedUsers.length + 1}
         />
       </div>
-      {showLoginModal && (
-        <LoginModal onClose={() => setShowLoginModal(false)} />
-      )}
     </div>
   );
 }

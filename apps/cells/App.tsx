@@ -9,7 +9,6 @@ import { Sidebar } from "./components/Sidebar";
 import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
 import { zkSession } from "@desk/zk/zkSession";
 import { FileSpreadsheet } from "lucide-react";
-import { LoginModal } from "@desk/shell/auth/LoginModal";
 import { ChartPanel } from "./charts/ChartPanel";
 import { WelcomeModal } from "./components/WelcomeModal";
 import { store } from "./engine/store";
@@ -83,7 +82,6 @@ export function App() {
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
-  const [showLoginModal, setShowLoginModal] = useState(false);
   const [showChartPanel, setShowChartPanel] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(() => {
     // Opening a file from Drawers or the vault skips the welcome modal
@@ -743,7 +741,6 @@ export function App() {
             setTimeout(() => window.dispatchEvent(new Event("resize")), 10);
           }}
           cloudOpen={cloudSidebarOpen}
-          onShowLogin={() => setShowLoginModal(true)}
         />
         <FormulaBar
           editingValue={editingValue}
@@ -801,9 +798,6 @@ export function App() {
           onClose={handleWelcomeClose}
           onDontShowAgain={handleWelcomeDontShowAgain}
         />
-      )}
-      {showLoginModal && (
-        <LoginModal onClose={() => setShowLoginModal(false)} />
       )}
     </div>
   );
