@@ -40,13 +40,11 @@ import {
   Table,
   Underline,
   Undo2,
-  User,
   ArrowUpDown,
 } from "lucide-react";
 import { documentStore } from "./documentStore";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
-import { authStore } from "@desk/platform/auth/authStore";
 import type { EditorApi, EditorCommand, FormatState } from "./DocumentEditor";
 import { BLOCK_STYLES, LINE_SPACINGS, type BlockStyle } from "./editor/blocks";
 import { docxToHtml, htmlToDocx } from "./editor/docx";
@@ -265,7 +263,6 @@ interface DocsToolbarProps {
   onTitleChange: (title: string) => void;
   onToggleCloud?: () => void;
   cloudOpen?: boolean;
-  onShowLogin?: () => void;
   onRequestLink: () => void;
   onRequestFind?: (replace: boolean) => void;
 }
@@ -277,22 +274,16 @@ export function DocsToolbar({
   onTitleChange,
   onToggleCloud,
   cloudOpen,
-  onShowLogin,
   onRequestLink,
   onRequestFind,
 }: DocsToolbarProps) {
   const [open, setOpen] = useState<OpenMenu>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
-  const [isLoggedIn, setIsLoggedIn] = useState(authStore.isLoggedIn());
   const [textColor, setTextColor] = useState("#ff0000");
   const [highlight, setHighlight] = useState("#ffff00");
   const [sizeText, setSizeText] = useState(String(state.fontSize));
 
-  useEffect(
-    () => authStore.subscribe(() => setIsLoggedIn(authStore.isLoggedIn())),
-    [],
-  );
   useEffect(() => setSizeText(String(state.fontSize)), [state.fontSize]);
 
   const close = () => setOpen(null);
@@ -714,14 +705,6 @@ export function DocsToolbar({
             title="Cloud storage"
           >
             <Cloud size={18} />
-          </button>
-          <button
-            className="toolbar-btn user-btn"
-            onClick={onShowLogin}
-            title={isLoggedIn ? "Account" : "Sign in"}
-          >
-            <User size={18} />
-            {isLoggedIn && <span className="user-indicator" />}
           </button>
           <button
             className="toolbar-btn"

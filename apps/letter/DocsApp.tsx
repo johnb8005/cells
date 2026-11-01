@@ -16,7 +16,6 @@ import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
 import { zkSession } from "@desk/zk/zkSession";
 import type { VaultDoc } from "@desk/zk/zkLibrary";
 import { FileText } from "lucide-react";
-import { LoginModal } from "@desk/shell/auth/LoginModal";
 import { documentStore } from "./documentStore";
 import { LETTER_LIBRARY, letterSync, openVaultDocument } from "./vault";
 import { openDrawersFile, UnsupportedFileError } from "./openFromDrawers";
@@ -26,7 +25,6 @@ const STORAGE_KEY = "letters-hide-welcome";
 
 export function DocsApp() {
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
-  const [showLoginModal, setShowLoginModal] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [title, setTitle] = useState(documentStore.getTitle());
   const [editor, setEditor] = useState<EditorApi | null>(null);
@@ -243,7 +241,6 @@ export function DocsApp() {
           onTitleChange={handleTitleChange}
           onToggleCloud={() => setCloudSidebarOpen(!cloudSidebarOpen)}
           cloudOpen={cloudSidebarOpen}
-          onShowLogin={() => setShowLoginModal(true)}
           onRequestLink={requestLink}
           onRequestFind={requestFind}
         />
@@ -300,9 +297,6 @@ export function DocsApp() {
             editorRef.current?.removeLink();
           }}
         />
-      )}
-      {showLoginModal && (
-        <LoginModal onClose={() => setShowLoginModal(false)} />
       )}
       {showWelcomeModal && (
         <DocsWelcomeModal

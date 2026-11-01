@@ -19,14 +19,12 @@ import {
   Moon,
   Sun,
   Cloud,
-  User,
   FileSpreadsheet,
   Funnel,
   TableCellsMerge,
   WrapText,
 } from "lucide-react";
 import { useTheme } from "@desk/platform/theme/useTheme";
-import { authStore, User as AuthUser } from "@desk/platform/auth/authStore";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
 import {
@@ -175,7 +173,6 @@ interface ToolbarProps {
   onOpenCharts?: () => void;
   onToggleCloud?: () => void;
   cloudOpen?: boolean;
-  onShowLogin?: () => void;
 }
 
 // Example values shown next to each number format (now, as a serial number)
@@ -258,10 +255,8 @@ export function Toolbar({
   onOpenCharts,
   onToggleCloud,
   cloudOpen,
-  onShowLogin,
 }: ToolbarProps) {
   const [textColor, setTextColor] = useState("#000000");
-  const [user, setUser] = useState<AuthUser | null>(authStore.getUser());
   const [bgColor, setBgColor] = useState("#ffff00");
   const [borderColor, setBorderColor] = useState("#000000");
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
@@ -287,11 +282,6 @@ export function Toolbar({
     return featureFlags.subscribe(() => {
       setBiEnabled(featureFlags.isBIEnabled());
     });
-  }, []);
-
-  // Subscribe to auth changes
-  useEffect(() => {
-    return authStore.subscribe(setUser);
   }, []);
 
   // Re-render when the selection or its formatting changes, so the
@@ -764,75 +754,6 @@ export function Toolbar({
           <Cloud size={16} />
           <span className="tb-label">Cloud</span>
         </button>
-
-        {/* User Avatar/Button */}
-        {user ? (
-          <button
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "4px 4px 4px 12px",
-              border: "1px solid var(--border-primary)",
-              background:
-                hoveredBtn === "user" ? "var(--bg-hover)" : "var(--bg-primary)",
-              borderRadius: "20px",
-              cursor: "pointer",
-              fontSize: "13px",
-              color: "var(--text-primary)",
-              transition: "all 0.15s ease",
-            }}
-            onMouseEnter={() => setHoveredBtn("user")}
-            onMouseLeave={() => setHoveredBtn(null)}
-            onClick={onToggleCloud}
-            title={user.username}
-          >
-            <span style={{ fontWeight: 500 }}>{user.username}</span>
-            <span
-              style={{
-                width: "28px",
-                height: "28px",
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, #217346 0%, #1a5c38 100%)",
-                color: "#fff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "12px",
-                fontWeight: 600,
-                textTransform: "uppercase",
-              }}
-            >
-              {user.username.charAt(0)}
-            </span>
-          </button>
-        ) : (
-          <button
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "6px",
-              padding: "6px 14px",
-              border: "1px solid var(--border-primary)",
-              background:
-                hoveredBtn === "user" ? "var(--bg-hover)" : "var(--bg-primary)",
-              color: "var(--text-primary)",
-              borderRadius: "20px",
-              cursor: "pointer",
-              fontWeight: 500,
-              fontSize: "13px",
-              transition: "all 0.15s ease",
-            }}
-            onMouseEnter={() => setHoveredBtn("user")}
-            onMouseLeave={() => setHoveredBtn(null)}
-            onClick={onShowLogin}
-            title="Sign in"
-          >
-            <User size={16} />
-            <span className="tb-label">Sign in</span>
-          </button>
-        )}
 
         <span style={styles.sep} />
 

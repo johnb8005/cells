@@ -15,7 +15,6 @@ import {
   Lock,
   Sun,
   Upload,
-  User,
   X,
 } from "lucide-react";
 import { drawersStore } from "./drawersStore";
@@ -23,7 +22,6 @@ import { useDrawers } from "./useDrawers";
 import { useDrawersUi } from "./drawersActions";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
-import { authStore } from "@desk/platform/auth/authStore";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import type { SortBy } from "./types";
 
@@ -36,7 +34,6 @@ const SORT_OPTIONS: { id: SortBy; label: string }[] = [
 
 interface DrawersToolbarProps {
   onToggleSidebar: () => void;
-  onShowLogin: () => void;
 }
 
 function useClickOutside(
@@ -59,10 +56,7 @@ function useClickOutside(
   }, [open]);
 }
 
-export function DrawersToolbar({
-  onToggleSidebar,
-  onShowLogin,
-}: DrawersToolbarProps) {
+export function DrawersToolbar({ onToggleSidebar }: DrawersToolbarProps) {
   useDrawers();
   const ui = useDrawersUi();
   const [newMenuOpen, setNewMenuOpen] = useState(false);
@@ -71,12 +65,7 @@ export function DrawersToolbar({
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const { resolvedTheme } = useTheme();
-  const [isLoggedIn, setIsLoggedIn] = useState(authStore.isLoggedIn());
 
-  useEffect(
-    () => authStore.subscribe(() => setIsLoggedIn(authStore.isLoggedIn())),
-    [],
-  );
   useClickOutside(newMenuRef, newMenuOpen, () => setNewMenuOpen(false));
   useClickOutside(sortMenuRef, sortMenuOpen, () => setSortMenuOpen(false));
 
@@ -281,15 +270,6 @@ export function DrawersToolbar({
           </button>
         )}
 
-        <button
-          className="dr-icon-btn dr-hide-mobile dr-user-btn"
-          onClick={onShowLogin}
-          title={isLoggedIn ? "Account" : "Sign in"}
-          aria-label={isLoggedIn ? "Account" : "Sign in"}
-        >
-          <User size={18} />
-          {isLoggedIn && <span className="dr-user-dot" />}
-        </button>
         <button
           className="dr-icon-btn"
           onClick={() => themeStore.toggleTheme()}

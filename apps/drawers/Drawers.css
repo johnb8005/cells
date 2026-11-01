@@ -363,16 +363,6 @@
   cursor: default;
 }
 
-.dr-user-dot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent-success);
-}
-
 /* ---- Body: sidebar + content ---- */
 
 .dr-body {
