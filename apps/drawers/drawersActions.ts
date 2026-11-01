@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { drawersStore } from "./drawersStore";
+import { openWithApp, type OpenWithApp } from "./drawersUtils";
 import type { DriveFile } from "./types";
 
 /** UI-level actions shared by the file list, sidebar, context menu and preview. */
@@ -74,10 +75,26 @@ export async function downloadFiles(files: DriveFile[]): Promise<void> {
   }
 }
 
-/** Open a spreadsheet in Cells as a new workbook (Cells imports it on load). */
-export function openInCells(file: DriveFile): void {
-  const workbookId =
-    "wb_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const params = new URLSearchParams({ id: workbookId, drawersFile: file.id });
-  window.location.href = `${BASE_PATH}/cells?${params}`;
+/**
+ * Open a file in the app that edits it: spreadsheets in Cells (as a new
+ * workbook), documents in Letter. The app reads the file from Drawers (this
+ * browser or the vault) on load.
+ */
+export function openWith(file: DriveFile): void {
+  const app = openWithApp(file);
+  if (!app) return;
+  window.location.href = openWithUrl(file, app);
+}
+
+export function openWithUrl(file: DriveFile, app: OpenWithApp): string {
+  if (app === "cells") {
+    const workbookId =
+      "wb_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const params = new URLSearchParams({
+      id: workbookId,
+      drawersFile: file.id,
+    });
+    return `${BASE_PATH}/cells?${params}`;
+  }
+  return `${BASE_PATH}/docs?${new URLSearchParams({ drawersFile: file.id })}`;
 }

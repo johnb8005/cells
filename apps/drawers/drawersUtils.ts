@@ -108,11 +108,23 @@ export function getFileKind(
   return "other";
 }
 
-/** Files Cells can import into a new spreadsheet. */
-export function canOpenInCells(file: DriveFile): boolean {
-  return (
-    file.type === "file" && ["xlsx", "csv"].includes(getExtension(file.name))
-  );
+/** The Desk app that opens a file, by extension. */
+export type OpenWithApp = "cells" | "letter";
+
+const OPEN_WITH: Record<string, OpenWithApp> = {
+  xls: "cells",
+  xlsx: "cells",
+  csv: "cells",
+  md: "letter",
+  markdown: "letter",
+  doc: "letter",
+  docx: "letter",
+};
+
+/** Which app can open this file (spreadsheets in Cells, documents in Letter). */
+export function openWithApp(file: DriveFile): OpenWithApp | null {
+  if (file.type !== "file") return null;
+  return OPEN_WITH[getExtension(file.name)] ?? null;
 }
 
 export function formatSize(bytes?: number): string {

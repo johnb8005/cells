@@ -3,16 +3,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  FileSpreadsheet,
   X,
   WifiOff,
 } from "lucide-react";
 import { drawersStore } from "./drawersStore";
 import { useObjectUrl } from "./useDrawers";
-import { downloadFiles, openInCells } from "./drawersActions";
+import { downloadFiles } from "./drawersActions";
+import { OpenWithButton } from "./OpenWithButton";
 import { FileIcon } from "./fileIcons";
 import {
-  canOpenInCells,
+  openWithApp,
   formatDate,
   formatSize,
   getExtension,
@@ -167,11 +167,8 @@ function PreviewBody({ file }: { file: DriveFile }) {
     <div className="dr-preview-none">
       <FileIcon file={file} size={56} />
       <p>No preview for {ext ? `.${ext}` : "this"} files</p>
-      {canOpenInCells(file) ? (
-        <button className="dr-primary-btn" onClick={() => openInCells(file)}>
-          <FileSpreadsheet size={16} aria-hidden />
-          Open in Cells
-        </button>
+      {openWithApp(file) ? (
+        <OpenWithButton className="dr-primary-btn" file={file} />
       ) : (
         <button
           className="dr-primary-btn"
@@ -240,12 +237,7 @@ export function DrawersPreview({
             {formatSize(file.size)} · Modified {formatDate(file.updatedAt)}
           </span>
         </div>
-        {canOpenInCells(file) && (
-          <button className="dr-ghost-btn" onClick={() => openInCells(file)}>
-            <FileSpreadsheet size={16} aria-hidden />
-            <span className="dr-hide-mobile">Open in Cells</span>
-          </button>
-        )}
+        <OpenWithButton className="dr-ghost-btn" file={file} hideLabelOnMobile />
         <button className="dr-ghost-btn" onClick={() => downloadFiles([file])}>
           <Download size={16} aria-hidden />
           <span className="dr-hide-mobile">Download</span>
