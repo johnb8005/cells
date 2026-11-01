@@ -20,10 +20,18 @@ type DrawersListener = () => void;
 
 const PREFS_KEY = "drawers-prefs";
 
-/** Where file metadata and bodies are persisted. Swappable for tests. */
+/** Where file metadata and bodies are persisted: this browser, or a ZK vault. Swappable for tests. */
 export interface DrawersPersistence {
-  loadMeta(): DriveFile[] | null;
-  saveMeta(files: DriveFile[]): void;
+  /** "local" (this browser) unless set. */
+  kind?: "local" | "zk";
+  /** Ids for new items; the store makes its own when absent. */
+  newId?(): string;
+  /** Showing a cached copy because the server is unreachable: changes are paused. */
+  isOffline?(): boolean;
+  /** `null` means nothing saved yet (first run). */
+  loadMeta(): DriveFile[] | null | Promise<DriveFile[] | null>;
+  /** May finish later; a rejection reloads from the source of truth. */
+  saveMeta(files: DriveFile[]): void | Promise<unknown>;
   loadPrefs(): Partial<Prefs>;
   savePrefs(prefs: Prefs): void;
   putBlob(id: string, blob: Blob): Promise<unknown>;
@@ -31,13 +39,16 @@ export interface DrawersPersistence {
   deleteBlobs(ids: string[]): Promise<unknown>;
 }
 
-interface Prefs {
+export type DrawersStatus = "ready" | "loading" | "locked" | "error";
+
+export interface Prefs {
   viewMode: ViewMode;
   sortBy: SortBy;
   sortOrder: SortOrder;
 }
 
-const browserPersistence: DrawersPersistence = {
+export const browserPersistence: DrawersPersistence = {
+  kind: "local",
   loadMeta() {
     // No storage outside the browser (e.g. when tests import this module)
     if (typeof localStorage === "undefined") return [];
@@ -102,30 +113,103 @@ export class DrawersStore {
   private searchQuery = "";
   private notices: DrawersNotice[] = [];
   private listeners: Set<DrawersListener> = new Set();
-  private persistence: DrawersPersistence;
+  private persistence: DrawersPersistence | null;
+  private status: DrawersStatus = "ready";
+  private loadError: string | null = null;
+  /** Ignores loads that finish after a newer one started. */
+  private loadToken = 0;
   /** Bumped on every change so React can use it as a cheap snapshot. */
   private version = 0;
 
-  constructor(persistence: DrawersPersistence = browserPersistence) {
+  /** `null` starts locked: nothing to show until `setPersistence`. */
+  constructor(persistence: DrawersPersistence | null = browserPersistence) {
     this.persistence = persistence;
-    this.load();
+    this.loadPrefs(persistence ?? browserPersistence);
+    if (persistence) void this.load();
+    else this.status = "locked";
   }
 
-  private load(): void {
-    try {
-      const saved = this.persistence.loadMeta();
-      this.files = saved ?? defaultFiles();
-      if (!saved) this.save();
-    } catch (e) {
-      console.error("Failed to load files from storage:", e);
-      this.files = defaultFiles();
-    }
-    const prefs = this.persistence.loadPrefs();
+  private loadPrefs(source: DrawersPersistence): void {
+    const prefs = source.loadPrefs();
     if (prefs.viewMode === "grid" || prefs.viewMode === "list")
       this.viewMode = prefs.viewMode;
     if (prefs.sortBy) this.sortBy = prefs.sortBy;
     if (prefs.sortOrder) this.sortOrder = prefs.sortOrder;
+  }
+
+  /** Switch storage (e.g. to an unlocked vault). `null` locks: no files until the next switch. */
+  setPersistence(persistence: DrawersPersistence | null): Promise<void> {
+    this.persistence = persistence;
+    this.files = [];
+    this.currentFolderId = null;
+    this.searchQuery = "";
+    this.selectedFiles.clear();
+    this.selectionAnchor = null;
+    this.renamingId = null;
+    this.loadError = null;
+    this.loadToken++;
+    if (!persistence) {
+      this.status = "locked";
+      this.notify();
+      return Promise.resolve();
+    }
+    return this.load();
+  }
+
+  /** Read the file list again (e.g. to pick up changes from another device). */
+  reload(): Promise<void> {
+    return this.persistence ? this.load(true) : Promise.resolve();
+  }
+
+  private async load(quiet = false): Promise<void> {
+    const persistence = this.persistence;
+    if (!persistence) return;
+    const token = ++this.loadToken;
+    let result: DriveFile[] | null | Promise<DriveFile[] | null>;
+    try {
+      result = persistence.loadMeta();
+    } catch (e) {
+      console.error("Failed to load files from storage:", e);
+      result = null;
+    }
+    if (result instanceof Promise) {
+      if (!quiet) {
+        this.status = "loading";
+        this.notify();
+      }
+      try {
+        const saved = await result;
+        if (token !== this.loadToken) return;
+        this.applyLoaded(saved ?? [], persistence);
+      } catch (e) {
+        if (token !== this.loadToken) return;
+        console.error("Failed to load files:", e);
+        this.loadError = e instanceof Error ? e.message : String(e);
+        if (!quiet || this.status !== "ready") this.status = "error";
+        else this.noticeError(`Couldn't refresh: ${this.loadError}`);
+      }
+      this.notify();
+      return;
+    }
+    this.files = result ?? defaultFiles();
+    if (!result) this.save();
+    this.status = "ready";
     void this.migrateInlineContent();
+  }
+
+  private applyLoaded(files: DriveFile[], persistence: DrawersPersistence) {
+    if (persistence !== this.persistence) return;
+    this.files = files;
+    this.status = "ready";
+    this.loadError = null;
+    // Back online: "changes are paused" toasts no longer apply
+    if (!persistence.isOffline?.())
+      this.notices = this.notices.filter((n) => !/offline/i.test(n.message));
+    const known = new Set(files.map((f) => f.id));
+    if (this.currentFolderId && !known.has(this.currentFolderId))
+      this.currentFolderId = null;
+    for (const id of this.selectedFiles)
+      if (!known.has(id)) this.selectedFiles.delete(id);
   }
 
   // Before file bodies moved to IndexedDB, uploads were stored inline in
@@ -141,7 +225,7 @@ export class DrawersStore {
         const blob = content.startsWith("data:")
           ? await (await fetch(content)).blob()
           : new Blob([content], { type: file.mimeType || "text/plain" });
-        await this.persistence.putBlob(file.id, blob);
+        await this.persistence!.putBlob(file.id, blob);
         delete file.content;
       } catch (e) {
         console.error(`Failed to migrate ${file.name}:`, e);
@@ -151,8 +235,21 @@ export class DrawersStore {
   }
 
   private save(): boolean {
+    const persistence = this.persistence;
+    if (!persistence) return false;
     try {
-      this.persistence.saveMeta(this.files);
+      const pending = persistence.saveMeta(this.files);
+      if (pending instanceof Promise) {
+        pending.catch((e) => {
+          if (persistence !== this.persistence) return;
+          console.error("Failed to save changes:", e);
+          this.noticeError(
+            `Couldn't save to your vault: ${e instanceof Error ? e.message : e}`,
+          );
+          // Show what is really stored rather than the failed edit
+          void this.load(true);
+        });
+      }
       return true;
     } catch (e) {
       console.error("Failed to save files to storage:", e);
@@ -162,7 +259,7 @@ export class DrawersStore {
   }
 
   private savePrefs(): void {
-    this.persistence.savePrefs({
+    (this.persistence ?? browserPersistence).savePrefs({
       viewMode: this.viewMode,
       sortBy: this.sortBy,
       sortOrder: this.sortOrder,
@@ -173,6 +270,44 @@ export class DrawersStore {
 
   getVersion(): number {
     return this.version;
+  }
+
+  getStatus(): DrawersStatus {
+    return this.status;
+  }
+
+  getLoadError(): string | null {
+    return this.loadError;
+  }
+
+  /** Where files live now: this browser or a ZK vault. */
+  getStorageKind(): "local" | "zk" {
+    return (
+      this.persistence?.kind ?? (this.status === "locked" ? "zk" : "local")
+    );
+  }
+
+  /** Whether files are loaded (possibly from an offline copy). */
+  isReady(): boolean {
+    return this.status === "ready" && !!this.persistence;
+  }
+
+  /** Showing an offline copy of the vault: files open, changes are paused. */
+  isOffline(): boolean {
+    return !!this.persistence?.isOffline?.();
+  }
+
+  /** Whether files can be changed right now. Says why not in a toast. */
+  canEdit(): boolean {
+    if (!this.isReady()) return false;
+    if (this.isOffline()) {
+      this.showNotice(
+        "error",
+        "You're offline. Changes are paused until you're back online.",
+      );
+      return false;
+    }
+    return true;
   }
 
   getAllFiles(): DriveFile[] {
@@ -288,7 +423,11 @@ export class DrawersStore {
   }
 
   getBlob(id: string): Promise<Blob | null> {
-    return this.persistence.getBlob(id);
+    return this.persistence?.getBlob(id) ?? Promise.resolve(null);
+  }
+
+  private newId(): string {
+    return this.persistence?.newId?.() ?? generateId();
   }
 
   /** Whether `ids` can be moved into `targetId` (not into themselves or their own subfolders). */
@@ -392,10 +531,11 @@ export class DrawersStore {
   createFolder(
     name = "Untitled folder",
     parentId: string | null = this.currentFolderId,
-  ): DriveFile {
+  ): DriveFile | null {
+    if (!this.canEdit()) return null;
     const now = Date.now();
     const folder: DriveFile = {
-      id: generateId(),
+      id: this.newId(),
       name: uniqueName(
         name.trim() || "Untitled folder",
         this.siblingNames(parentId),
@@ -422,12 +562,14 @@ export class DrawersStore {
     fileList: Iterable<File>,
     parentId: string | null = this.currentFolderId,
   ): Promise<DriveFile[]> {
+    const persistence = this.persistence;
+    if (!persistence || !this.canEdit()) return [];
     const created: DriveFile[] = [];
     const failed: string[] = [];
     for (const file of fileList) {
       const now = Date.now();
       const driveFile: DriveFile = {
-        id: generateId(),
+        id: this.newId(),
         name: uniqueName(file.name, this.siblingNames(parentId)),
         type: "file",
         mimeType: file.type || undefined,
@@ -437,7 +579,7 @@ export class DrawersStore {
         updatedAt: file.lastModified || now,
       };
       try {
-        await this.persistence.putBlob(driveFile.id, file);
+        await persistence.putBlob(driveFile.id, file);
         this.files.push(driveFile);
         created.push(driveFile);
       } catch (e) {
@@ -476,6 +618,11 @@ export class DrawersStore {
   renameFile(fileId: string, newName: string): string | null {
     const file = this.getFile(fileId);
     if (!file) return "File not found";
+    if (this.isOffline()) {
+      this.renamingId = null;
+      this.notify();
+      return "You're offline. Changes are paused.";
+    }
     const error = validateName(newName);
     if (error) return error;
     const trimmed = newName.trim();
@@ -498,6 +645,7 @@ export class DrawersStore {
 
   /** Move items into a folder. Skips moves into the item itself or its subfolders. Returns how many moved. */
   moveFiles(ids: string[], targetId: string | null): number {
+    if (!this.canEdit()) return 0;
     if (targetId && this.getFile(targetId)?.type !== "folder") return 0;
     let moved = 0;
     for (const id of ids) {
@@ -529,6 +677,7 @@ export class DrawersStore {
 
   /** Delete items and everything inside them. */
   deleteFiles(ids: string[]): number {
+    if (!this.canEdit()) return 0;
     const doomed = new Set<string>();
     for (const id of ids) {
       if (!this.getFile(id)) continue;
@@ -545,7 +694,7 @@ export class DrawersStore {
       this.currentFolderId = null;
     this.save();
     this.persistence
-      .deleteBlobs(blobIds)
+      ?.deleteBlobs(blobIds)
       .catch((e) => console.error("Failed to delete file contents:", e));
     this.notify();
     return ids.length;
@@ -557,8 +706,9 @@ export class DrawersStore {
 
   /** Duplicate a file or a whole folder tree next to the original. */
   async duplicateFile(fileId: string): Promise<DriveFile | null> {
+    const persistence = this.persistence;
     const file = this.getFile(fileId);
-    if (!file) return null;
+    if (!file || !persistence || !this.canEdit()) return null;
     const isFolder = file.type === "folder";
     const ext =
       !isFolder && file.name.includes(".")
@@ -580,15 +730,15 @@ export class DrawersStore {
     ): Promise<DriveFile> => {
       const copy: DriveFile = {
         ...source,
-        id: generateId(),
+        id: this.newId(),
         name,
         parentId,
         createdAt: now,
         updatedAt: now,
       };
       if (source.type === "file") {
-        const blob = await this.persistence.getBlob(source.id);
-        if (blob) await this.persistence.putBlob(copy.id, blob);
+        const blob = await persistence.getBlob(source.id);
+        if (blob) await persistence.putBlob(copy.id, blob);
       }
       copies.push(copy);
       for (const child of this.getChildren(source.id))
@@ -656,4 +806,9 @@ export class DrawersStore {
   }
 }
 
-export const drawersStore = new DrawersStore();
+export const { DRAWERS_BACKEND_KEY, savedBackend } = blobs;
+
+// In vault mode, start locked: drawersBackend unlocks and loads the vault
+export const drawersStore = new DrawersStore(
+  savedBackend() === "zk" ? null : browserPersistence,
+);

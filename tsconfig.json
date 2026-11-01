@@ -28,6 +28,7 @@
       "@desk/ui/*": ["./packages/ui/*"],
       "@desk/platform/*": ["./packages/platform/*"],
       "@desk/shell/*": ["./packages/shell/*"],
+      "@desk/zk/*": ["./packages/zk/*"],
       "@desk/cells/*": ["./apps/cells/*"],
       "@desk/letter/*": ["./apps/letter/*"],
       "@desk/drawers/*": ["./apps/drawers/*"],

@@ -62,8 +62,8 @@ describe("DrawersStore", () => {
   });
 
   test("new folders get a unique name and enter rename mode", () => {
-    const a = store.createFolder();
-    const b = store.createFolder();
+    const a = store.createFolder()!;
+    const b = store.createFolder()!;
     expect(a.name).toBe("Untitled folder");
     expect(b.name).toBe("Untitled folder (1)");
     expect(store.getRenamingId()).toBe(b.id);
@@ -80,7 +80,7 @@ describe("DrawersStore", () => {
   test("a folder can't be moved into itself or its subfolders", () => {
     const docs = "folder_documents";
     store.setCurrentFolder(docs);
-    const inner = store.createFolder("Inner");
+    const inner = store.createFolder("Inner")!;
     expect(store.canMoveInto([docs], inner.id)).toBe(false);
     expect(store.moveFiles([docs], inner.id)).toBe(0);
     expect(store.moveFiles([inner.id], "folder_images")).toBe(1);
@@ -89,7 +89,7 @@ describe("DrawersStore", () => {
 
   test("deleting a folder removes its contents and their blobs", async () => {
     store.setCurrentFolder("folder_documents");
-    const sub = store.createFolder("Sub");
+    const sub = store.createFolder("Sub")!;
     store.setCurrentFolder(sub.id);
     const [uploaded] = await store.uploadFiles([file("a.txt")]);
     expect(mem.blobs.has(uploaded.id)).toBe(true);

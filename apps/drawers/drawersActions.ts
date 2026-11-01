@@ -13,6 +13,8 @@ export interface DrawersUi {
     fileId: string | null,
   ): void;
   pickUpload(): void;
+  /** Open the vault dialog (unlock, create, lock). */
+  openVault(): void;
 }
 
 export const DrawersUiContext = createContext<DrawersUi | null>(null);
@@ -53,7 +55,12 @@ export async function downloadFiles(files: DriveFile[]): Promise<void> {
   for (const file of downloadable) {
     const blob = await drawersStore.getBlob(file.id);
     if (!blob) {
-      drawersStore.showNotice("error", `"${file.name}" has no stored content`);
+      drawersStore.showNotice(
+        "error",
+        drawersStore.isOffline()
+          ? `"${file.name}" isn't available offline yet`
+          : `"${file.name}" has no stored content`,
+      );
       continue;
     }
     const url = URL.createObjectURL(blob);

@@ -354,6 +354,15 @@
   background: var(--dr-border);
 }
 
+.dr-vault-btn svg {
+  color: var(--accent-success);
+}
+
+.dr-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .dr-user-dot {
   position: absolute;
   top: 6px;
@@ -494,6 +503,67 @@
   background: var(--bg-tertiary);
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.dr-storage[hidden] {
+  display: none;
+}
+
+.dr-backend {
+  margin: 8px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dr-backend-switch {
+  display: flex;
+}
+
+.dr-backend-switch button {
+  flex: 1;
+  width: auto;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dr-backend-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dr-backend-status:hover {
+  background: var(--bg-hover);
+}
+
+.dr-backend-status svg {
+  flex-shrink: 0;
+  color: var(--accent-success);
+}
+
+.dr-backend-status.offline svg {
+  color: var(--accent-warning);
+}
+
+.dr-backend-status.locked svg {
+  color: var(--text-tertiary);
+}
+
+.dr-backend-status span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dr-storage-label {
@@ -974,6 +1044,35 @@
 
 .dr-empty .dr-ghost-btn {
   margin-top: 12px;
+}
+
+.dr-offline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  border-radius: var(--dr-radius);
+  background: color-mix(in srgb, var(--accent-warning) 14%, transparent);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dr-offline svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-warning);
+}
+
+.dr-spin {
+  animation: dr-spin 1s linear infinite;
+}
+
+@keyframes dr-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .dr-empty-actions {
@@ -1488,4 +1587,14 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+.dr-preview-hint {
+  max-width: 300px;
+  font-size: 13px;
+  color: #a3a3a3;
+}
+
+.dr-preview-none > svg {
+  color: #a3a3a3;
 }

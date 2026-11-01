@@ -11,6 +11,7 @@
     "@desk/platform": "workspace:*",
     "@desk/shell": "workspace:*",
     "@desk/ui": "workspace:*",
+    "@desk/zk": "workspace:*",
     "@ironcalc/wasm": "^0.7.0",
     "exceljs": "^4.4.0",
     "html2canvas": "^1.4.1",

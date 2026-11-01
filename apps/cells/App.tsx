@@ -18,7 +18,10 @@ import { formulaEngine } from "./engine/formulas";
 import { renameSheet } from "./engine/sheetOps";
 import { storage } from "./engine/storage";
 import { importFromCsv, importFromXlsx } from "./engine/xlsx";
-import { readDrawersFile } from "@desk/platform/storage/drawersBlobs";
+import {
+  readDrawersFile,
+  savedBackend,
+} from "@desk/platform/storage/drawersBlobs";
 import { cloudStore } from "@desk/platform/cloud/cloudStore";
 import { CloudFile } from "@desk/platform/cloud/types";
 import {
@@ -734,7 +737,10 @@ export default App;
 
 /** Import a spreadsheet stored in Drawers into the (new, empty) current workbook. */
 async function importDrawersFile(fileId: string): Promise<void> {
-  const file = await readDrawersFile(fileId);
+  const file =
+    savedBackend() === "zk"
+      ? await (await import("@desk/zk/zkFiles")).readVaultFile(fileId)
+      : await readDrawersFile(fileId);
   if (!file) {
     console.error("Drawers file not found:", fileId);
     return;
