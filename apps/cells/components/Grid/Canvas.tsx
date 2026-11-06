@@ -70,6 +70,7 @@ import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
 import { findPanel } from "../../engine/findOps";
 import { overlaps, wrapLines } from "../../engine/merges";
 import { wrapLineHeight } from "../../engine/wrapText";
+import { activeSheetFormatter } from "../../engine/conditionalFormatOps";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -630,6 +631,18 @@ export function CanvasGrid({
     const selectionRange = selection.getEffectiveRange();
     const filter = store.getFilter();
 
+    // A cell with its conditional formatting applied, as drawn
+    const conditionalStyle = activeSheetFormatter();
+    const cellAt = (row: number, col: number): Cell | undefined => {
+      const cell = store.getCell(row, col);
+      const style = conditionalStyle?.(row, col);
+      if (!style) return cell;
+      return {
+        ...(cell ?? { value: null }),
+        format: { ...cell?.format, ...style },
+      };
+    };
+
     // A cell's value, clipped to the cell
     const drawCellText = (
       cell: Cell,
@@ -773,7 +786,7 @@ export function CanvasGrid({
       cellHeight: number,
     ) => {
       // Cell background
-      const cell = store.getCell(row, col);
+      const cell = cellAt(row, col);
       const isSelected = selection.isCellSelected(row, col);
       const isActive = selection.isCellActive(row, col);
 
@@ -1046,7 +1059,7 @@ export function CanvasGrid({
     const activeWidth = spanWidth(activeRange.start.col, activeRange.end.col);
     const activeHeight = spanHeight(activeRange.start.row, activeRange.end.row);
     if (activeRect) {
-      const activeCellData = store.getCell(activeCell.row, activeCell.col);
+      const activeCellData = cellAt(activeCell.row, activeCell.col);
       clipTo(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
       // Background for active cell if it doesn't have a custom background
       if (!activeCellData?.format?.backgroundColor) {

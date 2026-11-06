@@ -52,6 +52,7 @@ import "./components/Grid/Canvas.css";
 import "./components/Grid/Editor.css";
 import "./components/WelcomeModal.css";
 import { FindReplace } from "./components/FindReplace";
+import { ConditionalFormatPanel } from "./components/ConditionalFormatPanel";
 import { findPanel } from "./engine/findOps";
 
 const WELCOME_MODAL_KEY = "eurosheets-welcome-dismissed";
@@ -766,6 +767,7 @@ export function App() {
             formulaSelectingRange={formulaSelectingRange}
           />
           <FindReplace />
+          <ConditionalFormatPanel />
           {editingCell && (
             <CellEditor
               row={editingCell.row}
