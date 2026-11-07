@@ -2,6 +2,8 @@
 // app, and generates the service worker with the precache list of the output.
 //
 //   bun run build               (add -- --sourcemap for linked source maps)
+//   bun run build:desktop       (the same bundle for the Tauri app, in
+//                                dist-desktop/: WASM included, no service worker)
 import { rm, mkdir, readdir, copyFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
@@ -18,7 +20,17 @@ import {
 import { WASM_CDN } from "../packages/platform/config";
 
 const root = new URL("..", import.meta.url).pathname;
-const outdir = join(root, "dist");
+const desktop = process.argv.includes("--desktop");
+const outdir = join(root, desktop ? "dist-desktop" : "dist");
+
+// The WASM binaries the app loads through assetPath(); the web build fetches
+// them from the CDN, the desktop build ships them next to index.html
+const WASM_FILES: Record<string, string> = {
+  "wasm_bg.wasm": "node_modules/@ironcalc/wasm/wasm_bg.wasm",
+  "sql-wasm.wasm": "node_modules/sql.js/dist/sql-wasm.wasm",
+  "zk_store_crypto_bg.wasm":
+    "node_modules/@nexys/zk-store-crypto/pkg/zk_store_crypto_bg.wasm",
+};
 
 function report(result: Awaited<ReturnType<typeof Bun.build>>, label: string) {
   if (!result.success) {
@@ -79,6 +91,14 @@ for (const pwa of PWA_APPS) {
     join(outdir, manifestFile(pwa)),
     JSON.stringify(buildManifest(pwa), null, 2) + "\n",
   );
+}
+
+if (desktop) {
+  for (const [name, source] of Object.entries(WASM_FILES)) {
+    await copyFile(join(root, source), join(outdir, name));
+  }
+  console.log(`Built the desktop bundle in ${relative(root, outdir)}/`);
+  process.exit(0);
 }
 
 const precache: PrecacheEntry[] = [];

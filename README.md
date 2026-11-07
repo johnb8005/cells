@@ -33,6 +33,20 @@ bun run typecheck
 bun run build
 ```
 
+## Desktop app
+
+The suite also ships as a desktop app built with [Tauri 2](https://v2.tauri.app/) (`src-tauri/`): a native window around the same bundle, with the WASM files included so it works offline from the first launch.
+
+```bash
+# Linux needs the WebKitGTK headers once:
+# sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+bun run tauri dev     # window on the dev server (bun run dev)
+bun run tauri build   # .deb and AppImage in src-tauri/target/release/bundle/
+```
+
+CI builds the Ubuntu packages on every run (artifact `desk-linux`) and attaches them to the GitHub Release of each version tag.
+
 ## Repository layout
 
 A Bun workspace: one package per app, plus the shared packages they build on.

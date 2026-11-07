@@ -14,8 +14,10 @@
   "scripts": {
     "dev": "bun --hot apps/desk/index.ts",
     "build": "bun scripts/build.ts",
+    "build:desktop": "bun scripts/build.ts --desktop",
     "start": "NODE_ENV=production bun apps/desk/index.ts",
     "preview": "bun scripts/preview.ts",
+    "tauri": "tauri",
     "test": "bun test",
     "typecheck": "bun check",
     "format": "bun fmt",
@@ -28,6 +30,7 @@
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",
     "@nexys/zk-store": "0.1.7",
+    "@tauri-apps/cli": "^2",
     "@types/bun": "latest",
     "@types/html2canvas": "^1.0.0",
     "@types/react": "^19",
