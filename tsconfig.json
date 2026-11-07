@@ -42,5 +42,5 @@
     "noPropertyAccessFromIndexSignature": false
   },
 
-  "exclude": ["dist", "node_modules"]
+  "exclude": ["dist", "dist-desktop", "src-tauri/target", "node_modules"]
 }

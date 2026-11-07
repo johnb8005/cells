@@ -6,11 +6,12 @@ import React, {
   lazy,
 } from "react";
 import { Home } from "./Home";
+import { Launcher } from "./Launcher";
 import { Terms } from "./Terms";
 import "./Router.css";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { pwaAppForRoute } from "@desk/platform/pwa/apps";
-import { applyAppHead } from "@desk/platform/pwa/client";
+import { applyAppHead, usePwa } from "@desk/platform/pwa/client";
 import { UpdateToast } from "@desk/platform/pwa/PwaControls";
 
 // Lazy load the apps for better performance
@@ -54,6 +55,8 @@ export function Router() {
   const [route, setRoute] = useState<Route>(() =>
     getRouteFromPath(window.location.pathname),
   );
+  // Installed (PWA window or desktop app): the home route is a plain launcher
+  const { standalone } = usePwa();
 
   // Each app has its own manifest, so the browser installs the app on screen
   useLayoutEffect(() => {
@@ -80,7 +83,12 @@ export function Router() {
 
   return (
     <Suspense fallback={<LoadingSpinner />}>
-      {route === "home" && <Home onNavigate={navigate} />}
+      {route === "home" &&
+        (standalone ? (
+          <Launcher onNavigate={navigate} />
+        ) : (
+          <Home onNavigate={navigate} />
+        ))}
       {route === "terms" && <Terms onNavigate={navigate} />}
       {route === "cells" && <SheetsApp />}
       {route === "docs" && <DocsApp />}
