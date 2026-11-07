@@ -39,15 +39,15 @@ The suite also ships as a desktop app built with [Tauri 2](https://v2.tauri.app/
 
 ```bash
 # Linux needs the WebKitGTK headers once:
-# sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+# sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
 
 bun run tauri dev     # window on the dev server (bun run dev)
-bun run tauri build   # .deb and AppImage in src-tauri/target/release/bundle/
+bun run tauri build   # .deb in src-tauri/target/release/bundle/
 ```
 
 The app icon is generated from `src-tauri/app-icon.png` (the 1024 px rounded Desk icon) with `bun run tauri icon src-tauri/app-icon.png -o src-tauri/icons`.
 
-CI builds the Ubuntu packages on every run (artifact `desk-linux`) and attaches them to the GitHub Release of each version tag.
+CI builds the Ubuntu .deb on every run (artifact `desk-linux`) and attaches it to the GitHub Release of each version tag.
 
 ## Repository layout
 

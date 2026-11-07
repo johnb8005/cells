@@ -199,10 +199,9 @@ jobs:
           echo
           rm site.zip
 
-  # Desktop app (Tauri, src-tauri/) for Ubuntu: a .deb and an AppImage.
-  # Every run uploads them as a workflow artifact; a release also attaches them
-  # to the GitHub Release for its tag. Built on the oldest supported Ubuntu so
-  # the AppImage runs on older glibc too.
+  # Desktop app (Tauri, src-tauri/) for Ubuntu: a .deb. Every run uploads it as
+  # a workflow artifact; a release also attaches it to the GitHub Release for
+  # its tag. Built on Ubuntu 22.04 so the package installs on 22.04 and later.
   desktop-linux:
     name: Desktop (Linux)
     runs-on: ubuntu-22.04
@@ -228,14 +227,21 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Cargo registry, git deps and src-tauri/target, keyed on Cargo.lock
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
       - name: Install system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
 
       - name: Install dependencies
         run: bun install
@@ -255,9 +261,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: desk-linux
-          path: |
-            src-tauri/target/release/bundle/deb/*.deb
-            src-tauri/target/release/bundle/appimage/*.AppImage
+          path: src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
 
       - name: Attach to GitHub Release
@@ -267,6 +271,4 @@ jobs:
         run: |
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || \
             gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes --verify-tag
-          gh release upload "$RELEASE_TAG" --clobber \
-            src-tauri/target/release/bundle/deb/*.deb \
-            src-tauri/target/release/bundle/appimage/*.AppImage
+          gh release upload "$RELEASE_TAG" --clobber src-tauri/target/release/bundle/deb/*.deb
