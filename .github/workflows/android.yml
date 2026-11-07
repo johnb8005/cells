@@ -49,7 +49,18 @@ jobs:
 
       # ubuntu-latest ships the Android SDK (ANDROID_HOME) with licenses accepted;
       # Gradle downloads any platform or build-tools version it is missing.
+      # Caches Gradle's dependencies, wrapper and build cache. By default only
+      # main writes it; letting pull requests write too means the second push
+      # to a PR reuses the first one's cache.
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-mobile-${{ runner.os }}-${{ hashFiles('mobile/bun.lock') }}
+          restore-keys: bun-mobile-${{ runner.os }}-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -81,6 +92,11 @@ jobs:
       # anywhere but is not ready for the Play Store.
       - name: Build APK
         run: bun run build:apk
+        env:
+          # Compile React Native's C++ for 64-bit ARM phones only, instead of all
+          # four ABIs (armeabi-v7a, arm64-v8a, x86, x86_64): most of the build is
+          # that native code. Drops old 32-bit phones and x86 emulators.
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
 
       - name: Collect APK
         run: |
