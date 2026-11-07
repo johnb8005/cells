@@ -1,0 +1,115 @@
+import { useEffect, useState } from "react";
+import {
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useColorScheme,
+} from "react-native";
+import { StatusBar } from "expo-status-bar";
+import Constants from "expo-constants";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { WebView } from "react-native-webview";
+
+import { APPS, appUrl, type DeskApp } from "./apps";
+
+const DESK_URL: string = Constants.expoConfig?.extra?.deskUrl ?? "";
+const VERSION = Constants.expoConfig?.version ?? "0.0.0";
+
+export default function App() {
+  const [open, setOpen] = useState<DeskApp | null>(null);
+  const dark = useColorScheme() === "dark";
+  const colors = dark ? DARK : LIGHT;
+
+  // Android back button closes the open app before leaving
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setOpen(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [open]);
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+      >
+        <StatusBar style={dark ? "light" : "dark"} />
+        {open && DESK_URL ? (
+          <WebView
+            source={{ uri: appUrl(DESK_URL, open) }}
+            style={styles.web}
+            domStorageEnabled
+            javaScriptEnabled
+          />
+        ) : (
+          <View style={styles.home}>
+            <Text style={[styles.title, { color: colors.text }]}>Desk</Text>
+            <Text style={[styles.subtitle, { color: colors.muted }]}>
+              Version {VERSION}
+            </Text>
+            {APPS.map((app) => (
+              <Pressable
+                key={app.path}
+                accessibilityRole="button"
+                disabled={!DESK_URL}
+                onPress={() => setOpen(app)}
+                style={({ pressed }) => [
+                  styles.card,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    opacity: !DESK_URL ? 0.5 : pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.cardTitle, { color: colors.text }]}>
+                  {app.name}
+                </Text>
+                <Text style={[styles.cardText, { color: colors.muted }]}>
+                  {app.description}
+                </Text>
+              </Pressable>
+            ))}
+            {!DESK_URL && (
+              <Text style={[styles.note, { color: colors.muted }]}>
+                This build has no Desk address. Set DESK_URL when building to
+                open the apps.
+              </Text>
+            )}
+          </View>
+        )}
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const LIGHT = {
+  background: "#ffffff",
+  card: "#f5f5f5",
+  border: "#e5e5e5",
+  text: "#171717",
+  muted: "#525252",
+};
+const DARK = {
+  background: "#0a0a0a",
+  card: "#171717",
+  border: "#262626",
+  text: "#fafafa",
+  muted: "#a3a3a3",
+};
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  web: { flex: 1 },
+  home: { flex: 1, padding: 24, gap: 12 },
+  title: { fontSize: 32, fontWeight: "700" },
+  subtitle: { fontSize: 14, marginBottom: 12 },
+  card: { padding: 16, borderRadius: 12, borderWidth: 1 },
+  cardTitle: { fontSize: 18, fontWeight: "600" },
+  cardText: { fontSize: 14, marginTop: 4 },
+  note: { fontSize: 13, marginTop: 12 },
+});

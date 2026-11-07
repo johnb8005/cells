@@ -42,5 +42,6 @@
     "noPropertyAccessFromIndexSignature": false
   },
 
-  "exclude": ["dist", "node_modules"]
+  // mobile/ is its own Expo project with its own tsconfig and lockfile
+  "exclude": ["dist", "node_modules", "mobile"]
 }
