@@ -1,0 +1,104 @@
+name: Android APK
+
+# Builds the Expo app in mobile/ into an installable APK.
+# - Pull requests that touch mobile/ get the APK as a workflow artifact.
+# - ci.yml calls this with the release tag after it tags main, and the APK is
+#   attached to that tag's GitHub release (created here if it doesn't exist yet).
+# - Run it by hand from the Actions tab for an APK of any branch.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) to build and attach the APK to
+        type: string
+        required: true
+
+jobs:
+  apk:
+    name: Build APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      # Address of the deployed Desk web apps, opened by the app (repository variable)
+      DESK_URL: ${{ vars.DESK_URL }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # ubuntu-latest ships the Android SDK (ANDROID_HOME) with licenses accepted;
+      # Gradle downloads any platform or build-tools version it is missing.
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run typecheck
+
+      # Release builds take their version from the tag; versionCode must grow with
+      # every release, so it is major*1000000 + minor*1000 + patch.
+      - name: Set version
+        run: |
+          if [ -n "$TAG" ]; then
+            VERSION="${TAG#v}"
+            IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+            CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+            NAME="desk-$TAG"
+          else
+            VERSION="0.0.0"
+            CODE=1
+            NAME="desk-$(git rev-parse --short=7 HEAD)"
+          fi
+          echo "DESK_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "Building $NAME (versionName $VERSION, versionCode $CODE)"
+
+      # Generates android/ from app.config.ts, then builds the release APK.
+      # It is signed with the debug key from the Expo template, so it installs
+      # anywhere but is not ready for the Play Store.
+      - name: Build APK
+        run: bun run build:apk
+
+      - name: Collect APK
+        run: |
+          mkdir -p ../out
+          cp android/app/build/outputs/apk/release/app-release.apk "../out/$APK_NAME.apk"
+          ls -la ../out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APK_NAME }}
+          path: out/${{ env.APK_NAME }}.apk
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          gh release upload "$TAG" "../out/$APK_NAME.apk" --clobber

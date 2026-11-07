@@ -42,5 +42,12 @@
     "noPropertyAccessFromIndexSignature": false
   },
 
-  "exclude": ["dist", "dist-desktop", "src-tauri/target", "node_modules"]
+  // mobile/ is its own Expo project with its own tsconfig and lockfile
+  "exclude": [
+    "dist",
+    "dist-desktop",
+    "src-tauri/target",
+    "node_modules",
+    "mobile"
+  ]
 }

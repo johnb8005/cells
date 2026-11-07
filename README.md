@@ -61,6 +61,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
 | `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
 | `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                    |
+| `mobile`            | `@desk/mobile`   | Android app (Expo), outside the workspace; its APK is built on release               |
 
 Import shared code by package and path, such as `@desk/platform/config` or
 `@desk/ui/button`; each package declares what it imports in its own `package.json`.

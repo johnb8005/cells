@@ -1,0 +1,35 @@
+import type { ExpoConfig } from "expo/config";
+
+// CI sets these for release builds (see .github/workflows/android.yml):
+// DESK_VERSION is the release tag without its "v" (1.4.2) and ANDROID_VERSION_CODE
+// a number that grows with every release. Local builds fall back to 0.0.0 / 1.
+const version = process.env.DESK_VERSION || "0.0.0";
+const versionCode = Number(process.env.ANDROID_VERSION_CODE) || 1;
+
+const config: ExpoConfig = {
+  name: "Desk",
+  slug: "desk",
+  // Android only for now
+  platforms: ["android"],
+  version,
+  orientation: "portrait",
+  icon: "./assets/icon.png",
+  userInterfaceStyle: "automatic",
+  android: {
+    package: "com.johnb8005.desk",
+    versionCode,
+    adaptiveIcon: {
+      backgroundColor: "#E6F4FE",
+      foregroundImage: "./assets/android-icon-foreground.png",
+      backgroundImage: "./assets/android-icon-background.png",
+      monochromeImage: "./assets/android-icon-monochrome.png",
+    },
+    predictiveBackGestureEnabled: false,
+  },
+  extra: {
+    // Where the Desk web apps are served from. Empty means the app only shows its home screen.
+    deskUrl: process.env.DESK_URL ?? "",
+  },
+};
+
+export default config;

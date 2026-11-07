@@ -118,6 +118,24 @@ jobs:
           git push origin "$NEXT"
           echo "tag=$NEXT" >> "$GITHUB_OUTPUT"
 
+  # Builds the Android APK for each release and attaches it to the tag's GitHub release
+  # (see android.yml). Same conditions as the deploy below.
+  android:
+    name: Android APK
+    needs: [check, test, build, release]
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      needs.check.result == 'success' &&
+      needs.test.result == 'success' &&
+      needs.build.result == 'success' &&
+      (needs.release.outputs.tag != '' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android.yml
+    with:
+      tag: ${{ needs.release.outputs.tag || github.ref_name }}
+
   # Deploys once per release: either the tag the release job just pushed, or a v* tag pushed by hand.
   deploy:
     name: Deploy

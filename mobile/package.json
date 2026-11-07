@@ -1,0 +1,28 @@
+{
+  "name": "@desk/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Desk for Android: an Expo app that opens the Desk web apps",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "prebuild": "expo prebuild --platform android --clean --no-install",
+    "build:apk": "bun run prebuild && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "expo": "~58.0.23",
+    "expo-constants": "~58.0.15",
+    "expo-status-bar": "~58.0.4",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-webview": "14.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}
