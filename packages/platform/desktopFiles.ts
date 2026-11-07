@@ -180,6 +180,22 @@ export async function pickSavePath(
   return (await dialog()).save({ title, defaultPath, filters });
 }
 
+/** The system folder picker; the chosen folder, or null when cancelled. */
+export async function pickFolder(
+  title = "Choose a folder",
+): Promise<string | null> {
+  const picked = await (
+    await dialog()
+  ).open({ title, directory: true, multiple: false });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** `name` inside `folder`, with the folder's own separator. */
+export function joinPath(folder: string, name: string): string {
+  const sep = folder.includes("\\") && !folder.includes("/") ? "\\" : "/";
+  return folder.endsWith(sep) ? folder + name : folder + sep + name;
+}
+
 export async function readFileBytes(path: string): Promise<Uint8Array> {
   return (await fs()).readFile(path);
 }

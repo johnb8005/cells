@@ -9,6 +9,7 @@ import {
   fileNameOf,
   fileUrl,
   folderOf,
+  joinPath,
   onRecentFilesChange,
   recentFiles,
   removeRecentFile,
@@ -31,6 +32,12 @@ describe("paths", () => {
     expect(folderOf("/home/ann/Budget.xlsx")).toBe("/home/ann/");
     expect(folderOf("C:\\Users\\ann\\Letter.docx")).toBe("C:\\Users\\ann\\");
     expect(folderOf("Budget.xlsx")).toBe("");
+  });
+
+  test("a name inside a folder", () => {
+    expect(joinPath("/home/ann", "a.pdf")).toBe("/home/ann/a.pdf");
+    expect(joinPath("/home/ann/", "a.pdf")).toBe("/home/ann/a.pdf");
+    expect(joinPath("C:\\Users\\ann", "a.pdf")).toBe("C:\\Users\\ann\\a.pdf");
   });
 
   test("safe file names", () => {
