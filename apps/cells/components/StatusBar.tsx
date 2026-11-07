@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
-import { ChevronDown, Check, Loader2, AlertTriangle } from "lucide-react";
+import {
+  ChevronDown,
+  Check,
+  Circle,
+  Loader2,
+  AlertTriangle,
+} from "lucide-react";
 import "./StatusBar.css";
 import { localeStore } from "../engine/localeStore";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
@@ -31,6 +37,31 @@ const AVAILABLE_LOCALES = [
 
 interface StatusBarProps {
   saveState?: SaveState;
+  /** Desktop app: the workbook's file on disk, instead of this browser's copy */
+  file?: { path: string | null; dirty: boolean };
+}
+
+function FileIndicator({
+  path,
+  dirty,
+}: {
+  path: string | null;
+  dirty: boolean;
+}) {
+  if (dirty)
+    return (
+      <span className="status-bar-save" title="Save with Ctrl+S">
+        <Circle size={8} fill="currentColor" />
+        Unsaved changes
+      </span>
+    );
+  if (!path) return <span className="status-bar-save" />;
+  return (
+    <span className="status-bar-save" title={path}>
+      <Check size={12} />
+      Saved
+    </span>
+  );
 }
 
 function SaveIndicator({ state }: { state: SaveState }) {
@@ -61,7 +92,7 @@ function SaveIndicator({ state }: { state: SaveState }) {
   );
 }
 
-export function StatusBar({ saveState = "saved" }: StatusBarProps) {
+export function StatusBar({ saveState = "saved", file }: StatusBarProps) {
   const [showDropdown, setShowDropdown] = useState(false);
   const [, forceUpdate] = useState({});
   const [selectedLocale, setSelectedLocale] = useState(localeStore.getLocale());
@@ -164,7 +195,11 @@ export function StatusBar({ saveState = "saved" }: StatusBarProps) {
 
   return (
     <div className="status-bar">
-      <SaveIndicator state={saveState} />
+      {file ? (
+        <FileIndicator path={file.path} dirty={file.dirty} />
+      ) : (
+        <SaveIndicator state={saveState} />
+      )}
       <div className="status-bar-spacer" />
       {stats && stats.count > 0 && (
         <div className="status-bar-stats" aria-label="Selection summary">

@@ -1,4 +1,5 @@
 import { Document, DocumentMetadata } from "./types";
+import { IS_DESKTOP } from "@desk/platform/desktop";
 import {
   contentToHtml,
   contentToText,
@@ -18,13 +19,49 @@ function generateId(): string {
 
 const DEFAULT_CONTENT = "";
 
+const STORAGE_KEY = "letters-document";
+
+/**
+ * Where the document is kept in localStorage. The browser keeps one document;
+ * the desktop app has one per window (/docs?doc=<id>), whose file on disk is
+ * the real copy (see desktopFile.ts). A desktop window opened without an id
+ * gets a new one (added to `url`): a new, untitled document.
+ */
+export function storageKeyFor(desktop: boolean, url?: URL): string {
+  if (!desktop || !url) return STORAGE_KEY;
+  let id = url.searchParams.get("doc");
+  if (!id || !/^[\w-]+$/.test(id)) {
+    id = generateId();
+    url.searchParams.set("doc", id);
+  }
+  return `${STORAGE_KEY}:${id}`;
+}
+
 class DocumentStore {
   private document: Document;
   private listeners: Set<DocumentListener> = new Set();
   private saveError: string | null = null;
+  private readonly storageKey = (() => {
+    if (typeof window === "undefined") return STORAGE_KEY;
+    const url = new URL(window.location.href);
+    const key = storageKeyFor(IS_DESKTOP, url);
+    if (url.href !== window.location.href)
+      window.history.replaceState(window.history.state, "", url);
+    return key;
+  })();
 
   constructor() {
     this.document = this.loadFromStorage() || this.createNewDocument();
+  }
+
+  /** Stop keeping this document in localStorage (its window is closing). */
+  forget(): void {
+    if (this.storageKey === STORAGE_KEY) return;
+    try {
+      localStorage.removeItem(this.storageKey);
+    } catch {
+      // unavailable: nothing was kept
+    }
   }
 
   private createNewDocument(id?: string): Document {
@@ -39,7 +76,7 @@ class DocumentStore {
 
   private loadFromStorage(): Document | null {
     try {
-      const saved = localStorage.getItem("letters-document");
+      const saved = localStorage.getItem(this.storageKey);
       if (saved) {
         const doc: Document = JSON.parse(saved);
         // Documents used to be stored as Markdown; the editor works in HTML
@@ -55,7 +92,7 @@ class DocumentStore {
 
   private saveToStorage(): void {
     try {
-      localStorage.setItem("letters-document", JSON.stringify(this.document));
+      localStorage.setItem(this.storageKey, JSON.stringify(this.document));
       this.saveError = null;
     } catch (e) {
       console.error("Failed to save document to storage:", e);

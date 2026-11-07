@@ -51,3 +51,10 @@
     display: none;
   }
 }
+
+/* Desktop app: reading a file from disk */
+.docs-loading {
+  padding: 48px;
+  text-align: center;
+  color: var(--text-secondary);
+}

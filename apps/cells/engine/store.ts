@@ -120,13 +120,26 @@ class SpreadsheetStore {
     return () => this.listeners.delete(listener);
   }
 
-  private notify(): void {
+  // Counts changes to what gets saved (not tab switches or recalculation),
+  // so the desktop app can tell a workbook has unsaved changes
+  private revision = 0;
+
+  /** Goes up with every change to the workbook's contents. */
+  getRevision(): number {
+    return this.revision;
+  }
+
+  private notify(contentChanged = true): void {
+    if (contentChanged) this.revision++;
     this.listeners.forEach((listener) => listener());
   }
 
-  /** Tell listeners to re-render after computed values changed in place. */
-  refresh(): void {
-    this.notify();
+  /**
+   * Tell listeners to re-render after values changed in place. Pass false when
+   * only computed values changed (a recalculation is not an edit).
+   */
+  refresh(contentChanged = true): void {
+    this.notify(contentChanged);
   }
 
   getWorkbook(): Workbook {
@@ -141,7 +154,7 @@ class SpreadsheetStore {
 
   setActiveSheet(sheetId: string): void {
     this.workbook.activeSheetId = sheetId;
-    this.notify();
+    this.notify(false);
   }
 
   addSheet(name?: string): void {

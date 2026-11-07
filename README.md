@@ -47,6 +47,21 @@ bun run tauri build   # .deb and AppImage in src-tauri/target/release/bundle/
 
 The app icon is generated from `src-tauri/app-icon.png` (the 1024 px rounded Desk icon) with `bun run tauri icon src-tauri/app-icon.png -o src-tauri/icons`.
 
+In the desktop app, Cells and Letters work on real files, like any desktop app:
+
+- **New, Open, Save, Save As** use the system dialogs (Ctrl+N, Ctrl+O, Ctrl+S,
+  Ctrl+Shift+S; Ctrl+W closes the window). Cells saves `.xlsx` (or the sheet on
+  screen as `.csv`); Letters saves `.docx`, `.md` or `.html`.
+- The window title shows the file name, with a `*` while there are unsaved
+  changes, and closing a window with unsaved changes asks to save them.
+- Each new or opened file gets its own window; the launcher lists recent files.
+- The packages register Desk for `.xlsx`, `.csv`, `.docx` and `.md`, so files open
+  from the file manager ("Open with Desk").
+
+The browser keeps its own behaviour (workbooks and letters saved in the browser,
+import and download). The desktop code is in `packages/platform/desktopFiles.ts`,
+`useDesktopFile.ts` and each app's `desktopFile.ts`.
+
 CI builds the Ubuntu packages on every run (artifact `desk-linux`) and attaches them to the GitHub Release of each version tag.
 
 ## Repository layout

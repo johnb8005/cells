@@ -104,7 +104,7 @@ export async function openVaultFile(
   return workbookId;
 }
 
-function setWorkbookNameQuietly(id: string, name: string) {
+export function setWorkbookNameQuietly(id: string, name: string) {
   try {
     localStorage.setItem(
       NAMES_KEY,

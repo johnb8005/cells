@@ -54,6 +54,10 @@ import "./components/WelcomeModal.css";
 import { FindReplace } from "./components/FindReplace";
 import { ConditionalFormatPanel } from "./components/ConditionalFormatPanel";
 import { findPanel } from "./engine/findOps";
+import { IS_DESKTOP } from "@desk/platform/desktop";
+import { fileNameOf } from "@desk/platform/desktopFiles";
+import { useDesktopFile } from "@desk/platform/useDesktopFile";
+import * as desktopFile from "./desktopFile";
 
 const WELCOME_MODAL_KEY = "eurosheets-welcome-dismissed";
 
@@ -87,7 +91,11 @@ export function App() {
   const [showWelcomeModal, setShowWelcomeModal] = useState(() => {
     // Opening a file from Drawers or the vault skips the welcome modal
     const params = new URLSearchParams(window.location.search);
-    if (params.has("drawersFile") || params.has("vaultFile")) {
+    if (
+      params.has("drawersFile") ||
+      params.has("vaultFile") ||
+      params.has("file")
+    ) {
       return false;
     }
     // Check if user has dismissed the welcome modal before
@@ -113,6 +121,35 @@ export function App() {
     setWorkbookName(name);
     setWorkbookTitle(workbookName());
   }, []);
+
+  // Desktop app: the workbook is a file on disk (see desktopFile.ts)
+  const [dirty, setDirty] = useState(false);
+  const [, setFileVersion] = useState(0);
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    const update = () => setDirty(desktopFile.isDirty());
+    const stopStore = store.subscribe(update);
+    const stopFile = desktopFile.subscribe(() => {
+      update();
+      setWorkbookTitle(workbookName());
+      setFileVersion((v) => v + 1);
+    });
+    return () => {
+      stopStore();
+      stopFile();
+    };
+  }, []);
+  const openFilePath = desktopFile.filePath();
+  useDesktopFile({
+    appName: "Cells",
+    name: openFilePath ? fileNameOf(openFilePath) : workbookTitle,
+    dirty,
+    onNew: desktopFile.newWorkbook,
+    onOpen: () => void desktopFile.openFiles(),
+    onSave: desktopFile.save,
+    onSaveAs: desktopFile.saveAs,
+    onClose: desktopFile.forgetUntitled,
+  });
 
   // Track formula range selection (for drag-to-select)
   const [formulaSelectingRange, setFormulaSelectingRange] = useState<{
@@ -540,7 +577,28 @@ export function App() {
         // Signing in rewrites the URL: let it finish before touching it
         if (signingIn) await restoring;
 
-        if (vaultFileId) {
+        const diskFile = IS_DESKTOP ? params.get("file") : null;
+        if (IS_DESKTOP && !vaultFileId && !drawersFileId) {
+          // Desktop app: open a file from disk (always fresh from the
+          // file), or start a new untitled workbook
+          const workbookId = diskFile
+            ? desktopFile.workbookIdForFile(diskFile)
+            : (urlWorkbookId ?? `wb_${crypto.randomUUID()}`);
+          if (diskFile || !(await storage.load(workbookId))) {
+            store.createNewWorkbook(workbookId);
+            await formulaEngine.initialize();
+            formulaEngine.loadWorkbook();
+          }
+          const opened = !!diskFile && (await desktopFile.loadFile(diskFile));
+          if (!opened) desktopFile.startUntitled();
+          const query = new URLSearchParams({ id: workbookId });
+          if (opened) query.set("file", diskFile!);
+          window.history.replaceState(
+            {},
+            "",
+            `${window.location.pathname}?${query}`,
+          );
+        } else if (vaultFileId) {
           // Opened from the vault (sidebar, or "Open with Cells" in
           // Drawers): the vault copy replaces this browser's, unless it
           // can't be read (then keep what's here)
@@ -608,6 +666,9 @@ export function App() {
           }
         }
 
+        // Desktop app, opened from the vault or Drawers: no file on disk
+        if (IS_DESKTOP && (vaultFileId || drawersFileId))
+          desktopFile.startUntitled(true);
         setWorkbookTitle(workbookName());
         cellsSync.refresh();
         // Changes waiting since last time (closed while offline or locked)
@@ -790,7 +851,14 @@ export function App() {
           )}
         </div>
         <SheetTabs keepEditorFocus={isEditingFormula} />
-        <StatusBar saveState={saveState} />
+        <StatusBar
+          saveState={saveState}
+          file={
+            IS_DESKTOP && !desktopFile.keepsWorkingCopy()
+              ? { path: openFilePath, dirty }
+              : undefined
+          }
+        />
       </div>
       {showChartPanel && (
         <ChartPanel onClose={() => setShowChartPanel(false)} />

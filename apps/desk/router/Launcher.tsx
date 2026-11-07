@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   FileSpreadsheet,
   FileText,
+  FolderOpen,
   HardDrive,
   Moon,
   PenTool,
@@ -12,6 +13,19 @@ import { PWA_APPS, type PwaAppId } from "@desk/platform/pwa/apps";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { APP_RELEASE, APP_VERSION } from "@desk/platform/version";
+import { IS_DESKTOP } from "@desk/platform/desktop";
+import {
+  FILE_APPS,
+  fileNameOf,
+  fileUrl,
+  folderOf,
+  onRecentFilesChange,
+  openWindow,
+  pickFilesToOpen,
+  recentFiles,
+  showError,
+  takeLaunchFiles,
+} from "@desk/platform/desktopFiles";
 import "./Launcher.css";
 
 // The home screen of the installed app (PWA window or desktop app): the apps,
@@ -26,12 +40,95 @@ const ICONS: Partial<Record<PwaAppId, typeof FileSpreadsheet>> = {
 
 const APPS = PWA_APPS.filter((app) => app.path !== "");
 
+/** How many recent files the desktop launcher lists. */
+const RECENT_ON_LAUNCHER = 8;
+
+/**
+ * Desktop app: open files from disk, each in the app that reads it. The
+ * first one opens in this window, the others in new windows.
+ */
+async function openFiles(paths: string[]) {
+  const unknown = paths.filter((p) => !fileUrl(p));
+  if (unknown.length)
+    await showError(
+      `Desk can't open ${unknown.map((p) => `“${fileNameOf(p)}”`).join(", ")}. It opens spreadsheets (.xlsx, .csv) in Cells and documents (.docx, .md, .txt) in Letter.`,
+    );
+  const urls = paths.map(fileUrl).filter((u): u is string => !!u);
+  urls.slice(1).forEach((url) => void openWindow(url));
+  if (urls[0]) window.location.assign(urls[0]);
+}
+
+function pickAndOpen() {
+  void pickFilesToOpen([
+    {
+      name: "Spreadsheets and documents",
+      extensions: [
+        ...FILE_APPS.cells.extensions,
+        ...FILE_APPS.letter.extensions,
+      ],
+    },
+    { name: "All files", extensions: ["*"] },
+  ]).then((paths) => void (paths.length && openFiles(paths)));
+}
+
+function RecentFiles() {
+  const [recent, setRecent] = useState(() => recentFiles());
+  useEffect(() => onRecentFilesChange(() => setRecent(recentFiles())), []);
+  return (
+    <section className="launcher-recent" aria-label="Recent files">
+      <div className="launcher-recent-head">
+        <h2>Recent files</h2>
+        <button className="launcher-open-btn" onClick={pickAndOpen}>
+          <FolderOpen size={16} /> Open file…
+        </button>
+      </div>
+      {recent.length === 0 ? (
+        <p className="launcher-recent-empty">
+          Files you open or save in Cells and Letter show up here.
+        </p>
+      ) : (
+        <ul>
+          {recent.slice(0, RECENT_ON_LAUNCHER).map((f) => {
+            const Icon = f.app === "cells" ? FileSpreadsheet : FileText;
+            return (
+              <li key={f.path}>
+                <button
+                  className="launcher-recent-file"
+                  onClick={() => void openFiles([f.path])}
+                  title={f.path}
+                >
+                  <Icon size={18} className={`launcher-recent-icon ${f.app}`} />
+                  <span className="launcher-recent-name">
+                    {fileNameOf(f.path)}
+                  </span>
+                  <span className="launcher-recent-folder">
+                    {folderOf(f.path)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 interface LauncherProps {
   onNavigate: (path: string) => void;
 }
 
 export function Launcher({ onNavigate }: LauncherProps) {
   const { resolvedTheme } = useTheme();
+
+  // Started with files ("Open with Desk" in the file manager): open them
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    takeLaunchFiles().then(
+      (paths) => void (paths.length && openFiles(paths)),
+      (e) => console.error("Couldn't read the files Desk was opened with:", e),
+    );
+  }, []);
 
   return (
     <div className="launcher">
@@ -77,6 +174,7 @@ export function Launcher({ onNavigate }: LauncherProps) {
             );
           })}
         </ul>
+        {IS_DESKTOP && <RecentFiles />}
       </main>
 
       <footer className="launcher-footer">

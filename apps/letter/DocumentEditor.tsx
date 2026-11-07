@@ -155,6 +155,8 @@ export interface EditorApi {
   change(fn: (root: HTMLElement) => void): void;
   /** Put back the selection the editor had when it last had focus. */
   restoreSelection(): void;
+  /** Put typing that's waiting to be saved into the document store now. */
+  flush(): void;
 }
 
 interface DocumentEditorProps {
@@ -1134,8 +1136,20 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         root: () => editorRef.current,
         change,
         restoreSelection,
+        flush: () => {
+          if (saveTimer.current) saveNow();
+        },
       }),
-      [exec, change, native, undo, redo, toggleSource, restoreSelection],
+      [
+        exec,
+        change,
+        native,
+        undo,
+        redo,
+        toggleSource,
+        restoreSelection,
+        saveNow,
+      ],
     );
 
     return (
