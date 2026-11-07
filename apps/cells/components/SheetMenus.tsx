@@ -8,6 +8,8 @@ import {
   ListFilter,
   Plus,
   Columns3,
+  Highlighter,
+  Eraser,
   Redo2,
   Rows3,
   TableCellsMerge,
@@ -41,6 +43,11 @@ import {
   targetRange,
 } from "../engine/dataOps";
 import { normalizeRange } from "../engine/cellOps";
+import {
+  clearRulesIn,
+  hasRulesIn,
+  rulesPanel,
+} from "../engine/conditionalFormatOps";
 import type { SortKey } from "../engine/sortFilter";
 import { CellRange, cellAddressToString, colToLetter } from "../engine/types";
 import "./SheetMenus.css";
@@ -303,6 +310,39 @@ export function ViewMenu() {
                 onClick={() => freezeAt(frozen.rows, n)}
               />
             ))}
+          </>
+        );
+      }}
+    </MenuButton>
+  );
+}
+
+/** Format menu: conditional formatting. */
+export function FormatMenu() {
+  return (
+    <MenuButton label="Format">
+      {(close) => {
+        const range = selection.getEffectiveRange();
+        const touched = hasRulesIn(range);
+        return (
+          <>
+            <MenuItem
+              icon={<Highlighter size={16} />}
+              label="Conditional formatting…"
+              onClick={() => {
+                rulesPanel.show();
+                close();
+              }}
+            />
+            <MenuItem
+              icon={<Eraser size={16} />}
+              label="Clear conditional formatting from selection"
+              disabled={!touched}
+              onClick={() => {
+                clearRulesIn(range);
+                close();
+              }}
+            />
           </>
         );
       }}

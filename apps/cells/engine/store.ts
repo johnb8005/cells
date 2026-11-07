@@ -22,6 +22,7 @@ import {
   shiftSpan,
 } from "./structure";
 import { mergeAt, shiftMerges } from "./merges";
+import { shiftRules } from "./conditionalFormat";
 
 // Hidden rows of each filter, as a set for quick lookups while drawing
 const hiddenRowSets = new WeakMap<SheetFilter, Set<number>>();
@@ -466,6 +467,10 @@ class SpreadsheetStore {
     if (sheet.merges) {
       const merges = shiftMerges(sheet.merges, axis, at, count);
       sheet.merges = merges.length ? merges : undefined;
+    }
+    if (sheet.conditionalFormats) {
+      const rules = shiftRules(sheet.conditionalFormats, axis, at, count);
+      sheet.conditionalFormats = rules.length ? rules : undefined;
     }
 
     const change = { sheet: sheet.name, axis, at, count };

@@ -51,7 +51,45 @@ export interface Sheet {
   /** Rows and columns hidden with right-click > Hide (sorted) */
   hiddenRows?: number[];
   hiddenCols?: number[];
+  /** Format > Conditional formatting rules, first one wins where they clash */
+  conditionalFormats?: ConditionalFormatRule[];
 }
+
+/** What a conditional formatting rule changes on the cells it matches. */
+export interface ConditionalStyle {
+  bold?: boolean;
+  italic?: boolean;
+  textColor?: string;
+  backgroundColor?: string;
+}
+
+/** Colours of a colour scale, from the lowest number to the highest. */
+export interface ColorScale {
+  min: string;
+  /** Optional colour for the middle (the 50th percentile) */
+  mid?: string;
+  max: string;
+}
+
+/**
+ * Format > Conditional formatting: a range and either a condition with the
+ * style for cells that meet it (the conditions of Filter by condition), or
+ * a colour scale over its numbers.
+ */
+export type ConditionalFormatRule =
+  | {
+      id: string;
+      range: CellRange;
+      type: "condition";
+      condition: FilterCondition;
+      style: ConditionalStyle;
+    }
+  | {
+      id: string;
+      range: CellRange;
+      type: "colorScale";
+      scale: ColorScale;
+    };
 
 export type FilterConditionType =
   | "empty"

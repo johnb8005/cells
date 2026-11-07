@@ -8,6 +8,7 @@ import {
   colToLetter,
   DEFAULT_COLUMN_WIDTH,
   DEFAULT_ROW_HEIGHT,
+  generateUUID,
   parseCellAddress,
   parseCellKey,
   type CellRange,
@@ -20,6 +21,11 @@ import {
   serialFromExcelDate,
 } from "./dates";
 import { chartStore, type StoredChart } from "../charts/chartStore";
+import { parseConditionNumber } from "./dataOps";
+import {
+  fromExcelConditionalFormats,
+  toExcelConditionalFormats,
+} from "./xlsxConditional";
 
 // Write one tab into an ExcelJS worksheet. Returns the last used row.
 export function writeWorksheet(
@@ -122,6 +128,14 @@ export function writeWorksheet(
       m.end.row + 1,
       m.end.col + 1,
     );
+  }
+
+  // Conditional formatting
+  for (const cf of toExcelConditionalFormats(
+    sheet.conditionalFormats ?? [],
+    parseConditionNumber,
+  )) {
+    worksheet.addConditionalFormatting(cf);
   }
 
   // Frozen panes and the filter (its range and the rows it hides)
@@ -240,6 +254,15 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
     if (a && b) merges.push({ start: a, end: b });
   }
   if (merges.length) store.setMerges(merges);
+
+  // Conditional formatting (the kinds Cells has)
+  const formattings = (
+    worksheet as unknown as {
+      conditionalFormattings?: ExcelJS.ConditionalFormattingOptions[];
+    }
+  ).conditionalFormattings;
+  const rules = fromExcelConditionalFormats(formattings ?? [], generateUUID);
+  if (rules.length) store.getActiveSheet().conditionalFormats = rules;
 
   // Import column widths, and hidden columns
   const hiddenCols: number[] = [];

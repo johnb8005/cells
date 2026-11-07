@@ -30,6 +30,7 @@ import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
 import {
   DataMenu,
   EditMenu,
+  FormatMenu,
   MergeMenu,
   confirmMerge,
   FILTER_SHORTCUT,
@@ -692,6 +693,7 @@ export function Toolbar({
 
         <EditMenu />
         <ViewMenu />
+        <FormatMenu />
         <DataMenu />
 
         <div style={{ flex: 1 }} />
