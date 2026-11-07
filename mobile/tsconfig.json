@@ -3,6 +3,6 @@
   "compilerOptions": {
     "strict": true
   },
-  // Tests run under `bun test` from the repo root, which brings its own types
-  "exclude": ["node_modules", "__tests__"]
+  // Tests and scripts run under `bun test` from the repo root, which brings its own types
+  "exclude": ["node_modules", "__tests__", "scripts"]
 }
