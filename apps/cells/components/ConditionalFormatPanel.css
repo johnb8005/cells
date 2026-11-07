@@ -1,0 +1,375 @@
+/* Format > Conditional formatting: panel at the right of the grid */
+.cf-panel {
+  width: 300px;
+  flex-shrink: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border-primary);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow-y: auto;
+}
+
+.cf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.cf-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cf-icon-button {
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.cf-icon-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.cf-icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cf-list,
+.cf-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+
+.cf-empty,
+.cf-hint {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.cf-hint {
+  font-size: 12px;
+}
+
+.cf-rule {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+}
+
+.cf-rule:hover {
+  background: var(--bg-hover);
+}
+
+.cf-rule-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cf-preview {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid var(--border-primary);
+  font-size: 12px;
+}
+
+.cf-rule-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cf-rule-title,
+.cf-rule-range {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-rule-range {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.cf-rule-actions {
+  display: flex;
+  padding-right: 6px;
+}
+
+.cf-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cf-add:hover {
+  background: var(--bg-hover);
+}
+
+.cf-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-primary);
+  margin-bottom: 4px;
+}
+
+.cf-tabs button {
+  flex: 1;
+  padding: 8px 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cf-tabs button.active {
+  color: var(--accent-primary);
+  border-bottom-color: var(--accent-primary);
+}
+
+.cf-label {
+  margin-top: 8px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cf-input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.cf-input:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+
+.cf-input.invalid {
+  border-color: var(--accent-error, #d93025);
+}
+
+.cf-error {
+  color: var(--accent-error, #d93025);
+  font-size: 12px;
+}
+
+.cf-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cf-preset {
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cf-preset.active {
+  border-color: var(--accent-primary);
+}
+
+.cf-preset > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 24px;
+  border-radius: 3px;
+  border: 1px solid var(--border-primary);
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.cf-preset-scale {
+  width: 52px !important;
+}
+
+.cf-style-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cf-toggle,
+.cf-color {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.cf-toggle:hover,
+.cf-color:hover {
+  background: var(--bg-hover);
+}
+
+.cf-toggle.active {
+  background: var(--selection-bg, var(--bg-hover));
+  color: var(--accent-primary);
+}
+
+/* The native colour picker sits invisibly over the icon */
+.cf-color input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cf-sample {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 28px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+}
+
+.cf-scale-preview {
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--border-primary);
+}
+
+.cf-scale-stops {
+  display: flex;
+  gap: 12px;
+}
+
+.cf-scale-stop {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cf-scale-stop input {
+  width: 56px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cf-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.cf-check input {
+  accent-color: var(--accent-primary);
+}
+
+.cf-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.cf-button {
+  height: 32px;
+  padding: 0 16px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cf-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.cf-button.primary {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  color: #fff;
+}
+
+.cf-button.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: var(--accent-primary);
+}
+
+.cf-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .cf-panel {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: auto;
+    height: 60%;
+    z-index: 1500;
+    border-left: none;
+    border-top: 1px solid var(--border-primary);
+    box-shadow: var(--shadow-lg);
+  }
+}

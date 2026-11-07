@@ -3,6 +3,7 @@ import {
   CellAddress,
   CellFormat,
   CellRange,
+  ConditionalRule,
   Sheet,
   SheetFilter,
   Workbook,
@@ -22,6 +23,7 @@ import {
   shiftSpan,
 } from "./structure";
 import { mergeAt, shiftMerges } from "./merges";
+import { shiftRules } from "./conditionalFormat";
 
 // Hidden rows of each filter, as a set for quick lookups while drawing
 const hiddenRowSets = new WeakMap<SheetFilter, Set<number>>();
@@ -374,6 +376,16 @@ class SpreadsheetStore {
     this.notify();
   }
 
+  /** Format > Conditional formatting rules of the active sheet. */
+  getConditionalRules(): ConditionalRule[] {
+    return this.getActiveSheet().conditionalFormats ?? [];
+  }
+
+  setConditionalRules(rules: ConditionalRule[]): void {
+    this.getActiveSheet().conditionalFormats = rules.length ? rules : undefined;
+    this.notify();
+  }
+
   /** The merged range a cell of the active sheet is part of. */
   getMergeAt(row: number, col: number): CellRange | undefined {
     return mergeAt(this.getActiveSheet().merges, row, col);
@@ -466,6 +478,10 @@ class SpreadsheetStore {
     if (sheet.merges) {
       const merges = shiftMerges(sheet.merges, axis, at, count);
       sheet.merges = merges.length ? merges : undefined;
+    }
+    if (sheet.conditionalFormats) {
+      const rules = shiftRules(sheet.conditionalFormats, axis, at, count);
+      sheet.conditionalFormats = rules.length ? rules : undefined;
     }
 
     const change = { sheet: sheet.name, axis, at, count };

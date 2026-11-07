@@ -3,8 +3,10 @@ import {
   ArrowDownAZ,
   ArrowDownZA,
   Check,
+  Eraser,
   Funnel,
   FunnelX,
+  Highlighter,
   ListFilter,
   Plus,
   Columns3,
@@ -43,6 +45,9 @@ import {
 import { normalizeRange } from "../engine/cellOps";
 import type { SortKey } from "../engine/sortFilter";
 import { CellRange, cellAddressToString, colToLetter } from "../engine/types";
+import { clearRulesIn, getRules } from "../engine/conditionalFormatOps";
+import { overlaps } from "../engine/merges";
+import { conditionalPanel } from "./ConditionalFormatPanel";
 import "./SheetMenus.css";
 
 const isMac =
@@ -303,6 +308,39 @@ export function ViewMenu() {
                 onClick={() => freezeAt(frozen.rows, n)}
               />
             ))}
+          </>
+        );
+      }}
+    </MenuButton>
+  );
+}
+
+/** Format menu: conditional formatting, like Google Sheets' Format menu. */
+export function FormatMenu() {
+  return (
+    <MenuButton label="Format">
+      {(close) => {
+        const range = selection.getEffectiveRange();
+        const hasRules = getRules().some((r) => overlaps(r.range, range));
+        return (
+          <>
+            <MenuItem
+              icon={<Highlighter size={16} />}
+              label="Conditional formatting…"
+              onClick={() => {
+                conditionalPanel.show();
+                close();
+              }}
+            />
+            <MenuItem
+              icon={<Eraser size={16} />}
+              label="Clear conditional formatting in selection"
+              disabled={!hasRules}
+              onClick={() => {
+                clearRulesIn(range);
+                close();
+              }}
+            />
           </>
         );
       }}

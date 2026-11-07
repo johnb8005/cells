@@ -29,6 +29,7 @@ import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
 import {
   DataMenu,
+  FormatMenu,
   EditMenu,
   MergeMenu,
   confirmMerge,
@@ -692,6 +693,7 @@ export function Toolbar({
 
         <EditMenu />
         <ViewMenu />
+        <FormatMenu />
         <DataMenu />
 
         <div style={{ flex: 1 }} />

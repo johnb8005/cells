@@ -68,6 +68,7 @@ import { themeStore } from "@desk/platform/theme/themeStore";
 import { localeStore } from "../../engine/localeStore";
 import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
 import { findPanel } from "../../engine/findOps";
+import { conditionalCellView } from "../../engine/conditionalFormatOps";
 import { overlaps, wrapLines } from "../../engine/merges";
 import { wrapLineHeight } from "../../engine/wrapText";
 import "./Canvas.css";
@@ -629,6 +630,8 @@ export function CanvasGrid({
     const activeCell = selection.getActiveCell();
     const selectionRange = selection.getEffectiveRange();
     const filter = store.getFilter();
+    // Format > Conditional formatting, laid over each cell's own format
+    const withConditional = conditionalCellView();
 
     // A cell's value, clipped to the cell
     const drawCellText = (
@@ -773,7 +776,7 @@ export function CanvasGrid({
       cellHeight: number,
     ) => {
       // Cell background
-      const cell = store.getCell(row, col);
+      const cell = withConditional(store.getCell(row, col), row, col);
       const isSelected = selection.isCellSelected(row, col);
       const isActive = selection.isCellActive(row, col);
 
@@ -1046,7 +1049,11 @@ export function CanvasGrid({
     const activeWidth = spanWidth(activeRange.start.col, activeRange.end.col);
     const activeHeight = spanHeight(activeRange.start.row, activeRange.end.row);
     if (activeRect) {
-      const activeCellData = store.getCell(activeCell.row, activeCell.col);
+      const activeCellData = withConditional(
+        store.getCell(activeCell.row, activeCell.col),
+        activeCell.row,
+        activeCell.col,
+      );
       clipTo(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
       // Background for active cell if it doesn't have a custom background
       if (!activeCellData?.format?.backgroundColor) {

@@ -11,6 +11,7 @@ type SheetView = Pick<
   | "merges"
   | "hiddenRows"
   | "hiddenCols"
+  | "conditionalFormats"
 >;
 import { assetPath } from "@desk/platform/config";
 
@@ -232,6 +233,7 @@ class StorageEngine {
           merges: sheet.merges,
           hiddenRows: sheet.hiddenRows,
           hiddenCols: sheet.hiddenCols,
+          conditionalFormats: sheet.conditionalFormats,
         };
         if (Object.values(view).some((v) => v !== undefined)) {
           this.db.run(

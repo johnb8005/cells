@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { store } from "./store";
-import { applyCellData } from "./cellOps";
+import { applyCellData, parseUserInput } from "./cellOps";
+import { ruleToExcel, rulesFromExcel } from "./conditionalFormat";
 import { formulaEngine } from "./formulas";
 import { addSheet, renameSheet } from "./sheetOps";
 import {
@@ -10,6 +11,7 @@ import {
   DEFAULT_ROW_HEIGHT,
   parseCellAddress,
   parseCellKey,
+  generateUUID,
   type CellRange,
   type Sheet,
 } from "./types";
@@ -142,7 +144,19 @@ export function writeWorksheet(
     }
   }
 
+  // Conditional formatting, first rule highest priority like in Cells
+  (sheet.conditionalFormats ?? []).forEach((rule, i) => {
+    const options = ruleToExcel(rule, i + 1, excelConditionNumber);
+    if (options) worksheet.addConditionalFormatting(options);
+  });
+
   return maxRow;
+}
+
+// Condition values are typed like cell input, so "10/29/2026" is a date
+function excelConditionNumber(text: string): number | null {
+  const parsed = parseUserInput(text);
+  return typeof parsed.value === "number" ? parsed.value : null;
 }
 
 export const XLSX_MIME =
@@ -240,6 +254,16 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
     if (a && b) merges.push({ start: a, end: b });
   }
   if (merges.length) store.setMerges(merges);
+
+  // Conditional formatting rules Cells can show
+  const formattings = (
+    worksheet as {
+      conditionalFormattings?: ExcelJS.ConditionalFormattingOptions[];
+    }
+  ).conditionalFormattings;
+  if (formattings?.length) {
+    store.setConditionalRules(rulesFromExcel(formattings, generateUUID));
+  }
 
   // Import column widths, and hidden columns
   const hiddenCols: number[] = [];

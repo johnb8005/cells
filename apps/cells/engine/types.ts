@@ -51,7 +51,40 @@ export interface Sheet {
   /** Rows and columns hidden with right-click > Hide (sorted) */
   hiddenRows?: number[];
   hiddenCols?: number[];
+  /** Format > Conditional formatting, first matching rule wins */
+  conditionalFormats?: ConditionalRule[];
 }
+
+/** What a "single colour" conditional rule changes on a matching cell. */
+export interface ConditionalStyle {
+  bold?: boolean;
+  italic?: boolean;
+  textColor?: string;
+  backgroundColor?: string;
+}
+
+interface ConditionalRuleBase {
+  id: string;
+  range: CellRange;
+}
+
+/** Style cells that meet a condition (Is empty, Greater than, Text contains…). */
+export interface SingleColorRule extends ConditionalRuleBase {
+  kind: "single";
+  condition: FilterCondition;
+  style: ConditionalStyle;
+}
+
+/** Shade numbers from the lowest to the highest value in the range. */
+export interface ColorScaleRule extends ConditionalRuleBase {
+  kind: "scale";
+  minColor: string;
+  /** Optional colour for the middle value (the midpoint of min and max) */
+  midColor?: string;
+  maxColor: string;
+}
+
+export type ConditionalRule = SingleColorRule | ColorScaleRule;
 
 export type FilterConditionType =
   | "empty"

@@ -54,7 +54,7 @@ function filterCell(row: number, col: number): FilterCell {
 }
 
 // Condition values are typed like cell input, so "10/29/2026" is a date
-function parseConditionNumber(text: string): number | null {
+export function parseConditionNumber(text: string): number | null {
   const parsed = parseUserInput(text);
   return typeof parsed.value === "number" ? parsed.value : null;
 }
