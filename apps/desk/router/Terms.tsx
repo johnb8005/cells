@@ -1,5 +1,6 @@
 import React from "react";
-import { ArrowLeft, Moon, Sun, Sparkles } from "lucide-react";
+import { ArrowLeft, Moon, Sun } from "lucide-react";
+import { DeskLogo } from "@desk/platform/pwa/DeskLogo";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import "./Terms.css";
@@ -27,9 +28,7 @@ export function Terms({ onNavigate }: TermsProps) {
           onClick={() => onNavigate("/")}
           style={{ cursor: "pointer" }}
         >
-          <div className="logo-icon">
-            <Sparkles size={20} />
-          </div>
+          <DeskLogo size={32} />
           <span>Desk</span>
         </div>
         <button

@@ -12,8 +12,8 @@ import {
   Code,
   ArrowRight,
   Check,
-  Sparkles,
 } from "lucide-react";
+import { DeskLogo } from "@desk/platform/pwa/DeskLogo";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { useTheme } from "@desk/platform/theme/useTheme";
@@ -55,9 +55,7 @@ export function Home({ onNavigate }: HomeProps) {
       {/* Header */}
       <header className="home-header">
         <div className="home-logo">
-          <div className="logo-icon">
-            <Sparkles size={20} />
-          </div>
+          <DeskLogo size={32} />
           <span>Desk</span>
         </div>
         <nav className="home-nav">
@@ -353,9 +351,7 @@ export function Home({ onNavigate }: HomeProps) {
         <div className="footer-content">
           <div className="footer-brand">
             <div className="home-logo">
-              <div className="logo-icon">
-                <Sparkles size={16} />
-              </div>
+              <DeskLogo size={28} />
               <span>Desk</span>
             </div>
             <p>Productivity without compromise.</p>

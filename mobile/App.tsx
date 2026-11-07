@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   BackHandler,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -47,7 +48,13 @@ export default function App() {
           />
         ) : (
           <View style={styles.home}>
-            <Text style={[styles.title, { color: colors.text }]}>Desk</Text>
+            <View style={styles.brand}>
+              <Image
+                source={require("./assets/icon.png")}
+                style={styles.logo}
+              />
+              <Text style={[styles.title, { color: colors.text }]}>Desk</Text>
+            </View>
             <Text style={[styles.subtitle, { color: colors.muted }]}>
               Version {VERSION}
             </Text>
@@ -106,6 +113,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   web: { flex: 1 },
   home: { flex: 1, padding: 24, gap: 12 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 12 },
+  logo: { width: 40, height: 40, borderRadius: 10 },
   title: { fontSize: 32, fontWeight: "700" },
   subtitle: { fontSize: 14, marginBottom: 12 },
   card: { padding: 16, borderRadius: 12, borderWidth: 1 },

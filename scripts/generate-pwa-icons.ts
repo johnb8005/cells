@@ -8,7 +8,7 @@
 // output is committed, so builds never need a browser.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FileText, HardDrive, PenTool, Sparkles } from "lucide-react";
+import { FileText, HardDrive, PenTool } from "lucide-react";
 import { mkdir } from "node:fs/promises";
 import {
   APPLE_TOUCH_SIZE,
@@ -17,15 +17,15 @@ import {
   type PwaApp,
   type PwaAppId,
 } from "../packages/platform/pwa/apps";
+import { deskIconSvg } from "../packages/platform/pwa/deskIcon";
 
 const OUT_DIR = new URL("../packages/platform/pwa/icons/", import.meta.url)
   .pathname;
 
-const LUCIDE = {
+const LUCIDE: Record<Exclude<PwaAppId, "cells" | "desk">, typeof FileText> = {
   letters: FileText,
   drawers: HardDrive,
   boards: PenTool,
-  desk: Sparkles,
 };
 
 // The Cells grid
@@ -45,6 +45,7 @@ function glyph(id: PwaAppId, box: number): string {
   const offset = (512 - box) / 2;
   const geometry = `x="${offset}" y="${offset}" width="${box}" height="${box}"`;
   if (id === "cells") return CELLS_GLYPH.replace("GEOMETRY", geometry);
+  if (id === "desk") throw new Error("Desk uses deskIconSvg");
   const markup = renderToStaticMarkup(
     createElement(LUCIDE[id], {
       color: "#fff",
@@ -59,6 +60,8 @@ function glyph(id: PwaAppId, box: number): string {
 type Kind = "any" | "maskable" | "apple";
 
 export function iconSvg(app: PwaApp, kind: Kind): string {
+  // Desk has its own drawing, shared with the Android app
+  if (app.id === "desk") return deskIconSvg(kind === "any" ? "any" : "full");
   const [from, to] = app.gradient;
   // "any" icons get rounded corners and a little margin; maskable and Apple
   // icons are full bleed because the platform applies its own mask. Maskable

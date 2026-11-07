@@ -115,17 +115,6 @@
   color: var(--text-primary);
 }
 
-.terms-page .logo-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background: linear-gradient(135deg, var(--accent-primary) 0%, #8b5cf6 100%);
-  border-radius: 8px;
-  color: white;
-}
-
 .terms-page .home-theme-btn {
   display: flex;
   align-items: center;
