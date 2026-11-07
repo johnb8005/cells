@@ -3,6 +3,7 @@
 import { version as ironcalcVersion } from "@ironcalc/wasm/package.json";
 import { version as sqlJsVersion } from "sql.js/package.json";
 import { version as zkCryptoVersion } from "@nexys/zk-store-crypto/package.json";
+import { IS_DESKTOP } from "./desktop";
 
 // Bramble (and deploy-static) serve each site under /p/<id>/<secret>/
 const DEPLOY_STATIC_PREFIX = /^\/p\/[^/]+\/[^/]+(?=\/|$)/;
@@ -47,10 +48,12 @@ export function assetPath(path: string): string {
   // Remove leading slash from path if present
   const cleanPath = path.startsWith("/") ? path.slice(1) : path;
 
-  // WASM files are served from root by the dev server, and from the CDN otherwise
+  // WASM files are served from root by the dev server and bundled in the
+  // desktop build (so it works offline from the first launch), and come from
+  // the CDN otherwise
   if (cleanPath.endsWith(".wasm")) {
     const cdn = WASM_CDN[cleanPath];
-    return cdn && !isLocalDev() ? cdn : `/${cleanPath}`;
+    return cdn && !isLocalDev() && !IS_DESKTOP ? cdn : `/${cleanPath}`;
   }
 
   return `${BASE_PATH}${cleanPath}`;

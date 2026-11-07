@@ -2,6 +2,7 @@
 // with an update prompt, and the install prompt for the current app.
 import { useSyncExternalStore } from "react";
 import { BASE_PATH } from "../config";
+import { IS_DESKTOP } from "../desktop";
 import {
   APPLE_TOUCH_SIZE,
   faviconFile,
@@ -179,6 +180,12 @@ async function registerServiceWorker() {
 }
 
 export function initPwa() {
+  // The desktop app is installed already and ships its files in the bundle:
+  // no install button, and no service worker (updates come with the app)
+  if (IS_DESKTOP) {
+    setState({ standalone: true });
+    return;
+  }
   const standalone = isStandalone();
   setState({ standalone, iosInstallHint: isIos() && !standalone });
 
