@@ -82,6 +82,8 @@ the code in each package's `__tests__/`; `test/` holds the shared test setup.
 - Pictures (upload, paste, drag and drop; click to resize), tables (size grid, Tab
   between cells, right-click to add or remove rows and columns), page breaks
 - Find and replace (Ctrl+F / Ctrl+H), undo/redo for every change
+- Headers, footers and page numbers (Insert > Header & footer), printed on every page
+  and kept in Word files, with an option to leave the first page blank
 - Open Word (.docx) and Markdown; download as Word, PDF (print), Markdown or HTML
 
 The editor (`apps/letter/DocumentEditor.tsx`) is a contentEditable page whose HTML is the

@@ -8,7 +8,8 @@ import {
   type SniffedFormat,
 } from "@desk/platform/storage/fileSniff";
 import { documentStore } from "./documentStore";
-import { docxToHtml } from "./editor/docx";
+import { docxToDocument } from "./editor/docx";
+import type { HeaderFooter } from "./types";
 import { markdownToHtml, sanitizeHtml } from "./editor/html";
 
 /** A file Letter can't turn into a document; the message is for the user. */
@@ -23,13 +24,15 @@ export function titleFromName(name: string): string {
 }
 
 /** A .md, .doc or .docx file as editor HTML, and what the file really was. */
-export async function fileToDocument(
-  file: File,
-): Promise<{ content: string; format: SniffedFormat }> {
+export async function fileToDocument(file: File): Promise<{
+  content: string;
+  format: SniffedFormat;
+  headerFooter?: HeaderFooter;
+}> {
   const format = await sniffFile(file);
   switch (format) {
     case "zip":
-      return { content: await docxToHtml(await file.arrayBuffer()), format };
+      return { ...(await docxToDocument(await file.arrayBuffer())), format };
     case "html":
       // Word's "Web page" format, often saved as .doc
       return { content: sanitizeHtml(await file.text()), format };
@@ -58,8 +61,9 @@ export async function openDrawersFile(id: string): Promise<void> {
   if (!file)
     throw new UnsupportedFileError("Couldn't find this file in Drawers.");
   let content: string;
+  let headerFooter: HeaderFooter | undefined;
   try {
-    ({ content } = await fileToDocument(file));
+    ({ content, headerFooter } = await fileToDocument(file));
   } catch (e) {
     if (e instanceof UnsupportedFileError) throw e;
     console.error("Failed to open Drawers file in Letter:", e);
@@ -70,6 +74,7 @@ export async function openDrawersFile(id: string): Promise<void> {
     id: `doc_${crypto.randomUUID()}`,
     title: titleFromName(file.name),
     content,
+    headerFooter,
     createdAt: now,
     updatedAt: now,
   });

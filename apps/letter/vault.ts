@@ -27,7 +27,7 @@ export const letterSync = new VaultDocSync({
       import("./editor/docx"),
     ]);
     const doc = documentStore.getDocument();
-    const word = await htmlToDocx(doc.content, doc.title);
+    const word = await htmlToDocx(doc.content, doc.title, doc.headerFooter);
     return { name: vaultFileName(doc.title), data: await Packer.toBlob(word) };
   },
 });
@@ -51,12 +51,13 @@ export async function openVaultDocument(fileId: string): Promise<boolean> {
   if (!opened) return false;
   const { doc, data } = opened;
   const file = new File([data], doc.name, { type: doc.mimeType ?? "" });
-  const { content, format } = await fileToDocument(file);
+  const { content, format, headerFooter } = await fileToDocument(file);
   const word = format === "zip" && /\.docx$/i.test(doc.name);
   documentStore.loadDocument({
     id: word ? doc.docId : `doc_${crypto.randomUUID()}`,
     title: titleFromName(doc.name),
     content,
+    headerFooter,
     createdAt: doc.updatedAt,
     // The vault's time, so loading isn't taken for an edit to save back
     updatedAt: doc.updatedAt,
