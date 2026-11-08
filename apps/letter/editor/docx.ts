@@ -12,22 +12,33 @@ import {
   BorderStyle,
   Document,
   ExternalHyperlink,
+  Footer,
+  Header,
   HeadingLevel,
   ImageRun,
   LevelFormat,
   PageBreak,
+  PageNumber,
   Paragraph,
   ShadingType,
   Tab,
   Table,
   TableCell,
   TableRow,
+  TabStopType,
   TextRun,
   WidthType,
   type IRunOptions,
   type ParagraphChild,
 } from "docx";
 import { BLOCK_TAGS, sanitizeHtml } from "./html";
+import type { HeaderFooter, PageNumberAlign } from "../types";
+import {
+  type Band,
+  EMPTY_HEADER_FOOTER,
+  bandSlots,
+  isEmptyHeaderFooter,
+} from "./headerFooter";
 
 type Block = Paragraph | Table;
 
@@ -719,6 +730,7 @@ class Builder {
 export async function htmlToDocx(
   html: string,
   title: string,
+  headerFooter?: HeaderFooter,
 ): Promise<Document> {
   const parsed = new DOMParser().parseFromString(
     `<body>${html}</body>`,
@@ -783,7 +795,11 @@ export async function htmlToDocx(
             size: { width: 11906, height: 16838 }, // A4
             margin: { top: 1417, bottom: 1417, left: 1417, right: 1417 }, // 2.5 cm
           },
+          titlePage:
+            !!headerFooter?.differentFirstPage &&
+            !isEmptyHeaderFooter(headerFooter),
         },
+        ...docxHeaderFooter(headerFooter),
         children: builder.blocks.length
           ? builder.blocks
           : [new Paragraph({ children: [] })],
@@ -812,4 +828,225 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
     } as any,
   );
   return sanitizeHtml(result.value);
+}
+
+// ---------- headers and footers ----------
+
+// Text width of an A4 page with 2.5 cm margins, in twips
+const TEXT_WIDTH = 11906 - 2 * 1417;
+
+/** One header or footer line: left text, then tab, centre, tab, right. */
+function bandParagraph(hf: HeaderFooter, band: Band): Paragraph | null {
+  const slots = bandSlots(hf, band);
+  if (!slots.left && !slots.center && !slots.right) return null;
+  const style = { font: "Arial", size: 18, color: "5F6368" };
+  const number =
+    hf.pageNumberFormat === "pageOfTotal"
+      ? ["Page ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES]
+      : [PageNumber.CURRENT];
+  const runs: TextRun[] = [];
+  const order: PageNumberAlign[] = ["left", "center", "right"];
+  const last = Math.max(...order.map((a, i) => (slots[a] ? i : -1)));
+  order.forEach((align, i) => {
+    if (i > last) return;
+    if (i > 0) runs.push(new TextRun({ ...style, children: [new Tab()] }));
+    for (const part of slots[align] ?? []) {
+      runs.push(
+        "pageNumber" in part
+          ? new TextRun({ ...style, children: number })
+          : new TextRun({ ...style, text: part.text }),
+      );
+    }
+  });
+  return new Paragraph({
+    tabStops: [
+      { type: TabStopType.CENTER, position: TEXT_WIDTH / 2 },
+      { type: TabStopType.RIGHT, position: TEXT_WIDTH },
+    ],
+    children: runs,
+  });
+}
+
+/** The section's headers and footers (an empty first page one for "Different first page"). */
+function docxHeaderFooter(hf: HeaderFooter | undefined): {
+  headers?: { default: Header; first?: Header };
+  footers?: { default: Footer; first?: Footer };
+} {
+  if (!hf || isEmptyHeaderFooter(hf)) return {};
+  const header = bandParagraph(hf, "header");
+  const footer = bandParagraph(hf, "footer");
+  const blank = () => [new Paragraph({ children: [] })];
+  const first = hf.differentFirstPage;
+  return {
+    ...(header && {
+      headers: {
+        default: new Header({ children: [header] }),
+        ...(first && { first: new Header({ children: blank() }) }),
+      },
+    }),
+    ...(footer && {
+      footers: {
+        default: new Footer({ children: [footer] }),
+        ...(first && { first: new Footer({ children: blank() }) }),
+      },
+    }),
+  };
+}
+
+/** What one header or footer part holds: its text and its page number. */
+interface BandContent {
+  text: string;
+  pageNumber?: { align: PageNumberAlign; ofTotal: boolean };
+}
+
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+// Elements and attributes by local name: Word always writes the w: and r:
+// prefixes, and some DOMs (happy-dom in the tests) don't do namespaces
+const elements = (
+  root: { getElementsByTagName(name: string): HTMLCollectionOf<Element> },
+  name: string,
+): Element[] =>
+  Array.from(root.getElementsByTagName("*")).filter(
+    (e) => e.localName === name,
+  );
+const attr = (el: Element, ns: string, prefix: string, name: string) =>
+  el.getAttributeNS(ns, name) ?? el.getAttribute(`${prefix}:${name}`);
+const wAttr = (el: Element, name: string) => attr(el, W, "w", name);
+
+/** Read a header or footer part (header1.xml…): text, and where PAGE is. */
+export function readBand(xml: string): BandContent {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const texts: string[] = [];
+  let pageNumber: BandContent["pageNumber"];
+  for (const p of Array.from(elements(doc, "p"))) {
+    // Pieces between tabs; a piece with a PAGE field is the page number
+    const pieces: { text: string; page: boolean; total: boolean }[] = [
+      { text: "", page: false, total: false },
+    ];
+    let inResult = false; // between a complex field's separate and end
+    const visit = (el: Element) => {
+      const piece = pieces[pieces.length - 1];
+      if (el.namespaceURI === W) {
+        switch (el.localName) {
+          case "pPr":
+          case "rPr":
+            return;
+          case "tab":
+            pieces.push({ text: "", page: false, total: false });
+            return;
+          case "fldSimple": {
+            const instr = wAttr(el, "instr") ?? "";
+            if (/\bNUMPAGES\b/.test(instr)) piece.total = true;
+            else if (/\bPAGE\b/.test(instr)) piece.page = true;
+            return; // its text is the last computed number
+          }
+          case "instrText": {
+            const instr = el.textContent ?? "";
+            if (/\bNUMPAGES\b/.test(instr)) piece.total = true;
+            else if (/\bPAGE\b/.test(instr)) piece.page = true;
+            return;
+          }
+          case "fldChar": {
+            const type = wAttr(el, "fldCharType");
+            if (type === "separate") inResult = true;
+            if (type === "end") inResult = false;
+            return;
+          }
+          case "t":
+            if (!inResult) piece.text += el.textContent ?? "";
+            return;
+        }
+      }
+      for (const child of Array.from(el.children)) visit(child);
+    };
+    visit(p);
+    const jcEl = elements(p, "jc")[0];
+    const jc = jcEl && wAttr(jcEl, "val");
+    const tabbed = pieces.length > 1;
+    pieces.forEach((piece, i) => {
+      if (piece.page) {
+        const align: PageNumberAlign = tabbed
+          ? (["left", "center", "right"] as const)[Math.min(i, 2)]
+          : jc === "center"
+            ? "center"
+            : jc === "right" || jc === "end"
+              ? "right"
+              : "left";
+        pageNumber = { align, ofTotal: piece.total };
+      } else if (piece.text.trim()) {
+        texts.push(piece.text.trim());
+      }
+    });
+  }
+  return { text: texts.join(" "), pageNumber };
+}
+
+/**
+ * The header and footer of a Word file (its last section's default ones),
+ * or undefined when it has none Letter can show.
+ */
+export async function readDocxHeaderFooter(
+  arrayBuffer: ArrayBuffer,
+): Promise<HeaderFooter | undefined> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const main = await zip.file("word/document.xml")?.async("string");
+  const rels = await zip.file("word/_rels/document.xml.rels")?.async("string");
+  if (!main || !rels) return undefined;
+  const doc = new DOMParser().parseFromString(main, "application/xml");
+  const sections = elements(doc, "sectPr");
+  const section = sections[sections.length - 1];
+  if (!section) return undefined;
+  const relDoc = new DOMParser().parseFromString(rels, "application/xml");
+  const targets = new Map(
+    Array.from(relDoc.getElementsByTagName("Relationship")).map((r) => [
+      r.getAttribute("Id"),
+      r.getAttribute("Target"),
+    ]),
+  );
+  const read = async (tag: string): Promise<BandContent | undefined> => {
+    const ref = elements(section, tag).find(
+      (el) => (wAttr(el, "type") ?? "default") === "default",
+    );
+    const target = ref && targets.get(attr(ref, R, "r", "id"));
+    if (!target) return undefined;
+    const path = "word/" + target.replace(/^\/?(word\/)?/, "");
+    const xml = await zip.file(path)?.async("string");
+    return xml ? readBand(xml) : undefined;
+  };
+  const header = await read("headerReference");
+  const footer = await read("footerReference");
+  const number = header?.pageNumber
+    ? { where: "header" as const, ...header.pageNumber }
+    : footer?.pageNumber
+      ? { where: "footer" as const, ...footer.pageNumber }
+      : undefined;
+  const titlePage = elements(section, "titlePg")[0];
+  const hf: HeaderFooter = {
+    ...EMPTY_HEADER_FOOTER,
+    header: header?.text ?? "",
+    footer: footer?.text ?? "",
+    pageNumbers: number?.where ?? "none",
+    pageNumberAlign: number?.align ?? "right",
+    pageNumberFormat: number?.ofTotal ? "pageOfTotal" : "number",
+    differentFirstPage:
+      !!titlePage && !/^(0|false)$/.test(wAttr(titlePage, "val") ?? ""),
+  };
+  return isEmptyHeaderFooter(hf) ? undefined : hf;
+}
+
+/** A Word file as a Letter document: its HTML and its header and footer. */
+export async function docxToDocument(
+  arrayBuffer: ArrayBuffer,
+): Promise<{ content: string; headerFooter?: HeaderFooter }> {
+  const [content, headerFooter] = await Promise.all([
+    docxToHtml(arrayBuffer),
+    readDocxHeaderFooter(arrayBuffer).catch((e) => {
+      console.error("Couldn't read the header and footer:", e);
+      return undefined;
+    }),
+  ]);
+  return { content, headerFooter };
 }

@@ -1,4 +1,5 @@
-import { Document, DocumentMetadata } from "./types";
+import { Document, DocumentMetadata, HeaderFooter } from "./types";
+import { isEmptyHeaderFooter } from "./editor/headerFooter";
 import {
   contentToHtml,
   contentToText,
@@ -89,6 +90,16 @@ class DocumentStore {
 
   setTitle(title: string): void {
     this.document.title = title;
+    this.document.updatedAt = Date.now();
+    this.saveToStorage();
+    this.notify();
+  }
+
+  /** Insert > Header & footer (undefined or an empty one removes it). */
+  setHeaderFooter(headerFooter: HeaderFooter | undefined): void {
+    this.document.headerFooter = isEmptyHeaderFooter(headerFooter)
+      ? undefined
+      : headerFooter;
     this.document.updatedAt = Date.now();
     this.saveToStorage();
     this.notify();
