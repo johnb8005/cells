@@ -247,3 +247,60 @@
   padding: 6px 2px;
   margin-left: -4px;
 }
+
+/* Data > Data validation */
+.validation-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  color: var(--text-secondary);
+}
+
+.validation-field input:not([type]),
+.validation-field select,
+.validation-row input,
+.validation-row select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  min-width: 0;
+}
+
+.validation-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.validation-row select {
+  flex: 1.4;
+}
+
+.validation-row input {
+  flex: 1;
+  width: 0;
+}
+
+.validation-radio {
+  margin-bottom: 0;
+  color: var(--text-primary);
+}
+
+.validation-hint {
+  font-size: 12px;
+}
+
+.validation-error {
+  margin-bottom: 8px;
+  color: var(--accent-error, #d93025);
+}
+
+.validation-remove {
+  margin-right: auto;
+}

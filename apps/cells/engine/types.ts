@@ -53,6 +53,28 @@ export interface Sheet {
   hiddenCols?: number[];
   /** Format > Conditional formatting rules, first one wins where they clash */
   conditionalFormats?: ConditionalFormatRule[];
+  /** Data > Data validation: where a cell's rule clashes, the newest wins */
+  validations?: ValidationRule[];
+}
+
+/** What a data validation rule allows in its cells. */
+export type ValidationCriteria =
+  /** A dropdown of typed items */
+  | { type: "list"; items: string[] }
+  /** A dropdown of the values in a range, e.g. "F1:F5" or "Lists!A2:A20" */
+  | { type: "listRange"; source: string }
+  /** Numbers that meet a condition (greater than, between, ...) */
+  | { type: "number"; condition: FilterCondition };
+
+/**
+ * Data > Data validation: what may be typed in a range. Invalid input is
+ * refused (reject) or kept and marked, like Excel's Stop and Warning.
+ */
+export interface ValidationRule {
+  id: string;
+  range: CellRange;
+  criteria: ValidationCriteria;
+  reject: boolean;
 }
 
 /** What a conditional formatting rule changes on the cells it matches. */

@@ -71,6 +71,9 @@ import { findPanel } from "../../engine/findOps";
 import { overlaps, wrapLines } from "../../engine/merges";
 import { wrapLineHeight } from "../../engine/wrapText";
 import { activeSheetFormatter } from "../../engine/conditionalFormatOps";
+import { activeSheetValidator, validationAt } from "../../engine/validationOps";
+import { isListCriteria } from "../../engine/validation";
+import { ValidationMenu } from "../ValidationMenu";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -101,6 +104,8 @@ function selectionIsRange(range: CellRange): boolean {
 
 // Filter button drawn at the right of each header cell of a filter range
 const FILTER_BUTTON = 16;
+/** Width of the dropdown arrow at the right of a list cell */
+const VALIDATION_BUTTON = 18;
 // How close (px) the pointer must be to grab the freeze bar
 const FREEZE_GRAB = 4;
 
@@ -214,6 +219,15 @@ export function CanvasGrid({
   // A filter dropdown belongs to the tab it was opened on
   const activeSheetId = store.getActiveSheet().id;
   useEffect(() => setFilterMenu(null), [activeSheetId]);
+
+  // Open data validation dropdown: its cell and where to anchor it
+  const [validationMenu, setValidationMenu] = useState<{
+    row: number;
+    col: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  useEffect(() => setValidationMenu(null), [activeSheetId]);
 
   // Header drag-select state
   const headerDragRef = useRef<{ type: "row" | "col"; anchor: number } | null>(
@@ -507,6 +521,29 @@ export function CanvasGrid({
     [getCellAtPosition, screenX, screenY],
   );
 
+  // The dropdown arrow of a cell with a list rule (Data validation)
+  const getValidationButton = useCallback(
+    (
+      x: number,
+      y: number,
+    ): { row: number; col: number; x: number; y: number } | null => {
+      const cell = getCellAtPosition(x, y);
+      if (!cell) return null;
+      const rule = validationAt(cell.row, cell.col);
+      if (!rule || !isListCriteria(rule.criteria)) return null;
+      const left = screenX(cell.col);
+      const right = left + store.getColumnWidth(cell.col);
+      if (x < right - VALIDATION_BUTTON || x > right) return null;
+      return {
+        row: cell.row,
+        col: cell.col,
+        x: left,
+        y: screenY(cell.row) + store.getRowHeight(cell.row),
+      };
+    },
+    [getCellAtPosition, screenX, screenY],
+  );
+
   // Check if mouse is over the selection's fill handle (bottom-right corner)
   const isOnFillHandle = useCallback(
     (x: number, y: number): boolean => {
@@ -633,6 +670,7 @@ export function CanvasGrid({
 
     // A cell with its conditional formatting applied, as drawn
     const conditionalStyle = activeSheetFormatter();
+    const validator = activeSheetValidator();
     const cellAt = (row: number, col: number): Cell | undefined => {
       const cell = store.getCell(row, col);
       const style = conditionalStyle?.(row, col);
@@ -777,6 +815,40 @@ export function CanvasGrid({
       }
     };
 
+    // Data validation: a dropdown arrow on list cells (like Excel's), and a
+    // red corner mark on values that break the rule (like Google Sheets)
+    const drawValidation = (
+      cellX: number,
+      cellY: number,
+      cellWidth: number,
+      cellHeight: number,
+      list: boolean,
+      invalid: boolean,
+    ) => {
+      if (list) {
+        const cx = cellX + cellWidth - VALIDATION_BUTTON / 2;
+        const cy = cellY + cellHeight / 2;
+        ctx.fillStyle = themeColors.gridHeaderText;
+        ctx.beginPath();
+        ctx.moveTo(cx - 4, cy - 2);
+        ctx.lineTo(cx + 4, cy - 2);
+        ctx.lineTo(cx, cy + 2.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (invalid) {
+        const size = 7;
+        const right = cellX + cellWidth;
+        ctx.fillStyle = themeColors.accentError;
+        ctx.beginPath();
+        ctx.moveTo(right - size, cellY + 1);
+        ctx.lineTo(right, cellY + 1);
+        ctx.lineTo(right, cellY + 1 + size);
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+
     const drawCell = (
       row: number,
       col: number,
@@ -848,6 +920,18 @@ export function CanvasGrid({
 
       if (cell) {
         drawCellText(cell, row, col, cellX, cellY, cellWidth, cellHeight);
+      }
+
+      const validation = validator?.(row, col);
+      if (validation) {
+        drawValidation(
+          cellX,
+          cellY,
+          cellWidth,
+          cellHeight,
+          validation.list && !(filter && isFilterHeader(filter, row, col)),
+          validation.invalid,
+        );
       }
 
       if (filter && isFilterHeader(filter, row, col)) {
@@ -1077,6 +1161,18 @@ export function CanvasGrid({
           screenY(activeCell.row),
           activeWidth,
           activeHeight,
+        );
+      }
+      const activeValidation = validator?.(activeCell.row, activeCell.col);
+      if (activeValidation) {
+        drawValidation(
+          screenX(activeCell.col),
+          screenY(activeCell.row),
+          store.getColumnWidth(activeCell.col),
+          store.getRowHeight(activeCell.row),
+          activeValidation.list &&
+            !(filter && isFilterHeader(filter, activeCell.row, activeCell.col)),
+          activeValidation.invalid,
         );
       }
       if (filter && isFilterHeader(filter, activeCell.row, activeCell.col)) {
@@ -1448,6 +1544,16 @@ export function CanvasGrid({
         return;
       }
 
+      // A list cell's dropdown arrow: select the cell and open its list
+      const validationButton =
+        isEditingFormula || e.button !== 0 ? null : getValidationButton(x, y);
+      if (validationButton) {
+        e.preventDefault();
+        selection.setActiveCell(validationButton.row, validationButton.col);
+        setValidationMenu(validationButton);
+        return;
+      }
+
       // Header clicks select whole rows/columns
       if (!isEditingFormula) {
         if (x <= HEADER_WIDTH && y <= HEADER_HEIGHT) {
@@ -1530,6 +1636,7 @@ export function CanvasGrid({
       onCellClick,
       getFreezeBar,
       getFilterButton,
+      getValidationButton,
       keepsSelection,
       getUnhideMarker,
     ],
@@ -1587,7 +1694,10 @@ export function CanvasGrid({
       const rowResize = getRowResizeHandle(x, y);
       if (!isEditingFormula && getFreezeBar(x, y)) {
         setCursor("grab");
-      } else if (!isEditingFormula && getFilterButton(x, y)) {
+      } else if (
+        !isEditingFormula &&
+        (getFilterButton(x, y) || getValidationButton(x, y))
+      ) {
         setCursor("pointer");
       } else if (colResize !== null) {
         setCursor("col-resize");
@@ -1631,6 +1741,7 @@ export function CanvasGrid({
       isOnFillHandle,
       getFreezeBar,
       getFilterButton,
+      getValidationButton,
       resizing,
       isEditingFormula,
       isSelectingFormulaRange,
@@ -2012,6 +2123,18 @@ export function CanvasGrid({
           anchorY={filterMenu.y}
           onClose={() => {
             setFilterMenu(null);
+            canvasRef.current?.focus();
+          }}
+        />
+      )}
+      {validationMenu && (
+        <ValidationMenu
+          row={validationMenu.row}
+          col={validationMenu.col}
+          anchorX={validationMenu.x}
+          anchorY={validationMenu.y}
+          onClose={() => {
+            setValidationMenu(null);
             canvasRef.current?.focus();
           }}
         />
