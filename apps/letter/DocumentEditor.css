@@ -280,6 +280,50 @@
     sans-serif;
 }
 
+/* Insert > Table of contents: the headings, linked, rebuilt as they change */
+.wysiwyg-editor .doc-toc {
+  margin: 0 0 16pt;
+  padding: 10pt 0 6pt;
+  border-top: 1px solid #dadce0;
+  border-bottom: 1px solid #dadce0;
+  user-select: none;
+}
+
+.wysiwyg-editor .doc-toc p {
+  margin: 0 0 4pt;
+}
+
+.wysiwyg-editor .doc-toc .doc-toc-title {
+  margin-bottom: 8pt;
+  font-size: 14pt;
+  font-weight: 600;
+}
+
+.wysiwyg-editor .doc-toc a {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.wysiwyg-editor .doc-toc a:hover {
+  color: #1a73e8;
+  text-decoration: underline;
+}
+
+.wysiwyg-editor .doc-toc .toc-2 {
+  padding-left: 18pt;
+}
+
+.wysiwyg-editor .doc-toc .toc-3 {
+  padding-left: 36pt;
+  font-size: 0.95em;
+}
+
+.wysiwyg-editor .doc-toc .doc-toc-empty {
+  color: #80868b;
+  font-style: italic;
+}
+
 /* Tables */
 .wysiwyg-editor table {
   width: 100%;

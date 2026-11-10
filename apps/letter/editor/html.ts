@@ -250,6 +250,14 @@ const KNOWN_CLASSES = new Set([
   "doc-subtitle",
   "task-list",
   "page-break",
+  // Insert > Table of contents
+  "doc-toc",
+  "doc-toc-title",
+  "doc-toc-entry",
+  "doc-toc-empty",
+  "toc-1",
+  "toc-2",
+  "toc-3",
 ]);
 
 const SAFE_URL = /^(https?:|mailto:|tel:|#|\/|\.{0,2}\/|[^:]*$)/i;
@@ -292,6 +300,13 @@ function cleanAttributes(el: Element) {
       case "start":
         keep = tag === "OL";
         break;
+      case "id":
+        // Headings keep ids, so a table of contents can link to them
+        keep = /^H[1-6]$/.test(tag) && /^[\w-]+$/.test(value);
+        break;
+      case "contenteditable":
+        keep = tag === "DIV" && value === "false";
+        break;
       case "type":
       case "checked":
         keep = tag === "INPUT";
@@ -316,7 +331,10 @@ function cleanAttributes(el: Element) {
     }
     if (!keep) el.removeAttribute(attr.name);
   }
-  if (tag === "A" && el.getAttribute("href")) {
+  if (tag === "A" && el.getAttribute("href")?.startsWith("#")) {
+    // A link within the document (table of contents)
+    el.removeAttribute("target");
+  } else if (tag === "A" && el.getAttribute("href")) {
     el.setAttribute("target", "_blank");
     el.setAttribute("rel", "noopener noreferrer");
   }
@@ -346,6 +364,14 @@ function purifyTree(root: Element) {
       // section, article, o:p, … keep their content
       unwrap(el);
       continue;
+    }
+    // Word's bookmark on a heading (<h1><a id="_Toc1"></a>…, from .docx):
+    // the heading takes the id, so links to it keep working
+    if (tag === "A" && el.id && !el.getAttribute("href")) {
+      const heading = el.closest("h1, h2, h3, h4, h5, h6");
+      if (heading && !heading.id && /^[\w-]+$/.test(el.id)) {
+        heading.id = el.id;
+      }
     }
     cleanAttributes(el);
   }

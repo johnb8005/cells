@@ -10,12 +10,15 @@
 import {
   AlignmentType,
   BorderStyle,
+  BookmarkEnd,
+  BookmarkStart,
   Document,
   ExternalHyperlink,
   Footer,
   Header,
   HeadingLevel,
   ImageRun,
+  InternalHyperlink,
   LevelFormat,
   PageBreak,
   PageNumber,
@@ -153,6 +156,11 @@ function firstFont(value: string): string | undefined {
   return f;
 }
 
+/** Word bookmark names: letters, digits and _, starting with a letter. */
+export function bookmarkName(id: string): string {
+  return ("_h_" + id.replace(/[^\w]/g, "_")).slice(0, 40);
+}
+
 function styleOf(el: Element, prop: string): string | undefined {
   return (el as HTMLElement).style?.getPropertyValue(prop) || undefined;
 }
@@ -232,7 +240,8 @@ function runOptions(f: RunFormat): IRunOptions {
 }
 
 function textRun(text: string, f: RunFormat): TextRun {
-  const opts = runOptions(f.link ? { ...f, underline: true } : f);
+  const external = f.link && !f.link.startsWith("#");
+  const opts = runOptions(external ? { ...f, underline: true } : f);
   if (!text.includes("\t")) return new TextRun({ ...opts, text });
   const children: (string | Tab)[] = [];
   text.split("\t").forEach((part, i) => {
@@ -416,8 +425,14 @@ class Builder {
     if (el.tagName === "A" && nf.link) {
       const children: ParagraphChild[] = [];
       el.childNodes.forEach((c) => this.inline(c, nf, children));
+      // "#heading" links to a bookmark (table of contents entries)
       out.push(
-        new ExternalHyperlink({ link: nf.link, children: children as any }),
+        nf.link.startsWith("#")
+          ? new InternalHyperlink({
+              anchor: bookmarkName(nf.link.slice(1)),
+              children: children as any,
+            })
+          : new ExternalHyperlink({ link: nf.link, children: children as any }),
       );
       return;
     }
@@ -484,7 +499,10 @@ class Builder {
     });
   }
 
-  /** One paragraph from an element's inline content. */
+  /**
+   * One paragraph from an element's inline content. A heading with an id is
+   * bookmarked, so table of contents links reach it in Word.
+   */
   private paragraphFrom(el: Element, p: ParagraphProps) {
     const children: ParagraphChild[] = [];
     const f = {
@@ -492,7 +510,48 @@ class Builder {
       ...inlineFormat(el, p.runFormat ?? {}),
     };
     el.childNodes.forEach((c) => this.inline(c, f, children));
-    this.blocks.push(this.makeParagraph(children, p));
+    const id = /^H[1-6]$/.test(el.tagName) ? el.getAttribute("id") : null;
+    this.blocks.push(
+      this.makeParagraph(
+        id ? this.bookmarked(bookmarkName(id), children) : children,
+        p,
+      ),
+    );
+  }
+
+  private bookmarkCount = 0;
+
+  /**
+   * Content wrapped in a bookmark. (docx's own Bookmark gives every
+   * bookmark the same number, which Word may reject, so number them here.)
+   */
+  private bookmarked(
+    name: string,
+    children: ParagraphChild[],
+  ): ParagraphChild[] {
+    const n = ++this.bookmarkCount;
+    return [
+      new BookmarkStart(name, n) as unknown as ParagraphChild,
+      ...children,
+      new BookmarkEnd(n) as unknown as ParagraphChild,
+    ];
+  }
+
+  /** A table of contents: its title, then entries indented by level. */
+  private toc(el: HTMLElement) {
+    for (const p of Array.from(el.children)) {
+      if (p.classList.contains("doc-toc-empty")) continue;
+      if (p.classList.contains("doc-toc-title")) {
+        this.paragraphFrom(p, { runFormat: { bold: true, size: 28 } });
+        continue;
+      }
+      const level = Number(/toc-(\d)/.exec(p.className)?.[1] ?? 1);
+      // Entries read like Word's: plain text, not blue links
+      this.paragraphFrom(p, {
+        indentLeft: (level - 1) * 360,
+        runFormat: { color: "202124" },
+      });
+    }
   }
 
   /** Walk block-level children of a container. */
@@ -558,6 +617,10 @@ class Builder {
         else this.paragraphFrom(el, p);
         return;
       case "DIV":
+        if (el.classList.contains("doc-toc")) {
+          this.toc(el);
+          return;
+        }
         if (el.classList.contains("page-break")) {
           this.blocks.push(new Paragraph({ children: [new PageBreak()] }));
           return;

@@ -9,6 +9,7 @@ import React, {
 import { documentStore } from "./documentStore";
 import {
   contentToHtml,
+  emptyParagraph,
   htmlToMarkdown,
   markdownToHtml,
   sanitizeHtml,
@@ -47,6 +48,7 @@ import {
   tableHtml,
   toggleHeaderRow,
 } from "./editor/tables";
+import { refreshTocs, tocHtml } from "./editor/toc";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -145,6 +147,8 @@ export interface EditorApi {
   insertImageFiles(files: File[], at?: { x: number; y: number }): Promise<void>;
   insertImage(src: string, alt?: string): void;
   insertTable(rows: number, cols: number): void;
+  /** Insert > Table of contents, before the paragraph with the caret. */
+  insertToc(): void;
   table(command: TableCommand): void;
   undo(): void;
   redo(): void;
@@ -436,6 +440,8 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         root.querySelectorAll<HTMLElement>(".page-break"),
       ))
         pb.contentEditable = "false";
+      // Tables of contents follow the headings as they change
+      refreshTocs(root);
       if (!root.firstChild) {
         root.innerHTML = "<p><br></p>";
         moved = true;
@@ -831,6 +837,19 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
 
     const handleClick = useCallback((e: React.MouseEvent) => {
       const link = (e.target as HTMLElement).closest("a");
+      // A table of contents entry: go to its heading
+      const href = link?.getAttribute("href");
+      if (link && href?.startsWith("#") && link.closest(".doc-toc")) {
+        e.preventDefault();
+        const heading = editorRef.current?.querySelector(
+          `[id="${CSS.escape(href.slice(1))}"]`,
+        );
+        if (heading) {
+          heading.scrollIntoView({ block: "start", behavior: "smooth" });
+          caretInto(heading as HTMLElement);
+        }
+        return;
+      }
       if (link && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         window.open(link.href, "_blank", "noopener");
@@ -1127,6 +1146,26 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
             else if (top) top.after(tpl.content);
             else insertAtSelection(tpl.innerHTML);
             caretInto(table.isConnected ? table.querySelector("td") : null);
+          }),
+        insertToc: () =>
+          change((root) => {
+            // A table of contents goes between paragraphs, not inside one
+            const block = blockOf(
+              root,
+              document.getSelection()?.anchorNode ?? null,
+            );
+            let top: Element | null = block;
+            while (top && top.parentElement !== root) top = top.parentElement;
+            const tpl = document.createElement("template");
+            tpl.innerHTML = tocHtml(root);
+            const toc = tpl.content.firstElementChild!;
+            if (top && !top.textContent && !top.querySelector("img"))
+              top.replaceWith(toc);
+            else if (top) top.before(toc);
+            else root.prepend(toc);
+            // Somewhere to type after it
+            if (!toc.nextElementSibling) toc.after(emptyParagraph(document));
+            caretInto(toc.nextElementSibling as HTMLElement);
           }),
         table: tableCommand,
         insertImage: (src, alt = "") =>
