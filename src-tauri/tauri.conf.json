@@ -34,6 +34,41 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["xlsx"],
+        "name": "Excel workbook",
+        "description": "Spreadsheet",
+        "role": "Editor",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      },
+      {
+        "ext": ["csv"],
+        "name": "CSV file",
+        "description": "Comma-separated values",
+        "role": "Editor",
+        "mimeType": "text/csv"
+      },
+      {
+        "ext": ["docx"],
+        "name": "Word document",
+        "description": "Document",
+        "role": "Editor",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      },
+      {
+        "ext": ["md"],
+        "name": "Markdown document",
+        "description": "Document",
+        "role": "Editor",
+        "mimeType": "text/markdown"
+      }
     ]
+  },
+  "plugins": {
+    "fs": {
+      "requireLiteralLeadingDot": false
+    }
   }
 }

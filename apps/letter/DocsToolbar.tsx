@@ -31,6 +31,8 @@ import {
   Quote,
   Redo2,
   RemoveFormatting,
+  Save,
+  X,
   Search,
   SeparatorHorizontal,
   Strikethrough,
@@ -55,6 +57,14 @@ import { markdownToHtml } from "./editor/html";
 import { IMAGE_ACCEPT } from "./editor/images";
 import { TablePicker } from "./TableControls";
 import type { TableCommand } from "./DocumentEditor";
+import { IS_DESKTOP } from "@desk/platform/desktop";
+import {
+  closeWindow,
+  fileNameOf,
+  onRecentFilesChange,
+  recentFiles,
+} from "@desk/platform/desktopFiles";
+import * as desktopFile from "./desktopFile";
 import "./DocsToolbar.css";
 
 const isMac =
@@ -348,7 +358,74 @@ export function DocsToolbar({
     }
   };
 
-  const fileItems: MenuEntry[] = [
+  // Desktop app: files on disk instead of uploads and downloads
+  const [recent, setRecent] = useState(() =>
+    IS_DESKTOP ? recentFiles("letter") : [],
+  );
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    return onRecentFilesChange(() => setRecent(recentFiles("letter")));
+  }, []);
+  const saveFile = (as: boolean) => {
+    editor?.flush();
+    void (as ? desktopFile.saveAs() : desktopFile.save());
+  };
+  const recentItems: MenuEntry[] = recent
+    .filter((f) => f.path !== desktopFile.filePath())
+    .slice(0, 6)
+    .map((f, _i, list) => {
+      const name = fileNameOf(f.path);
+      // Two files with one name: tell them apart by their folder
+      const twin = list.some((o) => o !== f && fileNameOf(o.path) === name);
+      return {
+        label: twin ? f.path : name,
+        icon: <FileText size={16} />,
+        onSelect: () => desktopFile.openPath(f.path),
+      };
+    });
+  const desktopFileItems: MenuEntry[] = [
+    {
+      label: "New document",
+      icon: <Plus size={16} />,
+      shortcut: `${MOD}N`,
+      onSelect: desktopFile.newDocument,
+    },
+    {
+      label: "Open…",
+      icon: <FolderOpen size={16} />,
+      shortcut: `${MOD}O`,
+      onSelect: () => void desktopFile.openFiles(),
+    },
+    ...(recentItems.length ? (["divider", ...recentItems] as MenuEntry[]) : []),
+    "divider",
+    {
+      label: "Save",
+      icon: <Save size={16} />,
+      shortcut: `${MOD}S`,
+      onSelect: () => saveFile(false),
+    },
+    {
+      label: "Save As…",
+      shortcut: isMac ? "⇧⌘S" : "Ctrl+Shift+S",
+      onSelect: () => saveFile(true),
+    },
+    "divider",
+    {
+      label: "Print",
+      icon: <Printer size={16} />,
+      shortcut: `${MOD}P`,
+      onSelect: () => window.print(),
+    },
+    "divider",
+    {
+      label: "Close window",
+      icon: <X size={16} />,
+      shortcut: `${MOD}W`,
+      onSelect: () => void closeWindow(),
+    },
+  ];
+
+  const webFileItems: MenuEntry[] = [
     { label: "New document", icon: <Plus size={16} />, onSelect: newDocument },
     "divider",
     {
@@ -611,7 +688,7 @@ export function DocsToolbar({
   ];
 
   const menus: [string, MenuEntry[]][] = [
-    ["File", fileItems],
+    ["File", IS_DESKTOP ? desktopFileItems : webFileItems],
     ["Edit", editItems],
     ["View", viewItems],
     ["Insert", insertItems],

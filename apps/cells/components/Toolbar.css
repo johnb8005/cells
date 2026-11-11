@@ -232,3 +232,8 @@
     display: none !important;
   }
 }
+
+/* Desktop app File menu (inline styles set the resting background) */
+.toolbar .desk-file-item:hover {
+  background: var(--bg-hover) !important;
+}

@@ -125,7 +125,7 @@ class FormulaEngine {
     });
     this.model.evaluate();
     this.updateAllComputedValues();
-    store.refresh();
+    store.refresh(false);
   }
 
   /** Mirror a new tab added at the end of the workbook. */

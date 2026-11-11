@@ -438,8 +438,9 @@ export async function importFromXlsx(file: File): Promise<void> {
         worksheets.forEach((worksheet, index) => {
           if (index === 0) {
             store.clearAllCells();
-            // Formulas in the file refer to sheets by their names
-            if (worksheets.length > 1) renameSheet(firstTabId, worksheet.name);
+            // Formulas in the file refer to sheets by their names, and
+            // saving the file back keeps them
+            renameSheet(firstTabId, worksheet.name);
           } else {
             const taken = new Set(
               store.getWorkbook().sheets.map((t) => t.name.toLowerCase()),
@@ -524,12 +525,10 @@ export function htmlTableRows(html: string): string[][] {
   );
 }
 
-export function exportToCsv(filename: string = "spreadsheet.csv"): void {
+/** The active tab as CSV text (computed values, like Excel's "Save as CSV"). */
+export function sheetToCsv(): string {
   const sheet = store.getActiveSheet();
-  if (!sheet) {
-    console.error("No active sheet");
-    return;
-  }
+  if (!sheet) throw new Error("No active sheet");
 
   // Find data extent
   let maxRow = 0;
@@ -551,10 +550,11 @@ export function exportToCsv(filename: string = "spreadsheet.csv"): void {
     }
     rows.push(cols.join(","));
   }
+  return rows.join("\n");
+}
 
-  // Generate and download
-  const csv = rows.join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+export function exportToCsv(filename: string = "spreadsheet.csv"): void {
+  const blob = new Blob([sheetToCsv()], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

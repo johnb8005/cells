@@ -20,9 +20,28 @@ import { FileText } from "lucide-react";
 import { documentStore } from "./documentStore";
 import { LETTER_LIBRARY, letterSync, openVaultDocument } from "./vault";
 import { openDrawersFile, UnsupportedFileError } from "./openFromDrawers";
+import { IS_DESKTOP } from "@desk/platform/desktop";
+import { useDesktopFile } from "@desk/platform/useDesktopFile";
+import * as desktopFile from "./desktopFile";
 import "./DocsApp.css";
 
+// Desktop app: the file to open from disk (/docs?file=<path>)
+const DISK_FILE = IS_DESKTOP
+  ? new URLSearchParams(window.location.search).get("file")
+  : null;
+
 const STORAGE_KEY = "letters-hide-welcome";
+
+/**
+ * This page without a file to open. The desktop app keeps the window's
+ * document id (?doc=), where its working copy is kept.
+ */
+function documentUrl(): string {
+  const doc = new URLSearchParams(location.search).get("doc");
+  return IS_DESKTOP && doc
+    ? `${location.pathname}?doc=${encodeURIComponent(doc)}`
+    : location.pathname;
+}
 
 export function DocsApp() {
   const [cloudSidebarOpen, setCloudSidebarOpen] = useState(false);
@@ -40,6 +59,53 @@ export function DocsApp() {
   );
   const editorRef = useRef<EditorApi>(null);
 
+  // Desktop app: the document is a file on disk (see desktopFile.ts). A file
+  // is read before the editor shows the document.
+  const [loading, setLoading] = useState(!!DISK_FILE);
+  const [dirty, setDirty] = useState(false);
+  const [, setFileVersion] = useState(0);
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    const update = () => setDirty(desktopFile.isDirty());
+    const stopStore = documentStore.subscribe(update);
+    const stopFile = desktopFile.subscribe(() => {
+      update();
+      setFileVersion((v) => v + 1);
+    });
+    if (DISK_FILE) {
+      void desktopFile.loadFile(DISK_FILE).then((opened) => {
+        if (!opened) {
+          desktopFile.startUntitled();
+          const url = new URL(window.location.href);
+          url.searchParams.delete("file");
+          window.history.replaceState({}, "", url);
+        }
+        setTitle(documentStore.getTitle());
+        setLoading(false);
+      });
+    } else {
+      desktopFile.startUntitled();
+    }
+    return () => {
+      stopStore();
+      stopFile();
+    };
+  }, []);
+  const saveFile = useCallback((as: boolean) => {
+    editorRef.current?.flush();
+    return as ? desktopFile.saveAs() : desktopFile.save();
+  }, []);
+  useDesktopFile({
+    appName: "Letters",
+    name: desktopFile.filePath() ? desktopFile.displayName() : title,
+    dirty,
+    onNew: desktopFile.newDocument,
+    onOpen: () => void desktopFile.openFiles(),
+    onSave: () => saveFile(false),
+    onSaveAs: () => saveFile(true),
+    onClose: () => documentStore.forget(),
+  });
+
   useEffect(() => {
     let hideWelcome = false;
     try {
@@ -47,7 +113,7 @@ export function DocsApp() {
     } catch {
       // storage unavailable: show the welcome screen
     }
-    if (!hideWelcome && documentStore.isNewDocument())
+    if (!hideWelcome && !DISK_FILE && documentStore.isNewDocument())
       setShowWelcomeModal(true);
   }, []);
 
@@ -73,6 +139,8 @@ export function DocsApp() {
   }, []);
 
   useEffect(() => {
+    // The desktop app sets its window title from the file (useDesktopFile)
+    if (IS_DESKTOP) return;
     document.title = `${title.trim() || "Untitled Document"} - Letters`;
   }, [title]);
 
@@ -95,7 +163,7 @@ export function DocsApp() {
       return false;
     try {
       if (await openVaultDocument(fileId)) {
-        window.location.replace(window.location.pathname);
+        window.location.replace(documentUrl());
         return true;
       }
     } catch (e) {
@@ -125,7 +193,7 @@ export function DocsApp() {
       if (done || !(await zkSession.restore())) return;
       done = true;
       if (!(await openFromVault(fileId)))
-        window.history.replaceState({}, "", location.pathname);
+        window.history.replaceState({}, "", documentUrl());
     };
     const stop = zkSession.subscribe(() => {
       if (zkSession.getState().status === "unlocked") void tryOpen();
@@ -144,8 +212,7 @@ export function DocsApp() {
     if (!fileId || drawersHandled.current) return;
     drawersHandled.current = true;
     setShowWelcomeModal(false);
-    const clearUrl = () =>
-      window.history.replaceState({}, "", location.pathname);
+    const clearUrl = () => window.history.replaceState({}, "", documentUrl());
     if (
       !letterSync.isLinked() &&
       !documentStore.isNewDocument() &&
@@ -157,7 +224,7 @@ export function DocsApp() {
       return;
     }
     openDrawersFile(fileId).then(
-      () => window.location.replace(location.pathname),
+      () => window.location.replace(documentUrl()),
       (e) => {
         clearUrl();
         alert(
@@ -170,7 +237,10 @@ export function DocsApp() {
   }, []);
 
   const handleEditorReady = useCallback(() => {
-    if (editorRef.current) setEditor(editorRef.current);
+    if (!editorRef.current) return;
+    setEditor(editorRef.current);
+    if (IS_DESKTOP)
+      desktopFile.editorShowed(editorRef.current.root()?.innerHTML ?? "");
   }, []);
 
   const handleCloseWelcome = useCallback((shouldReload = false) => {
@@ -256,14 +326,18 @@ export function DocsApp() {
             setTableMenu({ x: e.clientX, y: e.clientY });
           }}
         >
-          <DocumentEditor
-            ref={editorRef}
-            onReady={handleEditorReady}
-            onStateChange={setFormat}
-            onRequestLink={requestLink}
-            onRequestFind={requestFind}
-            onRequestHeaderFooter={() => setHeaderFooterOpen(true)}
-          />
+          {loading ? (
+            <div className="docs-loading">Opening…</div>
+          ) : (
+            <DocumentEditor
+              ref={editorRef}
+              onReady={handleEditorReady}
+              onStateChange={setFormat}
+              onRequestLink={requestLink}
+              onRequestFind={requestFind}
+              onRequestHeaderFooter={() => setHeaderFooterOpen(true)}
+            />
+          )}
           {editor && <ImageTools editor={editor} />}
           {find && editor && (
             <FindBar
@@ -277,7 +351,12 @@ export function DocsApp() {
             />
           )}
         </div>
-        <DocsStatusBar selectedWords={format.selectedWords} />
+        <DocsStatusBar
+          selectedWords={format.selectedWords}
+          file={
+            IS_DESKTOP ? { path: desktopFile.filePath(), dirty } : undefined
+          }
+        />
       </div>
       {tableMenu && editor && (
         <TableContextMenu

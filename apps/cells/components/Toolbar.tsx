@@ -27,6 +27,8 @@ import {
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
+import { IS_DESKTOP } from "@desk/platform/desktop";
+import { DesktopFileMenu } from "./DesktopFileMenu";
 import {
   DataMenu,
   EditMenu,
@@ -500,7 +502,17 @@ export function Toolbar({
               <path d="M7 10l5 5 5-5z" />
             </svg>
           </button>
-          {fileMenuOpen && (
+          {fileMenuOpen && IS_DESKTOP && (
+            <div style={{ ...styles.menuDropdown, minWidth: "260px" }}>
+              <DesktopFileMenu
+                onDone={() => setFileMenuOpen(false)}
+                itemStyle={styles.menuItem}
+                dividerStyle={styles.menuDivider}
+                shortcutStyle={styles.menuItemShortcut}
+              />
+            </div>
+          )}
+          {fileMenuOpen && !IS_DESKTOP && (
             <div style={styles.menuDropdown}>
               <button
                 style={{

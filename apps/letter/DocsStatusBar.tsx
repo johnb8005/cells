@@ -8,9 +8,14 @@ import "./DocsStatusBar.css";
 interface DocsStatusBarProps {
   /** Words in the selection, or null when nothing is selected. */
   selectedWords?: number | null;
+  /** Desktop app: the document's file on disk, instead of this browser's copy */
+  file?: { path: string | null; dirty: boolean };
 }
 
-export function DocsStatusBar({ selectedWords = null }: DocsStatusBarProps) {
+export function DocsStatusBar({
+  selectedWords = null,
+  file,
+}: DocsStatusBarProps) {
   const [metadata, setMetadata] = useState(documentStore.getMetadata());
   const [saveError, setSaveError] = useState(documentStore.getSaveError());
 
@@ -26,14 +31,27 @@ export function DocsStatusBar({ selectedWords = null }: DocsStatusBarProps) {
   const words = metadata.wordCount.toLocaleString();
   return (
     <div className="docs-status-bar">
-      <span
-        className={`status-item save-status${saveError ? " error" : ""}`}
-        title={saveError ?? "Saved in this browser"}
-      >
-        {saveError
-          ? "Not saved: document too large for browser storage"
-          : "Saved"}
-      </span>
+      {file ? (
+        <span
+          className="status-item save-status"
+          title={file.dirty ? "Save with Ctrl+S" : (file.path ?? undefined)}
+        >
+          {file.dirty
+            ? "Unsaved changes"
+            : file.path
+              ? "Saved"
+              : "New document"}
+        </span>
+      ) : (
+        <span
+          className={`status-item save-status${saveError ? " error" : ""}`}
+          title={saveError ?? "Saved in this browser"}
+        >
+          {saveError
+            ? "Not saved: document too large for browser storage"
+            : "Saved"}
+        </span>
+      )}
       <span className="status-separator">|</span>
       <span className="status-item">
         {selectedWords !== null
