@@ -187,14 +187,17 @@ export function createConditionalFormatter(
   };
 }
 
-/** Rules after inserting/deleting rows or columns; a rule whose range is deleted goes. */
-export function shiftRules(
-  rules: ConditionalFormatRule[],
+/**
+ * Rules (or anything else with a range, like data validation) after
+ * inserting/deleting rows or columns; a rule whose range is deleted goes.
+ */
+export function shiftRules<T extends { range: CellRange }>(
+  rules: T[],
   axis: Axis,
   at: number,
   count: number,
-): ConditionalFormatRule[] {
-  const result: ConditionalFormatRule[] = [];
+): T[] {
+  const result: T[] = [];
   for (const rule of rules) {
     const { start, end } = rule.range;
     const span =
