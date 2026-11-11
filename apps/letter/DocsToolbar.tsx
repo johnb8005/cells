@@ -43,6 +43,7 @@ import {
   ArrowUpDown,
   Hash,
   PanelTop,
+  ListTree,
 } from "lucide-react";
 import { documentStore } from "./documentStore";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -504,6 +505,23 @@ export function DocsToolbar({
       icon: <Hash size={16} />,
       onSelect: () => onRequestHeaderFooter?.(),
     },
+    {
+      label: "Table of contents",
+      icon: <ListTree size={16} />,
+      onSelect: () => editor?.insertToc(),
+    },
+    ...(editor?.root()?.querySelector(".doc-toc")
+      ? [
+          {
+            label: "Remove table of contents",
+            icon: <ListTree size={16} />,
+            onSelect: () =>
+              editor.change((root) =>
+                root.querySelectorAll(".doc-toc").forEach((t) => t.remove()),
+              ),
+          },
+        ]
+      : []),
     "divider",
     {
       label: "Code block",
