@@ -39,10 +39,10 @@ The suite also ships as a desktop app built with [Tauri 2](https://v2.tauri.app/
 
 ```bash
 # Linux needs the WebKitGTK headers once:
-# sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+# sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
 
 bun run tauri dev     # window on the dev server (bun run dev)
-bun run tauri build   # .deb and AppImage in src-tauri/target/release/bundle/
+bun run tauri build   # .deb in src-tauri/target/release/bundle/
 ```
 
 The app icon is generated from `src-tauri/app-icon.png` (the 1024 px rounded Desk icon) with `bun run tauri icon src-tauri/app-icon.png -o src-tauri/icons`.
@@ -55,14 +55,14 @@ In the desktop app, Cells and Letters work on real files, like any desktop app:
 - The window title shows the file name, with a `*` while there are unsaved
   changes, and closing a window with unsaved changes asks to save them.
 - Each new or opened file gets its own window; the launcher lists recent files.
-- The packages register Desk for `.xlsx`, `.csv`, `.docx` and `.md`, so files open
+- The .deb registers Desk for `.xlsx`, `.csv`, `.docx` and `.md`, so files open
   from the file manager ("Open with Desk").
 
 The browser keeps its own behaviour (workbooks and letters saved in the browser,
 import and download). The desktop code is in `packages/platform/desktopFiles.ts`,
 `useDesktopFile.ts` and each app's `desktopFile.ts`.
 
-CI builds the Ubuntu packages on every run (artifact `desk-linux`) and attaches them to the GitHub Release of each version tag.
+CI builds the Ubuntu .deb on every run (artifact `desk-linux`) and attaches it to the GitHub Release of each version tag.
 
 ## Repository layout
 
@@ -97,6 +97,8 @@ the code in each package's `__tests__/`; `test/` holds the shared test setup.
 - Pictures (upload, paste, drag and drop; click to resize), tables (size grid, Tab
   between cells, right-click to add or remove rows and columns), page breaks
 - Find and replace (Ctrl+F / Ctrl+H), undo/redo for every change
+- Headers, footers and page numbers (Insert > Header & footer), printed on every page
+  and kept in Word files, with an option to leave the first page blank
 - Open Word (.docx) and Markdown; download as Word, PDF (print), Markdown or HTML
 
 The editor (`apps/letter/DocumentEditor.tsx`) is a contentEditable page whose HTML is the

@@ -26,6 +26,11 @@ import {
   fromExcelConditionalFormats,
   toExcelConditionalFormats,
 } from "./xlsxConditional";
+import {
+  type ExcelValidation,
+  fromExcelValidations,
+  toExcelValidation,
+} from "./validation";
 
 // Write one tab into an ExcelJS worksheet. Returns the last used row.
 export function writeWorksheet(
@@ -136,6 +141,19 @@ export function writeWorksheet(
     parseConditionNumber,
   )) {
     worksheet.addConditionalFormatting(cf);
+  }
+
+  // Data validation (ExcelJS has it, its types don't)
+  const dataValidations = (
+    worksheet as unknown as {
+      dataValidations: {
+        add: (address: string, validation: ExcelValidation) => void;
+      };
+    }
+  ).dataValidations;
+  for (const rule of sheet.validations ?? []) {
+    const dv = toExcelValidation(rule);
+    if (dv) dataValidations.add(dv.address, dv.validation);
   }
 
   // Frozen panes and the filter (its range and the rows it hides)
@@ -263,6 +281,17 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
   ).conditionalFormattings;
   const rules = fromExcelConditionalFormats(formattings ?? [], generateUUID);
   if (rules.length) store.getActiveSheet().conditionalFormats = rules;
+
+  // Data validation (lists and number rules)
+  const validations = fromExcelValidations(
+    (
+      worksheet as unknown as {
+        dataValidations?: { model?: Record<string, ExcelValidation> };
+      }
+    ).dataValidations?.model ?? {},
+    generateUUID,
+  );
+  if (validations.length) store.getActiveSheet().validations = validations;
 
   // Import column widths, and hidden columns
   const hiddenCols: number[] = [];

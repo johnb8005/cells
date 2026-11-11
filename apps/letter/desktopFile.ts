@@ -5,6 +5,7 @@
 //
 // /docs?file=<path> opens a file; /docs alone is a new, untitled document.
 import { documentStore } from "./documentStore";
+import type { HeaderFooter } from "./types";
 import { UnsupportedFileError } from "./openFromDrawers";
 import {
   addRecentFile,
@@ -41,7 +42,11 @@ const SAVES_TO = ["docx", "md", "markdown", "html", "htm"];
 let path: string | null = null;
 // What the file holds: the content as read, and as the editor laid it out
 // (the editor tidies the markup once it shows it)
-let saved = { content: "", editorContent: "", title: "" };
+let saved = { content: "", editorContent: "", title: "", headerFooter: "" };
+
+/** The header and footer as text, to compare with what's in the file. */
+const headerFooterKey = () =>
+  JSON.stringify(documentStore.getDocument().headerFooter ?? null);
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -68,7 +73,8 @@ export function isDirty(): boolean {
   const content = documentStore.getContent();
   return (
     (content !== saved.content && content !== saved.editorContent) ||
-    documentStore.getTitle() !== saved.title
+    documentStore.getTitle() !== saved.title ||
+    headerFooterKey() !== saved.headerFooter
   );
 }
 
@@ -77,6 +83,7 @@ function markSaved(content = documentStore.getContent()) {
     content,
     editorContent: content,
     title: documentStore.getTitle(),
+    headerFooter: headerFooterKey(),
   };
   notify();
 }
@@ -98,19 +105,22 @@ export function isBlank(): boolean {
   return !path && !isDirty() && documentStore.isNewDocument();
 }
 
-/** HTML for the editor from a file's bytes, by its extension. */
-export async function fileToHtml(
+/**
+ * HTML for the editor from a file's bytes, by its extension, and a Word
+ * file's header and footer.
+ */
+export async function fileToDocument(
   name: string,
   bytes: Uint8Array,
-): Promise<string> {
+): Promise<{ content: string; headerFooter?: HeaderFooter }> {
   const ext = extensionOf(name);
   if (ext === "docx") {
-    const { docxToHtml } = await import("./editor/docx");
-    return docxToHtml(bytes.slice().buffer);
+    const { docxToDocument } = await import("./editor/docx");
+    return docxToDocument(bytes.slice().buffer);
   }
   if (["md", "markdown", "txt", ""].includes(ext)) {
     const { markdownToHtml } = await import("./editor/html");
-    return markdownToHtml(new TextDecoder().decode(bytes));
+    return { content: markdownToHtml(new TextDecoder().decode(bytes)) };
   }
   throw new UnsupportedFileError(
     `Letter can't open “${name}”. It opens Word (.docx), Markdown and text files.`,
@@ -124,9 +134,13 @@ export async function fileToHtml(
 export async function loadFile(filePath: string): Promise<boolean> {
   const name = fileNameOf(filePath);
   try {
-    const content = await fileToHtml(name, await readFileBytes(filePath));
+    const { content, headerFooter } = await fileToDocument(
+      name,
+      await readFileBytes(filePath),
+    );
     documentStore.newDocument();
     documentStore.setContent(content);
+    documentStore.setHeaderFooter(headerFooter);
     documentStore.setTitle(stemOf(filePath));
   } catch (e) {
     console.error("Failed to open", filePath, e);
@@ -156,6 +170,7 @@ async function serialize(target: string): Promise<Uint8Array | string> {
   const doc = await htmlToDocx(
     documentStore.getContent(),
     documentStore.getTitle(),
+    documentStore.getDocument().headerFooter,
   );
   return new Uint8Array(await (await Packer.toBlob(doc)).arrayBuffer());
 }

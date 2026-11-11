@@ -3,6 +3,7 @@
 
 import { Cell, CellRange, parseFormulaReferences } from "./types";
 import { store } from "./store";
+import { checkInput, validationNotice } from "./validationOps";
 import { formulaEngine } from "./formulas";
 import { history } from "./history";
 import { fitRowsToWrappedText } from "./wrapText";
@@ -162,6 +163,12 @@ export function commitCellInput(
 ): void {
   if (sheetId && store.getWorkbook().activeSheetId !== sheetId) {
     store.setActiveSheet(sheetId);
+  }
+  // Data validation: refuse input that breaks a "reject" rule, flag the rest
+  const verdict = checkInput(row, col, raw);
+  if (!verdict.ok) {
+    validationNotice.show(verdict.message, verdict.reject);
+    if (verdict.reject) return;
   }
   const range: CellRange = { start: { row, col }, end: { row, col } };
   history.startCapture(range);

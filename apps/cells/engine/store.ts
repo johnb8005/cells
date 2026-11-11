@@ -485,6 +485,10 @@ class SpreadsheetStore {
       const rules = shiftRules(sheet.conditionalFormats, axis, at, count);
       sheet.conditionalFormats = rules.length ? rules : undefined;
     }
+    if (sheet.validations) {
+      const rules = shiftRules(sheet.validations, axis, at, count);
+      sheet.validations = rules.length ? rules : undefined;
+    }
 
     const change = { sheet: sheet.name, axis, at, count };
     for (const other of this.workbook.sheets) {

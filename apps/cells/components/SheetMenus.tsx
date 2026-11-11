@@ -6,6 +6,8 @@ import {
   Funnel,
   FunnelX,
   ListFilter,
+  ListChecks,
+  ListX,
   Plus,
   Columns3,
   Highlighter,
@@ -49,6 +51,8 @@ import {
   rulesPanel,
 } from "../engine/conditionalFormatOps";
 import type { SortKey } from "../engine/sortFilter";
+import { hasValidationsIn, removeValidationsIn } from "../engine/validationOps";
+import { DataValidationDialog } from "./DataValidationDialog";
 import { CellRange, cellAddressToString, colToLetter } from "../engine/types";
 import "./SheetMenus.css";
 
@@ -350,9 +354,10 @@ export function FormatMenu() {
   );
 }
 
-/** Data menu: sorting and the filter. */
+/** Data menu: sorting, the filter and data validation. */
 export function DataMenu() {
   const [sortDialog, setSortDialog] = useState<CellRange | null>(null);
+  const [validationDialog, setValidationDialog] = useState(false);
 
   return (
     <>
@@ -406,6 +411,20 @@ export function DataMenu() {
                 shortcut={FILTER_SHORTCUT}
                 onClick={() => run(toggleFilter)}
               />
+              <div className="sheet-menu-divider" />
+              <MenuItem
+                icon={<ListChecks size={16} />}
+                label="Data validation…"
+                onClick={() => run(() => setValidationDialog(true))}
+              />
+              <MenuItem
+                icon={<ListX size={16} />}
+                label="Remove data validation"
+                disabled={!hasValidationsIn(selection.getEffectiveRange())}
+                onClick={() =>
+                  run(() => removeValidationsIn(selection.getEffectiveRange()))
+                }
+              />
             </>
           );
         }}
@@ -415,6 +434,9 @@ export function DataMenu() {
           range={sortDialog}
           onClose={() => setSortDialog(null)}
         />
+      )}
+      {validationDialog && (
+        <DataValidationDialog onClose={() => setValidationDialog(false)} />
       )}
     </>
   );

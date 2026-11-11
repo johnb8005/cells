@@ -14,6 +14,7 @@ import {
   sanitizeHtml,
   textStats,
 } from "./editor/html";
+import { HeaderFooterBand } from "./HeaderFooter";
 import { EditHistory } from "./editor/history";
 import {
   type BlockStyle,
@@ -165,6 +166,8 @@ interface DocumentEditorProps {
   /** Ctrl+K (or the link button): ask the app to show the link dialog. */
   onRequestLink?: () => void;
   onRequestFind?: (replace: boolean) => void;
+  /** Click on the header or footer in the page margins */
+  onRequestHeaderFooter?: () => void;
 }
 
 const isMac =
@@ -188,7 +191,13 @@ function firstFamily(value: string): string {
 
 export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
   function DocumentEditor(
-    { onStateChange, onReady, onRequestLink, onRequestFind },
+    {
+      onStateChange,
+      onReady,
+      onRequestLink,
+      onRequestFind,
+      onRequestHeaderFooter,
+    },
     ref,
   ) {
     const editorRef = useRef<HTMLDivElement>(null);
@@ -1171,6 +1180,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           style={showSource ? { display: "none" } : undefined}
         >
           <div className="doc-page">
+            <HeaderFooterBand
+              band="header"
+              onEdit={() => onRequestHeaderFooter?.()}
+            />
             <div
               ref={editorRef}
               className="wysiwyg-editor"
@@ -1189,6 +1202,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
               onBlur={() => history.breakTyping()}
               suppressContentEditableWarning
               data-placeholder="Start writing your document..."
+            />
+            <HeaderFooterBand
+              band="footer"
+              onEdit={() => onRequestHeaderFooter?.()}
             />
           </div>
         </div>

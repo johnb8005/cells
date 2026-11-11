@@ -4,12 +4,13 @@ import { useDom } from "../../../test/dom";
 import { documentStore, storageKeyFor } from "../documentStore";
 import {
   editorShowed,
-  fileToHtml,
+  fileToDocument,
   isBlank,
   isDirty,
   startUntitled,
 } from "../desktopFile";
 import { UnsupportedFileError } from "../openFromDrawers";
+import { EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
 
 useDom();
 
@@ -58,21 +59,30 @@ describe("unsaved changes", () => {
     expect(isDirty()).toBe(true);
     expect(isBlank()).toBe(false);
   });
+
+  test("a new header or footer is a change", () => {
+    documentStore.setHeaderFooter({
+      ...EMPTY_HEADER_FOOTER,
+      header: "Acme",
+    });
+    expect(isDirty()).toBe(true);
+  });
 });
 
 describe("reading files", () => {
   test("Markdown and text", async () => {
     const bytes = new TextEncoder().encode("# Hi\n\nSome **bold** text");
-    const html = await fileToHtml("notes.md", bytes);
+    const { content: html } = await fileToDocument("notes.md", bytes);
     expect(html).toContain("<h1");
     expect(html).toContain("<strong>bold</strong>");
     expect(
-      await fileToHtml("a.txt", new TextEncoder().encode("plain")),
+      (await fileToDocument("a.txt", new TextEncoder().encode("plain")))
+        .content,
     ).toContain("plain");
   });
 
   test("other files are refused with a message", async () => {
-    await expect(fileToHtml("photo.png", new Uint8Array())).rejects.toThrow(
+    await expect(fileToDocument("photo.png", new Uint8Array())).rejects.toThrow(
       UnsupportedFileError,
     );
   });

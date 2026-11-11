@@ -43,13 +43,15 @@ import {
   Underline,
   Undo2,
   ArrowUpDown,
+  Hash,
+  PanelTop,
 } from "lucide-react";
 import { documentStore } from "./documentStore";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import type { EditorApi, EditorCommand, FormatState } from "./DocumentEditor";
 import { BLOCK_STYLES, LINE_SPACINGS, type BlockStyle } from "./editor/blocks";
-import { docxToHtml, htmlToDocx } from "./editor/docx";
+import { docxToDocument, htmlToDocx } from "./editor/docx";
 import { markdownToHtml } from "./editor/html";
 import { IMAGE_ACCEPT } from "./editor/images";
 import { TablePicker } from "./TableControls";
@@ -275,6 +277,7 @@ interface DocsToolbarProps {
   cloudOpen?: boolean;
   onRequestLink: () => void;
   onRequestFind?: (replace: boolean) => void;
+  onRequestHeaderFooter?: () => void;
 }
 
 export function DocsToolbar({
@@ -286,6 +289,7 @@ export function DocsToolbar({
   cloudOpen,
   onRequestLink,
   onRequestFind,
+  onRequestHeaderFooter,
 }: DocsToolbarProps) {
   const [open, setOpen] = useState<OpenMenu>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -314,10 +318,13 @@ export function DocsToolbar({
   const openDocx = () =>
     pickFile(".docx", async (file) => {
       try {
-        const content = await docxToHtml(await file.arrayBuffer());
+        const { content, headerFooter } = await docxToDocument(
+          await file.arrayBuffer(),
+        );
         // A new document, so one kept in the vault isn't overwritten
         documentStore.newDocument();
         documentStore.setContent(content);
+        documentStore.setHeaderFooter(headerFooter);
         documentStore.setTitle(file.name.replace(/\.docx$/i, ""));
         window.location.reload();
       } catch (err) {
@@ -341,6 +348,7 @@ export function DocsToolbar({
       const doc = await htmlToDocx(
         documentStore.getContent(),
         documentStore.getTitle(),
+        documentStore.getDocument().headerFooter,
       );
       download(await Packer.toBlob(doc), fileName("docx"));
     } catch (err) {
@@ -562,6 +570,16 @@ export function DocsToolbar({
       icon: <SeparatorHorizontal size={16} />,
       shortcut: `${MOD}Enter`,
       onSelect: () => run("pageBreak"),
+    },
+    {
+      label: "Header & footer…",
+      icon: <PanelTop size={16} />,
+      onSelect: () => onRequestHeaderFooter?.(),
+    },
+    {
+      label: "Page numbers…",
+      icon: <Hash size={16} />,
+      onSelect: () => onRequestHeaderFooter?.(),
     },
     "divider",
     {

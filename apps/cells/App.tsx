@@ -14,6 +14,7 @@ import { WelcomeModal } from "./components/WelcomeModal";
 import { store } from "./engine/store";
 import { selection } from "./engine/selection";
 import { history } from "./engine/history";
+import { ValidationNotices } from "./components/ValidationNotices";
 import { commitCellInput, editableText } from "./engine/cellOps";
 import { formulaEngine } from "./engine/formulas";
 import { renameSheet } from "./engine/sheetOps";
@@ -860,6 +861,7 @@ export function App() {
           }
         />
       </div>
+      <ValidationNotices />
       {showChartPanel && (
         <ChartPanel onClose={() => setShowChartPanel(false)} />
       )}
