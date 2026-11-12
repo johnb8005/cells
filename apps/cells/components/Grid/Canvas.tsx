@@ -74,6 +74,13 @@ import { activeSheetFormatter } from "../../engine/conditionalFormatOps";
 import { activeSheetValidator, validationAt } from "../../engine/validationOps";
 import { isListCriteria } from "../../engine/validation";
 import { ValidationMenu } from "../ValidationMenu";
+import { NoteBubble, NoteEditorPopup } from "../CellNote";
+import {
+  clearNotesIn,
+  getNote,
+  hasNotesIn,
+  noteEditor,
+} from "../../engine/noteOps";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -228,6 +235,22 @@ export function CanvasGrid({
     y: number;
   } | null>(null);
   useEffect(() => setValidationMenu(null), [activeSheetId]);
+
+  // Cell notes: the one shown while pointing at its cell, and the one open
+  // for editing (Shift+F2, right-click > Insert note)
+  const [hoverNote, setHoverNote] = useState<{
+    row: number;
+    col: number;
+  } | null>(null);
+  const [editingNote, setEditingNote] = useState(noteEditor.cell);
+  useEffect(
+    () => noteEditor.subscribe(() => setEditingNote(noteEditor.cell)),
+    [],
+  );
+  useEffect(() => {
+    setHoverNote(null);
+    noteEditor.close();
+  }, [activeSheetId]);
 
   // Header drag-select state
   const headerDragRef = useRef<{ type: "row" | "col"; anchor: number } | null>(
@@ -671,6 +694,20 @@ export function CanvasGrid({
     // A cell with its conditional formatting applied, as drawn
     const conditionalStyle = activeSheetFormatter();
     const validator = activeSheetValidator();
+    const notes = store.getActiveSheet().notes;
+
+    // A cell with a note: a small dark triangle in its top-right corner
+    const drawNoteMark = (cellX: number, cellY: number, cellWidth: number) => {
+      const size = 6;
+      const right = cellX + cellWidth;
+      ctx.fillStyle = themeColors.textPrimary;
+      ctx.beginPath();
+      ctx.moveTo(right - size, cellY + 1);
+      ctx.lineTo(right, cellY + 1);
+      ctx.lineTo(right, cellY + 1 + size);
+      ctx.closePath();
+      ctx.fill();
+    };
     const cellAt = (row: number, col: number): Cell | undefined => {
       const cell = store.getCell(row, col);
       const style = conditionalStyle?.(row, col);
@@ -922,6 +959,8 @@ export function CanvasGrid({
         drawCellText(cell, row, col, cellX, cellY, cellWidth, cellHeight);
       }
 
+      if (notes?.[`${row},${col}`]) drawNoteMark(cellX, cellY, cellWidth);
+
       const validation = validator?.(row, col);
       if (validation) {
         drawValidation(
@@ -1161,6 +1200,13 @@ export function CanvasGrid({
           screenY(activeCell.row),
           activeWidth,
           activeHeight,
+        );
+      }
+      if (notes?.[`${activeCell.row},${activeCell.col}`]) {
+        drawNoteMark(
+          screenX(activeCell.col),
+          screenY(activeCell.row),
+          store.getColumnWidth(activeCell.col),
         );
       }
       const activeValidation = validator?.(activeCell.row, activeCell.col);
@@ -1711,6 +1757,15 @@ export function CanvasGrid({
         setCursor("default");
       }
 
+      // Pointing at a cell with a note shows it
+      if (!resizing && !selection.isSelectingNow()) {
+        const over = getCellAtPosition(x, y);
+        const noted = over && getNote(over.row, over.col) ? over : null;
+        setHoverNote((prev) =>
+          prev?.row === noted?.row && prev?.col === noted?.col ? prev : noted,
+        );
+      }
+
       // Handle formula range selection (dragging to select range like A1:B5)
       if (isSelectingFormulaRange && formulaRangeStart && onRangeSelect) {
         const cell = getCellAtPosition(x, y);
@@ -1955,7 +2010,9 @@ export function CanvasGrid({
           clipboard.clearMarker();
           break;
         case "F2":
-          onCellEdit(activeCell.row, activeCell.col);
+          // Shift+F2 adds or edits the cell's note, like Excel
+          if (e.shiftKey) noteEditor.open(activeCell.row, activeCell.col);
+          else onCellEdit(activeCell.row, activeCell.col);
           e.preventDefault();
           break;
         default:
@@ -2112,7 +2169,10 @@ export function CanvasGrid({
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
+        onMouseLeave={() => {
+          handleMouseUp();
+          setHoverNote(null);
+        }}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
       />
@@ -2123,6 +2183,30 @@ export function CanvasGrid({
           anchorY={filterMenu.y}
           onClose={() => {
             setFilterMenu(null);
+            canvasRef.current?.focus();
+          }}
+        />
+      )}
+      {hoverNote &&
+        !editingNote &&
+        !contextMenu &&
+        getNote(hoverNote.row, hoverNote.col) && (
+          <NoteBubble
+            text={getNote(hoverNote.row, hoverNote.col)!}
+            x={screenX(hoverNote.col) + store.getColumnWidth(hoverNote.col) + 4}
+            y={screenY(hoverNote.row)}
+          />
+        )}
+      {editingNote && (
+        <NoteEditorPopup
+          row={editingNote.row}
+          col={editingNote.col}
+          x={
+            screenX(editingNote.col) + store.getColumnWidth(editingNote.col) + 4
+          }
+          y={screenY(editingNote.row)}
+          onClose={() => {
+            noteEditor.close();
             canvasRef.current?.focus();
           }}
         />
@@ -2198,6 +2282,17 @@ export function CanvasGrid({
           onInsertColumnRight={handleInsertColumnRight}
           onDeleteColumn={handleDeleteColumn}
           onClearContents={handleClearContents}
+          noteLabel={
+            getNote(contextMenu.row, contextMenu.col)
+              ? "Edit note"
+              : "Insert note"
+          }
+          onEditNote={() => noteEditor.open(contextMenu.row, contextMenu.col)}
+          onDeleteNotes={
+            hasNotesIn(selection.getEffectiveRange())
+              ? () => clearNotesIn(selection.getEffectiveRange())
+              : undefined
+          }
           sortLabel={
             selectionIsRange(selection.getEffectiveRange())
               ? "Sort range"

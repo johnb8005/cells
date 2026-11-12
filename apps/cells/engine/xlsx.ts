@@ -143,6 +143,15 @@ export function writeWorksheet(
     worksheet.addConditionalFormatting(cf);
   }
 
+  // Notes. A note on an empty cell needs the cell written too, or ExcelJS
+  // can't read it back
+  for (const [key, text] of Object.entries(sheet.notes ?? {})) {
+    const [r, c] = key.split(",").map(Number);
+    const wsCell = worksheet.getCell(r + 1, c + 1);
+    if (wsCell.value === null || wsCell.value === undefined) wsCell.value = "";
+    wsCell.note = text;
+  }
+
   // Data validation (ExcelJS has it, its types don't)
   const dataValidations = (
     worksheet as unknown as {
@@ -238,6 +247,16 @@ export async function workbookToXlsx(): Promise<Blob> {
 export const exportToXlsxWithCharts = exportToXlsx;
 
 // Import one worksheet into the active tab
+/** A note's text: plain, or rich text runs. */
+function noteText(note: string | ExcelJS.Comment | undefined): string {
+  if (!note) return "";
+  if (typeof note === "string") return note.trim();
+  return (note.texts ?? [])
+    .map((t) => (typeof t === "string" ? t : t.text))
+    .join("")
+    .trim();
+}
+
 export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
   // Frozen panes
   const view = worksheet.views?.find((v) => v.state === "frozen") as
@@ -292,6 +311,16 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
     generateUUID,
   );
   if (validations.length) store.getActiveSheet().validations = validations;
+
+  // Notes (Excel's notes, once called comments)
+  const notes: Record<string, string> = {};
+  worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      const text = noteText(cell.note);
+      if (text) notes[`${rowNumber - 1},${colNumber - 1}`] = text;
+    });
+  });
+  if (Object.keys(notes).length) store.getActiveSheet().notes = notes;
 
   // Import column widths, and hidden columns
   const hiddenCols: number[] = [];
