@@ -49,6 +49,13 @@ import {
   toggleHeaderRow,
 } from "./editor/tables";
 import { refreshTocs, tocHtml } from "./editor/toc";
+import {
+  FOOTNOTES_CLASS,
+  footnoteRefHtml,
+  newFootnoteId,
+  noteFor,
+  refreshFootnotes,
+} from "./editor/footnotes";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -70,6 +77,7 @@ export type EditorCommand =
   | "clearFormatting"
   | "horizontalRule"
   | "pageBreak"
+  | "footnote"
   | "codeBlock"
   | "quote"
   | "selectAll";
@@ -442,7 +450,8 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         root.querySelectorAll<HTMLElement>(".page-break"),
       ))
         pb.contentEditable = "false";
-      // Tables of contents follow the headings as they change
+      // Footnotes follow their marks; tables of contents their headings
+      refreshFootnotes(root);
       refreshTocs(root);
       if (!root.firstChild) {
         root.innerHTML = "<p><br></p>";
@@ -699,6 +708,22 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
             case "pageBreak":
               native("insertHTML", '<div class="page-break"></div><p><br></p>');
               break;
+            case "footnote": {
+              // A mark at the caret, then type the note (like Word)
+              const at = document.getSelection()?.anchorNode;
+              const el =
+                at?.nodeType === 1 ? (at as Element) : at?.parentElement;
+              if (el?.closest(`.${FOOTNOTES_CLASS}, .doc-toc`)) break;
+              const id = newFootnoteId();
+              insertAtSelection(footnoteRefHtml(id));
+              refreshFootnotes(root);
+              const note = noteFor(root, id);
+              if (note) {
+                note.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                caretInto(note);
+              }
+              break;
+            }
             case "codeBlock": {
               const block = blockOf(
                 root,
@@ -839,6 +864,17 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
 
     const handleClick = useCallback((e: React.MouseEvent) => {
       const link = (e.target as HTMLElement).closest("a");
+      // A footnote mark: go to its note
+      const mark = (e.target as HTMLElement).closest<HTMLElement>("sup.fn-ref");
+      if (mark?.dataset.fn && editorRef.current) {
+        const note = noteFor(editorRef.current, mark.dataset.fn);
+        if (note) {
+          e.preventDefault();
+          note.scrollIntoView({ block: "center", behavior: "smooth" });
+          caretInto(note);
+        }
+        return;
+      }
       // A table of contents entry: go to its heading
       const href = link?.getAttribute("href");
       if (link && href?.startsWith("#") && link.closest(".doc-toc")) {
@@ -870,6 +906,30 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End")
           history.breakTyping();
         const mod = isMac ? e.metaKey : e.ctrlKey;
+
+        // In a footnote, Enter starts a new line of the same note, and
+        // Backspace at its start does nothing (delete the mark instead)
+        const sel = document.getSelection();
+        const at = sel?.anchorNode;
+        const noteEl = (
+          at?.nodeType === 1 ? (at as Element) : at?.parentElement
+        )?.closest(`.${FOOTNOTES_CLASS} li`);
+        if (noteEl && !mod && !e.altKey && sel) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            change(() => native("insertLineBreak"));
+            return;
+          }
+          if (e.key === "Backspace" && sel.isCollapsed) {
+            const before = document.createRange();
+            before.selectNodeContents(noteEl);
+            before.setEnd(sel.anchorNode!, sel.anchorOffset);
+            if (!before.toString()) {
+              e.preventDefault();
+              return;
+            }
+          }
+        }
 
         if (
           (e.key === "Enter" || e.key === "Backspace") &&
@@ -929,6 +989,11 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           e.preventDefault();
           e.stopPropagation();
         };
+        if (e.altKey && e.code === "KeyF") {
+          // Ctrl+Alt+F: insert a footnote (Word)
+          handled();
+          return exec("footnote");
+        }
         if (e.altKey) {
           // Ctrl+Alt+0..4: paragraph styles (Google Docs)
           const digit = e.code.startsWith("Digit") ? e.code.slice(5) : null;

@@ -15,6 +15,7 @@ import {
   Document,
   ExternalHyperlink,
   Footer,
+  FootnoteReferenceRun,
   Header,
   HeadingLevel,
   ImageRun,
@@ -35,6 +36,12 @@ import {
   type ParagraphChild,
 } from "docx";
 import { BLOCK_TAGS, sanitizeHtml } from "./html";
+import {
+  FOOTNOTES_CLASS,
+  footnoteRefs,
+  importMammothFootnotes,
+  noteFor,
+} from "./footnotes";
 import type { HeaderFooter, PageNumberAlign } from "../types";
 import {
   type Band,
@@ -345,6 +352,9 @@ async function loadImage(
 
 class Builder {
   blocks: Block[] = [];
+  /** Word footnotes by number, and the number of each footnote mark */
+  footnotes: Record<number, { children: Paragraph[] }> = {};
+  private footnoteNumbers = new Map<string, number>();
   private listInstance = 0;
   private images = new Map<string, Awaited<ReturnType<typeof loadImage>>>();
 
@@ -397,6 +407,30 @@ class Builder {
   }
 
   /** Runs for the inline content of a node. */
+  /** Number the footnote marks and build their notes (before walking). */
+  footnotesFrom(root: HTMLElement) {
+    const refs = footnoteRefs(root);
+    refs.forEach((sup, i) => {
+      const id = sup.dataset.fn;
+      if (id && !this.footnoteNumbers.has(id)) {
+        this.footnoteNumbers.set(id, i + 1);
+      }
+    });
+    for (const [id, n] of this.footnoteNumbers) {
+      const note = noteFor(root, id);
+      const body = this.blocks;
+      this.blocks = [];
+      if (note) this.walk(note, {});
+      const paragraphs = this.blocks.filter(
+        (b): b is Paragraph => b instanceof Paragraph,
+      );
+      this.blocks = body;
+      this.footnotes[n] = {
+        children: paragraphs.length ? paragraphs : [new Paragraph("")],
+      };
+    }
+  }
+
   private inline(node: Node, f: RunFormat, out: ParagraphChild[]) {
     if (node.nodeType === 3) {
       const text = (node as Text).data;
@@ -407,6 +441,11 @@ class Builder {
     const el = node as HTMLElement;
     if (el.tagName === "BR") {
       out.push(new TextRun({ break: 1 }));
+      return;
+    }
+    if (el.tagName === "SUP" && el.classList.contains("fn-ref")) {
+      const n = this.footnoteNumbers.get(el.dataset.fn ?? "");
+      if (n) out.push(new FootnoteReferenceRun(n));
       return;
     }
     if (el.tagName === "IMG") {
@@ -617,6 +656,8 @@ class Builder {
         else this.paragraphFrom(el, p);
         return;
       case "DIV":
+        // Footnotes go to Word's own footnotes (see footnotesFrom)
+        if (el.classList.contains(FOOTNOTES_CLASS)) return;
         if (el.classList.contains("doc-toc")) {
           this.toc(el);
           return;
@@ -801,9 +842,11 @@ export async function htmlToDocx(
   );
   const builder = new Builder(parsed.body);
   await builder.preloadImages();
+  builder.footnotesFrom(parsed.body);
   builder.walk(parsed.body, {});
   return new Document({
     title,
+    footnotes: builder.footnotes,
     creator: "Letters",
     // Same look as the editor (DocumentEditor.css): Arial 11pt, 1.15 lines
     styles: {
@@ -890,7 +933,13 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
       ],
     } as any,
   );
-  return sanitizeHtml(result.value);
+  // Word's footnotes, as mammoth writes them, become Letter's
+  const parsed = new DOMParser().parseFromString(
+    `<body>${result.value}</body>`,
+    "text/html",
+  );
+  importMammothFootnotes(parsed.body);
+  return sanitizeHtml(parsed.body.innerHTML);
 }
 
 // ---------- headers and footers ----------

@@ -258,6 +258,9 @@ const KNOWN_CLASSES = new Set([
   "toc-1",
   "toc-2",
   "toc-3",
+  // Insert > Footnote
+  "fn-ref",
+  "doc-footnotes",
 ]);
 
 const SAFE_URL = /^(https?:|mailto:|tel:|#|\/|\.{0,2}\/|[^:]*$)/i;
@@ -305,7 +308,11 @@ function cleanAttributes(el: Element) {
         keep = /^H[1-6]$/.test(tag) && /^[\w-]+$/.test(value);
         break;
       case "contenteditable":
-        keep = tag === "DIV" && value === "false";
+        keep = (tag === "DIV" || tag === "SUP") && value === "false";
+        break;
+      case "data-fn":
+        // Footnote marks and their notes
+        keep = (tag === "SUP" || tag === "LI") && /^[\w-]+$/.test(value);
         break;
       case "type":
       case "checked":
