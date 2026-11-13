@@ -19,6 +19,7 @@ import {
   ArrowDownUp,
   Eye,
   EyeOff,
+  StickyNote,
 } from "lucide-react";
 
 const isMac =
@@ -58,6 +59,11 @@ export interface ContextMenuProps {
   onHideColumns?: () => void;
   onUnhideColumns?: () => void;
   onClearContents?: () => void;
+  /** Insert note / Edit note on the clicked cell (Shift+F2) */
+  onEditNote?: () => void;
+  noteLabel?: string;
+  /** Delete the notes in the selection */
+  onDeleteNotes?: () => void;
   /** "Sort range" or "Sort sheet by column B" */
   sortLabel?: string;
   onSortAscending?: () => void;
@@ -88,6 +94,9 @@ export function ContextMenu({
   onHideColumns,
   onUnhideColumns,
   onClearContents,
+  onEditNote,
+  noteLabel,
+  onDeleteNotes,
   sortLabel,
   onSortAscending,
   onSortDescending,
@@ -330,6 +339,29 @@ export function ContextMenu({
           {hasFilter ? <FunnelX size={16} /> : <Funnel size={16} />}
           <span>{hasFilter ? "Remove filter" : "Create a filter"}</span>
         </button>
+      )}
+
+      {onEditNote && (
+        <>
+          <div className="context-menu-divider" />
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onEditNote)}
+          >
+            <StickyNote size={16} />
+            <span>{noteLabel ?? "Insert note"}</span>
+            <span className="shortcut">Shift+F2</span>
+          </button>
+          {onDeleteNotes && (
+            <button
+              className="context-menu-item"
+              onClick={() => handleAction(onDeleteNotes)}
+            >
+              <Trash2 size={16} />
+              <span>Delete note</span>
+            </button>
+          )}
+        </>
       )}
 
       {onClearContents && (

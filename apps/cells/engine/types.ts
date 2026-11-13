@@ -55,6 +55,8 @@ export interface Sheet {
   conditionalFormats?: ConditionalFormatRule[];
   /** Data > Data validation: where a cell's rule clashes, the newest wins */
   validations?: ValidationRule[];
+  /** Right-click > Insert note: notes by "row,col" */
+  notes?: Record<string, string>;
 }
 
 /** What a data validation rule allows in its cells. */
