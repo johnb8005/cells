@@ -280,6 +280,41 @@
     sans-serif;
 }
 
+/* Insert > Footnote: numbered marks, and the notes at the end */
+.wysiwyg-editor sup.fn-ref {
+  color: #1a73e8;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 1px;
+  user-select: none;
+}
+
+.wysiwyg-editor .doc-footnotes {
+  margin-top: 24pt;
+  padding-top: 8pt;
+  border-top: 1px solid #bdc1c6;
+  font-size: 0.85em;
+  color: #3c4043;
+}
+
+.wysiwyg-editor .doc-footnotes::before {
+  content: "Footnotes";
+  display: block;
+  margin-bottom: 4pt;
+  color: #80868b;
+  font-size: 0.9em;
+  user-select: none;
+}
+
+.wysiwyg-editor .doc-footnotes ol {
+  margin: 0;
+  padding-left: 20pt;
+}
+
+.wysiwyg-editor .doc-footnotes li {
+  margin-bottom: 3pt;
+}
+
 /* Insert > Table of contents: the headings, linked, rebuilt as they change */
 .wysiwyg-editor .doc-toc {
   margin: 0 0 16pt;

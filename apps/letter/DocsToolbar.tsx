@@ -583,6 +583,12 @@ export function DocsToolbar({
       onSelect: () => onRequestHeaderFooter?.(),
     },
     {
+      label: "Footnote",
+      icon: <Superscript size={16} />,
+      shortcut: `${MOD}${ALT}F`,
+      onSelect: () => run("footnote"),
+    },
+    {
       label: "Table of contents",
       icon: <ListTree size={16} />,
       onSelect: () => editor?.insertToc(),
