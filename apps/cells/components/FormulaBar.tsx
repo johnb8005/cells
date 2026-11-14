@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { store } from "../engine/store";
 import { selection } from "../engine/selection";
-import { cellAddressToString, FormulaReference } from "../engine/types";
+import { FormulaReference } from "../engine/types";
 import {
   getFunctionSuggestions,
   extractFunctionAtCursor,
@@ -13,6 +13,7 @@ import { formulaEngine } from "../engine/formulas";
 import { editableText } from "../engine/cellOps";
 import { FormulaAutocomplete, ParameterHint } from "./FormulaAutocomplete";
 import { Check, X, ChevronDown, ChevronUp, FunctionSquare } from "lucide-react";
+import { NameBox } from "./NameBox";
 import "./FormulaBar.css";
 
 interface FormulaBarProps {
@@ -173,7 +174,6 @@ export function FormulaBar({
   const cell = store.getCell(activeCell.row, activeCell.col);
   const displayValue = isEditing ? editingValue : editableText(cell);
 
-  const cellAddress = cellAddressToString(activeCell.row, activeCell.col);
   const isFormula = displayValue.startsWith("=");
 
   // Report cursor position changes
@@ -417,12 +417,9 @@ export function FormulaBar({
   return (
     <div className={`formula-bar ${isExpanded ? "expanded" : ""}`}>
       {/* Name Box (cell address) */}
-      <div
-        className={`formula-bar-address ${isEditing && isFormula ? "formula-mode" : ""} ${validationError ? "has-error" : ""}`}
-        title="Name Box"
-      >
-        {cellAddress}
-      </div>
+      <NameBox
+        highlight={`${isEditing && isFormula ? "formula-mode" : ""} ${validationError ? "has-error" : ""}`}
+      />
 
       <div className="formula-bar-separator" />
 

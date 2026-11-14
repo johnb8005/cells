@@ -8,6 +8,7 @@ import {
   ListFilter,
   ListChecks,
   ListX,
+  Tag,
   Plus,
   Columns3,
   Highlighter,
@@ -53,6 +54,7 @@ import {
 import type { SortKey } from "../engine/sortFilter";
 import { hasValidationsIn, removeValidationsIn } from "../engine/validationOps";
 import { DataValidationDialog } from "./DataValidationDialog";
+import { NamedRangesDialog } from "./NamedRangesDialog";
 import { CellRange, cellAddressToString, colToLetter } from "../engine/types";
 import "./SheetMenus.css";
 
@@ -60,6 +62,8 @@ const isMac =
   typeof navigator !== "undefined" &&
   navigator.platform.toUpperCase().includes("MAC");
 export const FILTER_SHORTCUT = isMac ? "⌘⇧L" : "Ctrl+Shift+L";
+/** Data > Named ranges, like Excel's Name Manager */
+export const NAMES_SHORTCUT = isMac ? "⌘F3" : "Ctrl+F3";
 
 /** Data > Create a filter / Remove filter (also Ctrl+Shift+L). */
 export function toggleFilter(): void {
@@ -354,10 +358,22 @@ export function FormatMenu() {
   );
 }
 
-/** Data menu: sorting, the filter and data validation. */
+/** Data menu: sorting, the filter, data validation and named ranges. */
 export function DataMenu() {
   const [sortDialog, setSortDialog] = useState<CellRange | null>(null);
   const [validationDialog, setValidationDialog] = useState(false);
+  const [namesDialog, setNamesDialog] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F3" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        setNamesDialog(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <>
@@ -425,6 +441,13 @@ export function DataMenu() {
                   run(() => removeValidationsIn(selection.getEffectiveRange()))
                 }
               />
+              <div className="sheet-menu-divider" />
+              <MenuItem
+                icon={<Tag size={16} />}
+                label="Named ranges…"
+                shortcut={NAMES_SHORTCUT}
+                onClick={() => run(() => setNamesDialog(true))}
+              />
             </>
           );
         }}
@@ -437,6 +460,9 @@ export function DataMenu() {
       )}
       {validationDialog && (
         <DataValidationDialog onClose={() => setValidationDialog(false)} />
+      )}
+      {namesDialog && (
+        <NamedRangesDialog onClose={() => setNamesDialog(false)} />
       )}
     </>
   );

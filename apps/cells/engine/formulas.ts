@@ -1,9 +1,10 @@
 import init, { Model, getTokens, MarkedToken } from "@ironcalc/wasm";
 import { store } from "./store";
-import { parseCellKey } from "./types";
+import { type CellRange, parseCellKey } from "./types";
 import { assetPath } from "@desk/platform/config";
 import { localeStore } from "./localeStore";
 import { isErrorValue } from "./formulaUtils";
+import { nameFormula } from "./names";
 import {
   type DateKind,
   formatSerial,
@@ -111,6 +112,7 @@ class FormulaEngine {
         console.warn(`Sheet name "${sheet.name}" not usable in formulas`);
       }
     });
+    this.applyNames();
     workbook.sheets.forEach((sheet, index) => {
       sheet.cells.forEach((cell, key) => {
         const input = cell.formula ?? cell.value;
@@ -126,6 +128,59 @@ class FormulaEngine {
     this.model.evaluate();
     this.updateAllComputedValues();
     store.refresh(false);
+  }
+
+  /** Give IronCalc the workbook's named ranges (Data > Named ranges). */
+  private applyNames(): void {
+    if (!this.model) return;
+    for (const sheet of store.getWorkbook().sheets) {
+      for (const { name, range } of sheet.names ?? []) {
+        try {
+          this.model.newDefinedName(name, null, nameFormula(sheet.name, range));
+        } catch (error) {
+          console.warn(`Named range "${name}" not usable in formulas`);
+        }
+      }
+    }
+  }
+
+  /** Why IronCalc won't take a name for a range, or null if it will. */
+  checkName(name: string, sheetName: string, range: CellRange): string | null {
+    if (!this.model) return null;
+    try {
+      this.model.isValidDefinedName(name, null, nameFormula(sheetName, range));
+      return null;
+    } catch (error) {
+      return String(error).replace(/^Error:\s*(Name:\s*)?/, "");
+    }
+  }
+
+  /**
+   * Rename a named range. IronCalc rewrites the formulas that use it, and
+   * the store's formula text follows. The caller rebuilds the engine after.
+   */
+  renameName(oldName: string, newName: string): void {
+    if (!this.model) return;
+    const current = this.model
+      .getDefinedNameList()
+      .find(
+        (n) =>
+          n.name.toLowerCase() === oldName.toLowerCase() && n.scope == null,
+      );
+    if (!current) return;
+    try {
+      this.model.updateDefinedName(
+        current.name,
+        null,
+        newName,
+        null,
+        current.formula,
+      );
+      this.model.evaluate();
+      this.refreshFormulaText();
+    } catch (error) {
+      console.error(`Error renaming "${oldName}":`, error);
+    }
   }
 
   /** Mirror a new tab added at the end of the workbook. */

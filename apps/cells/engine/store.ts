@@ -24,6 +24,7 @@ import {
 import { mergeAt, shiftMerges } from "./merges";
 import { shiftRules } from "./conditionalFormat";
 import { shiftNotes } from "./notes";
+import { shiftNames } from "./names";
 
 // Hidden rows of each filter, as a set for quick lookups while drawing
 const hiddenRowSets = new WeakMap<SheetFilter, Set<number>>();
@@ -493,6 +494,10 @@ class SpreadsheetStore {
     if (sheet.notes) {
       const notes = shiftNotes(sheet.notes, axis, at, count);
       sheet.notes = Object.keys(notes).length ? notes : undefined;
+    }
+    if (sheet.names) {
+      const names = shiftNames(sheet.names, axis, at, count);
+      sheet.names = names.length ? names : undefined;
     }
 
     const change = { sheet: sheet.name, axis, at, count };

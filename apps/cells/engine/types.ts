@@ -57,6 +57,14 @@ export interface Sheet {
   validations?: ValidationRule[];
   /** Right-click > Insert note: notes by "row,col" */
   notes?: Record<string, string>;
+  /** Data > Named ranges on this tab, usable in formulas on every tab */
+  names?: NamedRange[];
+}
+
+/** A name for a range of cells, like "Sales" for A2:A20 (=SUM(Sales)). */
+export interface NamedRange {
+  name: string;
+  range: CellRange;
 }
 
 /** What a data validation rule allows in its cells. */
