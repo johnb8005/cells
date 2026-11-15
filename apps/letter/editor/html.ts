@@ -261,6 +261,10 @@ const KNOWN_CLASSES = new Set([
   // Insert > Footnote
   "fn-ref",
   "doc-footnotes",
+  // Review > New comment
+  "comment-anchor",
+  "doc-comments",
+  "doc-comment",
 ]);
 
 const SAFE_URL = /^(https?:|mailto:|tel:|#|\/|\.{0,2}\/|[^:]*$)/i;
@@ -313,6 +317,17 @@ function cleanAttributes(el: Element) {
       case "data-fn":
         // Footnote marks and their notes
         keep = (tag === "SUP" || tag === "LI") && /^[\w-]+$/.test(value);
+        break;
+      case "data-comment":
+        // Commented text and the comments themselves
+        keep = (tag === "SPAN" || tag === "DIV") && /^[\w-]+$/.test(value);
+        break;
+      case "data-resolved":
+        keep = tag === "DIV" && value === "true";
+        break;
+      case "data-author":
+      case "data-date":
+        keep = tag === "P" && value.length <= 200;
         break;
       case "type":
       case "checked":
@@ -435,9 +450,26 @@ function getTurndown(): TurndownService {
   return turndown;
 }
 
+/**
+ * Content without its comments (Review > New comment): the list of comments
+ * goes, and the commented text stays as plain text. For word counts and for
+ * Markdown, HTML and text exports, which have no place for them.
+ */
+export function stripComments(html: string): string {
+  return html
+    .replace(
+      /<div class="doc-comments"[^>]*>(?:<div class="doc-comment"[^>]*>[\s\S]*?<\/div>)*<\/div>/g,
+      "",
+    )
+    .replace(
+      /<span class="comment-anchor" data-comment="[\w-]+">([^<]*)<\/span>/g,
+      "$1",
+    );
+}
+
 export function htmlToMarkdown(html: string): string {
   return getTurndown()
-    .turndown(html)
+    .turndown(stripComments(html))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -460,7 +492,7 @@ const ENTITIES: Record<string, string> = {
 /** Plain text of stored content, with block boundaries as line breaks. */
 export function contentToText(content: string): string {
   if (!isHtml(content)) return content;
-  return content
+  return stripComments(content)
     .replace(/<(br|hr)\b[^>]*>/gi, "\n")
     .replace(/<\/(p|div|h[1-6]|li|blockquote|pre|tr|td|th)>/gi, "\n")
     .replace(/<[^>]*>/g, "")

@@ -56,6 +56,15 @@ import {
   noteFor,
   refreshFootnotes,
 } from "./editor/footnotes";
+import {
+  ANCHOR_CLASS,
+  addThread,
+  anchorRange,
+  newCommentId,
+  readThreads,
+  refreshComments,
+} from "./editor/comments";
+import { CommentsPanel, commentAuthor } from "./CommentsPanel";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -78,6 +87,7 @@ export type EditorCommand =
   | "horizontalRule"
   | "pageBreak"
   | "footnote"
+  | "comment"
   | "codeBlock"
   | "quote"
   | "selectAll";
@@ -223,6 +233,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
     const stateFrame = useRef(0);
     const showSourceRef = useRef(false);
     showSourceRef.current = showSource;
+    // Review > New comment: the margin follows the document
+    const [commentsVersion, setCommentsVersion] = useState(0);
+    const [activeComment, setActiveComment] = useState<string | null>(null);
+    const [newComment, setNewComment] = useState<string | null>(null);
 
     const history = historyRef.current;
 
@@ -333,6 +347,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         const sel = document.getSelection();
         if (root && sel && sel.rangeCount && root.contains(sel.anchorNode)) {
           savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+          const at = sel.anchorNode;
+          const el = at?.nodeType === 1 ? (at as Element) : at?.parentElement;
+          const anchor = el?.closest<HTMLElement>(`span.${ANCHOR_CLASS}`);
+          setActiveComment(anchor?.dataset.comment ?? null);
           emitState();
         }
       };
@@ -450,13 +468,16 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         root.querySelectorAll<HTMLElement>(".page-break"),
       ))
         pb.contentEditable = "false";
-      // Footnotes follow their marks; tables of contents their headings
+      // Comments follow their text, footnotes their marks, tables of
+      // contents their headings
+      refreshComments(root);
       refreshFootnotes(root);
       refreshTocs(root);
       if (!root.firstChild) {
         root.innerHTML = "<p><br></p>";
         moved = true;
       }
+      setCommentsVersion((v) => v + 1);
 
       if (moved && sel && a && f && root.contains(a) && root.contains(f)) {
         try {
@@ -722,6 +743,23 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
                 note.scrollIntoView({ block: "nearest", behavior: "smooth" });
                 caretInto(note);
               }
+              break;
+            }
+            case "comment": {
+              // Comment on the selection, or on the word at the caret
+              const sel = document.getSelection();
+              if (!sel?.rangeCount) break;
+              if (sel.isCollapsed) {
+                sel.modify?.("move", "backward", "word");
+                sel.modify?.("extend", "forward", "word");
+              }
+              if (!sel.rangeCount || sel.isCollapsed) break;
+              const id = newCommentId();
+              if (!anchorRange(root, sel.getRangeAt(0), id)) break;
+              addThread(root, id, commentAuthor(), new Date().toISOString());
+              sel.collapseToEnd();
+              setActiveComment(id);
+              setNewComment(id);
               break;
             }
             case "codeBlock": {
@@ -994,6 +1032,11 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           handled();
           return exec("footnote");
         }
+        if (e.altKey && e.code === "KeyM") {
+          // Ctrl+Alt+M: new comment (Word)
+          handled();
+          return exec("comment");
+        }
         if (e.altKey) {
           // Ctrl+Alt+0..4: paragraph styles (Google Docs)
           const digit = e.code.startsWith("Digit") ? e.code.slice(5) : null;
@@ -1265,6 +1308,24 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
       ],
     );
 
+    // The active comment's text stands out; resolved ones aren't marked
+    const commentHighlights = (() => {
+      const root = editorRef.current;
+      if (!root) return "";
+      void commentsVersion;
+      const rule = (id: string) =>
+        `.wysiwyg-editor span.${ANCHOR_CLASS}[data-comment="${id}"]`;
+      return readThreads(root)
+        .map((t) =>
+          t.resolved
+            ? `${rule(t.id)}{background:none;border-bottom:none}`
+            : t.id === activeComment
+              ? `${rule(t.id)}{background:rgba(251,188,4,.55)}`
+              : "",
+        )
+        .join("");
+    })();
+
     return (
       <div className="document-editor-container">
         {showSource && (
@@ -1283,33 +1344,45 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           className="doc-scroll"
           style={showSource ? { display: "none" } : undefined}
         >
-          <div className="doc-page">
-            <HeaderFooterBand
-              band="header"
-              onEdit={() => onRequestHeaderFooter?.()}
-            />
-            <div
-              ref={editorRef}
-              className="wysiwyg-editor"
-              contentEditable
-              spellCheck
-              role="textbox"
-              aria-multiline="true"
-              aria-label="Document"
-              onInput={handleInput}
-              onPaste={handlePaste}
-              onDragOver={handleDragOver}
-              onDrop={handleDrop}
-              onKeyDown={handleKeyDown}
-              onMouseDown={handleMouseDown}
-              onClick={handleClick}
-              onBlur={() => history.breakTyping()}
-              suppressContentEditableWarning
-              data-placeholder="Start writing your document..."
-            />
-            <HeaderFooterBand
-              band="footer"
-              onEdit={() => onRequestHeaderFooter?.()}
+          <div className="doc-row">
+            <style>{commentHighlights}</style>
+            <div className="doc-page">
+              <HeaderFooterBand
+                band="header"
+                onEdit={() => onRequestHeaderFooter?.()}
+              />
+              <div
+                ref={editorRef}
+                className="wysiwyg-editor"
+                contentEditable
+                spellCheck
+                role="textbox"
+                aria-multiline="true"
+                aria-label="Document"
+                onInput={handleInput}
+                onPaste={handlePaste}
+                onDragOver={handleDragOver}
+                onDrop={handleDrop}
+                onKeyDown={handleKeyDown}
+                onMouseDown={handleMouseDown}
+                onClick={handleClick}
+                onBlur={() => history.breakTyping()}
+                suppressContentEditableWarning
+                data-placeholder="Start writing your document..."
+              />
+              <HeaderFooterBand
+                band="footer"
+                onEdit={() => onRequestHeaderFooter?.()}
+              />
+            </div>
+            <CommentsPanel
+              root={editorRef.current}
+              version={commentsVersion}
+              activeId={activeComment}
+              newId={newComment}
+              onActivate={setActiveComment}
+              change={change}
+              onNewDone={() => setNewComment(null)}
             />
           </div>
         </div>

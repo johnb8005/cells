@@ -12,6 +12,9 @@ import {
   BorderStyle,
   BookmarkEnd,
   BookmarkStart,
+  CommentRangeEnd,
+  CommentRangeStart,
+  CommentReference,
   Document,
   ExternalHyperlink,
   Footer,
@@ -42,6 +45,14 @@ import {
   importMammothFootnotes,
   noteFor,
 } from "./footnotes";
+import {
+  ANCHOR_CLASS,
+  COMMENTS_CLASS,
+  commentAnchors,
+  importMammothComments,
+  readThreads,
+  readWordComments,
+} from "./comments";
 import type { HeaderFooter, PageNumberAlign } from "../types";
 import {
   type Band,
@@ -355,6 +366,17 @@ class Builder {
   /** Word footnotes by number, and the number of each footnote mark */
   footnotes: Record<number, { children: Paragraph[] }> = {};
   private footnoteNumbers = new Map<string, number>();
+  /** Word comments, and where each one's text starts and ends */
+  comments: {
+    id: number;
+    author: string;
+    initials: string;
+    date?: Date;
+    children: Paragraph[];
+  }[] = [];
+  private commentNumbers = new Map<string, number>();
+  private commentStarts = new Set<HTMLElement>();
+  private commentEnds = new Set<HTMLElement>();
   private listInstance = 0;
   private images = new Map<string, Awaited<ReturnType<typeof loadImage>>>();
 
@@ -431,6 +453,43 @@ class Builder {
     }
   }
 
+  /** Comments become Word comments on the same text (replies follow in them). */
+  commentsFrom(root: HTMLElement) {
+    for (const thread of readThreads(root)) {
+      const [first, ...replies] = thread.entries;
+      if (!first) continue;
+      const anchors = commentAnchors(root, thread.id);
+      const n = this.comments.length;
+      this.commentNumbers.set(thread.id, n);
+      this.commentStarts.add(anchors[0]!);
+      this.commentEnds.add(anchors[anchors.length - 1]!);
+      const date = new Date(first.date);
+      this.comments.push({
+        id: n,
+        author: first.author,
+        initials: first.author
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((w) => w[0]!.toUpperCase())
+          .join("")
+          .slice(0, 3),
+        date: isNaN(date.getTime()) ? undefined : date,
+        children: [
+          new Paragraph(first.text),
+          ...replies.map(
+            (r) =>
+              new Paragraph({
+                children: [
+                  new TextRun({ text: `${r.author}: `, bold: true }),
+                  new TextRun(r.text),
+                ],
+              }),
+          ),
+        ],
+      });
+    }
+  }
+
   private inline(node: Node, f: RunFormat, out: ParagraphChild[]) {
     if (node.nodeType === 3) {
       const text = (node as Text).data;
@@ -458,6 +517,20 @@ class Builder {
     if (el.tagName === "INPUT") {
       if ((el as HTMLInputElement).type === "checkbox")
         out.push(textRun(el.hasAttribute("checked") ? "☑ " : "☐ ", f));
+      return;
+    }
+    if (el.tagName === "SPAN" && el.classList.contains(ANCHOR_CLASS)) {
+      const n = this.commentNumbers.get(el.dataset.comment ?? "");
+      if (n === undefined) {
+        el.childNodes.forEach((c) => this.inline(c, f, out));
+        return;
+      }
+      if (this.commentStarts.has(el)) out.push(new CommentRangeStart(n) as any);
+      el.childNodes.forEach((c) => this.inline(c, inlineFormat(el, f), out));
+      if (this.commentEnds.has(el)) {
+        out.push(new CommentRangeEnd(n) as any);
+        out.push(new TextRun({ children: [new CommentReference(n)] }));
+      }
       return;
     }
     const nf = inlineFormat(el, f);
@@ -658,6 +731,8 @@ class Builder {
       case "DIV":
         // Footnotes go to Word's own footnotes (see footnotesFrom)
         if (el.classList.contains(FOOTNOTES_CLASS)) return;
+        // Comments go to Word's own comments (see commentsFrom)
+        if (el.classList.contains(COMMENTS_CLASS)) return;
         if (el.classList.contains("doc-toc")) {
           this.toc(el);
           return;
@@ -843,10 +918,12 @@ export async function htmlToDocx(
   const builder = new Builder(parsed.body);
   await builder.preloadImages();
   builder.footnotesFrom(parsed.body);
+  builder.commentsFrom(parsed.body);
   builder.walk(parsed.body, {});
   return new Document({
     title,
     footnotes: builder.footnotes,
+    comments: { children: builder.comments },
     creator: "Letters",
     // Same look as the editor (DocumentEditor.css): Arial 11pt, 1.15 lines
     styles: {
@@ -914,6 +991,15 @@ export async function htmlToDocx(
   });
 }
 
+/** Who wrote each Word comment, when, and on which text. */
+async function commentInfo(arrayBuffer: ArrayBuffer) {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const comments = await zip.file("word/comments.xml")?.async("string");
+  const main = await zip.file("word/document.xml")?.async("string");
+  return comments && main ? readWordComments(comments, main) : undefined;
+}
+
 /** Read a .docx file into editor HTML (formatting, lists, tables, images). */
 export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
@@ -930,6 +1016,7 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
         "p[style-name='Subtitle'] => p.doc-subtitle:fresh",
         "u => u",
         "strike => s",
+        "comment-reference => sup",
       ],
     } as any,
   );
@@ -939,6 +1026,10 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
     "text/html",
   );
   importMammothFootnotes(parsed.body);
+  importMammothComments(
+    parsed.body,
+    await commentInfo(arrayBuffer).catch(() => undefined),
+  );
   return sanitizeHtml(parsed.body.innerHTML);
 }
 
