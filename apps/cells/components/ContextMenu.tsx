@@ -20,7 +20,10 @@ import {
   Eye,
   EyeOff,
   StickyNote,
+  Link2,
+  Unlink,
 } from "lucide-react";
+import { LINK_SHORTCUT } from "./CellLink";
 
 const isMac =
   typeof navigator !== "undefined" &&
@@ -62,6 +65,10 @@ export interface ContextMenuProps {
   /** Insert note / Edit note on the clicked cell (Shift+F2) */
   onEditNote?: () => void;
   noteLabel?: string;
+  /** Insert link / Edit link (Ctrl+K) */
+  onEditLink?: () => void;
+  linkLabel?: string;
+  onRemoveLinks?: () => void;
   /** Delete the notes in the selection */
   onDeleteNotes?: () => void;
   /** "Sort range" or "Sort sheet by column B" */
@@ -96,6 +103,9 @@ export function ContextMenu({
   onClearContents,
   onEditNote,
   noteLabel,
+  onEditLink,
+  linkLabel,
+  onRemoveLinks,
   onDeleteNotes,
   sortLabel,
   onSortAscending,
@@ -339,6 +349,29 @@ export function ContextMenu({
           {hasFilter ? <FunnelX size={16} /> : <Funnel size={16} />}
           <span>{hasFilter ? "Remove filter" : "Create a filter"}</span>
         </button>
+      )}
+
+      {onEditLink && (
+        <>
+          <div className="context-menu-divider" />
+          <button
+            className="context-menu-item"
+            onClick={() => handleAction(onEditLink)}
+          >
+            <Link2 size={16} />
+            <span>{linkLabel ?? "Insert link"}</span>
+            <span className="shortcut">{LINK_SHORTCUT}</span>
+          </button>
+          {onRemoveLinks && (
+            <button
+              className="context-menu-item"
+              onClick={() => handleAction(onRemoveLinks)}
+            >
+              <Unlink size={16} />
+              <span>Remove link</span>
+            </button>
+          )}
+        </>
       )}
 
       {onEditNote && (

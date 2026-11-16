@@ -15,6 +15,8 @@ export interface CellFormat {
   borderLeft?: string;
   /** Wrap long text onto more lines (Format > Wrapping > Wrap) */
   wrap?: boolean;
+  /** Insert > Link: a web page, email address or "#Sheet!A1" (links.ts) */
+  link?: string;
 }
 
 export interface Cell {

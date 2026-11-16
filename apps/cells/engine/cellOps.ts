@@ -2,6 +2,7 @@
 // here so the store, the formula engine and undo history never drift apart.
 
 import { Cell, CellRange, parseFormulaReferences } from "./types";
+import { autoLink } from "./links";
 import { store } from "./store";
 import { checkInput, validationNotice } from "./validationOps";
 import { formulaEngine } from "./formulas";
@@ -180,10 +181,14 @@ export function commitCellInput(
     formulaEngine.setCellValue(row, col, null);
     store.restoreCell(row, col, { value: null, format: existingFormat });
   } else {
-    applyCellData(row, col, {
-      ...data,
-      format: mergeDetectedFormat(existingFormat, detectedFormat(data)),
-    });
+    let format = mergeDetectedFormat(existingFormat, detectedFormat(data));
+    // A typed web or email address becomes a link (Excel's AutoCorrect)
+    const link =
+      typeof data.value === "string" && !format?.link
+        ? autoLink(data.value)
+        : null;
+    if (link) format = { ...format, link };
+    applyCellData(row, col, { ...data, format });
   }
 
   history.endCapture(range);
