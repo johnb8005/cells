@@ -14,6 +14,7 @@ type SheetView = Pick<
   | "conditionalFormats"
   | "validations"
   | "notes"
+  | "names"
 >;
 import { assetPath } from "@desk/platform/config";
 
@@ -238,6 +239,7 @@ class StorageEngine {
           conditionalFormats: sheet.conditionalFormats,
           validations: sheet.validations,
           notes: sheet.notes,
+          names: sheet.names,
         };
         if (Object.values(view).some((v) => v !== undefined)) {
           this.db.run(

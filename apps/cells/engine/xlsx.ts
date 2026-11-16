@@ -30,7 +30,49 @@ import {
   type ExcelValidation,
   fromExcelValidations,
   toExcelValidation,
+  parseSource,
 } from "./validation";
+import { nameError, nameFormula } from "./names";
+
+/** Named ranges as the workbook's defined names (Formulas > Name Manager). */
+export function writeDefinedNames(
+  workbook: ExcelJS.Workbook,
+  sheets: Sheet[],
+): void {
+  for (const sheet of sheets) {
+    for (const { name, range } of sheet.names ?? []) {
+      workbook.definedNames.add(nameFormula(sheet.name, range), name);
+    }
+  }
+}
+
+/**
+ * A file's defined names back into named ranges, on the tab each one
+ * points at (`tabs` maps the file's sheet names to tab ids). Names Cells
+ * can't use (print areas, formulas, several ranges) are skipped.
+ */
+export function importDefinedNames(
+  workbook: ExcelJS.Workbook,
+  tabs: Map<string, string>,
+): void {
+  const model = (workbook.definedNames.model ?? []) as {
+    name: string;
+    ranges: string[];
+  }[];
+  const taken: string[] = [];
+  for (const { name, ranges } of model) {
+    if (ranges?.length !== 1 || nameError(name, taken)) continue;
+    const source = parseSource(ranges[0]);
+    if (!source?.sheet) continue;
+    const id = [...tabs].find(
+      ([sheetName]) => sheetName.toLowerCase() === source.sheet!.toLowerCase(),
+    )?.[1];
+    const sheet = store.getWorkbook().sheets.find((s) => s.id === id);
+    if (!sheet) continue;
+    sheet.names = [...(sheet.names ?? []), { name, range: source.range }];
+    taken.push(name);
+  }
+}
 
 // Write one tab into an ExcelJS worksheet. Returns the last used row.
 export function writeWorksheet(
@@ -218,6 +260,7 @@ export async function workbookToXlsx(): Promise<Blob> {
       maxRow = lastRow;
     }
   }
+  writeDefinedNames(workbook, store.getWorkbook().sheets);
 
   // Get charts and store config for re-import
   const charts = chartStore.getChartsForSheet(sheet.id);
@@ -464,9 +507,12 @@ export async function importFromXlsx(file: File): Promise<void> {
 
         chartStore.clearCharts();
         const firstTabId = store.getActiveSheet().id;
+        // The file's sheet names → tabs, for its named ranges
+        const tabs = new Map<string, string>();
         worksheets.forEach((worksheet, index) => {
           if (index === 0) {
             store.clearAllCells();
+            store.getActiveSheet().names = undefined;
             // Formulas in the file refer to sheets by their names, and
             // saving the file back keeps them
             renameSheet(firstTabId, worksheet.name);
@@ -481,7 +527,9 @@ export async function importFromXlsx(file: File): Promise<void> {
             addSheet(name);
           }
           importWorksheet(worksheet);
+          tabs.set(worksheet.name, store.getActiveSheet().id);
         });
+        importDefinedNames(workbook, tabs);
         store.setActiveSheet(firstTabId);
         // Rebuild now that every sheet exists, so cross-sheet refs resolve
         formulaEngine.loadWorkbook();
