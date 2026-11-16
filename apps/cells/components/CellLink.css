@@ -1,0 +1,65 @@
+.link-dialog {
+  max-width: 460px;
+}
+
+/* The selected cell's link, under the cell */
+.cell-link-chip {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 420px;
+  padding: 4px 6px 4px 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.cell-link-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #1155cc;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .cell-link-target {
+  color: #8ab4f8;
+}
+
+.cell-link-target:hover {
+  background: var(--bg-hover);
+}
+
+.cell-link-target svg {
+  flex-shrink: 0;
+}
+
+.cell-link-icon {
+  display: inline-flex;
+  padding: 5px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.cell-link-icon:hover {
+  background: var(--bg-hover);
+  color: var(--accent-primary);
+}

@@ -23,7 +23,9 @@ import {
   Funnel,
   TableCellsMerge,
   WrapText,
+  Link2,
 } from "lucide-react";
+import { LINK_SHORTCUT, linkDialog } from "./CellLink";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
@@ -949,6 +951,19 @@ export function Toolbar({
             aria-pressed={!!activeFormat?.wrap}
           >
             <WrapText size={18} />
+          </button>
+          <button
+            style={btnStyle("link", !!activeFormat?.link)}
+            onMouseEnter={() => setHoveredBtn("link")}
+            onMouseLeave={() => setHoveredBtn(null)}
+            onClick={() => {
+              const cell = selection.getActiveCell();
+              linkDialog.open(cell.row, cell.col);
+            }}
+            title={`Insert link (${LINK_SHORTCUT})`}
+            aria-pressed={!!activeFormat?.link}
+          >
+            <Link2 size={18} />
           </button>
           <button
             style={btnStyle("merge", selectionMerged)}

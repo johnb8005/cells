@@ -81,6 +81,14 @@ import {
   hasNotesIn,
   noteEditor,
 } from "../../engine/noteOps";
+import { LINK_COLOR } from "../../engine/links";
+import {
+  hasLinksIn,
+  linkAt,
+  openLink,
+  removeLinks,
+} from "../../engine/linkOps";
+import { LinkChip, LinkDialog, linkDialog } from "../CellLink";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -251,6 +259,41 @@ export function CanvasGrid({
     setHoverNote(null);
     noteEditor.close();
   }, [activeSheetId]);
+
+  // Insert > Link: the dialog, and the selected cell's link under it
+  const [linkDialogCell, setLinkDialogCell] = useState(linkDialog.cell);
+  useEffect(
+    () => linkDialog.subscribe(() => setLinkDialogCell(linkDialog.cell)),
+    [],
+  );
+  // The grid takes keys from the window, so it "has focus" unless a text
+  // field (the cell editor, the formula bar, a dialog) does
+  const typingElsewhere = () => {
+    const el = document.activeElement as HTMLElement | null;
+    return !!el?.closest("input, textarea, select, [contenteditable='true']");
+  };
+  const [canvasFocused, setCanvasFocused] = useState(true);
+  useEffect(() => {
+    const update = () => setCanvasFocused(!typingElsewhere());
+    // After a blur, focus has moved on (or gone back to the page)
+    const later = () => setTimeout(update);
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", later);
+    return () => {
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", later);
+    };
+  }, []);
+  const [, setLinkTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setLinkTick((t) => t + 1);
+    const unsubSelection = selection.subscribe(bump);
+    const unsubStore = store.subscribe(bump);
+    return () => {
+      unsubSelection();
+      unsubStore();
+    };
+  }, []);
 
   // Header drag-select state
   const headerDragRef = useRef<{ type: "row" | "col"; anchor: number } | null>(
@@ -718,6 +761,29 @@ export function CanvasGrid({
       };
     };
 
+    // A line under text drawn at x (as aligned) around the middle y
+    const drawUnderline = (
+      text: string,
+      x: number,
+      middle: number,
+      fontSize: number,
+    ) => {
+      const width = ctx.measureText(text).width;
+      const left =
+        ctx.textAlign === "center"
+          ? x - width / 2
+          : ctx.textAlign === "right"
+            ? x - width
+            : x;
+      const y = Math.round(middle + fontSize * 0.5) + 0.5;
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(left + width, y);
+      ctx.stroke();
+    };
+
     // A cell's value, clipped to the cell
     const drawCellText = (
       cell: Cell,
@@ -739,10 +805,13 @@ export function CanvasGrid({
       if (!displayValue) return;
       const isError = formulaEngine.isErrorValue(rawValue);
 
-      // Error values shown in red
+      // Error values shown in red; links blue and underlined
+      const link = !!cell.format?.link;
       ctx.fillStyle = isError
         ? themeColors.accentError
-        : cell.format?.textColor || themeColors.textPrimary;
+        : cell.format?.textColor ||
+          (link ? LINK_COLOR : themeColors.textPrimary);
+      const underline = link || !!cell.format?.underline;
 
       let fontStyle = "";
       if (cell.format?.bold) fontStyle += "bold ";
@@ -795,10 +864,21 @@ export function CanvasGrid({
               : cellY + (cellHeight - blockHeight) / 2;
         for (const line of lines) {
           ctx.fillText(line, alignX, y + lineHeight / 2);
+          if (underline)
+            drawUnderline(line, alignX, y + lineHeight / 2, fontSize);
           y += lineHeight;
         }
       } else {
         ctx.fillText(displayValue, alignX, alignY);
+        if (underline) {
+          const middle =
+            ctx.textBaseline === "top"
+              ? alignY + fontSize / 2
+              : ctx.textBaseline === "bottom"
+                ? alignY - fontSize / 2
+                : alignY;
+          drawUnderline(displayValue, alignX, middle, fontSize);
+        }
       }
       ctx.restore();
 
@@ -1652,6 +1732,15 @@ export function CanvasGrid({
 
       const cell = getCellAtPosition(x, y);
 
+      // Ctrl+click (⌘+click) follows a cell's link, like Excel
+      const linkClick = cell && (e.metaKey || e.ctrlKey) && e.button === 0;
+      const link = linkClick && !isEditingFormula && linkAt(cell.row, cell.col);
+      if (link) {
+        e.preventDefault();
+        openLink(link);
+        return;
+      }
+
       if (cell) {
         // If editing a formula, start range selection for cell reference
         if (isEditingFormula) {
@@ -2037,6 +2126,10 @@ export function CanvasGrid({
               // Ctrl+Shift+V pastes values only, like Google Sheets
               doPaste(e.shiftKey ? "values" : undefined);
               e.preventDefault();
+            } else if (key === "k") {
+              // Insert > Link, like Excel
+              linkDialog.open(activeCell.row, activeCell.col);
+              e.preventDefault();
             } else if (key === "d") {
               fillDown(selection.getEffectiveRange());
               e.preventDefault();
@@ -2176,6 +2269,40 @@ export function CanvasGrid({
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
       />
+      {(() => {
+        // The selected cell's link, under the cell
+        const active = selection.getActiveCell();
+        const range = selection.getEffectiveRange();
+        const single =
+          range.start.row === range.end.row &&
+          range.start.col === range.end.col;
+        const link =
+          canvasFocused && single && !contextMenu && !isEditingFormula
+            ? linkAt(active.row, active.col)
+            : undefined;
+        if (!link) return null;
+        const top = screenY(active.row) + store.getRowHeight(active.row) + 2;
+        if (top < HEADER_HEIGHT || top > dimensions.height - 30) return null;
+        return (
+          <LinkChip
+            row={active.row}
+            col={active.col}
+            link={link}
+            x={screenX(active.col)}
+            y={top}
+          />
+        );
+      })()}
+      {linkDialogCell && (
+        <LinkDialog
+          row={linkDialogCell.row}
+          col={linkDialogCell.col}
+          onClose={() => {
+            linkDialog.close();
+            canvasRef.current?.focus();
+          }}
+        />
+      )}
       {filterMenu && (
         <FilterMenu
           col={filterMenu.col}
@@ -2288,6 +2415,17 @@ export function CanvasGrid({
               : "Insert note"
           }
           onEditNote={() => noteEditor.open(contextMenu.row, contextMenu.col)}
+          linkLabel={
+            linkAt(contextMenu.row, contextMenu.col)
+              ? "Edit link"
+              : "Insert link"
+          }
+          onEditLink={() => linkDialog.open(contextMenu.row, contextMenu.col)}
+          onRemoveLinks={
+            hasLinksIn(selection.getEffectiveRange())
+              ? () => removeLinks(selection.getEffectiveRange())
+              : undefined
+          }
           onDeleteNotes={
             hasNotesIn(selection.getEffectiveRange())
               ? () => clearNotesIn(selection.getEffectiveRange())

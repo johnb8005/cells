@@ -33,6 +33,7 @@ import {
   parseSource,
 } from "./validation";
 import { nameError, nameFormula } from "./names";
+import { normalizeLink } from "./links";
 
 /** Named ranges as the workbook's defined names (Formulas > Name Manager). */
 export function writeDefinedNames(
@@ -96,8 +97,12 @@ export function writeWorksheet(
 
     const wsCell = worksheet.getCell(excelRow, excelCol);
 
+    const link = cell.format?.link;
     if (cell.formula) {
       wsCell.value = { formula: cell.formula.substring(1) }; // Remove leading =
+    } else if (link && cell.value !== null && cell.value !== "") {
+      // Insert > Link: Excel's hyperlink cells are text with an address
+      wsCell.value = { text: String(cell.value ?? ""), hyperlink: link };
     } else if (cell.value !== null && cell.value !== undefined) {
       wsCell.value = cell.value;
     }
@@ -417,7 +422,16 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
           } else if ("richText" in cellValue) {
             value = cellValue.richText.map((rt: any) => rt.text).join("");
           } else if ("text" in cellValue) {
-            value = cellValue.text;
+            // A hyperlink cell: its text (plain or rich)
+            value =
+              typeof cellValue.text === "object" && cellValue.text?.richText
+                ? cellValue.text.richText.map((rt: any) => rt.text).join("")
+                : cellValue.text;
+            // Numbers shown as links stay numbers
+            if (typeof value === "string" && value.trim() !== "") {
+              const n = Number(value);
+              if (!isNaN(n)) value = n;
+            }
           } else if (cellValue instanceof Date) {
             value = serialFromExcelDate(cellValue);
           } else {
@@ -477,6 +491,13 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
           format.verticalAlign = cell.alignment.vertical;
         if (cell.alignment.wrapText) format.wrap = true;
       }
+
+      // Hyperlinks (Insert > Link)
+      const link =
+        typeof (cell.value as any)?.hyperlink === "string"
+          ? normalizeLink((cell.value as any).hyperlink)
+          : null;
+      if (link) format.link = link;
 
       // Apply formatting if any
       if (Object.keys(format).length > 0) {
