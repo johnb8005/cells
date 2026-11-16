@@ -1,0 +1,298 @@
+/* Review > New comment: the margin beside the page, like Word's */
+
+.doc-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.doc-row > .doc-page {
+  margin: 0;
+  flex-shrink: 1;
+}
+
+.comments-panel {
+  position: relative;
+  flex: 0 0 280px;
+  align-self: stretch;
+  min-height: 100px;
+}
+
+.comment-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--surface-elevated, #fff);
+  border: 1px solid var(--border-primary, #dadce0);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.12);
+  font-size: 13px;
+  color: var(--text-primary, #202124);
+  transition:
+    top 0.15s ease,
+    box-shadow 0.15s ease;
+  cursor: default;
+}
+
+.comment-card.active {
+  border-color: var(--accent-primary, #1a73e8);
+  box-shadow:
+    0 1px 3px rgba(60, 64, 67, 0.2),
+    0 4px 10px rgba(60, 64, 67, 0.12);
+  z-index: 1;
+}
+
+.comment-card.is-resolved {
+  opacity: 0.8;
+}
+
+.comment-card.resolved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--text-secondary, #5f6368);
+  cursor: pointer;
+}
+
+.comment-resolved-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-entry + .comment-entry {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-primary, #e8eaed);
+}
+
+.comment-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.comment-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #e8f0fe;
+  color: #1a73e8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.comment-who {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.comment-who strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-who span {
+  font-size: 11px;
+  color: var(--text-secondary, #5f6368);
+}
+
+.comment-text {
+  margin: 6px 0 0;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-icon {
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary, #5f6368);
+  cursor: pointer;
+}
+
+.comment-icon:hover {
+  background: var(--bg-hover, #f1f3f4);
+  color: var(--accent-primary, #1a73e8);
+}
+
+.comment-menu-wrap {
+  position: relative;
+}
+
+.comment-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--surface-elevated, #fff);
+  border: 1px solid var(--border-primary, #dadce0);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(60, 64, 67, 0.2);
+}
+
+.comment-menu button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comment-menu button:hover {
+  background: var(--bg-hover, #f1f3f4);
+}
+
+.comment-menu button.danger {
+  color: var(--accent-error, #d93025);
+}
+
+.comment-new textarea,
+.comment-reply input,
+.comment-author-field input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-primary, #dadce0);
+  border-radius: 6px;
+  background: var(--bg-primary, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+.comment-new textarea {
+  min-height: 64px;
+  margin-top: 8px;
+  resize: vertical;
+}
+
+.comment-new textarea:focus,
+.comment-reply input:focus,
+.comment-author-field input:focus {
+  outline: 2px solid var(--accent-primary, #1a73e8);
+  outline-offset: -1px;
+}
+
+.comment-author-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.comment-author-field input {
+  padding: 4px 6px;
+  font-weight: 600;
+}
+
+.comment-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.comment-button {
+  padding: 6px 14px;
+  border: 1px solid var(--border-primary, #dadce0);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--accent-primary, #1a73e8);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.comment-button.primary {
+  border-color: var(--accent-primary, #1a73e8);
+  background: var(--accent-primary, #1a73e8);
+  color: #fff;
+}
+
+.comment-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.comment-reply {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* The commented text in the page */
+.wysiwyg-editor span.comment-anchor {
+  background: rgba(251, 188, 4, 0.28);
+  border-bottom: 2px solid rgba(251, 188, 4, 0.9);
+  cursor: pointer;
+}
+
+.wysiwyg-editor span.comment-anchor.is-active {
+  background: rgba(251, 188, 4, 0.55);
+}
+
+.wysiwyg-editor span.comment-anchor.is-resolved {
+  background: none;
+  border-bottom: none;
+}
+
+/* The comments themselves are shown in the margin, not in the text */
+.wysiwyg-editor .doc-comments {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .doc-row {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .comments-panel {
+    position: static;
+    flex: none;
+    width: 100%;
+    max-width: 794px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .comment-card {
+    position: static;
+  }
+}
+
+@media print {
+  .comments-panel {
+    display: none;
+  }
+
+  .wysiwyg-editor span.comment-anchor {
+    background: none;
+    border-bottom: none;
+  }
+}

@@ -7,6 +7,7 @@ import {
   htmlDocument,
   htmlToMarkdown,
   isHtml,
+  stripComments,
   textStats,
 } from "./editor/html";
 
@@ -175,7 +176,10 @@ class DocumentStore {
   }
 
   exportHtml(): string {
-    return htmlDocument(this.document.title, this.document.content);
+    return htmlDocument(
+      this.document.title,
+      stripComments(this.document.content),
+    );
   }
 
   subscribe(listener: DocumentListener): () => void {

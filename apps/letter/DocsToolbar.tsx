@@ -22,6 +22,7 @@ import {
   IndentIncrease,
   Italic,
   Link2,
+  MessageSquarePlus,
   List,
   ListOrdered,
   Minus,
@@ -583,6 +584,12 @@ export function DocsToolbar({
       onSelect: () => onRequestHeaderFooter?.(),
     },
     {
+      label: "Comment",
+      icon: <MessageSquarePlus size={16} />,
+      shortcut: `${MOD}${ALT}M`,
+      onSelect: () => run("comment"),
+    },
+    {
       label: "Footnote",
       icon: <Superscript size={16} />,
       shortcut: `${MOD}${ALT}F`,
@@ -1064,6 +1071,11 @@ export function DocsToolbar({
             <Link2 size={18} />,
             onRequestLink,
             !!state.link,
+          )}
+          {btn(
+            `Add comment (${MOD}${ALT}M)`,
+            <MessageSquarePlus size={18} />,
+            () => run("comment"),
           )}
           <div className="toolbar-menu">
             {btn(
