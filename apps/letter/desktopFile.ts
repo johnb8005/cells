@@ -5,7 +5,7 @@
 //
 // /docs?file=<path> opens a file; /docs alone is a new, untitled document.
 import { documentStore } from "./documentStore";
-import type { HeaderFooter } from "./types";
+import type { DocxExtras } from "./editor/docx";
 import { UnsupportedFileError } from "./openFromDrawers";
 import {
   addRecentFile,
@@ -42,11 +42,19 @@ const SAVES_TO = ["docx", "md", "markdown", "html", "htm"];
 let path: string | null = null;
 // What the file holds: the content as read, and as the editor laid it out
 // (the editor tidies the markup once it shows it)
-let saved = { content: "", editorContent: "", title: "", headerFooter: "" };
+let saved = {
+  content: "",
+  editorContent: "",
+  title: "",
+  headerFooter: "",
+  pageSetup: "",
+};
 
 /** The header and footer as text, to compare with what's in the file. */
 const headerFooterKey = () =>
   JSON.stringify(documentStore.getDocument().headerFooter ?? null);
+const pageSetupKey = () =>
+  JSON.stringify(documentStore.getDocument().pageSetup ?? null);
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -74,7 +82,8 @@ export function isDirty(): boolean {
   return (
     (content !== saved.content && content !== saved.editorContent) ||
     documentStore.getTitle() !== saved.title ||
-    headerFooterKey() !== saved.headerFooter
+    headerFooterKey() !== saved.headerFooter ||
+    pageSetupKey() !== saved.pageSetup
   );
 }
 
@@ -84,6 +93,7 @@ function markSaved(content = documentStore.getContent()) {
     editorContent: content,
     title: documentStore.getTitle(),
     headerFooter: headerFooterKey(),
+    pageSetup: pageSetupKey(),
   };
   notify();
 }
@@ -112,7 +122,7 @@ export function isBlank(): boolean {
 export async function fileToDocument(
   name: string,
   bytes: Uint8Array,
-): Promise<{ content: string; headerFooter?: HeaderFooter }> {
+): Promise<{ content: string } & DocxExtras> {
   const ext = extensionOf(name);
   if (ext === "docx") {
     const { docxToDocument } = await import("./editor/docx");
@@ -134,13 +144,14 @@ export async function fileToDocument(
 export async function loadFile(filePath: string): Promise<boolean> {
   const name = fileNameOf(filePath);
   try {
-    const { content, headerFooter } = await fileToDocument(
+    const { content, headerFooter, pageSetup } = await fileToDocument(
       name,
       await readFileBytes(filePath),
     );
     documentStore.newDocument();
     documentStore.setContent(content);
     documentStore.setHeaderFooter(headerFooter);
+    documentStore.setPageSetup(pageSetup);
     documentStore.setTitle(stemOf(filePath));
   } catch (e) {
     console.error("Failed to open", filePath, e);
@@ -171,6 +182,7 @@ async function serialize(target: string): Promise<Uint8Array | string> {
     documentStore.getContent(),
     documentStore.getTitle(),
     documentStore.getDocument().headerFooter,
+    documentStore.getDocument().pageSetup,
   );
   return new Uint8Array(await (await Packer.toBlob(doc)).arrayBuffer());
 }

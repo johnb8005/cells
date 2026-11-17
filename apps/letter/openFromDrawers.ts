@@ -9,7 +9,7 @@ import {
 } from "@desk/platform/storage/fileSniff";
 import { documentStore } from "./documentStore";
 import { docxToDocument } from "./editor/docx";
-import type { HeaderFooter } from "./types";
+import type { HeaderFooter, PageSetup } from "./types";
 import { markdownToHtml, sanitizeHtml } from "./editor/html";
 
 /** A file Letter can't turn into a document; the message is for the user. */
@@ -28,6 +28,7 @@ export async function fileToDocument(file: File): Promise<{
   content: string;
   format: SniffedFormat;
   headerFooter?: HeaderFooter;
+  pageSetup?: PageSetup;
 }> {
   const format = await sniffFile(file);
   switch (format) {
@@ -62,8 +63,9 @@ export async function openDrawersFile(id: string): Promise<void> {
     throw new UnsupportedFileError("Couldn't find this file in Drawers.");
   let content: string;
   let headerFooter: HeaderFooter | undefined;
+  let pageSetup: PageSetup | undefined;
   try {
-    ({ content, headerFooter } = await fileToDocument(file));
+    ({ content, headerFooter, pageSetup } = await fileToDocument(file));
   } catch (e) {
     if (e instanceof UnsupportedFileError) throw e;
     console.error("Failed to open Drawers file in Letter:", e);
@@ -75,6 +77,7 @@ export async function openDrawersFile(id: string): Promise<void> {
     title: titleFromName(file.name),
     content,
     headerFooter,
+    pageSetup,
     createdAt: now,
     updatedAt: now,
   });

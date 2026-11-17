@@ -10,6 +10,7 @@ import { DocsStatusBar } from "./DocsStatusBar";
 import { DocsWelcomeModal } from "./DocsWelcomeModal";
 import { LinkDialog } from "./LinkDialog";
 import { HeaderFooterDialog, PrintHeaderFooter } from "./HeaderFooter";
+import { PageSetupDialog, PrintPageSetup } from "./PageSetup";
 import { FindBar } from "./FindBar";
 import { ImageTools } from "./ImageTools";
 import { TableContextMenu } from "./TableControls";
@@ -49,6 +50,7 @@ export function DocsApp() {
   const [title, setTitle] = useState(documentStore.getTitle());
   const [editor, setEditor] = useState<EditorApi | null>(null);
   const [headerFooterOpen, setHeaderFooterOpen] = useState(false);
+  const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [format, setFormat] = useState<FormatState>(DEFAULT_FORMAT_STATE);
   const [link, setLink] = useState<{ text: string; url: string } | null>(null);
   const [tableMenu, setTableMenu] = useState<{ x: number; y: number } | null>(
@@ -316,6 +318,7 @@ export function DocsApp() {
           onRequestLink={requestLink}
           onRequestFind={requestFind}
           onRequestHeaderFooter={() => setHeaderFooterOpen(true)}
+          onRequestPageSetup={() => setPageSetupOpen(true)}
         />
         <div
           className="docs-editor-area"
@@ -384,6 +387,10 @@ export function DocsApp() {
       {headerFooterOpen && (
         <HeaderFooterDialog onClose={() => setHeaderFooterOpen(false)} />
       )}
+      {pageSetupOpen && (
+        <PageSetupDialog onClose={() => setPageSetupOpen(false)} />
+      )}
+      <PrintPageSetup />
       <PrintHeaderFooter />
       {showWelcomeModal && (
         <DocsWelcomeModal

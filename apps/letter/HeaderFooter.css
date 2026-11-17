@@ -2,8 +2,8 @@
    of the sheet. Printing uses @page margin boxes instead. */
 .doc-band {
   position: absolute;
-  left: 94px;
-  right: 94px;
+  left: var(--page-margin-left, 94px);
+  right: var(--page-margin-right, 94px);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   gap: 12px;
@@ -22,12 +22,13 @@
   cursor: pointer;
 }
 
+/* Centred in the top and bottom margins */
 .doc-band-header {
-  top: 44px;
+  top: max(2px, calc(var(--page-margin-top, 94px) / 2 - 14px));
 }
 
 .doc-band-footer {
-  bottom: 44px;
+  bottom: max(2px, calc(var(--page-margin-bottom, 94px) / 2 - 14px));
 }
 
 .doc-band:hover,

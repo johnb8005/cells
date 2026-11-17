@@ -16,6 +16,8 @@ import {
   textStats,
 } from "./editor/html";
 import { HeaderFooterBand } from "./HeaderFooter";
+import { usePageSetup } from "./PageSetup";
+import { pageStyle } from "./editor/pageSetup";
 import { EditHistory } from "./editor/history";
 import {
   type BlockStyle,
@@ -224,6 +226,7 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
   ) {
     const editorRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const pageSetup = usePageSetup();
     const [showSource, setShowSource] = useState(false);
     const [markdown, setMarkdown] = useState("");
     const historyRef = useRef(new EditHistory(() => editorRef.current));
@@ -1346,7 +1349,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         >
           <div className="doc-row">
             <style>{commentHighlights}</style>
-            <div className="doc-page">
+            <div
+              className="doc-page"
+              style={pageStyle(pageSetup) as React.CSSProperties}
+            >
               <HeaderFooterBand
                 band="header"
                 onEdit={() => onRequestHeaderFooter?.()}

@@ -26,6 +26,7 @@ import {
   LevelFormat,
   PageBreak,
   PageNumber,
+  PageOrientation,
   Paragraph,
   ShadingType,
   Tab,
@@ -53,7 +54,16 @@ import {
   readThreads,
   readWordComments,
 } from "./comments";
-import type { HeaderFooter, PageNumberAlign } from "../types";
+import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
+import {
+  isDefaultPageSetup,
+  marginsError,
+  PAPER,
+  pageSetupFromTwips,
+  textWidth,
+  twips,
+  withPageDefaults,
+} from "./pageSetup";
 import {
   type Band,
   EMPTY_HEADER_FOOTER,
@@ -910,7 +920,9 @@ export async function htmlToDocx(
   html: string,
   title: string,
   headerFooter?: HeaderFooter,
+  pageSetup?: PageSetup,
 ): Promise<Document> {
+  const page = withPageDefaults(pageSetup);
   const parsed = new DOMParser().parseFromString(
     `<body>${html}</body>`,
     "text/html",
@@ -975,14 +987,27 @@ export async function htmlToDocx(
       {
         properties: {
           page: {
-            size: { width: 11906, height: 16838 }, // A4
-            margin: { top: 1417, bottom: 1417, left: 1417, right: 1417 }, // 2.5 cm
+            // Portrait sizes: docx turns them for landscape
+            size: {
+              width: twips(PAPER[page.size].width),
+              height: twips(PAPER[page.size].height),
+              orientation:
+                page.orientation === "landscape"
+                  ? PageOrientation.LANDSCAPE
+                  : PageOrientation.PORTRAIT,
+            },
+            margin: {
+              top: twips(page.margins.top),
+              bottom: twips(page.margins.bottom),
+              left: twips(page.margins.left),
+              right: twips(page.margins.right),
+            },
           },
           titlePage:
             !!headerFooter?.differentFirstPage &&
             !isEmptyHeaderFooter(headerFooter),
         },
-        ...docxHeaderFooter(headerFooter),
+        ...docxHeaderFooter(headerFooter, twips(textWidth(page))),
         children: builder.blocks.length
           ? builder.blocks
           : [new Paragraph({ children: [] })],
@@ -1035,11 +1060,15 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
 
 // ---------- headers and footers ----------
 
-// Text width of an A4 page with 2.5 cm margins, in twips
-const TEXT_WIDTH = 11906 - 2 * 1417;
-
-/** One header or footer line: left text, then tab, centre, tab, right. */
-function bandParagraph(hf: HeaderFooter, band: Band): Paragraph | null {
+/**
+ * One header or footer line: left text, then tab, centre, tab, right.
+ * `width` is the text width in twips.
+ */
+function bandParagraph(
+  hf: HeaderFooter,
+  band: Band,
+  width: number,
+): Paragraph | null {
   const slots = bandSlots(hf, band);
   if (!slots.left && !slots.center && !slots.right) return null;
   const style = { font: "Arial", size: 18, color: "5F6368" };
@@ -1063,21 +1092,24 @@ function bandParagraph(hf: HeaderFooter, band: Band): Paragraph | null {
   });
   return new Paragraph({
     tabStops: [
-      { type: TabStopType.CENTER, position: TEXT_WIDTH / 2 },
-      { type: TabStopType.RIGHT, position: TEXT_WIDTH },
+      { type: TabStopType.CENTER, position: Math.round(width / 2) },
+      { type: TabStopType.RIGHT, position: width },
     ],
     children: runs,
   });
 }
 
 /** The section's headers and footers (an empty first page one for "Different first page"). */
-function docxHeaderFooter(hf: HeaderFooter | undefined): {
+function docxHeaderFooter(
+  hf: HeaderFooter | undefined,
+  width: number,
+): {
   headers?: { default: Header; first?: Header };
   footers?: { default: Footer; first?: Footer };
 } {
   if (!hf || isEmptyHeaderFooter(hf)) return {};
-  const header = bandParagraph(hf, "header");
-  const footer = bandParagraph(hf, "footer");
+  const header = bandParagraph(hf, "header", width);
+  const footer = bandParagraph(hf, "footer", width);
   const blank = () => [new Paragraph({ children: [] })];
   const first = hf.differentFirstPage;
   return {
@@ -1240,16 +1272,67 @@ export async function readDocxHeaderFooter(
   return isEmptyHeaderFooter(hf) ? undefined : hf;
 }
 
-/** A Word file as a Letter document: its HTML and its header and footer. */
+/**
+ * A Word file's page setup (its last section's paper size, orientation and
+ * margins), or undefined for Letter's default A4 page.
+ */
+export async function readDocxPageSetup(
+  arrayBuffer: ArrayBuffer,
+): Promise<PageSetup | undefined> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const main = await zip.file("word/document.xml")?.async("string");
+  if (!main) return undefined;
+  const doc = new DOMParser().parseFromString(main, "application/xml");
+  const sections = elements(doc, "sectPr");
+  const section = sections[sections.length - 1];
+  if (!section) return undefined;
+  const pgSz = elements(section, "pgSz")[0];
+  const pgMar = elements(section, "pgMar")[0];
+  if (!pgSz && !pgMar) return undefined;
+  const num = (el: Element | undefined, name: string) => {
+    const v = el && wAttr(el, name);
+    return v ? Number(v) : undefined;
+  };
+  const setup = pageSetupFromTwips(
+    {
+      w: num(pgSz, "w"),
+      h: num(pgSz, "h"),
+      orient: pgSz && wAttr(pgSz, "orient"),
+    },
+    {
+      top: num(pgMar, "top"),
+      bottom: num(pgMar, "bottom"),
+      left: num(pgMar, "left"),
+      right: num(pgMar, "right"),
+    },
+  );
+  return isDefaultPageSetup(setup) || marginsError(setup) ? undefined : setup;
+}
+
+/** What Letter keeps of a Word file besides its text. */
+export interface DocxExtras {
+  headerFooter?: HeaderFooter;
+  pageSetup?: PageSetup;
+}
+
+/**
+ * A Word file as a Letter document: its HTML, its header and footer and
+ * its page setup.
+ */
 export async function docxToDocument(
   arrayBuffer: ArrayBuffer,
-): Promise<{ content: string; headerFooter?: HeaderFooter }> {
-  const [content, headerFooter] = await Promise.all([
+): Promise<{ content: string } & DocxExtras> {
+  const [content, headerFooter, pageSetup] = await Promise.all([
     docxToHtml(arrayBuffer),
     readDocxHeaderFooter(arrayBuffer).catch((e) => {
       console.error("Couldn't read the header and footer:", e);
       return undefined;
     }),
+    readDocxPageSetup(arrayBuffer).catch((e) => {
+      console.error("Couldn't read the page setup:", e);
+      return undefined;
+    }),
   ]);
-  return { content, headerFooter };
+  return { content, headerFooter, pageSetup };
 }

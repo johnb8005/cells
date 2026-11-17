@@ -1,5 +1,6 @@
-import { Document, DocumentMetadata, HeaderFooter } from "./types";
+import { Document, DocumentMetadata, HeaderFooter, PageSetup } from "./types";
 import { isEmptyHeaderFooter } from "./editor/headerFooter";
+import { isDefaultPageSetup } from "./editor/pageSetup";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import {
   contentToHtml,
@@ -143,6 +144,16 @@ class DocumentStore {
     this.notify();
   }
 
+  /** File > Page setup (undefined or the default one removes it). */
+  setPageSetup(pageSetup: PageSetup | undefined): void {
+    this.document.pageSetup = isDefaultPageSetup(pageSetup)
+      ? undefined
+      : pageSetup;
+    this.document.updatedAt = Date.now();
+    this.saveToStorage();
+    this.notify();
+  }
+
   newDocument(): void {
     this.document = this.createNewDocument();
     this.saveToStorage();
@@ -179,6 +190,7 @@ class DocumentStore {
     return htmlDocument(
       this.document.title,
       stripComments(this.document.content),
+      this.document.pageSetup,
     );
   }
 

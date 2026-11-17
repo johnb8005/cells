@@ -42,16 +42,18 @@
   padding: 24px 16px 48px;
 }
 
-/* An A4 sheet: 21 cm wide, 2.5 cm margins. The paper stays white in dark
+/* A sheet of the document's paper (File > Page setup sets the variables;
+   A4 with 2.5 cm margins by default). The paper stays white in dark
    mode, so the colours people choose look the same as when printed. */
 .doc-page {
   position: relative;
   box-sizing: border-box;
-  width: 794px;
+  width: var(--page-width, 794px);
   max-width: 100%;
-  min-height: 1123px;
+  min-height: var(--page-height, 1123px);
   margin: 0 auto;
-  padding: 96px 94px;
+  padding: var(--page-margin-top, 94px) var(--page-margin-right, 94px)
+    var(--page-margin-bottom, 94px) var(--page-margin-left, 94px);
   background: #ffffff;
   color: #202124;
   box-shadow:
@@ -63,7 +65,10 @@
 /* ---------- document typography (matches the Word export) ---------- */
 
 .wysiwyg-editor {
-  min-height: 931px;
+  min-height: calc(
+    var(--page-height, 1123px) - var(--page-margin-top, 94px) -
+      var(--page-margin-bottom, 94px)
+  );
   outline: none;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 11pt;
@@ -261,7 +266,8 @@
 .wysiwyg-editor .page-break {
   position: relative;
   height: 0;
-  margin: 24px -94px;
+  margin: 24px calc(-1 * var(--page-margin-right, 94px)) 24px
+    calc(-1 * var(--page-margin-left, 94px));
   border-top: 1px dashed #bdc1c6;
   user-select: none;
 }
