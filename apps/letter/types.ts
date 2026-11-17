@@ -6,6 +6,26 @@ export interface Document {
   updatedAt: number;
   /** Insert > Header & footer: text and page numbers on every printed page */
   headerFooter?: HeaderFooter;
+  /** File > Page setup: paper size, orientation and margins (A4 when unset) */
+  pageSetup?: PageSetup;
+}
+
+export type PaperSize = "a4" | "letter" | "legal" | "a5";
+export type Orientation = "portrait" | "landscape";
+
+/** Page margins in cm. */
+export interface PageMargins {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** Word's Layout > Size, Orientation and Margins. */
+export interface PageSetup {
+  size: PaperSize;
+  orientation: Orientation;
+  margins: PageMargins;
 }
 
 /** Where page numbers go, like Word's Insert > Page Number. */

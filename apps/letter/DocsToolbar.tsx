@@ -47,6 +47,7 @@ import {
   Hash,
   PanelTop,
   ListTree,
+  FileCog,
 } from "lucide-react";
 import { documentStore } from "./documentStore";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -280,6 +281,7 @@ interface DocsToolbarProps {
   onRequestLink: () => void;
   onRequestFind?: (replace: boolean) => void;
   onRequestHeaderFooter?: () => void;
+  onRequestPageSetup?: () => void;
 }
 
 export function DocsToolbar({
@@ -292,6 +294,7 @@ export function DocsToolbar({
   onRequestLink,
   onRequestFind,
   onRequestHeaderFooter,
+  onRequestPageSetup,
 }: DocsToolbarProps) {
   const [open, setOpen] = useState<OpenMenu>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -320,13 +323,14 @@ export function DocsToolbar({
   const openDocx = () =>
     pickFile(".docx", async (file) => {
       try {
-        const { content, headerFooter } = await docxToDocument(
+        const { content, headerFooter, pageSetup } = await docxToDocument(
           await file.arrayBuffer(),
         );
         // A new document, so one kept in the vault isn't overwritten
         documentStore.newDocument();
         documentStore.setContent(content);
         documentStore.setHeaderFooter(headerFooter);
+        documentStore.setPageSetup(pageSetup);
         documentStore.setTitle(file.name.replace(/\.docx$/i, ""));
         window.location.reload();
       } catch (err) {
@@ -351,6 +355,7 @@ export function DocsToolbar({
         documentStore.getContent(),
         documentStore.getTitle(),
         documentStore.getDocument().headerFooter,
+        documentStore.getDocument().pageSetup,
       );
       download(await Packer.toBlob(doc), fileName("docx"));
     } catch (err) {
@@ -412,6 +417,11 @@ export function DocsToolbar({
     },
     "divider",
     {
+      label: "Page setup…",
+      icon: <FileCog size={16} />,
+      onSelect: () => onRequestPageSetup?.(),
+    },
+    {
       label: "Print",
       icon: <Printer size={16} />,
       shortcut: `${MOD}P`,
@@ -470,6 +480,11 @@ export function DocsToolbar({
       onSelect: () => window.print(),
     },
     "divider",
+    {
+      label: "Page setup…",
+      icon: <FileCog size={16} />,
+      onSelect: () => onRequestPageSetup?.(),
+    },
     {
       label: "Print",
       icon: <Printer size={16} />,

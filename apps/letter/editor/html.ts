@@ -6,6 +6,8 @@
 import { marked } from "marked";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
+import type { PageSetup } from "../types";
+import { pageCss, textWidth, withPageDefaults } from "./pageSetup";
 
 /** Elements that start their own line (everything else is inline). */
 export const BLOCK_TAGS = new Set([
@@ -526,7 +528,13 @@ const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** A standalone .html file with print-friendly styling. */
-export function htmlDocument(title: string, body: string): string {
+export function htmlDocument(
+  title: string,
+  body: string,
+  pageSetup?: PageSetup,
+): string {
+  const setup = withPageDefaults(pageSetup);
+  const m = setup.margins;
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -534,7 +542,7 @@ export function htmlDocument(title: string, body: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; max-width: 16cm; margin: 2.5cm auto; padding: 0 16px; line-height: 1.5; color: #202124; white-space: pre-wrap; tab-size: 4; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; max-width: ${Number(textWidth(setup).toFixed(2))}cm; margin: ${m.top}cm auto ${m.bottom}cm; padding: 0 16px; line-height: 1.5; color: #202124; white-space: pre-wrap; tab-size: 4; }
   h1, h2, h3, h4 { line-height: 1.25; }
   .doc-title { font-size: 26pt; margin: 0 0 4pt; }
   .doc-subtitle { font-size: 15pt; color: #5f6368; margin: 0 0 12pt; }
@@ -546,7 +554,7 @@ export function htmlDocument(title: string, body: string): string {
   img { max-width: 100%; height: auto; }
   ul.task-list { list-style: none; padding-left: 4px; }
   .page-break { break-after: page; }
-  @page { size: A4; margin: 2.5cm; }
+  ${pageCss(setup)}
   @media print { body { margin: 0; max-width: none; } }
 </style>
 </head>
