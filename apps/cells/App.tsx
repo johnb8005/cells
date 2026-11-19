@@ -7,6 +7,7 @@ import { SheetTabs } from "./components/SheetTabs";
 import { StatusBar, type SaveState } from "./components/StatusBar";
 import { Sidebar } from "./components/Sidebar";
 import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
+import { ShareLinkDialog } from "@desk/zk/ui/ShareDialog";
 import { zkSession } from "@desk/zk/zkSession";
 import { FileSpreadsheet } from "lucide-react";
 import { ChartPanel } from "./charts/ChartPanel";
@@ -95,7 +96,8 @@ export function App() {
     if (
       params.has("drawersFile") ||
       params.has("vaultFile") ||
-      params.has("file")
+      params.has("file") ||
+      window.location.hash.startsWith("#share:")
     ) {
       return false;
     }
@@ -789,6 +791,13 @@ export function App() {
         onNameChange={handleWorkbookRename}
         onOpen={handleOpenVaultFile}
         icon={<FileSpreadsheet size={20} />}
+      />
+      <ShareLinkDialog
+        appName="Cells"
+        noun="spreadsheet"
+        onOpen={(id) => {
+          window.location.href = `${location.pathname}?vaultFile=${encodeURIComponent(id)}`;
+        }}
       />
       <div className="app">
         <Toolbar
