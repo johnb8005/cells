@@ -149,6 +149,19 @@
   text-decoration: line-through;
 }
 
+/* Review > Track changes: insertions underlined, deletions struck
+   through, in the reviewer's colour (Word's red) */
+.wysiwyg-editor ins.tc-ins {
+  color: #b3261e;
+  text-decoration: underline;
+  text-decoration-color: #b3261e;
+}
+
+.wysiwyg-editor del.tc-del {
+  color: #b3261e;
+  text-decoration: line-through;
+}
+
 .wysiwyg-editor a {
   color: #1155cc;
   text-decoration: underline;

@@ -1,0 +1,91 @@
+/* Review > Track changes: a bar above the page while tracking is on or
+   changes are waiting, like Word's Review tab */
+.review-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border-primary);
+  background: var(--bg-secondary, var(--bg-primary));
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.review-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.review-bar button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.review-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.review-bar .review-toggle {
+  font-weight: 500;
+}
+
+/* A small on/off switch */
+.review-switch {
+  position: relative;
+  width: 26px;
+  height: 14px;
+  margin-left: 2px;
+  border-radius: 7px;
+  background: var(--border-primary);
+  transition: background 0.15s;
+}
+
+.review-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.review-toggle.on {
+  color: #b3261e;
+}
+
+.review-toggle.on .review-switch {
+  background: #b3261e;
+}
+
+.review-toggle.on .review-switch::after {
+  transform: translateX(12px);
+}
+
+.review-count {
+  margin-left: 8px;
+}
+
+.review-who {
+  margin-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+}
+
+.review-spacer {
+  flex: 1;
+}

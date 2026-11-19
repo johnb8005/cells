@@ -1,4 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   AlignCenter,
   AlignJustify,
@@ -48,6 +53,7 @@ import {
   PanelTop,
   ListTree,
   FileCog,
+  FilePenLine,
 } from "lucide-react";
 import { documentStore } from "./documentStore";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -297,6 +303,10 @@ export function DocsToolbar({
   onRequestPageSetup,
 }: DocsToolbarProps) {
   const [open, setOpen] = useState<OpenMenu>(null);
+  const tracking = useSyncExternalStore(
+    (listener) => documentStore.subscribe(listener),
+    () => !!documentStore.getDocument().trackChanges,
+  );
   const barRef = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
   const [textColor, setTextColor] = useState("#ff0000");
@@ -530,6 +540,13 @@ export function DocsToolbar({
           },
         ] as MenuEntry[])
       : []),
+    "divider",
+    {
+      label: "Track changes",
+      icon: <FilePenLine size={16} />,
+      checked: tracking,
+      onSelect: () => documentStore.setTrackChanges(!tracking),
+    },
   ];
 
   const viewItems: MenuEntry[] = [

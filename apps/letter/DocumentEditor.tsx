@@ -67,6 +67,7 @@ import {
   refreshComments,
 } from "./editor/comments";
 import { CommentsPanel, commentAuthor } from "./CommentsPanel";
+import { trackInput, trackedTyping } from "./editor/trackTyping";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -835,10 +836,16 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         }
         if (TYPING.test(e.inputType)) history.recordTyping();
         else history.record();
+        if (documentStore.getDocument().trackChanges && trackInput(root, e)) {
+          e.preventDefault();
+          tidy();
+          scheduleSave();
+          emitState();
+        }
       };
       root.addEventListener("beforeinput", onBeforeInput);
       return () => root.removeEventListener("beforeinput", onBeforeInput);
-    }, [history, undo, redo]);
+    }, [history, undo, redo, tidy, scheduleSave, emitState]);
 
     const handleInput = useCallback(() => {
       tidy();
@@ -858,7 +865,12 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           void insertImageFiles(files);
           return;
         }
-        change(() => {
+        change((root) => {
+          // Track changes: the pasted text goes in as an insertion
+          if (documentStore.getDocument().trackChanges) {
+            if (text) trackedTyping(root, text);
+            return;
+          }
           if (html) native("insertHTML", sanitizeHtml(html));
           else if (text) native("insertText", text);
         });

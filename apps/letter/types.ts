@@ -8,6 +8,8 @@ export interface Document {
   headerFooter?: HeaderFooter;
   /** File > Page setup: paper size, orientation and margins (A4 when unset) */
   pageSetup?: PageSetup;
+  /** Review > Track changes is on: edits are kept as insertions and deletions */
+  trackChanges?: boolean;
 }
 
 export type PaperSize = "a4" | "letter" | "legal" | "a5";

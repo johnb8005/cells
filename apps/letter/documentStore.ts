@@ -154,6 +154,16 @@ class DocumentStore {
     this.notify();
   }
 
+  /** Review > Track changes, on or off (saved with the document, like Word). */
+  setTrackChanges(on: boolean): void {
+    if (!!this.document.trackChanges === on) return;
+    if (on) this.document.trackChanges = true;
+    else delete this.document.trackChanges;
+    this.document.updatedAt = Date.now();
+    this.saveToStorage();
+    this.notify();
+  }
+
   newDocument(): void {
     this.document = this.createNewDocument();
     this.saveToStorage();

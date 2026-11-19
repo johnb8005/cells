@@ -8,6 +8,7 @@ import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import type { PageSetup } from "../types";
 import { pageCss, textWidth, withPageDefaults } from "./pageSetup";
+import { acceptedHtml } from "./trackChanges";
 
 /** Elements that start their own line (everything else is inline). */
 export const BLOCK_TAGS = new Set([
@@ -211,6 +212,7 @@ const ALLOWED_TAGS = new Set([
   "U",
   "S",
   "DEL",
+  "INS",
   "STRIKE",
   "SUB",
   "SUP",
@@ -267,6 +269,9 @@ const KNOWN_CLASSES = new Set([
   "comment-anchor",
   "doc-comments",
   "doc-comment",
+  // Review > Track changes
+  "tc-ins",
+  "tc-del",
 ]);
 
 const SAFE_URL = /^(https?:|mailto:|tel:|#|\/|\.{0,2}\/|[^:]*$)/i;
@@ -329,7 +334,10 @@ function cleanAttributes(el: Element) {
         break;
       case "data-author":
       case "data-date":
-        keep = tag === "P" && value.length <= 200;
+        // Comment entries, and tracked insertions and deletions
+        keep =
+          (tag === "P" || tag === "INS" || tag === "DEL") &&
+          value.length <= 200;
         break;
       case "type":
       case "checked":
@@ -457,8 +465,12 @@ function getTurndown(): TurndownService {
  * goes, and the commented text stays as plain text. For word counts and for
  * Markdown, HTML and text exports, which have no place for them.
  */
+/**
+ * The document without comments, and with tracked changes accepted: what
+ * it reads like (word counts, Markdown and web page exports).
+ */
 export function stripComments(html: string): string {
-  return html
+  return acceptedHtml(html)
     .replace(
       /<div class="doc-comments"[^>]*>(?:<div class="doc-comment"[^>]*>[\s\S]*?<\/div>)*<\/div>/g,
       "",

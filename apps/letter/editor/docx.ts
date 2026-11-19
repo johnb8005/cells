@@ -27,6 +27,8 @@ import {
   PageBreak,
   PageNumber,
   PageOrientation,
+  InsertedTextRun,
+  DeletedTextRun,
   Paragraph,
   ShadingType,
   Tab,
@@ -55,6 +57,7 @@ import {
   readWordComments,
 } from "./comments";
 import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
+import { DEL_CLASS, INS_CLASS } from "./trackChanges";
 import {
   isDefaultPageSetup,
   marginsError,
@@ -74,6 +77,8 @@ import {
 type Block = Paragraph | Table;
 
 interface RunFormat {
+  /** Inside a tracked insertion or deletion (Review > Track changes) */
+  change?: { kind: "ins" | "del"; author: string; date: string };
   bold?: boolean;
   italics?: boolean;
   underline?: boolean;
@@ -267,9 +272,25 @@ function runOptions(f: RunFormat): IRunOptions {
   };
 }
 
-function textRun(text: string, f: RunFormat): TextRun {
+/** Word's ids for tracked changes, unique in a file. */
+let changeId = 0;
+
+function textRun(
+  text: string,
+  f: RunFormat,
+): TextRun | InsertedTextRun | DeletedTextRun {
   const external = f.link && !f.link.startsWith("#");
   const opts = runOptions(external ? { ...f, underline: true } : f);
+  if (f.change) {
+    const meta = {
+      id: ++changeId,
+      author: f.change.author,
+      date: f.change.date || new Date().toISOString(),
+    };
+    return f.change.kind === "ins"
+      ? new InsertedTextRun({ ...opts, ...meta, text })
+      : new DeletedTextRun({ ...opts, ...meta, text });
+  }
   if (!text.includes("\t")) return new TextRun({ ...opts, text });
   const children: (string | Tab)[] = [];
   text.split("\t").forEach((part, i) => {
@@ -541,6 +562,16 @@ class Builder {
         out.push(new CommentRangeEnd(n) as any);
         out.push(new TextRun({ children: [new CommentReference(n)] }));
       }
+      return;
+    }
+    // A tracked change: Word's w:ins or w:del, not underline or strike
+    if (el.matches(`ins.${INS_CLASS}, del.${DEL_CLASS}`)) {
+      const change = {
+        kind: el.tagName === "INS" ? ("ins" as const) : ("del" as const),
+        author: el.dataset.author || "Letter",
+        date: el.dataset.date || "",
+      };
+      el.childNodes.forEach((c) => this.inline(c, { ...f, change }, out));
       return;
     }
     const nf = inlineFormat(el, f);

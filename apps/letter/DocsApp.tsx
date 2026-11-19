@@ -11,6 +11,7 @@ import { DocsWelcomeModal } from "./DocsWelcomeModal";
 import { LinkDialog } from "./LinkDialog";
 import { HeaderFooterDialog, PrintHeaderFooter } from "./HeaderFooter";
 import { PageSetupDialog, PrintPageSetup } from "./PageSetup";
+import { ReviewBar } from "./ReviewBar";
 import { FindBar } from "./FindBar";
 import { ImageTools } from "./ImageTools";
 import { TableContextMenu } from "./TableControls";
@@ -320,6 +321,7 @@ export function DocsApp() {
           onRequestHeaderFooter={() => setHeaderFooterOpen(true)}
           onRequestPageSetup={() => setPageSetupOpen(true)}
         />
+        {editor && !loading && <ReviewBar editor={editor} />}
         <div
           className="docs-editor-area"
           onContextMenu={(e) => {
