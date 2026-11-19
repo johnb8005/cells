@@ -98,7 +98,7 @@ describe("tracked deletions", () => {
     const root = page("<p>abc</p>");
     const back = trackedDelete(root, find(root, "b"), ana, true);
     const del = root.querySelector("del")!;
-    expect(back.node).toBe(del.parentNode);
+    expect(back.node).toBe(del.parentNode!);
     expect(back.node.childNodes[back.offset]).toBe(del);
     const root2 = page("<p>abc</p>");
     const fwd = trackedDelete(root2, find(root2, "b"), ana, false);
