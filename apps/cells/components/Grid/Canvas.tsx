@@ -89,6 +89,7 @@ import {
   removeLinks,
 } from "../../engine/linkOps";
 import { LinkChip, LinkDialog, linkDialog } from "../CellLink";
+import { PrintDialog, printDialog } from "../PrintDialog";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -264,6 +265,12 @@ export function CanvasGrid({
   const [linkDialogCell, setLinkDialogCell] = useState(linkDialog.cell);
   useEffect(
     () => linkDialog.subscribe(() => setLinkDialogCell(linkDialog.cell)),
+    [],
+  );
+  // File > Print (Ctrl+P)
+  const [printOpen, setPrintOpen] = useState(printDialog.open);
+  useEffect(
+    () => printDialog.subscribe(() => setPrintOpen(printDialog.open)),
     [],
   );
   // The grid takes keys from the window, so it "has focus" unless a text
@@ -2130,6 +2137,10 @@ export function CanvasGrid({
               // Insert > Link, like Excel
               linkDialog.open(activeCell.row, activeCell.col);
               e.preventDefault();
+            } else if (key === "p") {
+              // File > Print, like Excel
+              printDialog.show();
+              e.preventDefault();
             } else if (key === "d") {
               fillDown(selection.getEffectiveRange());
               e.preventDefault();
@@ -2299,6 +2310,14 @@ export function CanvasGrid({
           col={linkDialogCell.col}
           onClose={() => {
             linkDialog.close();
+            canvasRef.current?.focus();
+          }}
+        />
+      )}
+      {printOpen && (
+        <PrintDialog
+          onClose={() => {
+            printDialog.close();
             canvasRef.current?.focus();
           }}
         />

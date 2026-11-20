@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { FilePlus, FolderOpen, Save, X } from "lucide-react";
+import { FilePlus, FolderOpen, Printer, Save, X } from "lucide-react";
+import { printDialog } from "./PrintDialog";
 import {
   closeWindow,
   fileNameOf,
@@ -122,6 +123,13 @@ export function DesktopFileMenu({
         <span style={{ width: 18 }} />,
         () => void desktopFile.saveAs(),
         `${MOD}${SHIFT}S`,
+      )}
+      <div style={dividerStyle} />
+      {item(
+        "Print…",
+        <Printer size={18} />,
+        () => printDialog.show(),
+        `${MOD}P`,
       )}
       <div style={dividerStyle} />
       {item(
