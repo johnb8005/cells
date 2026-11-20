@@ -1,0 +1,259 @@
+// File > Print (Ctrl+P), like Excel's: the sheet (or the selection) as a
+// printable table, with the cells' look, merged cells, column widths and
+// hidden rows and columns left out. Frozen rows repeat at the top of every
+// page, like Excel's "Rows to repeat at top". The browser prints it (or
+// saves it as PDF) from a hidden frame; see PrintDialog.tsx.
+
+import type { Cell, CellFormat, CellRange } from "./types";
+import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_FONT_SIZE,
+  colToLetter,
+  parseCellKey,
+} from "./types";
+import { store } from "./store";
+import { selection } from "./selection";
+import { normalizeRange } from "./cellOps";
+import { cellDisplayText, cellSortValue } from "./dataOps";
+import { activeSheetFormatter } from "./conditionalFormatOps";
+import { formulaEngine } from "./formulas";
+import { LINK_COLOR } from "./links";
+
+export type PrintArea = "sheet" | "selection";
+export type PaperSize = "a4" | "letter";
+
+export interface PrintOptions {
+  area: PrintArea;
+  paper: PaperSize;
+  orientation: "portrait" | "landscape";
+  /** Shrink the columns to fit the page width (Excel's "Fit all columns on one page") */
+  fitWidth: boolean;
+  gridlines: boolean;
+  /** Row numbers and column letters */
+  headings: boolean;
+}
+
+export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
+  area: "sheet",
+  paper: "a4",
+  orientation: "portrait",
+  fitWidth: true,
+  gridlines: false,
+  headings: false,
+};
+
+/** Paper in cm, portrait; margins are 1.5 cm all round. */
+const PAPER = {
+  a4: { width: 21, height: 29.7 },
+  letter: { width: 21.59, height: 27.94 },
+};
+const MARGIN_CM = 1.5;
+const PX_PER_CM = 96 / 2.54;
+
+/** Width the table can take on the page, in CSS pixels. */
+export function printableWidth(options: PrintOptions): number {
+  const paper = PAPER[options.paper];
+  const width =
+    options.orientation === "landscape" ? paper.height : paper.width;
+  return (width - 2 * MARGIN_CM) * PX_PER_CM;
+}
+
+/**
+ * The cells to print: everything with content or a look on the active
+ * sheet (A1 to the last such row and column), or the selection.
+ */
+export function printRange(area: PrintArea): CellRange | null {
+  if (area === "selection") {
+    const r = normalizeRange(selection.getEffectiveRange());
+    return {
+      start: { row: r.minRow, col: r.minCol },
+      end: { row: r.maxRow, col: r.maxCol },
+    };
+  }
+  let maxRow = -1;
+  let maxCol = -1;
+  store.getAllCells().forEach((cell, key) => {
+    if (!shows(cell)) return;
+    const { row, col } = parseCellKey(key);
+    maxRow = Math.max(maxRow, row);
+    maxCol = Math.max(maxCol, col);
+  });
+  for (const m of store.getMerges()) {
+    if (maxRow < 0) break;
+    const r = normalizeRange(m);
+    if (r.minRow <= maxRow && r.minCol <= maxCol) {
+      maxRow = Math.max(maxRow, r.maxRow);
+      maxCol = Math.max(maxCol, r.maxCol);
+    }
+  }
+  if (maxRow < 0) return null;
+  return { start: { row: 0, col: 0 }, end: { row: maxRow, col: maxCol } };
+}
+
+/** A cell that prints: a value, a fill or a border. */
+function shows(cell: Cell): boolean {
+  const f = cell.format;
+  return (
+    (cell.value !== null && cell.value !== "") ||
+    !!cell.formula ||
+    !!f?.backgroundColor ||
+    !!(f?.borderTop || f?.borderBottom || f?.borderLeft || f?.borderRight)
+  );
+}
+
+const escapeHtml = (s: string) =>
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** Only plain CSS colours and font names go into the page. */
+const safeCss = (value: string) => value.replace(/[;{}<>"\\]/g, "");
+
+function cellStyle(format: CellFormat | undefined, error: boolean): string {
+  const f = format ?? {};
+  const css: string[] = [];
+  if (f.bold) css.push("font-weight:bold");
+  if (f.italic) css.push("font-style:italic");
+  if (f.underline || f.link) css.push("text-decoration:underline");
+  const color = error ? "#d93025" : f.textColor || (f.link ? LINK_COLOR : "");
+  if (color) css.push(`color:${safeCss(color)}`);
+  if (f.backgroundColor) css.push(`background:${safeCss(f.backgroundColor)}`);
+  if (f.horizontalAlign) css.push(`text-align:${f.horizontalAlign}`);
+  if (f.verticalAlign) css.push(`vertical-align:${f.verticalAlign}`);
+  if (f.fontSize && f.fontSize !== DEFAULT_FONT_SIZE)
+    css.push(`font-size:${f.fontSize}px`);
+  if (f.fontFamily) css.push(`font-family:${safeCss(f.fontFamily)}`);
+  if (f.wrap) css.push("white-space:pre-wrap;overflow-wrap:anywhere");
+  for (const side of ["Top", "Right", "Bottom", "Left"] as const) {
+    const border = f[`border${side}`];
+    if (border)
+      css.push(`border-${side.toLowerCase()}:1px solid ${safeCss(border)}`);
+  }
+  return css.join(";");
+}
+
+/**
+ * The print-ready HTML document for the active sheet, or null when there
+ * is nothing to print.
+ */
+export function buildPrintHtml(options: PrintOptions): string | null {
+  const range = printRange(options.area);
+  if (!range) return null;
+  const sheet = store.getActiveSheet();
+  const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
+  const rows: number[] = [];
+  for (let r = minRow; r <= maxRow; r++)
+    if (!store.isRowHidden(r)) rows.push(r);
+  const cols: number[] = [];
+  for (let c = minCol; c <= maxCol; c++)
+    if (!store.isColHidden(c)) cols.push(c);
+  if (!rows.length || !cols.length) return null;
+
+  const conditional = activeSheetFormatter();
+  // Merged cells: the top-left one spans the visible rows and columns
+  const covered = new Set<string>();
+  const spans = new Map<string, { rows: number; cols: number }>();
+  for (const m of store.getMerges()) {
+    const r = normalizeRange(m);
+    const mr = rows.filter((x) => x >= r.minRow && x <= r.maxRow);
+    const mc = cols.filter((x) => x >= r.minCol && x <= r.maxCol);
+    if (!mr.length || !mc.length) continue;
+    spans.set(`${mr[0]},${mc[0]}`, { rows: mr.length, cols: mc.length });
+    for (const row of mr)
+      for (const col of mc)
+        if (row !== mr[0] || col !== mc[0]) covered.add(`${row},${col}`);
+  }
+
+  const widths = cols.map((c) => store.getColumnWidth(c));
+  const headingWidth = options.headings ? 40 : 0;
+  const tableWidth = widths.reduce((a, b) => a + b, 0) + headingWidth;
+  const scale = options.fitWidth
+    ? Math.min(1, printableWidth(options) / tableWidth)
+    : 1;
+
+  const row = (r: number) => {
+    const cells: string[] = [];
+    if (options.headings) cells.push(`<th class="rh">${r + 1}</th>`);
+    for (const c of cols) {
+      const key = `${r},${c}`;
+      if (covered.has(key)) continue;
+      const cell = store.getCell(r, c);
+      const style = conditional?.(r, c);
+      const format = style ? { ...cell?.format, ...style } : cell?.format;
+      const error = formulaEngine.isErrorValue(cellSortValue(r, c));
+      const text = cell ? cellDisplayText(r, c) : "";
+      const span = spans.get(key);
+      const attrs = [
+        span && span.rows > 1 ? ` rowspan="${span.rows}"` : "",
+        span && span.cols > 1 ? ` colspan="${span.cols}"` : "",
+      ].join("");
+      const css = cellStyle(format, error);
+      cells.push(
+        `<td${attrs}${css ? ` style="${escapeHtml(css)}"` : ""}>${escapeHtml(text)}</td>`,
+      );
+    }
+    const height = store.getRowHeight(r);
+    return `<tr style="height:${height}px">${cells.join("")}</tr>`;
+  };
+
+  // Frozen rows inside the printed range repeat on every page
+  const frozen = store.getFrozen().rows;
+  const headRows = rows.filter((r) => r < frozen);
+  const bodyRows = rows.filter((r) => r >= frozen);
+  const letters = options.headings
+    ? `<tr class="ch"><th></th>${cols.map((c) => `<th>${colToLetter(c)}</th>`).join("")}</tr>`
+    : "";
+
+  const paper = PAPER[options.paper];
+  const [pw, ph] =
+    options.orientation === "landscape"
+      ? [paper.height, paper.width]
+      : [paper.width, paper.height];
+  const grid = options.gridlines ? "#d0d0d0" : "transparent";
+  const title = escapeHtml(sheet.name);
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>${title}</title>
+<style>
+  @page {
+    size: ${pw}cm ${ph}cm;
+    margin: ${MARGIN_CM}cm;
+    @top-left { content: "${safeCss(sheet.name).replace(/'/g, "")}"; font: 9pt Arial, sans-serif; color: #5f6368; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial, sans-serif; color: #5f6368; }
+  }
+  html, body { margin: 0; background: #fff; }
+  table {
+    border-collapse: collapse;
+    table-layout: fixed;
+    width: ${tableWidth}px;
+    zoom: ${Number(scale.toFixed(4))};
+    font-family: ${DEFAULT_FONT_FAMILY};
+    font-size: ${DEFAULT_FONT_SIZE}px;
+    color: #202124;
+  }
+  td, th {
+    border: 1px solid ${grid};
+    padding: 2px 4px;
+    overflow: hidden;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  tr { break-inside: avoid; }
+  th { background: #f1f3f4; color: #5f6368; font-weight: normal; border: 1px solid #c4c7c5; text-align: center; }
+  thead { display: table-header-group; }
+</style>
+</head>
+<body>
+<table>
+<colgroup>${options.headings ? `<col style="width:${headingWidth}px">` : ""}${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup>
+${letters || headRows.length ? `<thead>${letters}${headRows.map(row).join("")}</thead>` : ""}
+<tbody>${bodyRows.map(row).join("")}</tbody>
+</table>
+</body>
+</html>`;
+}

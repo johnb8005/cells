@@ -1,0 +1,66 @@
+.sort-dialog.print-dialog {
+  max-width: 640px;
+}
+
+.print-body {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.print-options {
+  flex: 1;
+  min-width: 0;
+}
+
+.print-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 320px;
+  height: 380px;
+  border-radius: 8px;
+  background: var(--bg-secondary, rgba(127, 127, 127, 0.12));
+}
+
+/* One page of the printout, scaled down */
+.print-preview-page {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(60, 64, 67, 0.35);
+}
+
+.print-preview-page iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.print-empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.print-dialog .sort-dialog-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.print-dialog .sort-dialog-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .print-preview {
+    display: none;
+  }
+}
