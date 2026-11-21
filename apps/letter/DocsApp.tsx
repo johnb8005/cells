@@ -11,6 +11,7 @@ import { DocsWelcomeModal } from "./DocsWelcomeModal";
 import { LinkDialog } from "./LinkDialog";
 import { HeaderFooterDialog, PrintHeaderFooter } from "./HeaderFooter";
 import { PageSetupDialog, PrintPageSetup } from "./PageSetup";
+import { AutoCorrectDialog } from "./AutoCorrectDialog";
 import { FindBar } from "./FindBar";
 import { ImageTools } from "./ImageTools";
 import { TableContextMenu } from "./TableControls";
@@ -51,6 +52,7 @@ export function DocsApp() {
   const [editor, setEditor] = useState<EditorApi | null>(null);
   const [headerFooterOpen, setHeaderFooterOpen] = useState(false);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
+  const [autoCorrectOpen, setAutoCorrectOpen] = useState(false);
   const [format, setFormat] = useState<FormatState>(DEFAULT_FORMAT_STATE);
   const [link, setLink] = useState<{ text: string; url: string } | null>(null);
   const [tableMenu, setTableMenu] = useState<{ x: number; y: number } | null>(
@@ -319,6 +321,7 @@ export function DocsApp() {
           onRequestFind={requestFind}
           onRequestHeaderFooter={() => setHeaderFooterOpen(true)}
           onRequestPageSetup={() => setPageSetupOpen(true)}
+          onRequestAutoCorrect={() => setAutoCorrectOpen(true)}
         />
         <div
           className="docs-editor-area"
@@ -389,6 +392,9 @@ export function DocsApp() {
       )}
       {pageSetupOpen && (
         <PageSetupDialog onClose={() => setPageSetupOpen(false)} />
+      )}
+      {autoCorrectOpen && (
+        <AutoCorrectDialog onClose={() => setAutoCorrectOpen(false)} />
       )}
       <PrintPageSetup />
       <PrintHeaderFooter />

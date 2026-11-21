@@ -67,6 +67,7 @@ import {
   refreshComments,
 } from "./editor/comments";
 import { CommentsPanel, commentAuthor } from "./CommentsPanel";
+import { applyAutoCorrect, loadAutoCorrect } from "./editor/autoCorrect";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -840,11 +841,21 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
       return () => root.removeEventListener("beforeinput", onBeforeInput);
     }, [history, undo, redo]);
 
-    const handleInput = useCallback(() => {
-      tidy();
-      scheduleSave();
-      emitState();
-    }, [tidy, scheduleSave, emitState]);
+    const handleInput = useCallback(
+      (e?: React.FormEvent) => {
+        // AutoCorrect the character just typed, as its own undo step
+        const input = e?.nativeEvent as InputEvent | undefined;
+        const root = editorRef.current;
+        if (input?.inputType === "insertText" && input.data && root)
+          applyAutoCorrect(root, input.data, loadAutoCorrect(), () =>
+            history.record(),
+          );
+        tidy();
+        scheduleSave();
+        emitState();
+      },
+      [tidy, scheduleSave, emitState, history],
+    );
 
     const handlePaste = useCallback(
       (e: React.ClipboardEvent) => {

@@ -19,6 +19,7 @@ import {
   Image,
   ImagePlus,
   IndentDecrease,
+  SpellCheck,
   IndentIncrease,
   Italic,
   Link2,
@@ -282,6 +283,7 @@ interface DocsToolbarProps {
   onRequestFind?: (replace: boolean) => void;
   onRequestHeaderFooter?: () => void;
   onRequestPageSetup?: () => void;
+  onRequestAutoCorrect?: () => void;
 }
 
 export function DocsToolbar({
@@ -295,6 +297,7 @@ export function DocsToolbar({
   onRequestFind,
   onRequestHeaderFooter,
   onRequestPageSetup,
+  onRequestAutoCorrect,
 }: DocsToolbarProps) {
   const [open, setOpen] = useState<OpenMenu>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -527,6 +530,16 @@ export function DocsToolbar({
             label: "Find and replace",
             shortcut: isMac ? "⇧⌘H" : "Ctrl+H",
             onSelect: () => onRequestFind(true),
+          },
+        ] as MenuEntry[])
+      : []),
+    ...(onRequestAutoCorrect
+      ? ([
+          "divider",
+          {
+            label: "AutoCorrect options…",
+            icon: <SpellCheck size={16} />,
+            onSelect: onRequestAutoCorrect,
           },
         ] as MenuEntry[])
       : []),
