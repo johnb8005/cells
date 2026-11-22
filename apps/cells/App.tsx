@@ -10,6 +10,7 @@ import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
 import { zkSession } from "@desk/zk/zkSession";
 import { FileSpreadsheet } from "lucide-react";
 import { ChartPanel } from "./charts/ChartPanel";
+import { runAutoSum } from "./engine/autoSum";
 import { WelcomeModal } from "./components/WelcomeModal";
 import { store } from "./engine/store";
 import { selection } from "./engine/selection";
@@ -799,6 +800,7 @@ export function App() {
           }}
           sidebarOpen={sidebarOpen}
           onOpenCharts={() => setShowChartPanel(true)}
+          onAutoSum={(fn) => runAutoSum(fn, handleCellEdit)}
           onToggleCloud={() => {
             setCloudSidebarOpen(!cloudSidebarOpen);
             setTimeout(() => window.dispatchEvent(new Event("resize")), 10);

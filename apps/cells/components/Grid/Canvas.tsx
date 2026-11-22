@@ -90,6 +90,7 @@ import {
 } from "../../engine/linkOps";
 import { LinkChip, LinkDialog, linkDialog } from "../CellLink";
 import { PrintDialog, printDialog } from "../PrintDialog";
+import { runAutoSum } from "../../engine/autoSum";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -2007,6 +2008,16 @@ export function CanvasGrid({
       const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const activeCell = selection.getActiveCell();
+
+      // AutoSum: Alt+= (and ⇧⌘T on a Mac), like Excel
+      if (
+        (e.altKey && !mod && e.code === "Equal") ||
+        (isMac && mod && e.shiftKey && e.key.toLowerCase() === "t")
+      ) {
+        runAutoSum("SUM", onCellEdit);
+        e.preventDefault();
+        return;
+      }
 
       // Arrow navigation, with Ctrl/Cmd jumping to the edge of data blocks
       const arrows: Record<string, [number, number]> = {

@@ -21,12 +21,21 @@ import {
   Cloud,
   FileSpreadsheet,
   Funnel,
+  Sigma,
+  ChevronDown,
   TableCellsMerge,
   WrapText,
   Link2,
   Printer,
 } from "lucide-react";
 import { PRINT_SHORTCUT, printDialog } from "./PrintDialog";
+import { AUTO_FUNCTIONS, type AutoFunction } from "../engine/autoSum";
+
+const AUTOSUM_SHORTCUT =
+  typeof navigator !== "undefined" &&
+  navigator.platform.toUpperCase().includes("MAC")
+    ? "⇧⌘T"
+    : "Alt+=";
 import { LINK_SHORTCUT, linkDialog } from "./CellLink";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
@@ -178,6 +187,8 @@ interface ToolbarProps {
   onToggleSidebar: () => void;
   sidebarOpen: boolean;
   onOpenCharts?: () => void;
+  /** AutoSum (Σ): Sum, Average, Count, Max or Min of the cells above */
+  onAutoSum?: (fn: AutoFunction) => void;
   onToggleCloud?: () => void;
   cloudOpen?: boolean;
 }
@@ -260,6 +271,7 @@ export function Toolbar({
   onToggleSidebar,
   sidebarOpen,
   onOpenCharts,
+  onAutoSum,
   onToggleCloud,
   cloudOpen,
 }: ToolbarProps) {
@@ -270,6 +282,8 @@ export function Toolbar({
   const [hoveredMenuItem, setHoveredMenuItem] = useState<string | null>(null);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [borderMenuOpen, setBorderMenuOpen] = useState(false);
+  const [sumMenuOpen, setSumMenuOpen] = useState(false);
+  const sumMenuRef = useRef<HTMLDivElement>(null);
   const [templatesMenuOpen, setTemplatesMenuOpen] = useState(false);
   const [fontSizeMenuOpen, setFontSizeMenuOpen] = useState(false);
   const [numberFormatMenuOpen, setNumberFormatMenuOpen] = useState(false);
@@ -314,6 +328,12 @@ export function Toolbar({
         !borderMenuRef.current.contains(e.target as Node)
       ) {
         setBorderMenuOpen(false);
+      }
+      if (
+        sumMenuRef.current &&
+        !sumMenuRef.current.contains(e.target as Node)
+      ) {
+        setSumMenuOpen(false);
       }
       if (
         templatesMenuRef.current &&
@@ -1461,6 +1481,71 @@ export function Toolbar({
         </button>
 
         <span style={styles.sep} />
+
+        {onAutoSum && (
+          <div
+            style={{ ...styles.menuContainer, display: "flex" }}
+            ref={sumMenuRef}
+          >
+            <button
+              style={formatBtnStyle("autoSum", false)}
+              onMouseEnter={() => setHoveredBtn("autoSum")}
+              onMouseLeave={() => setHoveredBtn(null)}
+              onClick={() => onAutoSum("SUM")}
+              title={`AutoSum (${AUTOSUM_SHORTCUT})`}
+              aria-label="AutoSum"
+            >
+              <Sigma size={16} />
+            </button>
+            <button
+              style={{
+                ...formatBtnStyle("autoSumMenu", sumMenuOpen),
+                width: 16,
+                minWidth: 16,
+                padding: 0,
+              }}
+              onMouseEnter={() => setHoveredBtn("autoSumMenu")}
+              onMouseLeave={() => setHoveredBtn(null)}
+              onClick={() => setSumMenuOpen(!sumMenuOpen)}
+              title="More functions"
+              aria-label="More AutoSum functions"
+              aria-expanded={sumMenuOpen}
+            >
+              <ChevronDown size={12} />
+            </button>
+            {sumMenuOpen && (
+              <div
+                style={{
+                  ...styles.menuDropdown,
+                  minWidth: "180px",
+                  left: "auto",
+                  right: 0,
+                }}
+              >
+                {AUTO_FUNCTIONS.map(({ fn, label }) => (
+                  <button
+                    key={fn}
+                    style={{
+                      ...styles.menuItem,
+                      background:
+                        hoveredMenuItem === `sum-${fn}`
+                          ? "var(--bg-hover)"
+                          : "transparent",
+                    }}
+                    onMouseEnter={() => setHoveredMenuItem(`sum-${fn}`)}
+                    onMouseLeave={() => setHoveredMenuItem(null)}
+                    onClick={() => {
+                      setSumMenuOpen(false);
+                      onAutoSum(fn);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           style={formatBtnStyle("filter", !!store.getFilter())}
