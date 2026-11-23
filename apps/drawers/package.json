@@ -11,7 +11,7 @@
     "@desk/platform": "workspace:*",
     "@desk/shell": "workspace:*",
     "@desk/zk": "workspace:*",
-    "@nexys/zk-store": "0.1.13",
+    "@nexys/zk-store": "0.1.14",
     "lucide-react": "^0.563.0",
     "react": "^19"
   }

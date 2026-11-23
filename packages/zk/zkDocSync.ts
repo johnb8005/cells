@@ -53,6 +53,11 @@ export interface DocSyncOptions extends LibraryOptions {
   /** How long after the last change to save. */
   delay?: number;
   storage?: Storage | null;
+  /**
+   * Whether a save may replace a newer version someone else saved (while
+   * editing live, this copy already has their changes).
+   */
+  overwrite?: () => boolean;
   /** Where to save; defaults to the shared session. Null while locked. */
   library?: () => ZkLibrary | null;
 }
@@ -257,7 +262,12 @@ export class VaultDocSync {
     const revision = this.revision;
     try {
       const { name, data } = await this.options.serialize();
-      const doc = await lib.save({ docId, name, data });
+      const doc = await lib.save({
+        docId,
+        name,
+        data,
+        overwrite: this.options.overwrite?.() ?? false,
+      });
       // Changed again while uploading: keep it dirty for the next round
       const changedSince = this.revision !== revision;
       this.links[docId] = {
