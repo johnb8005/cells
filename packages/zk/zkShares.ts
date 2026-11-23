@@ -25,7 +25,7 @@ import {
   removeMember,
   resetLink,
   setMemberRole,
-  stopSharing,
+  stopSharing as sdkStopSharing,
   updateTree,
   type MemberRole,
   type ShareInfo,
@@ -162,7 +162,9 @@ export async function shareDoc(
       t.profile = { name: ownerName };
     });
   await createShare(userKey, "file", fileId, role);
-  return (await docShare(userKey, fileId, appUrl))!;
+  const share = (await docShare(userKey, fileId, appUrl))!;
+  sharesChanged();
+  return share;
 }
 
 /** A new link giving `role`; the old link stops working, members stay. */
@@ -175,7 +177,28 @@ export async function changeLink(
   return linkFor(await resetLink(userKey, shareId, role), appUrl);
 }
 
-export { removeMember, setMemberRole, stopSharing };
+// Live editing follows a document into its share once it has one
+const shareListeners = new Set<() => void>();
+
+/** Called after this browser shares a document or stops sharing one. */
+export function onSharesChanged(listener: () => void): () => void {
+  shareListeners.add(listener);
+  return () => shareListeners.delete(listener);
+}
+
+function sharesChanged() {
+  shareListeners.forEach((l) => l());
+}
+
+export async function stopSharing(
+  userKey: CryptoKey,
+  shareId: string,
+): Promise<void> {
+  await sdkStopSharing(userKey, shareId);
+  sharesChanged();
+}
+
+export { removeMember, setMemberRole };
 
 // ---- Opening a link ----
 

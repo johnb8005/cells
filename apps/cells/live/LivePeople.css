@@ -1,0 +1,39 @@
+.live-people {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 2px;
+}
+
+.live-dot.on {
+  background: #1e8e3e;
+  box-shadow: 0 0 0 3px rgba(30, 142, 62, 0.18);
+}
+
+.live-dot.off {
+  background: var(--text-secondary, #888);
+}
+
+.live-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #fff;
+  font:
+    600 11px/26px system-ui,
+    sans-serif;
+  text-align: center;
+  border: 2px solid var(--bg-primary, #fff);
+  margin-left: -6px;
+}
+
+.live-avatar:first-of-type {
+  margin-left: 0;
+}

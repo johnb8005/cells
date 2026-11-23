@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
+import { cellsLive } from "./live";
 import { Toolbar } from "./components/Toolbar";
 import { FormulaBar } from "./components/FormulaBar";
 import { CanvasGrid } from "./components/Grid/Canvas";
@@ -674,6 +675,8 @@ export function App() {
           desktopFile.startUntitled(true);
         setWorkbookTitle(workbookName());
         cellsSync.refresh();
+        // Edit live with everyone who has this vault document open
+        cellsLive.start();
         // Changes waiting since last time (closed while offline or locked)
         void restoring.then(() => cellsSync.resume());
 

@@ -83,6 +83,12 @@ export interface SaveRequest {
   /** File name, with its extension. */
   name: string;
   data: Blob;
+  /**
+   * When someone saved a newer version of a shared document, save over it
+   * anyway. Only right while editing live, when this copy already has
+   * everyone's changes.
+   */
+  overwrite?: boolean;
 }
 
 type Entry = TreeFile & {
@@ -162,6 +168,24 @@ export interface LibraryEnv {
   cacheStore?: ZkCacheStore;
   /** Where the last version read of each shared file is kept. */
   storage?: Storage | null;
+}
+
+/**
+ * Saves on top of whatever is newest, a few times over if others keep
+ * saving in between (everyone editing live autosaves the same document).
+ */
+async function overwriting(attempt: () => Promise<void>): Promise<void> {
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (e) {
+      if (!(e instanceof ConflictError)) throw e;
+      if (i >= 4) throw new Error(CONFLICT_MESSAGE);
+      await new Promise((r) =>
+        setTimeout(r, 150 + Math.random() * 400 * (i + 1)),
+      );
+    }
+  }
 }
 
 export class ZkLibrary {
@@ -390,8 +414,14 @@ export class ZkLibrary {
     try {
       await putBlob(fileBlobId(fileId), ciphertext, { etag });
     } catch (e) {
-      if (e instanceof ConflictError) throw new Error(CONFLICT_MESSAGE);
-      throw e;
+      if (!(e instanceof ConflictError)) throw e;
+      if (!request.overwrite) throw new Error(CONFLICT_MESSAGE);
+      // Live: this copy has their changes too; save on top of theirs
+      await overwriting(async () => {
+        const latest = await getBlobVersioned(fileBlobId(fileId));
+        if (!latest) throw e;
+        await putBlob(fileBlobId(fileId), ciphertext, { etag: latest.etag });
+      });
     }
     this.versions.set(fileId, await etagOf(ciphertext));
     await this.cache.saveBody(fileId, ciphertext);
@@ -428,19 +458,24 @@ export class ZkLibrary {
     const info = await openJoinedShare(this.userKey, share, shareId);
     if (!info.canEdit) throw new Error("You can only view this document");
     const key = await joinedShareKey(share, this.userKey);
+    const body = await request.data.arrayBuffer();
+    const save = (version: string) =>
+      saveSharedFile(shareId, key, uuid, info.manifest, body, version);
     try {
-      const next = await saveSharedFile(
-        shareId,
-        key,
-        uuid,
-        info.manifest,
-        await request.data.arrayBuffer(),
-        etag,
-      );
-      this.versions.set(docId, next);
+      this.versions.set(docId, await save(etag));
     } catch (e) {
-      if (e instanceof ConflictError) throw new Error(CONFLICT_MESSAGE);
-      throw e;
+      if (!(e instanceof ConflictError)) throw e;
+      if (!request.overwrite) throw new Error(CONFLICT_MESSAGE);
+      // Live: this copy has their changes too; save on top of theirs
+      await overwriting(async () => {
+        const latest = await downloadSharedFile(
+          shareId,
+          key,
+          uuid,
+          info.manifest,
+        );
+        this.versions.set(docId, await save(latest.etag));
+      });
     }
     const file = info.manifest.files[uuid]!;
     return {
