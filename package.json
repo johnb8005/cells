@@ -25,11 +25,11 @@
   },
   "dependencies": {
     "@ironcalc/wasm": "^0.7.0",
-    "@nexys/zk-store-crypto": "0.1.7"
+    "@nexys/zk-store-crypto": "0.1.13"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",
-    "@nexys/zk-store": "0.1.7",
+    "@nexys/zk-store": "0.1.13",
     "@tauri-apps/cli": "^2",
     "@types/bun": "latest",
     "@types/html2canvas": "^1.0.0",

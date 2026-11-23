@@ -88,7 +88,8 @@ export async function openVaultFile(
   // .xls) opens as a copy, so saving doesn't change the original's format
   const format = await sniffFile(file);
   assertReadable(file, format);
-  const bound = format === "zip" && /\.xlsx$/i.test(doc.name);
+  // A document shared to view only opens as a copy too: saves can't go back
+  const bound = format === "zip" && /\.xlsx$/i.test(doc.name) && !doc.readOnly;
   workbookId ??= bound ? doc.docId : `wb_${crypto.randomUUID()}`;
 
   await storage.deleteWorkbook(workbookId);
