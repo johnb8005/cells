@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { LivePeople } from "@desk/zk/ui/LivePeople";
+import { presence } from "./live";
 import {
   AlignCenter,
   AlignJustify,
@@ -841,6 +843,7 @@ export function DocsToolbar({
           </div>
         </div>
         <div className="toolbar-right">
+          <LivePeople presence={presence} />
           <button
             className={`toolbar-btn${cloudOpen ? " active" : ""}`}
             onClick={onToggleCloud}

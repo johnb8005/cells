@@ -1,0 +1,28 @@
+.live-carets {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.live-caret {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  transition: transform 80ms linear;
+}
+
+.live-caret-name {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  color: #fff;
+  font:
+    600 11px/16px system-ui,
+    sans-serif;
+  padding: 0 5px;
+  border-radius: 3px 3px 3px 0;
+  white-space: nowrap;
+}

@@ -197,6 +197,11 @@ export interface EditorApi {
   root(): HTMLElement | null;
   /** Make a change to the document as one undo step. */
   change(fn: (root: HTMLElement) => void): void;
+  /**
+   * Someone else changed the document (live editing): show it. Undo then
+   * starts from here, so it doesn't take back their changes.
+   */
+  remoteChange(fn: (root: HTMLElement) => void): void;
   /** Put back the selection the editor had when it last had focus. */
   restoreSelection(): void;
   /** Put typing that's waiting to be saved into the document store now. */
@@ -1357,6 +1362,15 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         focus: () => restoreSelection(),
         root: () => editorRef.current,
         change,
+        remoteChange: (fn) => {
+          const root = editorRef.current;
+          if (!root || showSourceRef.current) return;
+          fn(root);
+          tidy();
+          history.clear();
+          scheduleSave();
+          emitState();
+        },
         restoreSelection,
         flush: () => {
           if (saveTimer.current) saveNow();
@@ -1365,6 +1379,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
       [
         exec,
         change,
+        tidy,
+        history,
+        scheduleSave,
+        emitState,
         native,
         undo,
         redo,
