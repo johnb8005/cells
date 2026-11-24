@@ -211,6 +211,56 @@
   list-style-type: lower-roman;
 }
 
+/* Format > Bullets and numbering (editor/listStyles.ts) */
+.wysiwyg-editor ol[data-style="decimal"] > li,
+.wysiwyg-editor ol[data-style="decimal-paren"] > li {
+  list-style-type: decimal;
+}
+
+.wysiwyg-editor ol[data-style="decimal-paren"] > li::marker {
+  content: counter(list-item) ") ";
+}
+
+.wysiwyg-editor ol[data-style="lower-alpha"] > li {
+  list-style-type: lower-alpha;
+}
+
+.wysiwyg-editor ol[data-style="upper-alpha"] > li {
+  list-style-type: upper-alpha;
+}
+
+.wysiwyg-editor ol[data-style="lower-roman"] > li {
+  list-style-type: lower-roman;
+}
+
+.wysiwyg-editor ol[data-style="upper-roman"] > li {
+  list-style-type: upper-roman;
+}
+
+.wysiwyg-editor ul[data-style="disc"] > li {
+  list-style-type: disc;
+}
+
+.wysiwyg-editor ul[data-style="circle"] > li {
+  list-style-type: circle;
+}
+
+.wysiwyg-editor ul[data-style="square"] > li {
+  list-style-type: square;
+}
+
+.wysiwyg-editor ul[data-style="dash"] > li {
+  list-style-type: "–  ";
+}
+
+.wysiwyg-editor ul[data-style="arrow"] > li {
+  list-style-type: "➢  ";
+}
+
+.wysiwyg-editor ul[data-style="check"] > li {
+  list-style-type: "✓  ";
+}
+
 .wysiwyg-editor ul.task-list {
   padding-left: 4px;
 }

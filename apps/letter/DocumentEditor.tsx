@@ -68,6 +68,14 @@ import {
 } from "./editor/comments";
 import { CommentsPanel, commentAuthor } from "./CommentsPanel";
 import { trackInput, trackedTyping } from "./editor/trackTyping";
+import {
+  type ListStyle,
+  continueNumbering,
+  restartNumbering,
+  setListStyle as setListStyleOf,
+  setNumberingValue,
+  shownListStyle,
+} from "./editor/listStyles";
 import "./DocumentEditor.css";
 
 export type EditorCommand =
@@ -117,6 +125,8 @@ export interface FormatState {
   blockStyle: BlockStyle;
   align: Alignment;
   list: "ul" | "ol" | "task" | null;
+  /** The marker style of the list at the caret (Format > Bullets and numbering) */
+  listStyle: ListStyle | null;
   fontFamily: string;
   fontSize: number;
   lineHeight: string | null;
@@ -140,6 +150,7 @@ export const DEFAULT_FORMAT_STATE: FormatState = {
   blockStyle: "p",
   align: "left",
   list: null,
+  listStyle: null,
   fontFamily: "Arial",
   fontSize: 11,
   lineHeight: null,
@@ -159,6 +170,14 @@ export interface EditorApi {
   setColor(color: string | null): void;
   setHighlight(color: string | null): void;
   setLineHeight(value: string | null): void;
+  /** Make the selection a list of this kind, with this marker style. */
+  setListStyle(kind: "ul" | "ol", style: ListStyle): void;
+  /** Restart numbering at 1 from the item with the caret. */
+  restartNumbering(): void;
+  /** Continue numbering from the numbered list before this one. */
+  continueNumbering(): boolean;
+  /** Start numbering at `value` from the item with the caret. */
+  setNumberingValue(value: number): void;
   /** Text and URL of the link at the selection, or the selected text. */
   linkAtSelection(): { text: string; url: string };
   setLink(url: string, text: string): void;
@@ -326,6 +345,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
               ? "ol"
               : "ul"
           : null,
+        listStyle:
+          list && !list.classList.contains("task-list")
+            ? shownListStyle(list)
+            : null,
         fontFamily: firstFamily(cs.fontFamily),
         fontSize: Math.round(parseFloat(cs.fontSize) * 0.75 * 2) / 2,
         lineHeight: lineHeightOf(block),
@@ -626,6 +649,14 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         const blocks = selectedBlocks(root);
         if (!indentItems(blocks, delta)) indentBlocks(blocks, delta);
       });
+
+    /** The list item with the caret (its own, not a parent item). */
+    const itemAtCaret = (root: HTMLElement): HTMLElement | null => {
+      const node = document.getSelection()?.anchorNode ?? null;
+      const el = node?.nodeType === 1 ? (node as Element) : node?.parentElement;
+      const li = el?.closest("li");
+      return li && root.contains(li) ? li : null;
+    };
 
     const inList = (root: HTMLElement) =>
       !!closestList(root, document.getSelection()?.anchorNode ?? null);
@@ -1188,6 +1219,38 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           change(() => native("hiliteColor", color ?? "transparent", true)),
         setLineHeight: (value) =>
           change((root) => setLineHeight(selectedBlocks(root), value)),
+        setListStyle: (kind, style) =>
+          change((root) => {
+            const tag = kind === "ol" ? "OL" : "UL";
+            const isKind = (b: HTMLElement) =>
+              b.tagName === "LI" &&
+              b.parentElement?.tagName === tag &&
+              !b.parentElement.classList.contains("task-list");
+            if (!selectedBlocks(root).every(isKind)) list(root, kind);
+            for (const b of selectedBlocks(root))
+              if (isKind(b)) setListStyleOf(b.parentElement!, style);
+          }),
+        restartNumbering: () =>
+          change((root) => {
+            const li = itemAtCaret(root);
+            if (li?.parentElement?.tagName === "OL")
+              restructure(() => void restartNumbering(li));
+          }),
+        continueNumbering: () => {
+          let done = false;
+          change((root) => {
+            const li = itemAtCaret(root);
+            if (li?.parentElement?.tagName === "OL")
+              done = continueNumbering(li.parentElement);
+          });
+          return done;
+        },
+        setNumberingValue: (value) =>
+          change((root) => {
+            const li = itemAtCaret(root);
+            if (li?.parentElement?.tagName === "OL")
+              restructure(() => void setNumberingValue(li, value));
+          }),
         linkAtSelection: () => {
           restoreSelection();
           const sel = document.getSelection();

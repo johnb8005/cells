@@ -55,6 +55,7 @@ import {
   FileCog,
   FilePenLine,
 } from "lucide-react";
+import { BULLET_STYLES, NUMBER_STYLES } from "./editor/listStyles";
 import { documentStore } from "./documentStore";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
@@ -1215,18 +1216,140 @@ export function DocsToolbar({
             () => run("taskList"),
             state.list === "task",
           )}
-          {btn(
-            `Bulleted list (${MOD}${SHIFT}8)`,
-            <List size={18} />,
-            () => run("bulletList"),
-            state.list === "ul",
-          )}
-          {btn(
-            `Numbered list (${MOD}${SHIFT}7)`,
-            <ListOrdered size={18} />,
-            () => run("numberedList"),
-            state.list === "ol",
-          )}
+          <div className="toolbar-menu">
+            {btn(
+              `Bulleted list (${MOD}${SHIFT}8)`,
+              <List size={18} />,
+              () => run("bulletList"),
+              state.list === "ul",
+            )}
+            <button
+              className={`toolbar-btn toolbar-caret${open === "bullets" ? " active" : ""}`}
+              title="Bullet library"
+              aria-label="Bullet library"
+              aria-expanded={open === "bullets"}
+              onMouseDown={keepFocus}
+              onClick={() => toggle("bullets")}
+            >
+              <ChevronDown size={12} />
+            </button>
+            {open === "bullets" && (
+              <div
+                className="toolbar-dropdown list-gallery"
+                onMouseDown={keepFocus}
+              >
+                <div className="list-gallery-title">Bullet library</div>
+                <div className="list-gallery-grid">
+                  {BULLET_STYLES.map((b) => (
+                    <button
+                      key={b.id}
+                      className={
+                        state.list === "ul" && state.listStyle === b.id
+                          ? "checked"
+                          : undefined
+                      }
+                      title={b.label}
+                      aria-label={b.label}
+                      onClick={() => {
+                        close();
+                        editor?.setListStyle("ul", b.id);
+                      }}
+                    >
+                      {[0, 1, 2].map((i) => (
+                        <span key={i} className="list-gallery-line">
+                          <span className="list-gallery-marker">{b.glyph}</span>
+                          <span className="list-gallery-text" />
+                        </span>
+                      ))}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="toolbar-menu">
+            {btn(
+              `Numbered list (${MOD}${SHIFT}7)`,
+              <ListOrdered size={18} />,
+              () => run("numberedList"),
+              state.list === "ol",
+            )}
+            <button
+              className={`toolbar-btn toolbar-caret${open === "numbering" ? " active" : ""}`}
+              title="Numbering library"
+              aria-label="Numbering library"
+              aria-expanded={open === "numbering"}
+              onMouseDown={keepFocus}
+              onClick={() => toggle("numbering")}
+            >
+              <ChevronDown size={12} />
+            </button>
+            {open === "numbering" && (
+              <div
+                className="toolbar-dropdown list-gallery"
+                onMouseDown={keepFocus}
+              >
+                <div className="list-gallery-title">Numbering library</div>
+                <div className="list-gallery-grid">
+                  {NUMBER_STYLES.map((n) => (
+                    <button
+                      key={n.id}
+                      className={
+                        state.list === "ol" && state.listStyle === n.id
+                          ? "checked"
+                          : undefined
+                      }
+                      title={n.label}
+                      aria-label={n.label}
+                      onClick={() => {
+                        close();
+                        editor?.setListStyle("ol", n.id);
+                      }}
+                    >
+                      {n.markers.map((m) => (
+                        <span key={m} className="list-gallery-line">
+                          <span className="list-gallery-marker">{m}</span>
+                          <span className="list-gallery-text" />
+                        </span>
+                      ))}
+                    </button>
+                  ))}
+                </div>
+                <div className="dropdown-divider" />
+                <button
+                  disabled={state.list !== "ol"}
+                  onClick={() => {
+                    close();
+                    editor?.restartNumbering();
+                  }}
+                >
+                  Restart at 1
+                </button>
+                <button
+                  disabled={state.list !== "ol"}
+                  onClick={() => {
+                    close();
+                    editor?.continueNumbering();
+                  }}
+                >
+                  Continue numbering
+                </button>
+                <button
+                  disabled={state.list !== "ol"}
+                  onClick={() => {
+                    close();
+                    const value = Number(
+                      prompt("Start numbering at", "1")?.trim(),
+                    );
+                    if (Number.isInteger(value) && value > 0)
+                      editor?.setNumberingValue(value);
+                  }}
+                >
+                  Set numbering value…
+                </button>
+              </div>
+            )}
+          </div>
           {btn("Decrease indent", <IndentDecrease size={18} />, () =>
             run("outdent"),
           )}

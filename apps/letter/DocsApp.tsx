@@ -16,6 +16,7 @@ import { FindBar } from "./FindBar";
 import { ImageTools } from "./ImageTools";
 import { TableContextMenu } from "./TableControls";
 import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
+import { ShareLinkDialog } from "@desk/zk/ui/ShareDialog";
 import { zkSession } from "@desk/zk/zkSession";
 import type { VaultDoc } from "@desk/zk/zkLibrary";
 import { FileText } from "lucide-react";
@@ -116,6 +117,8 @@ export function DocsApp() {
     } catch {
       // storage unavailable: show the welcome screen
     }
+    // A share link opens its own dialog instead
+    if (location.hash.startsWith("#share:")) hideWelcome = true;
     if (!hideWelcome && !DISK_FILE && documentStore.isNewDocument())
       setShowWelcomeModal(true);
   }, []);
@@ -307,6 +310,11 @@ export function DocsApp() {
         name={title}
         onOpen={handleOpenVaultDocument}
         icon={<FileText size={20} />}
+      />
+      <ShareLinkDialog
+        appName="Letters"
+        noun="document"
+        onOpen={(id) => void openFromVault(id)}
       />
       <div className="docs-app">
         <DocsToolbar

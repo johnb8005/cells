@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useCallback, useState } from "react";
 import { store } from "../../engine/store";
 import { selection } from "../../engine/selection";
+import { presence } from "../../live/presence";
 import { formulaEngine } from "../../engine/formulas";
 import { clipboard, type PasteSpecial } from "../../engine/clipboard";
 import {
@@ -89,6 +90,7 @@ import {
   removeLinks,
 } from "../../engine/linkOps";
 import { LinkChip, LinkDialog, linkDialog } from "../CellLink";
+import { PrintDialog, printDialog } from "../PrintDialog";
 import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
@@ -266,6 +268,12 @@ export function CanvasGrid({
     () => linkDialog.subscribe(() => setLinkDialogCell(linkDialog.cell)),
     [],
   );
+  // File > Print (Ctrl+P)
+  const [printOpen, setPrintOpen] = useState(printDialog.open);
+  useEffect(
+    () => printDialog.subscribe(() => setPrintOpen(printDialog.open)),
+    [],
+  );
   // The grid takes keys from the window, so it "has focus" unless a text
   // field (the cell editor, the formula bar, a dialog) does
   const typingElsewhere = () => {
@@ -335,7 +343,9 @@ export function CanvasGrid({
     });
     const unsubClipboard = clipboard.subscribe(() => setVersion((v) => v + 1));
     const unsubFind = findPanel.subscribe(() => setVersion((v) => v + 1));
+    const unsubPresence = presence.subscribe(() => setVersion((v) => v + 1));
     return () => {
+      unsubPresence();
       unsubFind();
       unsubStore();
       unsubSelection();
@@ -1313,6 +1323,34 @@ export function CanvasGrid({
       ctx.restore();
     }
 
+    // Where everyone else editing this workbook is: their selection in
+    // their colour, with their name on a tab above it
+    const activeName = store.getActiveSheet().name;
+    for (const person of presence.get()) {
+      if (!person.range || person.sheet !== activeName) continue;
+      const rect = rangeRect(person.range);
+      if (!rect) continue;
+      ctx.fillStyle = person.color + "1f";
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = person.color;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
+      if (person.name) {
+        ctx.font = `600 11px ${DEFAULT_FONT_FAMILY}`;
+        const labelW = ctx.measureText(person.name).width + 8;
+        const labelH = 16;
+        const lx = rect.x + rect.w - labelW;
+        const ly =
+          rect.y - labelH >= HEADER_HEIGHT ? rect.y - labelH : rect.y + rect.h;
+        ctx.fillStyle = person.color;
+        ctx.fillRect(lx, ly, labelW, labelH);
+        ctx.fillStyle = "#ffffff";
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        ctx.fillText(person.name, lx + 4, ly + labelH / 2 + 0.5);
+      }
+    }
+
     // Draw selection border (outer)
     const selRect = rangeRect(selectionRange);
     if (selRect) {
@@ -2130,6 +2168,10 @@ export function CanvasGrid({
               // Insert > Link, like Excel
               linkDialog.open(activeCell.row, activeCell.col);
               e.preventDefault();
+            } else if (key === "p") {
+              // File > Print, like Excel
+              printDialog.show();
+              e.preventDefault();
             } else if (key === "d") {
               fillDown(selection.getEffectiveRange());
               e.preventDefault();
@@ -2299,6 +2341,14 @@ export function CanvasGrid({
           col={linkDialogCell.col}
           onClose={() => {
             linkDialog.close();
+            canvasRef.current?.focus();
+          }}
+        />
+      )}
+      {printOpen && (
+        <PrintDialog
+          onClose={() => {
+            printDialog.close();
             canvasRef.current?.focus();
           }}
         />

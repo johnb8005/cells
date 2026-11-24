@@ -46,9 +46,18 @@ export function setWorkbookName(name: string, id = store.getWorkbook().id) {
   cellsSync.changed();
 }
 
+/** Set by live editing (live/index.ts), which follows the open document. */
+export const liveHooks = {
+  isLive: () => false,
+  /** The workbook is about to be replaced by a copy read from the vault. */
+  beforeReload: () => {},
+  afterReload: () => {},
+};
+
 export const cellsSync = new VaultDocSync({
   app: "cells",
   ...CELLS_LIBRARY,
+  overwrite: () => liveHooks.isLive(),
   docId: () => store.getWorkbook().id,
   serialize: async () => {
     const { workbookToXlsx } = await import("./engine/xlsx");
@@ -88,9 +97,11 @@ export async function openVaultFile(
   // .xls) opens as a copy, so saving doesn't change the original's format
   const format = await sniffFile(file);
   assertReadable(file, format);
-  const bound = format === "zip" && /\.xlsx$/i.test(doc.name);
+  // A document shared to view only opens as a copy too: saves can't go back
+  const bound = format === "zip" && /\.xlsx$/i.test(doc.name) && !doc.readOnly;
   workbookId ??= bound ? doc.docId : `wb_${crypto.randomUUID()}`;
 
+  liveHooks.beforeReload();
   await storage.deleteWorkbook(workbookId);
   store.createNewWorkbook(workbookId);
   await formulaEngine.initialize();
@@ -101,6 +112,7 @@ export async function openVaultFile(
   setWorkbookNameQuietly(workbookId, doc.name);
   if (bound) cellsSync.opened(doc);
   else cellsSync.refresh();
+  liveHooks.afterReload();
   return workbookId;
 }
 

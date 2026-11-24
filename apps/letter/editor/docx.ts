@@ -43,6 +43,14 @@ import {
 } from "docx";
 import { BLOCK_TAGS, sanitizeHtml } from "./html";
 import {
+  type BulletStyle,
+  type ListStyle,
+  type NumberStyle,
+  defaultNumberStyle,
+  listStart,
+  listStyleOf,
+} from "./listStyles";
+import {
   FOOTNOTES_CLASS,
   footnoteRefs,
   importMammothFootnotes,
@@ -98,7 +106,7 @@ interface ParagraphProps {
   indentLeft?: number; // twips
   lineSpacing?: number; // 240 = single
   bullet?: number;
-  numbering?: { level: number; instance: number };
+  numbering?: { level: number; instance: number; reference?: string };
   quote?: boolean;
   code?: boolean;
   runFormat?: RunFormat;
@@ -392,6 +400,73 @@ async function loadImage(
 
 // ---------- walking the HTML ----------
 
+type NumberingLevel = {
+  level: number;
+  format: (typeof LevelFormat)[keyof typeof LevelFormat];
+  text: string;
+  start?: number;
+  alignment: (typeof AlignmentType)[keyof typeof AlignmentType];
+  style: { paragraph: { indent: { left: number; hanging: number } } };
+};
+
+const NUMBER_FORMATS: Record<NumberStyle, [NumberingLevel["format"], string]> =
+  {
+    decimal: [LevelFormat.DECIMAL, "."],
+    "decimal-paren": [LevelFormat.DECIMAL, ")"],
+    "lower-alpha": [LevelFormat.LOWER_LETTER, "."],
+    "upper-alpha": [LevelFormat.UPPER_LETTER, "."],
+    "lower-roman": [LevelFormat.LOWER_ROMAN, "."],
+    "upper-roman": [LevelFormat.UPPER_ROMAN, "."],
+  };
+
+const BULLET_GLYPHS: Record<BulletStyle, string> = {
+  disc: "•",
+  circle: "○",
+  square: "■",
+  dash: "–",
+  arrow: "➢",
+  check: "✓",
+};
+
+/**
+ * Word numbering levels for a list at `level` with a marker style and a
+ * start: that level as styled, the others as Letter's defaults.
+ */
+export function numberingLevels(
+  ordered: boolean,
+  level: number,
+  style: ListStyle | null,
+  start: number,
+): NumberingLevel[] {
+  return Array.from({ length: 9 }, (_, l) => {
+    const indent = { left: 720 * (l + 1), hanging: 360 };
+    if (!ordered) {
+      const own = l === level && style ? (style as BulletStyle) : null;
+      const glyph = own
+        ? BULLET_GLYPHS[own]
+        : (["•", "○", "■"] as const)[l % 3]!;
+      return {
+        level: l,
+        format: LevelFormat.BULLET,
+        text: glyph,
+        alignment: AlignmentType.START,
+        style: { paragraph: { indent } },
+      };
+    }
+    const numberStyle =
+      l === level && style ? (style as NumberStyle) : defaultNumberStyle(l);
+    const [format, suffix] = NUMBER_FORMATS[numberStyle];
+    return {
+      level: l,
+      format,
+      text: `%${l + 1}${suffix}`,
+      ...(l === level && start > 1 ? { start } : {}),
+      alignment: AlignmentType.START,
+      style: { paragraph: { indent } },
+    };
+  });
+}
+
 class Builder {
   blocks: Block[] = [];
   /** Word footnotes by number, and the number of each footnote mark */
@@ -409,6 +484,8 @@ class Builder {
   private commentStarts = new Set<HTMLElement>();
   private commentEnds = new Set<HTMLElement>();
   private listInstance = 0;
+  /** Numbering definitions for styled lists and lists that start later */
+  numberingConfigs = new Map<string, NumberingLevel[]>();
   private images = new Map<string, Awaited<ReturnType<typeof loadImage>>>();
 
   constructor(private root: HTMLElement) {}
@@ -631,7 +708,7 @@ class Builder {
       bullet: p.bullet !== undefined ? { level: p.bullet } : undefined,
       numbering: p.numbering
         ? {
-            reference: "letter-ordered",
+            reference: p.numbering.reference ?? "letter-ordered",
             level: p.numbering.level,
             instance: p.numbering.instance,
           }
@@ -847,10 +924,28 @@ class Builder {
     return Array.from(el.children).some((c) => BLOCK_TAGS.has(c.tagName));
   }
 
+  /**
+   * A numbering definition for a list with its own marker style or start
+   * (Format > Bullets and numbering), or undefined for the defaults.
+   */
+  private listReference(listEl: Element, level: number): string | undefined {
+    const style = listStyleOf(listEl);
+    const start = listEl.tagName === "OL" ? listStart(listEl) : 1;
+    if (!style && start === 1) return undefined;
+    const key = `letter-list-${listEl.tagName}-${style ?? "default"}-${level}-${start}`;
+    if (!this.numberingConfigs.has(key))
+      this.numberingConfigs.set(
+        key,
+        numberingLevels(listEl.tagName === "OL", level, style, start),
+      );
+    return key;
+  }
+
   private list(listEl: Element, base: ParagraphProps, level: number) {
     const ordered = listEl.tagName === "OL";
     const task = listEl.classList.contains("task-list");
     const instance = ++this.listInstance;
+    const reference = task ? undefined : this.listReference(listEl, level);
     for (const li of Array.from(listEl.children)) {
       if (li.tagName !== "LI") continue;
       const itemProps: ParagraphProps = {
@@ -860,6 +955,7 @@ class Builder {
       };
       if (task)
         itemProps.indentLeft = (itemProps.indentLeft ?? 0) + 360 * (level + 1);
+      else if (reference) itemProps.numbering = { level, instance, reference };
       else if (ordered) itemProps.numbering = { level, instance };
       else itemProps.bullet = level;
 
@@ -910,6 +1006,7 @@ class Builder {
         if (cell.tagName !== "TD" && cell.tagName !== "TH") continue;
         const inner = new Builder(cell as HTMLElement);
         inner.images = this.images;
+        inner.numberingConfigs = this.numberingConfigs;
         inner.listInstance = this.listInstance;
         inner.walk(cell, {
           runFormat: cell.tagName === "TH" ? { bold: true } : {},
@@ -996,6 +1093,10 @@ export async function htmlToDocx(
     },
     numbering: {
       config: [
+        ...Array.from(builder.numberingConfigs, ([reference, levels]) => ({
+          reference,
+          levels,
+        })),
         {
           reference: "letter-ordered",
           levels: Array.from({ length: 9 }, (_, level) => ({

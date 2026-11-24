@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { LivePeople } from "../live/LivePeople";
 import { store } from "../engine/store";
 import { selection } from "../engine/selection";
 import { history } from "../engine/history";
@@ -24,7 +25,9 @@ import {
   TableCellsMerge,
   WrapText,
   Link2,
+  Printer,
 } from "lucide-react";
+import { PRINT_SHORTCUT, printDialog } from "./PrintDialog";
 import { LINK_SHORTCUT, linkDialog } from "./CellLink";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
@@ -639,6 +642,29 @@ export function Toolbar({
                 </svg>
                 Export CSV
               </button>
+              <button
+                style={{
+                  ...styles.menuItem,
+                  background:
+                    hoveredMenuItem === "print"
+                      ? "var(--bg-hover)"
+                      : "transparent",
+                }}
+                onMouseEnter={() => setHoveredMenuItem("print")}
+                onMouseLeave={() => setHoveredMenuItem(null)}
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  printDialog.show();
+                }}
+              >
+                <Printer size={18} />
+                Print…
+                <span
+                  style={{ marginLeft: "auto", opacity: 0.6, fontSize: 12 }}
+                >
+                  {PRINT_SHORTCUT}
+                </span>
+              </button>
             </div>
           )}
         </div>
@@ -741,6 +767,7 @@ export function Toolbar({
         </button>
 
         {/* Cloud Storage Toggle */}
+        <LivePeople />
         <button
           style={{
             display: "inline-flex",

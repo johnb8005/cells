@@ -6,11 +6,11 @@
       "name": "bun-react-template",
       "dependencies": {
         "@ironcalc/wasm": "^0.7.0",
-        "@nexys/zk-store-crypto": "0.1.7",
+        "@nexys/zk-store-crypto": "0.1.13",
       },
       "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",
-        "@nexys/zk-store": "0.1.7",
+        "@nexys/zk-store": "0.1.13",
         "@tauri-apps/cli": "^2",
         "@types/bun": "latest",
         "@types/html2canvas": "^1.0.0",
@@ -73,7 +73,7 @@
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
         "@desk/zk": "workspace:*",
-        "@nexys/zk-store": "0.1.7",
+        "@nexys/zk-store": "0.1.13",
         "lucide-react": "^0.563.0",
         "react": "^19",
       },
@@ -101,7 +101,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@ironcalc/wasm": "^0.7.0",
-        "@nexys/zk-store-crypto": "0.1.7",
+        "@nexys/zk-store-crypto": "0.1.13",
         "@tauri-apps/api": "^2",
         "@tauri-apps/plugin-dialog": "^2",
         "@tauri-apps/plugin-fs": "^2",
@@ -139,7 +139,7 @@
       "dependencies": {
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
-        "@nexys/zk-store": "0.1.7",
+        "@nexys/zk-store": "0.1.13",
         "lucide-react": "^0.563.0",
         "react": "^19",
       },
@@ -182,9 +182,9 @@
 
     "@mixmark-io/domino": ["@mixmark-io/domino@2.2.0", "", {}, "sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw=="],
 
-    "@nexys/zk-store": ["@nexys/zk-store@0.1.7", "", { "dependencies": { "@nexys/zk-store-crypto": "0.1.7", "openapi-fetch": "^0.17.0" } }, "sha512-vvBQ7vXGojPHRKar0FLw2YdIM7fQgRT6lW5b6qBGAk2inE9i08zuXpMmu0BxZTtmnmFbmMaiRT2Gaz+Etc4iGg=="],
+    "@nexys/zk-store": ["@nexys/zk-store@0.1.13", "", { "dependencies": { "@nexys/zk-store-crypto": "0.1.13", "openapi-fetch": "^0.17.0" } }, "sha512-RbYWtQe91Iaq/saNpxSdX3wky+qrclWB18OAlHB4hF3Gj4OBcpFoT9yXmx5dF6iavc5N211GSLEguTgtwTE+YA=="],
 
-    "@nexys/zk-store-crypto": ["@nexys/zk-store-crypto@0.1.7", "", {}, "sha512-LY/895VG4BdkG52HWyMmJFPO18rlspueARCWTlD/SxgOqZwWKgMWvkx+sfdRCeC0QTw5wjQbVsbBIIr4w5LNTg=="],
+    "@nexys/zk-store-crypto": ["@nexys/zk-store-crypto@0.1.13", "", {}, "sha512-KvAlRHY7tfRIJ2rknA9ei2Gr6j7A8sWyE7J8YzIfzDIF6RUIFZKwV5EJAZrK8EydJex0tbTwW2x608TbkmS3fw=="],
 
     "@radix-ui/number": ["@radix-ui/number@1.1.1", "", {}, "sha512-MkKCwxlXTgz6CFoJx3pCwn07GKp36+aZyu/u2Ln2VrA5DcdyCZkASEDBTd8x5whTQQL5CiYf4prXKLcgQdv29g=="],
 
