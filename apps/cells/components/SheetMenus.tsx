@@ -21,6 +21,7 @@ import {
   Search,
   Undo2,
   X,
+  CopyX,
 } from "lucide-react";
 import { history } from "../engine/history";
 import { findPanel } from "../engine/findOps";
@@ -56,6 +57,11 @@ import { hasValidationsIn, removeValidationsIn } from "../engine/validationOps";
 import { DataValidationDialog } from "./DataValidationDialog";
 import { NamedRangesDialog } from "./NamedRangesDialog";
 import { CellRange, cellAddressToString, colToLetter } from "../engine/types";
+import {
+  type DuplicateResult,
+  findDuplicates,
+  removeDuplicates,
+} from "../engine/removeDuplicates";
 import "./SheetMenus.css";
 
 const isMac =
@@ -363,6 +369,7 @@ export function DataMenu() {
   const [sortDialog, setSortDialog] = useState<CellRange | null>(null);
   const [validationDialog, setValidationDialog] = useState(false);
   const [namesDialog, setNamesDialog] = useState(false);
+  const [dupesDialog, setDupesDialog] = useState<CellRange | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -427,6 +434,11 @@ export function DataMenu() {
                 shortcut={FILTER_SHORTCUT}
                 onClick={() => run(toggleFilter)}
               />
+              <MenuItem
+                icon={<CopyX size={16} />}
+                label="Remove duplicates…"
+                onClick={() => run(() => setDupesDialog(targetRange()))}
+              />
               <div className="sheet-menu-divider" />
               <MenuItem
                 icon={<ListChecks size={16} />}
@@ -456,6 +468,12 @@ export function DataMenu() {
         <SortRangeDialog
           range={sortDialog}
           onClose={() => setSortDialog(null)}
+        />
+      )}
+      {dupesDialog && (
+        <RemoveDuplicatesDialog
+          range={dupesDialog}
+          onClose={() => setDupesDialog(null)}
         />
       )}
       {validationDialog && (
@@ -598,6 +616,131 @@ export function SortRangeDialog({
           >
             Sort
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Data > Remove duplicates, like Excel's: pick the columns to compare and
+ * whether the first row is a header, then see how many rows went.
+ */
+export function RemoveDuplicatesDialog({
+  range,
+  onClose,
+}: {
+  range: CellRange;
+  onClose: () => void;
+}) {
+  const { minRow, maxRow, minCol, maxCol } = normalizeRange(range);
+  const columns: number[] = [];
+  for (let c = minCol; c <= maxCol; c++) columns.push(c);
+  const [hasHeader, setHasHeader] = useState(() => rangeHasHeader(range));
+  const [chosen, setChosen] = useState<number[]>(columns);
+  const [result, setResult] = useState<DuplicateResult | null>(null);
+  const preview = findDuplicates(range, chosen, hasHeader);
+  const rangeText = `${cellAddressToString(minRow, minCol)}:${cellAddressToString(maxRow, maxCol)}`;
+  const toggle = (c: number, on: boolean) =>
+    setChosen((prev) =>
+      on ? [...prev, c].sort((a, b) => a - b) : prev.filter((x) => x !== c),
+    );
+  const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
+
+  return (
+    <div className="sort-dialog-backdrop" onMouseDown={onClose}>
+      <div
+        className="sort-dialog dupes-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dupes-dialog-title"
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") onClose();
+        }}
+      >
+        <div className="sort-dialog-header">
+          <h2 id="dupes-dialog-title">Remove duplicates in {rangeText}</h2>
+          <button
+            className="sort-dialog-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {result ? (
+          <p className="dupes-result" role="status">
+            {result.removed
+              ? `Removed ${rows(result.removed)} with duplicate values. ${rows(result.remaining)} with unique values remain.`
+              : "No duplicate values found."}
+          </p>
+        ) : (
+          <>
+            <label className="sort-dialog-check">
+              <input
+                type="checkbox"
+                checked={hasHeader}
+                onChange={(e) => setHasHeader(e.target.checked)}
+              />
+              Data has header row
+            </label>
+            <div className="dupes-columns-head">
+              <span>Columns to compare</span>
+              <button
+                className="dupes-link"
+                onClick={() =>
+                  setChosen(chosen.length === columns.length ? [] : columns)
+                }
+              >
+                {chosen.length === columns.length
+                  ? "Unselect all"
+                  : "Select all"}
+              </button>
+            </div>
+            <div className="dupes-columns">
+              {columns.map((c) => (
+                <label key={c} className="sort-dialog-check">
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(c)}
+                    onChange={(e) => toggle(c, e.target.checked)}
+                  />
+                  {columnLabel(range, c, hasHeader)}
+                </label>
+              ))}
+            </div>
+            <p className="dupes-preview">
+              {!chosen.length
+                ? "Pick at least one column."
+                : preview.removed
+                  ? `${rows(preview.removed)} will be removed.`
+                  : "No duplicates in these columns."}
+            </p>
+          </>
+        )}
+        <div className="sort-dialog-actions">
+          {result ? (
+            <button className="sort-dialog-button primary" onClick={onClose}>
+              OK
+            </button>
+          ) : (
+            <>
+              <button className="sort-dialog-button" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                className="sort-dialog-button primary"
+                disabled={!chosen.length}
+                onClick={() =>
+                  setResult(removeDuplicates(range, chosen, hasHeader))
+                }
+              >
+                Remove duplicates
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>
