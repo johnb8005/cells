@@ -17,9 +17,16 @@ export function vaultFileName(title: string): string {
   return `${name.replace(/[\\/:*?"<>|]/g, "-")}.docx`;
 }
 
+/** Set by live editing (live/index.ts), which follows the open document. */
+export const liveHooks = {
+  isLive: () => false,
+};
+
 export const letterSync = new VaultDocSync({
   app: "letter",
   ...LETTER_LIBRARY,
+  // While live, this copy already has everyone's changes
+  overwrite: () => liveHooks.isLive(),
   docId: () => documentStore.getDocument().id,
   serialize: async () => {
     const [{ Packer }, { htmlToDocx }] = await Promise.all([

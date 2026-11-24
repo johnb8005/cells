@@ -1,10 +1,9 @@
-// Who's in the workbook with you, next to the Cloud button: a dot for
-// each person in their colour (the same as their selection on the grid).
-import React, { useSyncExternalStore } from "react";
-import { presence, type Collaborator } from "./presence";
+// Who's in the document with you, next to the Cloud button: a green dot
+// while live, and a dot for each person in their colour (the same as where
+// they are in the document).
+import React, { useCallback, useSyncExternalStore } from "react";
+import type { LivePresence } from "../livePresence";
 import "./LivePeople.css";
-
-const subscribe = (l: () => void) => presence.subscribe(l);
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -14,12 +13,20 @@ function initials(name: string): string {
     : (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
 }
 
-export function LivePeople() {
+export function LivePeople<Where>({
+  presence,
+}: {
+  presence: LivePresence<Where>;
+}) {
+  const subscribe = useCallback(
+    (l: () => void) => presence.subscribe(l),
+    [presence],
+  );
   const people = useSyncExternalStore(subscribe, () => presence.get());
   const status = useSyncExternalStore(subscribe, () => presence.status);
   if (!status) return null;
   const live = status === "live";
-  const others = people.filter((p: Collaborator) => p.name);
+  const others = people.filter((p) => p.name);
   const title = !live
     ? "Reconnecting: your changes will go out when you're back"
     : others.length

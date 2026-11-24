@@ -1327,8 +1327,8 @@ export function CanvasGrid({
     // their colour, with their name on a tab above it
     const activeName = store.getActiveSheet().name;
     for (const person of presence.get()) {
-      if (!person.range || person.sheet !== activeName) continue;
-      const rect = rangeRect(person.range);
+      if (!person.where || person.where.sheet !== activeName) continue;
+      const rect = rangeRect(person.where.range);
       if (!rect) continue;
       ctx.fillStyle = person.color + "1f";
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
