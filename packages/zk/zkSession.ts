@@ -167,6 +167,11 @@ export class ZkSession {
     this.set({ server });
   }
 
+  /** Load the crypto and point the SDK at the server, without unlocking. */
+  prepare(): Promise<void> {
+    return this.init();
+  }
+
   private init(): Promise<void> {
     if (!this.ready) {
       configure({
