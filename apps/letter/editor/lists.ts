@@ -51,7 +51,9 @@ export function setListKind(list: HTMLElement, kind: ListKind): HTMLElement {
   if (list.tagName !== wantTag) {
     el = list.ownerDocument.createElement(wantTag);
     for (const attr of Array.from(list.attributes))
-      el.setAttribute(attr.name, attr.value);
+      // A bullet style means nothing to a numbered list, and back
+      if (attr.name !== "data-style" && attr.name !== "start")
+        el.setAttribute(attr.name, attr.value);
     while (list.firstChild) el.appendChild(list.firstChild);
     list.replaceWith(el);
   }

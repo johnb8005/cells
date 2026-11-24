@@ -73,3 +73,33 @@
     box-shadow: 0 0 24px rgba(0, 0, 0, 0.2);
   }
 }
+
+.vault-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-primary);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.vault-share-btn:hover {
+  background: var(--bg-hover);
+}
+
+.vault-shared-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--accent-primary);
+}

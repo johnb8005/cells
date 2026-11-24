@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { LivePeople } from "../live/LivePeople";
 import { store } from "../engine/store";
 import { selection } from "../engine/selection";
 import { history } from "../engine/history";
@@ -786,6 +787,7 @@ export function Toolbar({
         </button>
 
         {/* Cloud Storage Toggle */}
+        <LivePeople />
         <button
           style={{
             display: "inline-flex",

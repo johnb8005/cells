@@ -12,8 +12,11 @@ import {
   ExternalLink,
   FolderOpen,
   Lock,
+  LogOut,
   MoreVertical,
+  Share2,
   ShieldCheck,
+  Users,
   Trash2,
   Upload,
   WifiOff,
@@ -28,6 +31,7 @@ import {
 } from "../zkLibrary";
 import type { VaultDocSync } from "../zkDocSync";
 import { ZkVaultDialog, useZkState } from "./ZkVaultDialog";
+import { ShareDialog } from "./ShareDialog";
 import "@desk/shell/cloud/CloudSidebar.css";
 import "@desk/shell/cloud/FileListItem.css";
 import "./VaultSidebar.css";
@@ -48,6 +52,8 @@ export interface VaultSidebarProps {
   /** Open a vault document in the app. */
   onOpen: (doc: VaultDoc) => void;
   icon: React.ReactNode;
+  /** The page share links open; defaults to this page. */
+  appUrl?: string;
 }
 
 export function useVaultSync(sync: VaultDocSync) {
@@ -85,6 +91,7 @@ export function VaultSidebar({
   onNameChange,
   onOpen,
   icon,
+  appUrl,
 }: VaultSidebarProps) {
   const zk = useZkState();
   const state = useVaultSync(sync);
@@ -94,6 +101,7 @@ export function VaultSidebar({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [draftName, setDraftName] = useState(name);
+  const [sharing, setSharing] = useState<VaultDoc | null>(null);
   const unlocked = zk.status === "unlocked";
 
   useEffect(() => setDraftName(name), [name]);
@@ -138,7 +146,13 @@ export function VaultSidebar({
 
   const remove = async (doc: VaultDoc) => {
     setMenu(null);
-    if (!confirm(`Delete “${doc.name}” from your vault? This can't be undone.`))
+    if (
+      !confirm(
+        doc.sharedBy
+          ? `Remove “${doc.name}” from your list? You'll need the link again to open it.`
+          : `Delete “${doc.name}” from your vault? This can't be undone.`,
+      )
+    )
       return;
     const lib = sessionLibrary(library);
     if (!lib) return;
@@ -155,6 +169,12 @@ export function VaultSidebar({
 
   const busy = state.status === "saving";
   const message = saveError ?? state.message;
+  const current = docs?.find((d) => d.docId === state.docId) ?? null;
+  const pageUrl =
+    appUrl ??
+    (typeof location === "undefined"
+      ? ""
+      : `${location.origin}${location.pathname}`);
 
   return (
     <div className="cloud-sidebar vault-sidebar">
@@ -251,6 +271,23 @@ export function VaultSidebar({
                     ? `Saved ${ago(state.savedAt).toLowerCase()} as ${state.name}. Changes save automatically.`
                     : "Changes save automatically.")}
             </p>
+            {current && !current.sharedBy && !zk.offline && (
+              <button
+                className="vault-share-btn"
+                onClick={() => setSharing(current)}
+              >
+                <Share2 size={16} />
+                {current.shared ? "Shared · manage" : "Share"}
+              </button>
+            )}
+            {current?.sharedBy && (
+              <p className="vault-note">
+                Shared by {current.sharedBy}.{" "}
+                {current.readOnly
+                  ? "You can view it: changes stay in this browser."
+                  : "Your changes save to their copy."}
+              </p>
+            )}
           </div>
 
           <div className="cloud-sidebar-section cloud-files-section">
@@ -289,7 +326,14 @@ export function VaultSidebar({
                       >
                         <span className="file-item-name">{doc.name}</span>
                         <span className="file-item-meta">
-                          {ago(doc.updatedAt)} · {size(doc.size)}
+                          {doc.sharedBy
+                            ? `${doc.sharedBy} · ${doc.readOnly ? "Can view" : "Can edit"}`
+                            : `${ago(doc.updatedAt)} · ${size(doc.size)}`}
+                          {doc.shared && (
+                            <span className="vault-shared-badge">
+                              <Users size={11} /> Shared
+                            </span>
+                          )}
                           {current && (
                             <span className="file-current-badge">Current</span>
                           )}
@@ -313,22 +357,41 @@ export function VaultSidebar({
                             />
                             <div className="file-menu-dropdown">
                               <button
-                                disabled={current}
+                                // Others may have saved a shared one since
+                                disabled={
+                                  current && !doc.shared && !doc.sharedBy
+                                }
                                 onClick={() => {
                                   setMenu(null);
                                   onOpen(doc);
                                 }}
                               >
                                 <ExternalLink size={14} />
-                                Open
+                                {current ? "Reopen latest" : "Open"}
                               </button>
+                              {!doc.sharedBy && (
+                                <button
+                                  disabled={zk.offline}
+                                  onClick={() => {
+                                    setMenu(null);
+                                    setSharing(doc);
+                                  }}
+                                >
+                                  <Share2 size={14} />
+                                  Share…
+                                </button>
+                              )}
                               <button
                                 className="danger"
                                 disabled={zk.offline}
                                 onClick={() => remove(doc)}
                               >
-                                <Trash2 size={14} />
-                                Delete
+                                {doc.sharedBy ? (
+                                  <LogOut size={14} />
+                                ) : (
+                                  <Trash2 size={14} />
+                                )}
+                                {doc.sharedBy ? "Remove from list" : "Delete"}
                               </button>
                             </div>
                           </>
@@ -366,6 +429,15 @@ export function VaultSidebar({
 
       {dialogOpen && (
         <ZkVaultDialog appName={appName} onClose={() => setDialogOpen(false)} />
+      )}
+      {sharing && (
+        <ShareDialog
+          doc={sharing}
+          library={library}
+          appUrl={pageUrl}
+          onClose={() => setSharing(null)}
+          onChange={() => void refresh()}
+        />
       )}
     </div>
   );

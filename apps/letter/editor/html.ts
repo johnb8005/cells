@@ -4,6 +4,7 @@
 // and from Markdown.
 
 import { marked } from "marked";
+import { LIST_STYLE_CSS, isListStyle } from "./listStyles";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import type { PageSetup } from "../types";
@@ -309,6 +310,9 @@ function cleanAttributes(el: Element) {
       case "start":
         keep = tag === "OL";
         break;
+      case "data-style":
+        keep = isListStyle(tag, value);
+        break;
       case "id":
         // Headings keep ids, so a table of contents can link to them
         keep = /^H[1-6]$/.test(tag) && /^[\w-]+$/.test(value);
@@ -553,6 +557,7 @@ export function htmlDocument(
   td, th { border: 1px solid #bdc1c6; padding: 4px 8px; vertical-align: top; }
   img { max-width: 100%; height: auto; }
   ul.task-list { list-style: none; padding-left: 4px; }
+  ${LIST_STYLE_CSS}
   .page-break { break-after: page; }
   ${pageCss(setup)}
   @media print { body { margin: 0; max-width: none; } }
