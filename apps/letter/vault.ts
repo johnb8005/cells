@@ -58,7 +58,8 @@ export async function openVaultDocument(fileId: string): Promise<boolean> {
   const file = new File([data], doc.name, { type: doc.mimeType ?? "" });
   const { content, format, headerFooter, pageSetup } =
     await fileToDocument(file);
-  const word = format === "zip" && /\.docx$/i.test(doc.name);
+  // A document shared to view only opens as a copy: saves can't go back
+  const word = format === "zip" && /\.docx$/i.test(doc.name) && !doc.readOnly;
   documentStore.loadDocument({
     id: word ? doc.docId : `doc_${crypto.randomUUID()}`,
     title: titleFromName(doc.name),
