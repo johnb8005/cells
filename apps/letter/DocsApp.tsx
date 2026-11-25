@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { letterLive } from "./live";
+import { LiveCarets } from "./live/LiveCarets";
 import { DocsToolbar } from "./DocsToolbar";
 import {
   DEFAULT_FORMAT_STATE,
@@ -245,6 +247,7 @@ export function DocsApp() {
   const handleEditorReady = useCallback(() => {
     if (!editorRef.current) return;
     setEditor(editorRef.current);
+    letterLive.start(editorRef.current);
     if (IS_DESKTOP)
       desktopFile.editorShowed(editorRef.current.root()?.innerHTML ?? "");
   }, []);
@@ -352,6 +355,7 @@ export function DocsApp() {
             />
           )}
           {editor && <ImageTools editor={editor} />}
+          {editor && <LiveCarets editor={editor} />}
           {find && editor && (
             <FindBar
               editor={editor}

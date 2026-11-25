@@ -100,7 +100,10 @@ class CellsLive {
       },
       onSignal: (signal, { from }) => {
         if (generation !== this.generation) return;
-        presence.update(from, signal);
+        presence.update(from, signal.name, {
+          sheet: signal.sheet,
+          range: signal.range,
+        });
         if (signal.hello) this.announce(from);
       },
       onPeers: (peers) => {

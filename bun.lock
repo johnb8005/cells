@@ -10,7 +10,7 @@
       },
       "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",
-        "@nexys/zk-store": "0.1.13",
+        "@nexys/zk-store": "0.1.14",
         "@tauri-apps/cli": "^2",
         "@types/bun": "latest",
         "@types/html2canvas": "^1.0.0",
@@ -73,7 +73,7 @@
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
         "@desk/zk": "workspace:*",
-        "@nexys/zk-store": "0.1.13",
+        "@nexys/zk-store": "0.1.14",
         "lucide-react": "^0.563.0",
         "react": "^19",
       },
@@ -139,7 +139,7 @@
       "dependencies": {
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
-        "@nexys/zk-store": "0.1.13",
+        "@nexys/zk-store": "0.1.14",
         "lucide-react": "^0.563.0",
         "react": "^19",
       },
@@ -182,7 +182,7 @@
 
     "@mixmark-io/domino": ["@mixmark-io/domino@2.2.0", "", {}, "sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw=="],
 
-    "@nexys/zk-store": ["@nexys/zk-store@0.1.13", "", { "dependencies": { "@nexys/zk-store-crypto": "0.1.13", "openapi-fetch": "^0.17.0" } }, "sha512-RbYWtQe91Iaq/saNpxSdX3wky+qrclWB18OAlHB4hF3Gj4OBcpFoT9yXmx5dF6iavc5N211GSLEguTgtwTE+YA=="],
+    "@nexys/zk-store": ["@nexys/zk-store@0.1.14", "", { "dependencies": { "@nexys/zk-store-crypto": "0.1.14", "openapi-fetch": "^0.17.0" } }, "sha512-PsHKxxq4U5ftAjxTxsneAjzqyg2YB1PXOUo1PhVIB/WiWGAxCQHa/PQiU4VOe0eCI+5s7qktLqZNdyGmrI1iaw=="],
 
     "@nexys/zk-store-crypto": ["@nexys/zk-store-crypto@0.1.13", "", {}, "sha512-KvAlRHY7tfRIJ2rknA9ei2Gr6j7A8sWyE7J8YzIfzDIF6RUIFZKwV5EJAZrK8EydJex0tbTwW2x608TbkmS3fw=="],
 
@@ -621,6 +621,8 @@
     "@fast-csv/format/@types/node": ["@types/node@14.18.63", "", {}, "sha512-fAtCfv4jJg+ExtXhvCkCqUKZ+4ok/JQk01qDKhL5BDDoS3AxKXhV5/MAVUZyQnSEd2GT92fkgZl0pz0Q0AzcIQ=="],
 
     "@fast-csv/parse/@types/node": ["@types/node@14.18.63", "", {}, "sha512-fAtCfv4jJg+ExtXhvCkCqUKZ+4ok/JQk01qDKhL5BDDoS3AxKXhV5/MAVUZyQnSEd2GT92fkgZl0pz0Q0AzcIQ=="],
+
+    "@nexys/zk-store/@nexys/zk-store-crypto": ["@nexys/zk-store-crypto@0.1.14", "", {}, "sha512-7k1riPjSKhJYLag2kRk1r9nAEBeygdhBGtp+63xQs/0MQgP/w5HWRtGhE2K/Y+4gSr4S7AsZtge6UiU4XcYnnA=="],
 
     "@radix-ui/react-arrow/@radix-ui/react-primitive": ["@radix-ui/react-primitive@2.1.3", "", { "dependencies": { "@radix-ui/react-slot": "1.2.3" }, "peerDependencies": { "@types/react": "*", "@types/react-dom": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc", "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react", "@types/react-dom"] }, "sha512-m9gTwRkhy2lvCPe6QJp4d3G1TYEUHn/FzJUtq9MjH46an1wJU+GdoGC5VLof8RX8Ft/DlpshApkhswDLZzHIcQ=="],
 

@@ -3,6 +3,7 @@ import { documentStore } from "./documentStore";
 import { APP_RELEASE, APP_VERSION } from "@desk/platform/version";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
+import { ZoomControl } from "./ZoomControl";
 import "./DocsStatusBar.css";
 
 interface DocsStatusBarProps {
@@ -77,6 +78,8 @@ export function DocsStatusBar({
           </span>
         </>
       )}
+      <span className="status-separator">|</span>
+      <ZoomControl />
       <span className="status-separator">|</span>
       <InstallButton appId="letters" />
       <ProductSwitcher currentProduct="letters" />

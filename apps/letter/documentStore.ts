@@ -199,7 +199,8 @@ class DocumentStore {
   exportHtml(): string {
     return htmlDocument(
       this.document.title,
-      stripComments(this.document.content),
+      // Without the paragraph names live editing uses (live/dom.ts)
+      stripComments(this.document.content).replace(/ data-b="[^"]*"/g, ""),
       this.document.pageSetup,
     );
   }
