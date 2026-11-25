@@ -4,7 +4,8 @@ import React, {
   useEffect,
   useSyncExternalStore,
 } from "react";
-import { LivePeople } from "../live/LivePeople";
+import { LivePeople } from "@desk/zk/ui/LivePeople";
+import { presence } from "../live/presence";
 import { store } from "../engine/store";
 import { selection } from "../engine/selection";
 import { history } from "../engine/history";
@@ -778,7 +779,7 @@ export function Toolbar({
         </button>
 
         {/* Cloud Storage Toggle */}
-        <LivePeople />
+        <LivePeople presence={presence} />
         <button
           style={{
             display: "inline-flex",

@@ -498,6 +498,8 @@
   }
 
   .doc-page {
+    /* printing is always at 100%, whatever the zoom on screen */
+    zoom: 1 !important;
     width: auto;
     min-height: 0;
     padding: 0;

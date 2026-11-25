@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { LivePeople } from "@desk/zk/ui/LivePeople";
+import { presence } from "./live";
 import {
   AlignCenter,
   AlignJustify,
@@ -48,7 +50,11 @@ import {
   PanelTop,
   ListTree,
   FileCog,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
+import { zoomIn, zoomOut, zoomStore } from "./editor/zoom";
+import { zoomToOnePage, zoomToPageWidth } from "./ZoomControl";
 import { BULLET_STYLES, NUMBER_STYLES } from "./editor/listStyles";
 import { documentStore } from "./documentStore";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -545,6 +551,20 @@ export function DocsToolbar({
       icon: resolvedTheme === "light" ? <Moon size={16} /> : <Sun size={16} />,
       onSelect: () => themeStore.toggleTheme(),
     },
+    "divider",
+    {
+      label: "Zoom in",
+      icon: <ZoomIn size={16} />,
+      onSelect: () => zoomStore.set(zoomIn(zoomStore.get())),
+    },
+    {
+      label: "Zoom out",
+      icon: <ZoomOut size={16} />,
+      onSelect: () => zoomStore.set(zoomOut(zoomStore.get())),
+    },
+    { label: "Zoom to 100%", onSelect: () => zoomStore.set(100) },
+    { label: "Page width", onSelect: zoomToPageWidth },
+    { label: "One page", onSelect: zoomToOnePage },
   ];
 
   const insertItems: MenuEntry[] = [
@@ -841,6 +861,7 @@ export function DocsToolbar({
           </div>
         </div>
         <div className="toolbar-right">
+          <LivePeople presence={presence} />
           <button
             className={`toolbar-btn${cloudOpen ? " active" : ""}`}
             onClick={onToggleCloud}

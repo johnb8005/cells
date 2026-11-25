@@ -17,6 +17,8 @@ import {
 } from "./editor/html";
 import { HeaderFooterBand } from "./HeaderFooter";
 import { usePageSetup } from "./PageSetup";
+import { useZoom } from "./ZoomControl";
+import { zoomIn, zoomOut, zoomStore } from "./editor/zoom";
 import { pageStyle } from "./editor/pageSetup";
 import { EditHistory } from "./editor/history";
 import {
@@ -197,6 +199,11 @@ export interface EditorApi {
   root(): HTMLElement | null;
   /** Make a change to the document as one undo step. */
   change(fn: (root: HTMLElement) => void): void;
+  /**
+   * Someone else changed the document (live editing): show it. Undo then
+   * starts from here, so it doesn't take back their changes.
+   */
+  remoteChange(fn: (root: HTMLElement) => void): void;
   /** Put back the selection the editor had when it last had focus. */
   restoreSelection(): void;
   /** Put typing that's waiting to be saved into the document store now. */
@@ -246,6 +253,8 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
     const editorRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const pageSetup = usePageSetup();
+    const zoom = useZoom();
+    const scrollRef = useRef<HTMLDivElement>(null);
     const [showSource, setShowSource] = useState(false);
     const [markdown, setMarkdown] = useState("");
     const historyRef = useRef(new EditHistory(() => editorRef.current));
@@ -839,6 +848,25 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
       emitState();
     }, [history, tidy, scheduleSave, emitState]);
 
+    // Ctrl+scroll (and pinching a trackpad) zooms the page, like Word
+    useEffect(() => {
+      const scroller = scrollRef.current;
+      if (!scroller) return;
+      const onWheel = (e: WheelEvent) => {
+        if (!e.ctrlKey && !e.metaKey) return;
+        e.preventDefault();
+        if (e.deltaY === 0) return;
+        const z = zoomStore.get();
+        // A trackpad pinch sends many small steps: follow it smoothly.
+        // A mouse wheel's notch steps 10%.
+        if (e.deltaMode === 0 && Math.abs(e.deltaY) < 50) {
+          zoomStore.set(z * Math.exp(-e.deltaY / 100));
+        } else zoomStore.set(e.deltaY < 0 ? zoomIn(z) : zoomOut(z));
+      };
+      scroller.addEventListener("wheel", onWheel, { passive: false });
+      return () => scroller.removeEventListener("wheel", onWheel);
+    }, []);
+
     // ---------- initial content ----------
 
     useEffect(() => {
@@ -1357,6 +1385,15 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
         focus: () => restoreSelection(),
         root: () => editorRef.current,
         change,
+        remoteChange: (fn) => {
+          const root = editorRef.current;
+          if (!root || showSourceRef.current) return;
+          fn(root);
+          tidy();
+          history.clear();
+          scheduleSave();
+          emitState();
+        },
         restoreSelection,
         flush: () => {
           if (saveTimer.current) saveNow();
@@ -1365,6 +1402,10 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
       [
         exec,
         change,
+        tidy,
+        history,
+        scheduleSave,
+        emitState,
         native,
         undo,
         redo,
@@ -1407,14 +1448,20 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
           </div>
         )}
         <div
+          ref={scrollRef}
           className="doc-scroll"
           style={showSource ? { display: "none" } : undefined}
         >
           <div className="doc-row">
             <style>{commentHighlights}</style>
             <div
-              className="doc-page"
-              style={pageStyle(pageSetup) as React.CSSProperties}
+              className={`doc-page${zoom !== 100 ? " zoomed" : ""}`}
+              style={
+                {
+                  ...pageStyle(pageSetup),
+                  ...(zoom !== 100 ? { zoom: zoom / 100 } : {}),
+                } as React.CSSProperties
+              }
             >
               <HeaderFooterBand
                 band="header"

@@ -2,7 +2,8 @@
 
 .doc-row {
   display: flex;
-  justify-content: center;
+  /* safe: a page zoomed wider than the window scrolls from its left edge */
+  justify-content: safe center;
   align-items: flex-start;
   gap: 16px;
 }
@@ -10,6 +11,12 @@
 .doc-row > .doc-page {
   margin: 0;
   flex-shrink: 1;
+}
+
+/* View > Zoom: the page keeps its paper size, drawn bigger or smaller */
+.doc-row > .doc-page.zoomed {
+  max-width: none;
+  flex-shrink: 0;
 }
 
 .comments-panel {
