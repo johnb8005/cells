@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   FolderPlus,
+  FolderUp,
   HardDrive,
   LayoutGrid,
   List,
@@ -144,6 +145,16 @@ export function DrawersToolbar({ onToggleSidebar }: DrawersToolbarProps) {
               Upload files
               <kbd>U</kbd>
             </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setNewMenuOpen(false);
+                ui.pickFolderUpload();
+              }}
+            >
+              <FolderUp size={16} aria-hidden />
+              Upload folder
+            </button>
           </div>
         )}
       </div>
@@ -153,7 +164,9 @@ export function DrawersToolbar({ onToggleSidebar }: DrawersToolbarProps) {
         <input
           ref={searchRef}
           type="search"
-          placeholder="Search all files"
+          placeholder={
+            drawersStore.isTrashView() ? "Search the Trash" : "Search all files"
+          }
           aria-label="Search all files"
           value={query}
           onChange={(e) => drawersStore.setSearchQuery(e.target.value)}

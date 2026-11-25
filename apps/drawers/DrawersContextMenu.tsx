@@ -6,7 +6,9 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
+  FolderUp,
   Pencil,
+  RotateCcw,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -97,6 +99,38 @@ export function DrawersContextMenu({
             <Upload size={16} aria-hidden />
             Upload files
           </button>
+          <button role="menuitem" onClick={run(ui.pickFolderUpload)}>
+            <FolderUp size={16} aria-hidden />
+            Upload folder
+          </button>
+        </>
+      ) : drawersStore.isTrashView() ? (
+        <>
+          {!multiple && file.type === "file" && (
+            <button role="menuitem" onClick={run(() => ui.openFile(file))}>
+              <Eye size={16} aria-hidden />
+              Preview
+            </button>
+          )}
+          <button
+            role="menuitem"
+            onClick={run(() =>
+              drawersStore.restoreFiles(targets.map((f) => f.id)),
+            )}
+          >
+            <RotateCcw size={16} aria-hidden />
+            Restore{multiple ? ` ${targets.length} items` : ""}
+          </button>
+          <div className="dr-dropdown-divider" />
+          <button
+            role="menuitem"
+            className="danger"
+            onClick={run(() => ui.requestDelete(targets.map((f) => f.id)))}
+          >
+            <Trash2 size={16} aria-hidden />
+            Delete forever
+            <kbd>Del</kbd>
+          </button>
         </>
       ) : (
         <>
@@ -118,12 +152,12 @@ export function DrawersContextMenu({
               onBeforeOpen={onClose}
             />
           )}
-          {targets.some((f) => f.type === "file") && (
-            <button role="menuitem" onClick={run(() => downloadFiles(targets))}>
-              <Download size={16} aria-hidden />
-              Download{multiple ? ` ${targets.length} items` : ""}
-            </button>
-          )}
+          <button role="menuitem" onClick={run(() => downloadFiles(targets))}>
+            <Download size={16} aria-hidden />
+            {targets.some((f) => f.type === "folder")
+              ? "Download as .zip"
+              : `Download${multiple ? ` ${targets.length} items` : ""}`}
+          </button>
           <div className="dr-dropdown-divider" />
           {!multiple && (
             <button
@@ -158,7 +192,7 @@ export function DrawersContextMenu({
             onClick={run(() => ui.requestDelete(targets.map((f) => f.id)))}
           >
             <Trash2 size={16} aria-hidden />
-            Delete{multiple ? ` ${targets.length} items` : ""}
+            Move to Trash
             <kbd>Del</kbd>
           </button>
         </>

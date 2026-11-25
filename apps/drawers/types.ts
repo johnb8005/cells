@@ -7,6 +7,8 @@ export interface DriveFile {
   parentId: string | null;
   createdAt: number;
   updatedAt: number;
+  /** When it went to the Trash. Only the item deleted is marked; what's inside goes with it. */
+  trashedAt?: number;
   /** Legacy inline content from before file bodies moved to IndexedDB. */
   content?: string;
 }
@@ -37,4 +39,9 @@ export interface DrawersNotice {
   id: string;
   type: "success" | "error";
   message: string;
+  /** A button on the toast, e.g. Undo. */
+  action?: { label: string; run: () => void };
 }
+
+/** What the main view lists: a folder (or search results), or the Trash. */
+export type DrawersView = "files" | "trash";

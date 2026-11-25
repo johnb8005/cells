@@ -1,6 +1,7 @@
 import type {
   BreadcrumbItem,
   DrawersNotice,
+  DrawersView,
   DriveFile,
   SortBy,
   SortOrder,
@@ -20,6 +21,13 @@ import {
 type DrawersListener = () => void;
 
 const PREFS_KEY = "drawers-prefs";
+
+/** Items stay in the Trash this long, then are deleted for good. */
+export const TRASH_DAYS = 30;
+const TRASH_MS = TRASH_DAYS * 24 * 60 * 60 * 1000;
+
+/** A file to upload, optionally with its path inside a dropped or picked folder ("Trip/day 1/a.jpg"). */
+export type UploadItem = File | { file: File; path: string };
 
 /** Where file metadata and bodies are persisted: this browser, or a ZK vault. Swappable for tests. */
 export interface DrawersPersistence {
@@ -105,6 +113,9 @@ function defaultFiles(): DriveFile[] {
 export class DrawersStore {
   private files: DriveFile[] = [];
   private currentFolderId: string | null = null;
+  private view: DrawersView = "files";
+  /** Ids in the Trash, or inside a folder that is. Rebuilt after every change. */
+  private hiddenCache: Set<string> | null = null;
   private selectedFiles: Set<string> = new Set();
   private selectionAnchor: string | null = null;
   private renamingId: string | null = null;
@@ -143,6 +154,7 @@ export class DrawersStore {
     this.persistence = persistence;
     this.files = [];
     this.currentFolderId = null;
+    this.view = "files";
     this.searchQuery = "";
     this.selectedFiles.clear();
     this.selectionAnchor = null;
@@ -195,6 +207,7 @@ export class DrawersStore {
     this.files = result ?? defaultFiles();
     if (!result) this.save();
     this.status = "ready";
+    this.purgeOldTrash();
     void this.migrateInlineContent();
   }
 
@@ -211,6 +224,10 @@ export class DrawersStore {
       this.currentFolderId = null;
     for (const id of this.selectedFiles)
       if (!known.has(id)) this.selectedFiles.delete(id);
+    this.hiddenCache = null;
+    if (this.currentFolderId && this.isHidden(this.currentFolderId))
+      this.currentFolderId = null;
+    this.purgeOldTrash();
   }
 
   // Before file bodies moved to IndexedDB, uploads were stored inline in
@@ -319,24 +336,69 @@ export class DrawersStore {
     return this.currentFolderId;
   }
 
+  /** Whether an item is in the Trash, itself or because a folder above it is. */
+  isHidden(id: string): boolean {
+    if (!this.hiddenCache) {
+      const byId = new Map(this.files.map((f) => [f.id, f]));
+      const hidden = new Set<string>();
+      for (const f of this.files) {
+        const seen = new Set<string>();
+        let cur: DriveFile | undefined = f;
+        while (cur && !seen.has(cur.id)) {
+          if (cur.trashedAt || hidden.has(cur.id)) {
+            hidden.add(f.id);
+            break;
+          }
+          seen.add(cur.id);
+          cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+        }
+      }
+      this.hiddenCache = hidden;
+    }
+    return this.hiddenCache.has(id);
+  }
+
+  /** Everything not in the Trash. */
+  private liveFiles(): DriveFile[] {
+    return this.files.filter((f) => !this.isHidden(f.id));
+  }
+
   getChildren(parentId: string | null): DriveFile[] {
-    return this.files.filter((f) => f.parentId === parentId);
+    return this.files.filter(
+      (f) => f.parentId === parentId && !this.isHidden(f.id),
+    );
   }
 
   getChildFolders(parentId: string | null): DriveFile[] {
     return sortFiles(
-      this.files.filter((f) => f.type === "folder" && f.parentId === parentId),
+      this.getChildren(parentId).filter((f) => f.type === "folder"),
       "name",
       "asc",
     );
   }
 
-  /** Files shown in the main view: the current folder, or search results across all folders. */
+  /** Items put in the Trash (the ones deleted, not what's inside them). */
+  getTrashedFiles(): DriveFile[] {
+    return this.files.filter((f) => !!f.trashedAt);
+  }
+
+  getView(): DrawersView {
+    return this.view;
+  }
+
+  isTrashView(): boolean {
+    return this.view === "trash";
+  }
+
+  /** Files shown in the main view: the current folder, search results across all folders, or the Trash. */
   getVisibleFiles(): DriveFile[] {
     const query = this.searchQuery.trim().toLowerCase();
-    const files = query
-      ? this.files.filter((f) => f.name.toLowerCase().includes(query))
-      : this.files.filter((f) => f.parentId === this.currentFolderId);
+    const matches = (f: DriveFile) => f.name.toLowerCase().includes(query);
+    let files: DriveFile[];
+    if (this.view === "trash")
+      files = this.getTrashedFiles().filter((f) => !query || matches(f));
+    else if (query) files = this.liveFiles().filter(matches);
+    else files = this.getChildren(this.currentFolderId);
     return sortFiles(files, this.sortBy, this.sortOrder);
   }
 
@@ -406,6 +468,10 @@ export class DrawersStore {
     let fileCount = 0;
     let folderCount = 0;
     for (const f of this.files) {
+      if (this.isHidden(f.id)) {
+        used += f.size || 0;
+        continue;
+      }
       if (f.type === "folder") folderCount++;
       else {
         fileCount++;
@@ -417,7 +483,11 @@ export class DrawersStore {
 
   /** Total size and item count of a folder's contents. */
   getFolderSummary(folderId: string): { items: number; size: number } {
-    const ids = new Set(collectDescendants(this.files, folderId));
+    const ids = new Set(
+      collectDescendants(this.files, folderId).filter(
+        (id) => folderId === id || !this.getFile(id)?.trashedAt,
+      ),
+    );
     let size = 0;
     for (const f of this.files) if (ids.has(f.id)) size += f.size || 0;
     return { items: this.getChildren(folderId).length, size };
@@ -444,7 +514,20 @@ export class DrawersStore {
   // ---- Navigation, view and selection ----
 
   setCurrentFolder(folderId: string | null): void {
+    if (folderId && (!this.getFile(folderId) || this.isHidden(folderId)))
+      folderId = null;
+    this.view = "files";
     this.currentFolderId = folderId;
+    this.searchQuery = "";
+    this.selectedFiles.clear();
+    this.selectionAnchor = null;
+    this.renamingId = null;
+    this.notify();
+  }
+
+  /** Show the Trash. Leaving it is `setCurrentFolder`. */
+  openTrash(): void {
+    this.view = "trash";
     this.searchQuery = "";
     this.selectedFiles.clear();
     this.selectionAnchor = null;
@@ -523,8 +606,8 @@ export class DrawersStore {
   // ---- File operations ----
 
   private siblingNames(parentId: string | null, exceptId?: string): string[] {
-    return this.files
-      .filter((f) => f.parentId === parentId && f.id !== exceptId)
+    return this.getChildren(parentId)
+      .filter((f) => f.id !== exceptId)
       .map((f) => f.name);
   }
 
@@ -550,6 +633,8 @@ export class DrawersStore {
     this.files.push(folder);
     this.touch(parentId);
     this.save();
+    // Made from the Trash (New menu): show where it went
+    if (parentId === this.currentFolderId) this.view = "files";
     if (parentId === this.currentFolderId && !this.isSearching()) {
       this.selectedFiles = new Set([folder.id]);
       this.selectionAnchor = folder.id;
@@ -559,25 +644,66 @@ export class DrawersStore {
     return folder;
   }
 
+  /**
+   * Upload files into a folder. Items with a path (from a dropped or picked
+   * folder) recreate their folders; each top-level folder gets a fresh name
+   * if one with that name is already here.
+   */
   async uploadFiles(
-    fileList: Iterable<File>,
+    items: Iterable<UploadItem>,
     parentId: string | null = this.currentFolderId,
   ): Promise<DriveFile[]> {
     const persistence = this.persistence;
     if (!persistence || !this.canEdit()) return [];
     const created: DriveFile[] = [];
+    const topLevel: DriveFile[] = [];
+    const folders = new Map<string, string>();
     const failed: string[] = [];
-    for (const file of fileList) {
+
+    const folderFor = (dirs: string[]): string | null => {
+      let parent = parentId;
+      for (let i = 0; i < dirs.length; i++) {
+        const key = dirs.slice(0, i + 1).join("/");
+        let id = folders.get(key);
+        if (!id) {
+          const now = Date.now();
+          const folder: DriveFile = {
+            id: this.newId(),
+            name: uniqueName(dirs[i], this.siblingNames(parent), true),
+            type: "folder",
+            parentId: parent,
+            createdAt: now,
+            updatedAt: now,
+          };
+          this.files.push(folder);
+          created.push(folder);
+          if (i === 0) topLevel.push(folder);
+          folders.set(key, folder.id);
+          id = folder.id;
+        }
+        parent = id;
+      }
+      return parent;
+    };
+
+    let fileCount = 0;
+    for (const item of items) {
+      const file = item instanceof File ? item : item.file;
+      const dirs =
+        item instanceof File
+          ? []
+          : item.path.split("/").filter(Boolean).slice(0, -1);
+      const folderId = folderFor(dirs);
       const now = Date.now();
       const driveFile: DriveFile = {
         id: this.newId(),
-        name: uniqueName(file.name, this.siblingNames(parentId)),
+        name: uniqueName(file.name, this.siblingNames(folderId)),
         type: "file",
         mimeType:
           resolveMimeType({ name: file.name, mimeType: file.type }) ||
           undefined,
         size: file.size,
-        parentId,
+        parentId: folderId,
         createdAt: now,
         updatedAt: file.lastModified || now,
       };
@@ -585,6 +711,8 @@ export class DrawersStore {
         await persistence.putBlob(driveFile.id, file);
         this.files.push(driveFile);
         created.push(driveFile);
+        if (folderId === parentId) topLevel.push(driveFile);
+        fileCount++;
       } catch (e) {
         console.error(`Failed to store ${file.name}:`, e);
         failed.push(file.name);
@@ -592,7 +720,9 @@ export class DrawersStore {
     }
     if (created.length) {
       this.touch(parentId);
+      this.hiddenCache = null;
       this.save();
+      if (parentId === this.currentFolderId) this.view = "files";
     }
     if (failed.length) {
       this.noticeError(
@@ -602,16 +732,21 @@ export class DrawersStore {
       );
     } else if (created.length) {
       const where = parentId ? `to ${this.getFile(parentId)?.name}` : "";
-      this.noticeSuccess(
-        `Uploaded ${created.length === 1 ? `"${created[0].name}"` : `${created.length} files`} ${where}`.trim(),
-      );
+      const what =
+        topLevel.length === 1
+          ? `"${topLevel[0].name}"${topLevel[0].type === "folder" ? ` (${fileCount} ${fileCount === 1 ? "file" : "files"})` : ""}`
+          : topLevel.some((f) => f.type === "folder")
+            ? `${topLevel.length} items (${fileCount} ${fileCount === 1 ? "file" : "files"})`
+            : `${fileCount} files`;
+      this.noticeSuccess(`Uploaded ${what} ${where}`.trim());
     }
     if (
       parentId === this.currentFolderId &&
-      created.length &&
-      !this.isSearching()
+      topLevel.length &&
+      !this.isSearching() &&
+      this.view === "files"
     ) {
-      this.selectedFiles = new Set(created.map((f) => f.id));
+      this.selectedFiles = new Set(topLevel.map((f) => f.id));
     }
     this.notify();
     return created;
@@ -678,20 +813,120 @@ export class DrawersStore {
     return moved;
   }
 
-  /** Delete items and everything inside them. */
+  /** Put items in the Trash, with an Undo on the toast. Returns how many went. */
+  trashFiles(ids: string[]): number {
+    if (!this.canEdit()) return 0;
+    const now = Date.now();
+    const trashed: DriveFile[] = [];
+    for (const id of ids) {
+      const file = this.getFile(id);
+      if (!file || this.isHidden(id)) continue;
+      file.trashedAt = now;
+      trashed.push(file);
+    }
+    if (trashed.length === 0) return 0;
+    this.hiddenCache = null;
+    for (const id of Array.from(this.selectedFiles))
+      if (this.isHidden(id)) this.selectedFiles.delete(id);
+    if (this.currentFolderId && this.isHidden(this.currentFolderId))
+      this.currentFolderId = null;
+    this.save();
+    const trashedIds = trashed.map((f) => f.id);
+    this.pushNotice(
+      "success",
+      trashed.length === 1
+        ? `Moved “${trashed[0].name}” to the Trash`
+        : `Moved ${trashed.length} items to the Trash`,
+      { label: "Undo", run: () => this.restoreFiles(trashedIds, true) },
+    );
+    this.notify();
+    return trashed.length;
+  }
+
+  /**
+   * Take items out of the Trash, back where they were. If that folder is
+   * gone or in the Trash too, they go to My Drawers.
+   */
+  restoreFiles(ids: string[], quiet = false): number {
+    if (!this.canEdit()) return 0;
+    const restored: DriveFile[] = [];
+    for (const id of ids) {
+      const file = this.getFile(id);
+      if (!file?.trashedAt) continue;
+      delete file.trashedAt;
+      this.hiddenCache = null;
+      if (
+        file.parentId &&
+        (!this.getFile(file.parentId) || this.isHidden(file.parentId))
+      )
+        file.parentId = null;
+      file.name = uniqueName(
+        file.name,
+        this.siblingNames(file.parentId, file.id),
+        file.type === "folder",
+      );
+      restored.push(file);
+    }
+    if (restored.length === 0) return 0;
+    this.hiddenCache = null;
+    for (const f of restored) this.selectedFiles.delete(f.id);
+    this.save();
+    if (!quiet) {
+      const where =
+        restored.length === 1
+          ? restored[0].parentId
+            ? ` to ${this.getFile(restored[0].parentId)?.name}`
+            : " to My Drawers"
+          : "";
+      this.noticeSuccess(
+        restored.length === 1
+          ? `Restored “${restored[0].name}”${where}`
+          : `Restored ${restored.length} items`,
+      );
+    }
+    this.notify();
+    return restored.length;
+  }
+
+  /** Delete everything in the Trash for good. */
+  emptyTrash(): number {
+    return this.deleteFiles(this.getTrashedFiles().map((f) => f.id));
+  }
+
+  /** Items in the Trash longer than TRASH_DAYS are deleted for good. */
+  private purgeOldTrash(): void {
+    if (!this.persistence || this.isOffline()) return;
+    const cutoff = Date.now() - TRASH_MS;
+    const old = this.files.filter((f) => f.trashedAt && f.trashedAt < cutoff);
+    if (old.length) this.deleteFiles(old.map((f) => f.id));
+  }
+
+  /** Delete items and everything inside them, for good. */
   deleteFiles(ids: string[]): number {
     if (!this.canEdit()) return 0;
     const doomed = new Set<string>();
     for (const id of ids) {
       if (!this.getFile(id)) continue;
       doomed.add(id);
-      for (const child of collectDescendants(this.files, id)) doomed.add(child);
+      // Items inside that went to the Trash on their own stay there
+      const spared = new Set<string>();
+      for (const child of collectDescendants(this.files, id)) {
+        const f = this.getFile(child);
+        if (child === id) continue;
+        if (
+          spared.has(f?.parentId ?? "") ||
+          (f?.trashedAt && !ids.includes(child))
+        )
+          spared.add(child);
+        else doomed.add(child);
+      }
     }
     if (doomed.size === 0) return 0;
     const blobIds = this.files
       .filter((f) => doomed.has(f.id) && f.type === "file")
       .map((f) => f.id);
     this.files = this.files.filter((f) => !doomed.has(f.id));
+    this.hiddenCache = null;
     for (const id of doomed) this.selectedFiles.delete(id);
     if (this.currentFolderId && doomed.has(this.currentFolderId))
       this.currentFolderId = null;
@@ -771,8 +1006,12 @@ export class DrawersStore {
 
   // ---- Notices (toasts) ----
 
-  private pushNotice(type: DrawersNotice["type"], message: string): void {
-    const notice = { id: generateId(), type, message };
+  private pushNotice(
+    type: DrawersNotice["type"],
+    message: string,
+    action?: DrawersNotice["action"],
+  ): void {
+    const notice: DrawersNotice = { id: generateId(), type, message, action };
     this.notices = [...this.notices.slice(-2), notice];
   }
 
@@ -804,6 +1043,7 @@ export class DrawersStore {
   }
 
   private notify(): void {
+    this.hiddenCache = null;
     this.version++;
     this.listeners.forEach((listener) => listener());
   }

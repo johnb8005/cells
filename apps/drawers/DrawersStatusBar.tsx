@@ -5,6 +5,7 @@ import { useDrawers } from "./useDrawers";
 import { formatSize } from "./drawersUtils";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
+import type { DrawersNotice } from "./types";
 
 export function DrawersStatusBar() {
   useDrawers();
@@ -32,22 +33,14 @@ export function DrawersStatusBar() {
   );
 }
 
-function Toast({
-  id,
-  type,
-  message,
-}: {
-  id: string;
-  type: "success" | "error";
-  message: string;
-}) {
+function Toast({ id, type, message, action }: DrawersNotice) {
   useEffect(() => {
     const timer = setTimeout(
       () => drawersStore.dismissNotice(id),
-      type === "error" ? 6000 : 3500,
+      type === "error" || action ? 6000 : 3500,
     );
     return () => clearTimeout(timer);
-  }, [id, type]);
+  }, [id, type, action]);
   return (
     <div
       className={`dr-toast ${type}`}
@@ -59,6 +52,17 @@ function Toast({
         <XCircle size={16} aria-hidden />
       )}
       <span>{message}</span>
+      {action && (
+        <button
+          className="dr-toast-action"
+          onClick={() => {
+            drawersStore.dismissNotice(id);
+            action.run();
+          }}
+        >
+          {action.label}
+        </button>
+      )}
       <button
         className="dr-icon-btn"
         onClick={() => drawersStore.dismissNotice(id)}

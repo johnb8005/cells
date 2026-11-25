@@ -34,7 +34,13 @@ import {
 import { ZkCache, type ZkCacheStore } from "./zkCache";
 import { readBody, readTree } from "./zkFiles";
 import { zkSession } from "./zkSession";
-import { decodeBase64, fileBlobId, openBody, sealBody } from "./zkTree";
+import {
+  decodeBase64,
+  fileBlobId,
+  isTrashedFile,
+  openBody,
+  sealBody,
+} from "./zkTree";
 import {
   CONFLICT_MESSAGE,
   defaultStorage,
@@ -105,7 +111,10 @@ export function hasExtension(name: string, extensions: string[]): boolean {
 /** The files in a tree this app opens, newest first. */
 export function libraryDocs(tree: Tree, options: LibraryOptions): VaultDoc[] {
   return Object.entries(tree.files)
-    .filter(([, f]) => hasExtension(f.name, options.extensions))
+    .filter(
+      ([id, f]) =>
+        hasExtension(f.name, options.extensions) && !isTrashedFile(tree, id),
+    )
     .map(([id, f]) => toDoc(id, f, tree))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }

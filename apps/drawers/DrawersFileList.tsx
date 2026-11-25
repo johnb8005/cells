@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   MoreVertical,
+  RotateCcw,
   RotateCw,
   WifiOff,
   SearchX,
@@ -17,7 +18,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { drawersStore } from "./drawersStore";
+import { drawersStore, TRASH_DAYS } from "./drawersStore";
 import { useDrawers } from "./useDrawers";
 import { DRAG_MIME, downloadFiles, useDrawersUi } from "./drawersActions";
 import { useFolderDrop } from "./DrawersSidebar";
@@ -116,8 +117,9 @@ function FileItem({
   showLocation,
 }: FileItemProps) {
   const ui = useDrawersUi();
+  const inTrash = drawersStore.isTrashView();
   const drop = useFolderDrop(file.type === "folder" ? file.id : null);
-  const dropProps = file.type === "folder" ? drop.props : {};
+  const dropProps = file.type === "folder" && !inTrash ? drop.props : {};
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -147,7 +149,7 @@ function FileItem({
     role: "option",
     "aria-selected": isSelected,
     tabIndex: 0,
-    draggable: !isRenaming,
+    draggable: !isRenaming && !inTrash,
     "data-file-id": file.id,
     onClick: handleClick,
     onDoubleClick: () => !isRenaming && ui.openFile(file),
@@ -226,7 +228,7 @@ function FileItem({
         )}
         {showLocation && (
           <div className="dr-tile-location">
-            {drawersStore.getLocation(file)}
+            {drawersStore.getLocation(file) || "My Drawers"}
           </div>
         )}
       </div>
@@ -241,13 +243,17 @@ function FileItem({
       </span>
       {showLocation && (
         <span className="dr-col-location">
-          {drawersStore.getLocation(file)}
+          {drawersStore.getLocation(file) || "My Drawers"}
         </span>
       )}
-      <span className="dr-col-date">{formatDate(file.updatedAt)}</span>
+      <span className="dr-col-date">
+        {formatDate(
+          inTrash ? (file.trashedAt ?? file.updatedAt) : file.updatedAt,
+        )}
+      </span>
       <span className="dr-col-size">
         {file.type === "folder"
-          ? pluralize(drawersStore.getChildren(file.id).length, "item")
+          ? pluralize(drawersStore.getFolderSummary(file.id).items, "item")
           : formatSize(file.size)}
       </span>
       {moreButton}
@@ -311,7 +317,38 @@ function SelectionBar() {
   const items = drawersStore.getSelectedItems();
   if (items.length === 0) return null;
   const ids = items.map((f) => f.id);
-  const hasFiles = items.some((f) => f.type === "file");
+  if (drawersStore.isTrashView()) {
+    return (
+      <div
+        className="dr-selection-bar"
+        role="toolbar"
+        aria-label="Selection actions"
+      >
+        <button
+          className="dr-icon-btn"
+          onClick={() => drawersStore.clearSelection()}
+          aria-label="Clear selection"
+        >
+          <X size={16} />
+        </button>
+        <span className="dr-selection-count">{items.length} selected</span>
+        <button
+          className="dr-ghost-btn"
+          onClick={() => drawersStore.restoreFiles(ids)}
+        >
+          <RotateCcw size={16} aria-hidden />
+          <span className="dr-hide-mobile">Restore</span>
+        </button>
+        <button
+          className="dr-ghost-btn danger"
+          onClick={() => ui.requestDelete(ids)}
+        >
+          <Trash2 size={16} aria-hidden />
+          <span className="dr-hide-mobile">Delete forever</span>
+        </button>
+      </div>
+    );
+  }
   return (
     <div
       className="dr-selection-bar"
@@ -326,12 +363,10 @@ function SelectionBar() {
         <X size={16} />
       </button>
       <span className="dr-selection-count">{items.length} selected</span>
-      {hasFiles && (
-        <button className="dr-ghost-btn" onClick={() => downloadFiles(items)}>
-          <Download size={16} aria-hidden />
-          <span className="dr-hide-mobile">Download</span>
-        </button>
-      )}
+      <button className="dr-ghost-btn" onClick={() => downloadFiles(items)}>
+        <Download size={16} aria-hidden />
+        <span className="dr-hide-mobile">Download</span>
+      </button>
       <button className="dr-ghost-btn" onClick={() => ui.requestMove(ids)}>
         <FolderInput size={16} aria-hidden />
         <span className="dr-hide-mobile">Move</span>
@@ -360,6 +395,8 @@ export function DrawersFileList() {
   const plainFiles = files.filter((f) => f.type === "file");
   const status = drawersStore.getStatus();
   const offline = drawersStore.isOffline();
+  const inTrash = drawersStore.isTrashView();
+  const showLocation = searching || inTrash;
 
   const renderItems = (items: DriveFile[]) =>
     items.map((file) => (
@@ -369,7 +406,7 @@ export function DrawersFileList() {
         viewMode={viewMode}
         isSelected={selected.has(file.id)}
         isRenaming={renamingId === file.id}
-        showLocation={searching}
+        showLocation={showLocation}
       />
     ));
 
@@ -378,13 +415,15 @@ export function DrawersFileList() {
       className="dr-content"
       onClick={() => drawersStore.clearSelection()}
       onContextMenu={(e) => {
-        if (searching) return;
+        if (searching || inTrash) return;
         drawersStore.clearSelection();
         ui.openContextMenu(e, null);
       }}
     >
       <div className="dr-content-header">
-        {searching ? (
+        {inTrash && !searching ? (
+          <h1 className="dr-search-title">Trash</h1>
+        ) : searching ? (
           <h1 className="dr-search-title">
             {files.length} {files.length === 1 ? "result" : "results"} for “
             {drawersStore.getSearchQuery().trim()}”
@@ -423,8 +462,37 @@ export function DrawersFileList() {
           </span>
         </div>
       )}
+      {inTrash &&
+        status === "ready" &&
+        drawersStore.getTrashedFiles().length > 0 && (
+          <div className="dr-trash-note">
+            <span>
+              Items in the Trash are deleted for good after {TRASH_DAYS} days.
+            </span>
+            <button
+              className="dr-ghost-btn danger"
+              onClick={(e) => {
+                e.stopPropagation();
+                ui.requestDelete(
+                  drawersStore.getTrashedFiles().map((f) => f.id),
+                );
+              }}
+            >
+              Empty Trash
+            </button>
+          </div>
+        )}
       {status !== "ready" ? (
         <StorageState status={status} />
+      ) : files.length === 0 && inTrash && !searching ? (
+        <div className="dr-empty">
+          <Trash2 size={40} strokeWidth={1.5} aria-hidden />
+          <p>The Trash is empty</p>
+          <span>
+            Deleted files and folders wait here for {TRASH_DAYS} days, so you
+            can put them back.
+          </span>
+        </div>
       ) : files.length === 0 ? (
         searching ? (
           <div className="dr-empty">
@@ -497,15 +565,23 @@ export function DrawersFileList() {
         </div>
       ) : (
         <div
-          className={`dr-scroll dr-list ${searching ? "with-location" : ""}`}
+          className={`dr-scroll dr-list ${showLocation ? "with-location" : ""}`}
         >
           <div
             className="dr-row dr-list-header"
             onClick={(e) => e.stopPropagation()}
           >
             <SortHeader id="name" label="Name" className="dr-col-name" />
-            {searching && <span className="dr-col-location">Location</span>}
-            <SortHeader id="date" label="Modified" className="dr-col-date" />
+            {showLocation && (
+              <span className="dr-col-location">
+                {inTrash ? "Was in" : "Location"}
+              </span>
+            )}
+            <SortHeader
+              id="date"
+              label={inTrash ? "Deleted" : "Modified"}
+              className="dr-col-date"
+            />
             <SortHeader id="size" label="Size" className="dr-col-size" />
             <span className="dr-more-spacer" />
           </div>

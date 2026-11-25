@@ -28,12 +28,14 @@ export interface ZkEntry {
   size?: number;
   createdAt: number;
   updatedAt: number;
+  /** In the Trash since then (Drawers). */
+  trashedAt?: number;
 }
 
 // Extra fields this client keeps next to the SDK's own. The zk.nexys.io web
 // app ignores them and keeps them when it rewrites an entry.
-type FileExtras = { mimeType?: string; modified?: number };
-type FolderExtras = { modified?: number };
+type FileExtras = { mimeType?: string; modified?: number; trashed?: number };
+type FolderExtras = { modified?: number; trashed?: number };
 
 /**
  * Base64 without the WASM module, so reading cached files works offline even
@@ -60,6 +62,7 @@ export function treeToEntries(tree: Tree): ZkEntry[] {
       parentId: f.parent ?? null,
       createdAt: f.created,
       updatedAt: extra.modified ?? f.created,
+      ...(extra.trashed ? { trashedAt: extra.trashed } : {}),
     });
   }
   for (const [id, f] of Object.entries(tree.files)) {
@@ -73,9 +76,28 @@ export function treeToEntries(tree: Tree): ZkEntry[] {
       size: f.size,
       createdAt: f.uploaded,
       updatedAt: extra.modified ?? f.uploaded,
+      ...(extra.trashed ? { trashedAt: extra.trashed } : {}),
     });
   }
   return entries;
+}
+
+/** Whether a file is in Drawers' Trash, itself or through a folder above it. */
+export function isTrashedFile(tree: Tree, id: string): boolean {
+  const file = tree.files[id] as (TreeFile & FileExtras) | undefined;
+  if (!file) return false;
+  if (file.trashed) return true;
+  const seen = new Set<string>();
+  let folderId = file.folder;
+  while (folderId && !seen.has(folderId)) {
+    seen.add(folderId);
+    const folder = tree.folders?.[folderId] as
+      (TreeFolder & FolderExtras) | undefined;
+    if (!folder) return false;
+    if (folder.trashed) return true;
+    folderId = folder.parent ?? undefined;
+  }
+  return false;
 }
 
 /** Wrapped file keys by file id, needed to decrypt bodies. */
@@ -91,7 +113,8 @@ function same(a: ZkEntry, b: ZkEntry): boolean {
     a.parentId === b.parentId &&
     a.updatedAt === b.updatedAt &&
     a.size === b.size &&
-    a.mimeType === b.mimeType
+    a.mimeType === b.mimeType &&
+    a.trashedAt === b.trashedAt
   );
 }
 
@@ -137,6 +160,8 @@ export function applyDiff(
         created: tree.folders[e.id]?.created ?? e.createdAt,
         modified: e.updatedAt,
       };
+      if (e.trashedAt) folder.trashed = e.trashedAt;
+      else delete folder.trashed;
       tree.folders[e.id] = folder;
     } else {
       const existing = tree.files[e.id];
@@ -151,6 +176,8 @@ export function applyDiff(
         modified: e.updatedAt,
         ...(e.mimeType ? { mimeType: e.mimeType } : {}),
       };
+      if (e.trashedAt) file.trashed = e.trashedAt;
+      else delete file.trashed;
       if (e.parentId) file.folder = e.parentId;
       else delete file.folder;
       tree.files[e.id] = file;

@@ -18,6 +18,8 @@ import {
   DrawersUiContext,
   downloadFiles,
   hasExternalFiles,
+  pickedFolderItems,
+  readDroppedItems,
   type DrawersUi,
 } from "./drawersActions";
 import type { DriveFile } from "./types";
@@ -46,20 +48,31 @@ export function DrawersApp() {
   }, [vaultError]);
   const dragDepth = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  useFolderUrl();
 
   const ui: DrawersUi = useMemo(
     () => ({
       openFile(file: DriveFile) {
-        if (file.type === "folder") drawersStore.setCurrentFolder(file.id);
-        else setPreviewId(file.id);
+        if (file.type !== "folder") setPreviewId(file.id);
+        else if (drawersStore.isTrashView())
+          drawersStore.showNotice("error", `Restore “${file.name}” to open it`);
+        else drawersStore.setCurrentFolder(file.id);
       },
-      requestDelete: (ids) => ids.length && setDeleteIds(ids),
+      // From the Trash it's for good, so ask first; elsewhere it can be undone
+      requestDelete(ids) {
+        if (!ids.length) return;
+        if (drawersStore.isTrashView()) setDeleteIds(ids);
+        else drawersStore.trashFiles(ids);
+      },
       requestMove: (ids) => ids.length && setMoveIds(ids),
       openContextMenu(e, fileId) {
         e.preventDefault();
         setMenu({ x: e.clientX, y: e.clientY, fileId });
       },
       pickUpload: () => drawersStore.isReady() && fileInputRef.current?.click(),
+      pickFolderUpload: () =>
+        drawersStore.isReady() && folderInputRef.current?.click(),
       openVault: () => setVaultOpen(true),
     }),
     [],
@@ -102,8 +115,12 @@ export function DrawersApp() {
         selected.length
       ) {
         e.preventDefault();
-        setDeleteIds(selected.map((f) => f.id));
-      } else if (e.key === "F2" && selected.length === 1) {
+        ui.requestDelete(selected.map((f) => f.id));
+      } else if (
+        e.key === "F2" &&
+        selected.length === 1 &&
+        !drawersStore.isTrashView()
+      ) {
         e.preventDefault();
         drawersStore.startRename(selected[0].id);
       } else if (e.key === "Enter" && selected.length === 1) {
@@ -111,7 +128,9 @@ export function DrawersApp() {
         ui.openFile(selected[0]);
       } else if (e.key === "Backspace" && !mod) {
         const folder = drawersStore.getCurrentFolder();
-        if (folder) drawersStore.setCurrentFolder(folder.parentId);
+        if (drawersStore.isTrashView())
+          drawersStore.setCurrentFolder(drawersStore.getCurrentFolderId());
+        else if (folder) drawersStore.setCurrentFolder(folder.parentId);
       } else if (e.key === "N" && e.shiftKey && !mod) {
         e.preventDefault();
         drawersStore.createFolder();
@@ -138,6 +157,12 @@ export function DrawersApp() {
     if (files.length) await drawersStore.uploadFiles(files);
   };
 
+  const handleFolderInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length) await drawersStore.uploadFiles(pickedFolderItems(files));
+  };
+
   // Drag files from the OS anywhere onto the window to upload into the current folder.
   // Folder tiles, the sidebar and breadcrumbs handle their own drops first.
   const dropHandlers = {
@@ -161,7 +186,9 @@ export function DrawersApp() {
       setDropActive(false);
       if (!hasExternalFiles(e)) return;
       e.preventDefault();
-      void drawersStore.uploadFiles(Array.from(e.dataTransfer.files));
+      void readDroppedItems(e.dataTransfer).then((items) =>
+        drawersStore.uploadFiles(items),
+      );
     },
   };
 
@@ -217,6 +244,14 @@ export function DrawersApp() {
           hidden
           onChange={handleFileInput}
           data-testid="drawers-upload-input"
+        />
+        <input
+          ref={folderInputRef}
+          type="file"
+          hidden
+          onChange={handleFolderInput}
+          data-testid="drawers-folder-input"
+          {...({ webkitdirectory: "" } as object)}
         />
         {menu && <DrawersContextMenu {...menu} onClose={closeMenu} />}
         {deleteIds && (
@@ -292,4 +327,80 @@ function moveFocus(e: KeyboardEvent) {
   el.focus();
   el.scrollIntoView({ block: "nearest" });
   drawersStore.select(el.dataset.fileId!, e.shiftKey ? "range" : "replace");
+}
+
+/**
+ * Keep the address bar on the folder (or Trash) on screen, so Back and
+ * Forward move between folders and a reload or bookmark opens the same one.
+ */
+function useFolderUrl() {
+  useEffect(() => {
+    const read = () => {
+      const params = new URLSearchParams(window.location.search);
+      return { trash: params.has("trash"), folder: params.get("folder") };
+    };
+    const urlFor = () => {
+      const params = new URLSearchParams(window.location.search);
+      params.delete("folder");
+      params.delete("trash");
+      const folderId = drawersStore.getCurrentFolderId();
+      const own = drawersStore.isTrashView()
+        ? "trash"
+        : folderId
+          ? `folder=${encodeURIComponent(folderId)}`
+          : "";
+      const query = [params.toString(), own].filter(Boolean).join("&");
+      return (
+        window.location.pathname +
+        (query ? `?${query}` : "") +
+        window.location.hash
+      );
+    };
+    const current = () =>
+      window.location.pathname + window.location.search + window.location.hash;
+
+    // Open what the address asks for once the files are there
+    let applied = false;
+    const applyUrl = () => {
+      const { trash, folder } = read();
+      if (trash) drawersStore.openTrash();
+      else drawersStore.setCurrentFolder(folder);
+    };
+    let lastView = "";
+    /** Following Back/Forward: fix up the address rather than add a step. */
+    let popping = false;
+    const onChange = () => {
+      if (!drawersStore.isReady()) {
+        applied = false;
+        return;
+      }
+      if (!applied) {
+        applied = true;
+        applyUrl();
+        lastView = urlFor();
+        if (lastView !== current()) history.replaceState(null, "", lastView);
+        return;
+      }
+      const next = urlFor();
+      if (next === lastView) return;
+      lastView = next;
+      if (next === current()) return;
+      if (popping) history.replaceState(null, "", next);
+      else history.pushState(null, "", next);
+    };
+    const onPop = () => {
+      if (!drawersStore.isReady()) return;
+      lastView = current();
+      popping = true;
+      applyUrl();
+      popping = false;
+    };
+    const unsubscribe = drawersStore.subscribe(onChange);
+    window.addEventListener("popstate", onPop);
+    onChange();
+    return () => {
+      unsubscribe();
+      window.removeEventListener("popstate", onPop);
+    };
+  }, []);
 }
