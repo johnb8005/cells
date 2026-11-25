@@ -14,6 +14,7 @@ import {
   fitToPage,
   resizeKeepingRatio,
 } from "./editor/images";
+import { scaleOf } from "./editor/zoom";
 import "./ImageTools.css";
 
 interface ImageToolsProps {
@@ -39,6 +40,7 @@ export function ImageTools({ editor }: ImageToolsProps) {
   const [, setTick] = useState(0);
   const drag = useRef<{
     startX: number;
+    scale: number;
     width: number;
     height: number;
     origWidth: string | null;
@@ -53,13 +55,15 @@ export function ImageTools({ editor }: ImageToolsProps) {
       setBox(null);
       return;
     }
+    // The frame is drawn on the page, so in its (unzoomed) pixels
     const r = image.getBoundingClientRect();
     const p = page.getBoundingClientRect();
+    const scale = scaleOf(page);
     setBox({
-      left: r.left - p.left,
-      top: r.top - p.top,
-      width: r.width,
-      height: r.height,
+      left: (r.left - p.left) / scale,
+      top: (r.top - p.top) / scale,
+      width: r.width / scale,
+      height: r.height / scale,
     });
   }, [image, page]);
 
@@ -188,10 +192,12 @@ export function ImageTools({ editor }: ImageToolsProps) {
     e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const r = image.getBoundingClientRect();
+    const scale = page ? scaleOf(page) : 1;
     drag.current = {
       startX: e.clientX,
-      width: r.width,
-      height: r.height,
+      scale,
+      width: r.width / scale,
+      height: r.height / scale,
       origWidth: image.getAttribute("width"),
       origHeight: image.getAttribute("height"),
       dir,
@@ -204,7 +210,7 @@ export function ImageTools({ editor }: ImageToolsProps) {
     const max = root?.clientWidth || PAGE_CONTENT_WIDTH;
     const w = Math.min(
       max,
-      Math.max(24, d.width + (e.clientX - d.startX) * d.dir),
+      Math.max(24, d.width + ((e.clientX - d.startX) / d.scale) * d.dir),
     );
     const size = resizeKeepingRatio(d.width, d.height, w);
     image.setAttribute("width", String(size.width));
