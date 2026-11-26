@@ -15,12 +15,29 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 
 import { APPS, appUrl, type DeskApp } from "./apps";
+import { startDeskServer } from "./modules/desk-server";
 
-const DESK_URL: string = Constants.expoConfig?.extra?.deskUrl ?? "";
+// Development fallback for Expo Go, which has no bundled server
+const DEV_DESK_URL: string = Constants.expoConfig?.extra?.deskUrl ?? "";
 const VERSION = Constants.expoConfig?.version ?? "0.0.0";
 
 export default function App() {
   const [open, setOpen] = useState<DeskApp | null>(null);
+  // The apps ship inside the APK and are served from the phone itself
+  const [deskUrl, setDeskUrl] = useState("");
+  const [serverError, setServerError] = useState("");
+  useEffect(() => {
+    startDeskServer()
+      .then((url) => {
+        if (url ?? DEV_DESK_URL) setDeskUrl(url ?? DEV_DESK_URL);
+        else setServerError("this build has no bundled apps (set DESK_URL)");
+      })
+      .catch((e: unknown) => {
+        setServerError(e instanceof Error ? e.message : String(e));
+        setDeskUrl(DEV_DESK_URL);
+      });
+  }, []);
+  const DESK_URL = deskUrl;
   const dark = useColorScheme() === "dark";
   const colors = dark ? DARK : LIGHT;
 
@@ -85,8 +102,9 @@ export default function App() {
             ))}
             {!DESK_URL && (
               <Text style={[styles.note, { color: colors.muted }]}>
-                This build has no Desk address. Set DESK_URL when building to
-                open the apps.
+                {serverError
+                  ? `The apps could not start: ${serverError}`
+                  : "Starting the apps..."}
               </Text>
             )}
           </ScrollView>

@@ -26,8 +26,11 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
   },
+  // The apps are served from the APK on http://127.0.0.1 (modules/desk-server)
+  plugins: ["./plugins/withLocalhostCleartext"],
   extra: {
-    // Where the Desk web apps are served from. Empty means the app only shows its home screen.
+    // Development only: in Expo Go, which can't run the bundled server, open the
+    // Desk web apps from this address instead (such as a local `bun run dev`).
     deskUrl: process.env.DESK_URL ?? "",
   },
 };
