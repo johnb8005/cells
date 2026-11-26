@@ -59,14 +59,17 @@ jobs:
       # Turn the Gradle build cache on (the Expo template leaves it off, so the
       # cache above held only dependencies): compiled Gradle plugins, Kotlin
       # modules and other unchanged task outputs come back from the cache.
-      # The template caps Gradle at 2 GB, which leaves R8 short of memory on a
-      # 16 GB runner. ~/.gradle/gradle.properties wins over the project's.
+      # The template caps Gradle at 2 GB, which leaves R8 short of memory. The
+      # Kotlin daemon copies Gradle's heap unless told otherwise, so it gets its
+      # own smaller one to keep both inside the 16 GB runner.
+      # ~/.gradle/gradle.properties wins over the project's.
       - name: Gradle settings
         run: |
           mkdir -p ~/.gradle
           cat >> ~/.gradle/gradle.properties <<'PROPS'
           org.gradle.caching=true
-          org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
+          kotlin.daemon.jvmargs=-Xmx2g
           PROPS
 
       # The native (CMake) part of React Native and Expo compiles the same C++
