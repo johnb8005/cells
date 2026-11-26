@@ -8,10 +8,18 @@ Ideas and known gaps for Desk, so they don't get lost. Tick items off (or delete
 - [x] **Contacts**: address book with vCard (.vcf) import/export and a public key per contact (vCard `KEY`), kept in the vault. Other apps look keys up through `@desk/contacts/directory`.
 - [ ] **Contacts: use the keys**: Messages, Mail and sharing look people up by key; a "my key" card to share your own once Desk has per-user public keys.
 - [ ] **Video calls**: likely WebRTC.
-- [ ] **Mail**: port Postbox (johnb8005/postbox) into Desk as `apps/mail`.
-  - zk-store handles receiving through a sealed, write-only inbox endpoint, plus a sending relay.
-  - The client does parsing, search and spam filtering locally.
-  - Estimate: 1.5 to 2 weeks on each side (client and zk-store).
+- [x] **Mail (client)**: Postbox (johnb8005/postbox) ported into Desk as `apps/mail`.
+      Parsing, threads, search and spam filtering run in the browser; mail and its index are
+      vault files.
+- [ ] **Mail (zk-store)**: the server side, specified in
+      [docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md).
+  - Per-vault mail public key, sealed write-only inbox and deposit endpoint, mail-slot Worker.
+  - Send relay through Cloudflare Email Sending.
+  - Addresses, then custom domains.
+  - Estimate: 1.5 to 2 weeks.
+- [ ] **Mail follow-ups (client)**: listen for the new-mail notice on the vault live channel,
+      drafts, attachments when composing, HTML compose, "start over with a new mail key",
+      domain setup UI.
 
 ## Drawers: next round
 

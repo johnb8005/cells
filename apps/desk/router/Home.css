@@ -567,6 +567,23 @@
   color: #4338ca;
 }
 
+/* Mail (fuchsia theme) */
+.app-card-mail .app-card-glow {
+  background: linear-gradient(135deg, #d946ef 0%, #a21caf 100%);
+}
+
+.app-card-mail .app-card-icon {
+  background: linear-gradient(135deg, #d946ef 0%, #a21caf 100%);
+}
+
+.app-card-mail .app-card-features li::before {
+  background: #a21caf;
+}
+
+.app-card-mail .app-card-action {
+  color: #a21caf;
+}
+
 /* Disabled card state */
 .app-card-disabled {
   cursor: default;

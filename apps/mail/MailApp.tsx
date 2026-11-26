@@ -1,0 +1,1061 @@
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  Archive,
+  ArrowLeft,
+  Download,
+  Forward,
+  Inbox,
+  Loader2,
+  Lock,
+  Mail,
+  Menu,
+  Moon,
+  Paperclip,
+  PenSquare,
+  RefreshCw,
+  Reply,
+  ReplyAll,
+  Send,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Sun,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import { InstallButton } from "@desk/platform/pwa/PwaControls";
+import { themeStore } from "@desk/platform/theme/themeStore";
+import { useTheme } from "@desk/platform/theme/useTheme";
+import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
+import { ComposeDialog, draftFor, type ComposeDraft } from "./ComposeDialog";
+import { HtmlBody } from "./HtmlBody";
+import {
+  listMessages,
+  thread,
+  unreadCount,
+  type Folder,
+  type MailMessage,
+} from "./mailbox";
+import { mailStore, reconnect } from "./mailStore";
+import { formatAddress, type ParsedMail } from "./mime";
+import { stats } from "./spam";
+import "./MailApp.css";
+
+const FOLDER_ITEMS: { id: Folder; label: string; icon: typeof Inbox }[] = [
+  { id: "inbox", label: "Inbox", icon: Inbox },
+  { id: "sent", label: "Sent", icon: Send },
+  { id: "archive", label: "Archive", icon: Archive },
+  { id: "spam", label: "Spam", icon: ShieldAlert },
+  { id: "trash", label: "Trash", icon: Trash2 },
+];
+
+/** How often to look for new mail while the app is open and visible. */
+const CHECK_EVERY = 2 * 60_000;
+
+function useMail() {
+  return useSyncExternalStore(mailStore.subscribe, mailStore.getState);
+}
+
+export function formatWhen(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const today = new Date(now);
+  if (d.toDateString() === today.toDateString())
+    return d.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  if (d.getFullYear() === today.getFullYear())
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function ThemeButton() {
+  const { resolvedTheme } = useTheme();
+  return (
+    <button
+      className="mail-icon-btn"
+      onClick={() => themeStore.toggleTheme()}
+      title="Toggle theme"
+      aria-label="Toggle theme"
+    >
+      {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
+    </button>
+  );
+}
+
+function download(name: string, data: Uint8Array, type: string) {
+  const url = URL.createObjectURL(new Blob([data.slice()], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function toDataUrl(bytes: Uint8Array, type: string): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
+/** Mail needs the vault: this shows until it's unlocked. */
+function ConnectScreen({
+  busy,
+  error,
+  onConnect,
+}: {
+  busy: boolean;
+  error: string | null;
+  onConnect: () => void;
+}) {
+  return (
+    <main className="mail-connect">
+      <div className="mail-connect-card">
+        <span className="mail-connect-icon">
+          <Mail size={32} />
+        </span>
+        <h2>Connect your vault to use Mail</h2>
+        <p>
+          Your mail is kept end-to-end encrypted in your ZK Store vault and is
+          only ever opened on your devices. Search and the spam filter run here
+          too.
+        </p>
+        <ul>
+          <li>
+            <ShieldCheck size={16} aria-hidden /> New mail is sealed to a key
+            only your vault holds
+          </li>
+          <li>
+            <ShieldCheck size={16} aria-hidden /> Every message is a standard
+            .eml file you can download
+          </li>
+        </ul>
+        <button
+          className="mail-btn is-primary mail-connect-btn"
+          onClick={onConnect}
+          disabled={busy}
+        >
+          {busy ? (
+            <>
+              <Loader2 size={18} className="mail-spin" /> Opening vault…
+            </>
+          ) : (
+            <>
+              <Lock size={18} /> Connect to ZK Store
+            </>
+          )}
+        </button>
+        {error && <p className="mail-connect-error">{error}</p>}
+      </div>
+    </main>
+  );
+}
+
+function Sidebar({
+  folder,
+  onFolder,
+  onCompose,
+  onSettings,
+}: {
+  folder: Folder;
+  onFolder: (f: Folder) => void;
+  onCompose: () => void;
+  onSettings: () => void;
+}) {
+  const s = useMail();
+  const spam = useMemo(() => stats(mailStore.spamModel()), [s.box]);
+  const total = useMemo(
+    () => Object.values(s.box.messages).filter((m) => !m.deleted).length,
+    [s.box],
+  );
+  return (
+    <aside className="mail-sidebar">
+      <button
+        className="mail-btn is-primary mail-compose-btn"
+        onClick={onCompose}
+      >
+        <PenSquare size={16} /> Compose
+      </button>
+      <nav className="mail-folders" aria-label="Folders">
+        {FOLDER_ITEMS.map(({ id, label, icon: Icon }) => {
+          const unread =
+            id === "inbox" || id === "spam" ? unreadCount(s.box, id) : 0;
+          return (
+            <button
+              key={id}
+              className={`mail-folder${folder === id ? " is-on" : ""}`}
+              onClick={() => onFolder(id)}
+              aria-current={folder === id ? "page" : undefined}
+            >
+              <Icon size={16} />
+              <span>{label}</span>
+              {unread > 0 && <span className="mail-count">{unread}</span>}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="mail-sidebar-foot">
+        <div>
+          {total} message{total === 1 ? "" : "s"}
+        </div>
+        <div title="Learns from your Spam / Not spam marks">
+          {spam.active ? "Spam filter on" : "Spam filter learning"} ·{" "}
+          {spam.spamTrained}/{spam.hamTrained}
+        </div>
+        <button className="mail-link" onClick={onSettings}>
+          <Settings size={12} />{" "}
+          {s.server === "ready"
+            ? s.status?.addresses.length
+              ? s.status.addresses[0]!.address
+              : "Set up an address"
+            : s.server === "none"
+              ? "Receiving isn't set up"
+              : "Mail settings"}
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function MessageRow({
+  m,
+  active,
+  onOpen,
+}: {
+  m: MailMessage;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const who =
+    m.folder === "sent"
+      ? `To ${m.to.map((a) => a.name ?? a.address).join(", ")}`
+      : (m.from.name ?? m.from.address);
+  return (
+    <button
+      className={`mail-row${active ? " is-on" : ""}${m.isRead ? "" : " is-unread"}`}
+      onClick={onOpen}
+    >
+      <div className="mail-row-top">
+        <span className="mail-row-from">{who}</span>
+        <span className="mail-row-when">{formatWhen(m.receivedAt)}</span>
+      </div>
+      <div className="mail-row-subject">
+        {m.isStarred && <Star size={12} className="mail-star is-on" />}
+        {m.spamScore !== null && m.spamScore >= 0.5 && (
+          <span className="mail-badge" title="Spam score">
+            {Math.round(m.spamScore * 100)}%
+          </span>
+        )}
+        {m.hasAttachments && <Paperclip size={12} />}
+        <span>{m.subject ?? "(no subject)"}</span>
+      </div>
+      <div className="mail-row-snippet">{m.snippet}</div>
+    </button>
+  );
+}
+
+function Reader({
+  m,
+  dark,
+  onBack,
+  onOpen,
+  onCompose,
+  onToast,
+}: {
+  m: MailMessage;
+  dark: boolean;
+  onBack: () => void;
+  onOpen: (id: string) => void;
+  onCompose: (d: ComposeDraft) => void;
+  onToast: (t: string) => void;
+}) {
+  const s = useMail();
+  const [parsed, setParsed] = useState<ParsedMail | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setParsed(null);
+    setFailed(false);
+    mailStore
+      .read(m.id)
+      .then((p) => {
+        if (cancelled) return;
+        if (p) setParsed(p);
+        else setFailed(true);
+      })
+      .catch(() => !cancelled && setFailed(true));
+    if (!m.isRead) mailStore.setFlags([m.id], { isRead: true });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m.id]);
+
+  const inline = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const a of parsed?.attachments ?? [])
+      if (a.contentId && a.mimeType.startsWith("image/"))
+        out[a.contentId] = toDataUrl(a.content, a.mimeType);
+    return out;
+  }, [parsed]);
+
+  const conversation = useMemo(
+    () => thread(s.box, m.threadId),
+    [s.box, m.threadId],
+  );
+  const self = mailStore.sendAs();
+  const body = parsed?.text ?? m.text;
+  const files = (parsed?.attachments ?? []).filter(
+    (a) => !a.inline || !a.contentId,
+  );
+
+  return (
+    <article className="mail-reader">
+      <header className="mail-reader-head">
+        <button
+          className="mail-icon-btn mail-back"
+          onClick={onBack}
+          aria-label="Back"
+        >
+          <ArrowLeft size={20} />
+        </button>
+        <div className="mail-reader-actions">
+          <button
+            className="mail-icon-btn"
+            title="Reply"
+            aria-label="Reply"
+            onClick={() => onCompose(draftFor("reply", m, body, self))}
+          >
+            <Reply size={18} />
+          </button>
+          <button
+            className="mail-icon-btn"
+            title="Reply all"
+            aria-label="Reply all"
+            onClick={() => onCompose(draftFor("replyAll", m, body, self))}
+          >
+            <ReplyAll size={18} />
+          </button>
+          <button
+            className="mail-icon-btn"
+            title="Forward"
+            aria-label="Forward"
+            onClick={() => onCompose(draftFor("forward", m, body, self))}
+          >
+            <Forward size={18} />
+          </button>
+          <span className="mail-sep" />
+          {m.folder === "spam" ? (
+            <button
+              className="mail-btn is-small"
+              title="Move to the inbox and teach the filter"
+              onClick={() => {
+                mailStore.markSpam([m.id], false);
+                onToast("Moved to Inbox");
+              }}
+            >
+              <ShieldCheck size={16} /> Not spam
+            </button>
+          ) : (
+            <button
+              className="mail-icon-btn"
+              title="Spam (teaches the filter)"
+              aria-label="Mark as spam"
+              onClick={() => {
+                mailStore.markSpam([m.id], true);
+                onToast("Marked as spam");
+                onBack();
+              }}
+            >
+              <ShieldAlert size={18} />
+            </button>
+          )}
+          <button
+            className="mail-icon-btn"
+            title={m.isStarred ? "Unstar" : "Star"}
+            aria-label={m.isStarred ? "Unstar" : "Star"}
+            onClick={() =>
+              mailStore.setFlags([m.id], { isStarred: !m.isStarred })
+            }
+          >
+            <Star
+              size={18}
+              className={m.isStarred ? "mail-star is-on" : "mail-star"}
+            />
+          </button>
+          {m.folder !== "archive" && m.folder !== "trash" && (
+            <button
+              className="mail-icon-btn"
+              title="Archive"
+              aria-label="Archive"
+              onClick={() => {
+                mailStore.move([m.id], "archive");
+                onToast("Archived");
+                onBack();
+              }}
+            >
+              <Archive size={18} />
+            </button>
+          )}
+          {m.folder === "trash" ? (
+            <>
+              <button
+                className="mail-btn is-small"
+                onClick={() => mailStore.move([m.id], "inbox")}
+              >
+                <Inbox size={16} /> Restore
+              </button>
+              <button
+                className="mail-icon-btn"
+                title="Delete forever"
+                aria-label="Delete forever"
+                onClick={() => {
+                  void mailStore.deleteForever([m.id]);
+                  onToast("Deleted forever");
+                  onBack();
+                }}
+              >
+                <X size={18} />
+              </button>
+            </>
+          ) : (
+            <button
+              className="mail-icon-btn"
+              title="Trash"
+              aria-label="Move to trash"
+              onClick={() => {
+                mailStore.move([m.id], "trash");
+                onToast("Moved to Trash");
+                onBack();
+              }}
+            >
+              <Trash2 size={18} />
+            </button>
+          )}
+          <button
+            className="mail-icon-btn"
+            title="Download .eml"
+            aria-label="Download .eml"
+            onClick={async () => {
+              const raw = await mailStore.readRaw(m.id);
+              if (raw)
+                download(
+                  `${(m.subject ?? "message").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80)}.eml`,
+                  raw,
+                  "message/rfc822",
+                );
+            }}
+          >
+            <Download size={18} />
+          </button>
+        </div>
+      </header>
+      <div className="mail-reader-scroll">
+        <h1 className="mail-subject">{m.subject ?? "(no subject)"}</h1>
+        <div className="mail-meta">
+          <div>
+            <strong>{m.from.name ?? m.from.address}</strong>
+            {m.from.name && (
+              <span className="mail-dim"> &lt;{m.from.address}&gt;</span>
+            )}
+          </div>
+          <div className="mail-dim">
+            to {m.to.map(formatAddress).join(", ") || "(no recipients)"}
+            {m.cc.length > 0 && ` · cc ${m.cc.map(formatAddress).join(", ")}`}
+          </div>
+          <div className="mail-dim">
+            {new Date(m.receivedAt).toLocaleString()}
+          </div>
+        </div>
+        {failed ? (
+          <p className="mail-dim">
+            This message's file isn't in your vault any more, or can't be read
+            offline. What was indexed:
+            <br />
+            <br />
+            {m.text}
+          </p>
+        ) : !parsed ? (
+          <p className="mail-dim">
+            <Loader2 size={16} className="mail-spin" /> Opening…
+          </p>
+        ) : parsed.html ? (
+          <HtmlBody
+            html={parsed.html}
+            messageId={m.id}
+            inline={inline}
+            dark={dark}
+          />
+        ) : (
+          <pre className="mail-text">{parsed.text}</pre>
+        )}
+        {files.length > 0 && (
+          <div className="mail-attachments">
+            {files.map((a, i) => (
+              <button
+                key={i}
+                className="mail-attachment"
+                onClick={() =>
+                  download(
+                    a.filename ?? `attachment-${i + 1}`,
+                    a.content,
+                    a.mimeType,
+                  )
+                }
+              >
+                <Paperclip size={14} />
+                <span>{a.filename ?? `Attachment ${i + 1}`}</span>
+                <span className="mail-dim">
+                  {Math.max(1, Math.round(a.size / 1024))} KB
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {conversation.length > 1 && (
+          <section className="mail-thread">
+            <h2>Conversation · {conversation.length} messages</h2>
+            {conversation.map((c) => (
+              <button
+                key={c.id}
+                className={`mail-thread-item${c.id === m.id ? " is-on" : ""}`}
+                onClick={() => onOpen(c.id)}
+                disabled={c.id === m.id}
+              >
+                <span>{c.from.name ?? c.from.address}</span>
+                <span className="mail-dim">{c.snippet}</span>
+                <span className="mail-dim">{formatWhen(c.receivedAt)}</span>
+              </button>
+            ))}
+          </section>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function SettingsDialog({
+  onClose,
+  onVault,
+}: {
+  onClose: () => void;
+  onVault: () => void;
+}) {
+  const s = useMail();
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await mailStore.refreshServer();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="mail-dialog-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="mail-settings" role="dialog" aria-label="Mail settings">
+        <header className="mail-compose-head">
+          <span>Mail settings</span>
+          <button
+            className="mail-icon-btn"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </header>
+        <div className="mail-settings-body">
+          {s.server === "none" && (
+            <p>
+              Your ZK Store server doesn't receive or send mail yet. Mail still
+              shows any .eml file in your vault: what the Postbox Worker writes,
+              or files you upload in Drawers or import here.
+            </p>
+          )}
+          {s.server === "error" && (
+            <p className="mail-connect-error">{s.error}</p>
+          )}
+          {s.server === "ready" && s.status && (
+            <>
+              <h3>Addresses</h3>
+              {s.status.addresses.length === 0 && (
+                <p className="mail-dim">
+                  No address receives mail for this vault yet.
+                </p>
+              )}
+              <ul className="mail-addresses">
+                {s.status.addresses.map((a) => (
+                  <li key={a.address}>
+                    <span>{a.address}</span>
+                    <span className="mail-dim">
+                      {a.canSend ? "receives and sends" : "receives only"}
+                    </span>
+                    <button
+                      className="mail-link"
+                      disabled={busy}
+                      onClick={() =>
+                        run(() => mailStore.server.removeAddress(a.address))
+                      }
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <form
+                className="mail-add-address"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (address.trim())
+                    void run(async () => {
+                      await mailStore.server.addAddress(
+                        address.trim().toLowerCase(),
+                      );
+                      setAddress("");
+                    });
+                }}
+              >
+                <input
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="you@your-domain.com"
+                  aria-label="New address"
+                />
+                <button className="mail-btn" disabled={busy || !address.trim()}>
+                  Add
+                </button>
+              </form>
+              <h3>Sealed inbox</h3>
+              <p className="mail-dim">
+                {s.keyFingerprint ? (
+                  <>
+                    New mail is sealed to this vault's key{" "}
+                    <code>{s.keyFingerprint}</code>.
+                  </>
+                ) : (
+                  "No mail key yet."
+                )}{" "}
+                {s.status.sending
+                  ? "Sending is on."
+                  : "Sending isn't set up on the server."}
+              </p>
+            </>
+          )}
+          {error && <p className="mail-connect-error">{error}</p>}
+          <button className="mail-link" onClick={onVault}>
+            <ShieldCheck size={12} /> Vault
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function MailApp() {
+  const s = useMail();
+  const zk = useZkState();
+  const sync = useSyncExternalStore(
+    (cb) => mailStore.sync.subscribe(cb),
+    () => mailStore.sync.getState(),
+  );
+  const unlocked = zk.status === "unlocked";
+  const { resolvedTheme } = useTheme();
+  const [folder, setFolder] = useState<Folder>("inbox");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [compose, setCompose] = useState<ComposeDraft | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void reconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!unlocked) return;
+    mailStore.load().catch((e) => {
+      console.error("Couldn't open your mail:", e);
+      setToast("Couldn't open your mail from the vault.");
+    });
+  }, [unlocked, zk.vaultId]);
+
+  // Look for new mail now and then, and when the tab comes back
+  useEffect(() => {
+    if (!unlocked) return;
+    const check = () => {
+      if (document.visibilityState === "visible") void mailStore.checkMail();
+    };
+    const t = setInterval(check, CHECK_EVERY);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [unlocked]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const list = useMemo(
+    () => listMessages(s.box, folder, query),
+    [s.box, folder, query],
+  );
+  const current = selected ? s.box.messages[selected] : undefined;
+  const open = current && !current.deleted ? current : null;
+
+  const sendAs = mailStore.sendAs();
+  const sendingNote =
+    s.server !== "ready"
+      ? "Sending needs mail set up on your ZK Store server."
+      : !s.status?.sending
+        ? "Sending isn't set up on your ZK Store server yet."
+        : sendAs.length === 0
+          ? "Add an address that can send in Mail settings."
+          : null;
+
+  const checkNow = useCallback(async () => {
+    try {
+      const n = await mailStore.checkMail();
+      setToast(n ? `${n} new message${n === 1 ? "" : "s"}` : "No new mail");
+    } catch {
+      setToast("Couldn't check for mail.");
+    }
+  }, []);
+
+  const importFiles = async (files: File[]) => {
+    const emls = files.filter(
+      (f) => /\.eml$/i.test(f.name) || f.type === "message/rfc822",
+    );
+    if (!emls.length) {
+      setToast("Choose .eml files to import.");
+      return;
+    }
+    try {
+      const n = await mailStore.importFiles(emls);
+      setToast(`Imported ${n} message${n === 1 ? "" : "s"}`);
+      setFolder("inbox");
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Couldn't import those files.");
+    }
+  };
+
+  // Keyboard: C compose, / search, Esc closes the message
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        !unlocked ||
+        compose ||
+        settings ||
+        vaultOpen ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      )
+        return;
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, select, [contenteditable]")) return;
+      if (e.key === "c") setCompose(draftFor("new"));
+      else if (e.key === "/") document.getElementById("mail-search")?.focus();
+      else if (e.key === "Escape") setSelected(null);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const footerRight = (
+    <div className="mail-status-right">
+      <InstallButton appId="mail" />
+      <ProductSwitcher currentProduct="mail" />
+    </div>
+  );
+  const vaultDialog = vaultOpen && (
+    <ZkVaultDialog appName="Mail" onClose={() => setVaultOpen(false)} />
+  );
+
+  if (!unlocked)
+    return (
+      <>
+        <div className="mail-app">
+          <header className="mail-header">
+            <h1 className="mail-brand">
+              <Mail size={20} /> <span>Mail</span>
+            </h1>
+            <div className="mail-spacer" />
+            <ThemeButton />
+          </header>
+          <ConnectScreen
+            busy={zk.status === "busy"}
+            error={zk.error}
+            onConnect={() => setVaultOpen(true)}
+          />
+          <footer className="mail-status-bar">
+            <span>Needs your vault</span>
+            {footerRight}
+          </footer>
+        </div>
+        {vaultDialog}
+      </>
+    );
+
+  const sidebar = (
+    <Sidebar
+      folder={folder}
+      onFolder={(f) => {
+        setFolder(f);
+        setSelected(null);
+        setDrawer(false);
+      }}
+      onCompose={() => {
+        setDrawer(false);
+        setCompose(draftFor("new"));
+      }}
+      onSettings={() => {
+        setDrawer(false);
+        setSettings(true);
+      }}
+    />
+  );
+
+  return (
+    <>
+      <div
+        className={`mail-app${dragging ? " is-dragging" : ""}`}
+        onDragOver={(e) => {
+          if ([...e.dataTransfer.types].includes("Files")) {
+            e.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragging(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (e.dataTransfer.files.length)
+            void importFiles([...e.dataTransfer.files]);
+        }}
+      >
+        <header className="mail-header">
+          <button
+            className="mail-icon-btn mail-menu"
+            onClick={() => setDrawer(true)}
+            aria-label="Folders"
+          >
+            <Menu size={20} />
+          </button>
+          <h1 className="mail-brand">
+            <Mail size={20} /> <span>Mail</span>
+          </h1>
+          <input
+            id="mail-search"
+            className="mail-search"
+            type="search"
+            placeholder="Search mail"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelected(null);
+            }}
+            aria-label="Search mail"
+          />
+          <div className="mail-actions">
+            <button
+              className="mail-icon-btn"
+              onClick={() => void checkNow()}
+              title="Check for new mail"
+              aria-label="Check for new mail"
+            >
+              <RefreshCw size={18} className={s.fetching ? "mail-spin" : ""} />
+            </button>
+            <button
+              className="mail-icon-btn"
+              onClick={() => fileRef.current?.click()}
+              title="Import .eml files"
+              aria-label="Import .eml files"
+            >
+              <Upload size={18} />
+            </button>
+            <button
+              className="mail-icon-btn"
+              onClick={() => setSettings(true)}
+              title="Mail settings"
+              aria-label="Mail settings"
+            >
+              <Settings size={18} />
+            </button>
+            <ThemeButton />
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".eml,message/rfc822"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) void importFiles([...e.target.files]);
+              e.target.value = "";
+            }}
+          />
+        </header>
+
+        <div className={`mail-body${open ? " has-open" : ""}`}>
+          <div className="mail-side-col">{sidebar}</div>
+          {drawer && (
+            <div className="mail-drawer">
+              <button
+                className="mail-drawer-scrim"
+                aria-label="Close folders"
+                onClick={() => setDrawer(false)}
+              />
+              <div className="mail-drawer-panel">{sidebar}</div>
+            </div>
+          )}
+          <section className="mail-list" aria-label="Messages">
+            <div className="mail-list-head">
+              {query.trim()
+                ? `Results for “${query.trim()}”`
+                : FOLDER_ITEMS.find((f) => f.id === folder)!.label}
+            </div>
+            <div className="mail-list-scroll">
+              {s.loading && !list.length && (
+                <p className="mail-empty">Opening your mail…</p>
+              )}
+              {!s.loading && !list.length && (
+                <p className="mail-empty">
+                  {query.trim()
+                    ? "Nothing matches."
+                    : folder === "inbox"
+                      ? s.server === "none"
+                        ? "No mail yet. Drop .eml files here to import them."
+                        : "No mail yet."
+                      : "Nothing here."}
+                </p>
+              )}
+              {list.map((m) => (
+                <MessageRow
+                  key={m.id}
+                  m={m}
+                  active={m.id === selected}
+                  onOpen={() => setSelected(m.id)}
+                />
+              ))}
+            </div>
+          </section>
+          <div className="mail-reader-col">
+            {open ? (
+              <Reader
+                m={open}
+                dark={resolvedTheme === "dark"}
+                onBack={() => setSelected(null)}
+                onOpen={setSelected}
+                onCompose={setCompose}
+                onToast={setToast}
+              />
+            ) : (
+              <p className="mail-empty">Select a message.</p>
+            )}
+          </div>
+        </div>
+
+        <button
+          className="mail-fab"
+          onClick={() => setCompose(draftFor("new"))}
+          aria-label="Compose"
+          title="Compose"
+        >
+          <PenSquare size={24} />
+        </button>
+
+        {dragging && (
+          <div className="mail-drop" aria-hidden>
+            <Upload size={32} /> Drop .eml files to import them
+          </div>
+        )}
+        {toast && (
+          <div className="mail-toast" role="status">
+            {toast}
+          </div>
+        )}
+
+        <footer className="mail-status-bar">
+          <span
+            className={
+              s.error || sync.status === "pending" || sync.status === "error"
+                ? "mail-warn"
+                : ""
+            }
+          >
+            {s.error ??
+              (sync.status === "pending" || sync.status === "error"
+                ? (sync.message ?? "Waiting to save to your vault")
+                : sync.status === "saving"
+                  ? "Saving to your vault…"
+                  : s.fetching
+                    ? "Checking for mail…"
+                    : s.lastFetchAt
+                      ? `Saved in your vault · checked ${formatWhen(s.lastFetchAt)}`
+                      : s.server === "none"
+                        ? "Showing mail from your vault"
+                        : "End-to-end encrypted in your vault")}
+          </span>
+          {footerRight}
+        </footer>
+      </div>
+      {compose && (
+        <ComposeDialog
+          draft={compose}
+          fromOptions={sendAs}
+          sendingNote={sendingNote}
+          onSend={(mail, replyTo) => mailStore.send(mail, replyTo)}
+          onClose={() => setCompose(null)}
+        />
+      )}
+      {settings && (
+        <SettingsDialog
+          onClose={() => setSettings(false)}
+          onVault={() => {
+            setSettings(false);
+            setVaultOpen(true);
+          }}
+        />
+      )}
+      {vaultDialog}
+    </>
+  );
+}

@@ -13,6 +13,7 @@ import {
   CalendarDays,
   FileText,
   HardDrive,
+  Mail,
   MessageCircle,
   PenTool,
   StickyNote,
@@ -38,6 +39,7 @@ const LUCIDE: Record<Exclude<PwaAppId, "cells" | "desk">, typeof FileText> = {
   calendar: CalendarDays,
   messages: MessageCircle,
   contacts: BookUser,
+  mail: Mail,
 };
 
 // The Cells grid

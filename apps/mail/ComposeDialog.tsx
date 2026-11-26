@@ -1,0 +1,248 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Loader2, Send, X } from "lucide-react";
+import type { MailMessage } from "./mailbox";
+import { replyRecipients } from "./mailbox";
+import {
+  formatAddress,
+  parseAddressList,
+  type Address,
+  type OutgoingMail,
+} from "./mime";
+import type { SendResult } from "./mailServer";
+
+export interface ComposeDraft {
+  to: string;
+  cc: string;
+  bcc: string;
+  subject: string;
+  text: string;
+  replyTo?: MailMessage;
+}
+
+export function draftFor(
+  mode: "new" | "reply" | "replyAll" | "forward",
+  m?: MailMessage,
+  body?: string,
+  self: string[] = [],
+): ComposeDraft {
+  if (mode === "new" || !m)
+    return { to: "", cc: "", bcc: "", subject: "", text: "" };
+  const when = new Date(m.receivedAt).toLocaleString();
+  const who = formatAddress(m.from);
+  const original = body ?? m.text;
+  if (mode === "forward") {
+    const subject = /^fwd?:/i.test(m.subject ?? "")
+      ? (m.subject ?? "")
+      : `Fwd: ${m.subject ?? ""}`;
+    return {
+      to: "",
+      cc: "",
+      bcc: "",
+      subject,
+      text: `\n\n---------- Forwarded message ----------\nFrom: ${who}\nDate: ${when}\nSubject: ${m.subject ?? ""}\nTo: ${m.to.map(formatAddress).join(", ")}\n\n${original}`,
+    };
+  }
+  const { to, cc } = replyRecipients(m, mode === "replyAll", self);
+  const subject = /^re:/i.test(m.subject ?? "")
+    ? (m.subject ?? "")
+    : `Re: ${m.subject ?? ""}`;
+  const quoted = original
+    .split("\n")
+    .map((l) => `> ${l}`)
+    .join("\n");
+  return {
+    to: to.map(formatAddress).join(", "),
+    cc: cc.map(formatAddress).join(", "),
+    bcc: "",
+    subject,
+    text: `\n\nOn ${when}, ${who} wrote:\n${quoted}`,
+    replyTo: m,
+  };
+}
+
+export function ComposeDialog({
+  draft,
+  fromOptions,
+  sendingNote,
+  onSend,
+  onClose,
+}: {
+  draft: ComposeDraft;
+  /** Addresses this vault can send as; empty when sending isn't set up. */
+  fromOptions: string[];
+  /** Why sending is off, when it is. */
+  sendingNote: string | null;
+  onSend: (mail: OutgoingMail, replyTo?: MailMessage) => Promise<SendResult>;
+  onClose: () => void;
+}) {
+  const replyFrom = draft.replyTo
+    ? [...draft.replyTo.to, ...draft.replyTo.cc].find((a) =>
+        fromOptions.includes(a.address),
+      )?.address
+    : undefined;
+  const [from, setFrom] = useState(replyFrom ?? fromOptions[0] ?? "");
+  const [to, setTo] = useState(draft.to);
+  const [cc, setCc] = useState(draft.cc);
+  const [bcc, setBcc] = useState(draft.bcc);
+  const [showBcc, setShowBcc] = useState(!!draft.bcc);
+  const [subject, setSubject] = useState(draft.subject);
+  const [text, setText] = useState(draft.text);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (draft.replyTo) {
+      bodyRef.current?.focus();
+      bodyRef.current?.setSelectionRange(0, 0);
+    } else toRef.current?.focus();
+  }, [draft.replyTo]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const toList = parseAddressList(to);
+  const canSend = !!from && toList.length > 0 && !sending && !sendingNote;
+
+  const submit = async () => {
+    if (!canSend) return;
+    setSending(true);
+    setError(null);
+    try {
+      const self: Address = { name: null, address: from };
+      const result = await onSend(
+        {
+          from: self,
+          to: toList,
+          cc: parseAddressList(cc),
+          bcc: parseAddressList(bcc),
+          subject,
+          text,
+        },
+        draft.replyTo,
+      );
+      if (result.permanentBounces.length) {
+        setError(`Bounced: ${result.permanentBounces.join(", ")}`);
+        setSending(false);
+        return;
+      }
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setSending(false);
+    }
+  };
+
+  return (
+    <div
+      className="mail-dialog-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <form
+        className="mail-compose"
+        role="dialog"
+        aria-label={draft.replyTo ? "Reply" : "New message"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <header className="mail-compose-head">
+          <span>{draft.replyTo ? "Reply" : "New message"}</span>
+          <button
+            type="button"
+            className="mail-icon-btn"
+            onClick={onClose}
+            title="Close (Esc)"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </header>
+        <div className="mail-compose-fields">
+          <label className="mail-field">
+            <span>From</span>
+            {fromOptions.length > 1 ? (
+              <select value={from} onChange={(e) => setFrom(e.target.value)}>
+                {fromOptions.map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+              </select>
+            ) : (
+              <em>{from || "No sending address yet"}</em>
+            )}
+          </label>
+          <label className="mail-field">
+            <span>To</span>
+            <input
+              ref={toRef}
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              placeholder="ann@example.com, Bo <bo@example.com>"
+            />
+            {!showBcc && (
+              <button
+                type="button"
+                className="mail-link"
+                onClick={() => setShowBcc(true)}
+              >
+                Bcc
+              </button>
+            )}
+          </label>
+          <label className="mail-field">
+            <span>Cc</span>
+            <input value={cc} onChange={(e) => setCc(e.target.value)} />
+          </label>
+          {showBcc && (
+            <label className="mail-field">
+              <span>Bcc</span>
+              <input value={bcc} onChange={(e) => setBcc(e.target.value)} />
+            </label>
+          )}
+          <label className="mail-field">
+            <span>Subject</span>
+            <input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+            />
+          </label>
+        </div>
+        <textarea
+          ref={bodyRef}
+          className="mail-compose-body"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void submit();
+          }}
+          aria-label="Message"
+        />
+        <footer className="mail-compose-foot">
+          <button
+            type="submit"
+            className="mail-btn is-primary"
+            disabled={!canSend}
+          >
+            {sending ? (
+              <Loader2 size={16} className="mail-spin" />
+            ) : (
+              <Send size={16} />
+            )}
+            {sending ? "Sending…" : "Send"}
+          </button>
+          <span className="mail-hint">⌘↵ to send · Esc to close</span>
+          {(error || sendingNote) && (
+            <span className="mail-compose-error">{error ?? sendingNote}</span>
+          )}
+        </footer>
+      </form>
+    </div>
+  );
+}
