@@ -1,55 +1,383 @@
-// A note is Markdown: its body is plain text, or a bullet list written as
-// Markdown list items ("- milk"). These helpers switch between the two and
-// write the .md file a note exports to.
+// A note is Markdown, and only a small part of it: one line per block, where a
+// block is a paragraph, a heading ("# ", "## "), a bullet ("- ") or a numbered
+// item ("1. "), and text in it can be **bold** or *italic*. The editor shows it
+// formatted (markdownToHtml) and writes what's on screen back as Markdown
+// (domToMarkdown), so what's stored, synced and exported is plain Markdown.
 
-export type NoteKind = "text" | "list";
+export type BlockType = "p" | "h1" | "h2" | "h3" | "ul" | "ol";
 
-const ITEM = /^\s*[-*+]\s?/;
-
-/** Plain text to a bullet list: every non-empty line becomes an item. */
-export function textToList(body: string): string {
-  const lines = body.split("\n").filter((line) => line.trim() !== "");
-  if (lines.length === 0) return "- ";
-  return lines.map((line) => `- ${line.replace(ITEM, "").trim()}`).join("\n");
+export interface Block {
+  type: BlockType;
+  /** The block's text, still in Markdown (bold and italic markers). */
+  text: string;
 }
 
-/** A bullet list back to plain text: one line per item, markers removed. */
-export function listToText(body: string): string {
-  return body
+export interface Run {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+}
+
+const HEADING = /^(#{1,6})\s+(.*)$/;
+const BULLET = /^\s*[-*+]\s+(.*)$/;
+const NUMBERED = /^\s*\d{1,9}[.)]\s+(.*)$/;
+/** What would make a paragraph line read as another kind of block. */
+const BLOCK_START = /^(\s*)([-*+]\s|#{1,6}\s|\d{1,9}[.)]\s)/;
+const PUNCT = /[!-/:-@[-`{-~]/;
+const WORD = /[\p{L}\p{N}]/u;
+const SPACE = /\s/;
+
+// ---- Reading Markdown ----
+
+export function parseBlocks(markdown: string): Block[] {
+  return markdown
+    .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((line) => line.replace(ITEM, ""))
-    .join("\n")
-    .replace(/\s+$/, "");
+    .map((line): Block => {
+      let m = line.match(HEADING);
+      if (m)
+        return {
+          type: `h${Math.min(m[1]!.length, 3)}` as BlockType,
+          text: m[2]!,
+        };
+      m = line.match(BULLET);
+      if (m) return { type: "ul", text: m[1]! };
+      m = line.match(NUMBERED);
+      if (m) return { type: "ol", text: m[1]! };
+      return { type: "p", text: line };
+    });
 }
 
 /**
- * Enter in a bullet list: starts a new item after the caret. Returns the new
- * body and caret, or null to let the browser handle the key.
+ * Bold and italic in a line of Markdown. `**` toggles bold, `*` italic and
+ * `***` both (`_` and `__` too, at word edges); a marker that is never
+ * closed, or that doesn't touch text, is just a character.
  */
-export function continueList(
-  body: string,
-  caret: number,
-): { body: string; caret: number } | null {
-  const lineStart = body.lastIndexOf("\n", caret - 1) + 1;
-  const lineEnd = body.indexOf("\n", caret);
-  const line = body.slice(lineStart, lineEnd === -1 ? body.length : lineEnd);
-  // Enter on an empty item does nothing, so a list never grows empty items
-  if (line.replace(ITEM, "").trim() === "" && caret === lineStart + line.length)
-    return { body, caret };
-  const insert = "\n- ";
-  return {
-    body: body.slice(0, caret) + insert + body.slice(caret),
-    caret: caret + insert.length,
+export function parseInline(src: string): Run[] {
+  const literal = new Set<number>();
+  for (;;) {
+    const runs: Run[] = [];
+    let bold = false;
+    let italic = false;
+    let boldAt = -1;
+    let italicAt = -1;
+    let buf = "";
+    const push = () => {
+      if (buf) runs.push({ text: buf, bold, italic });
+      buf = "";
+    };
+    for (let k = 0; k < src.length;) {
+      const c = src[k]!;
+      if (c === "\\" && k + 1 < src.length && PUNCT.test(src[k + 1]!)) {
+        buf += src[k + 1];
+        k += 2;
+        continue;
+      }
+      if (c !== "*" && c !== "_") {
+        buf += c;
+        k++;
+        continue;
+      }
+      let n = 1;
+      while (src[k + n] === c) n++;
+      const toggles: ("b" | "i")[] =
+        n === 3 ? ["b", "i"] : n === 2 ? ["b"] : n === 1 ? ["i"] : [];
+      const prev = src[k - 1] ?? "";
+      const next = src[k + n] ?? "";
+      let ok = toggles.length > 0 && !literal.has(k);
+      for (const t of toggles) {
+        const on = t === "b" ? bold : italic;
+        if (on) {
+          // Closing: right after text, and for _ not inside a word
+          if (!prev || SPACE.test(prev)) ok = false;
+          if (c === "_" && WORD.test(next)) ok = false;
+        } else {
+          if (!next || SPACE.test(next)) ok = false;
+          if (c === "_" && WORD.test(prev)) ok = false;
+        }
+      }
+      if (ok) {
+        push();
+        for (const t of toggles) {
+          if (t === "b") {
+            if (!bold) boldAt = k;
+            bold = !bold;
+          } else {
+            if (!italic) italicAt = k;
+            italic = !italic;
+          }
+        }
+      } else buf += src.slice(k, k + n);
+      k += n;
+    }
+    push();
+    if (!bold && !italic) return mergeRuns(runs);
+    // Left open: that marker is plain text after all
+    if (bold) literal.add(boldAt);
+    if (italic) literal.add(italicAt);
+  }
+}
+
+function mergeRuns(runs: Run[]): Run[] {
+  const out: Run[] = [];
+  for (const run of runs) {
+    const last = out[out.length - 1];
+    if (last && last.bold === run.bold && last.italic === run.italic)
+      last.text += run.text;
+    else if (run.text) out.push({ ...run });
+  }
+  return out;
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function inlineHtml(text: string): string {
+  return parseInline(text)
+    .map((r) => {
+      let html = escapeHtml(r.text);
+      if (r.italic) html = `<em>${html}</em>`;
+      if (r.bold) html = `<strong>${html}</strong>`;
+      return html;
+    })
+    .join("");
+}
+
+/** The editor's HTML for a note's Markdown. */
+export function markdownToHtml(markdown: string): string {
+  const blocks = parseBlocks(markdown);
+  let html = "";
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i]!;
+    const content = inlineHtml(block.text) || "<br>";
+    if (block.type === "ul" || block.type === "ol") {
+      html += `<${block.type}>`;
+      for (; i < blocks.length && blocks[i]!.type === block.type; i++)
+        html += `<li>${inlineHtml(blocks[i]!.text) || "<br>"}</li>`;
+      i--;
+      html += `</${block.type}>`;
+    } else html += `<${block.type}>${content}</${block.type}>`;
+  }
+  return html || "<p><br></p>";
+}
+
+/** The note's text without Markdown, for the list ("milk, eggs"). */
+export function markdownToPlain(markdown: string): string {
+  return parseBlocks(markdown)
+    .map((b) =>
+      parseInline(b.text)
+        .map((r) => r.text)
+        .join("")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join("\n");
+}
+
+// ---- Writing Markdown ----
+
+function escapeText(text: string): string {
+  let out = "";
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k]!;
+    const next = text[k + 1] ?? "";
+    // Also at the end, where a closing marker may follow
+    if (c === "\\" && (!next || PUNCT.test(next))) out += "\\\\";
+    else if (c === "*") out += "\\*";
+    else if (c === "_" && !(WORD.test(text[k - 1] ?? "") && WORD.test(next)))
+      out += "\\_";
+    else out += c;
+  }
+  return out;
+}
+
+/** Runs back to Markdown, with markers that parseInline reads back the same. */
+export function runsToMarkdown(input: Run[]): string {
+  const runs = mergeRuns(input);
+  let out = "";
+  let bold = false;
+  let italic = false;
+  let pendingSpace = "";
+  const close = (b: boolean, i: boolean) => {
+    // Markers close right after text, before any space
+    if (italic && !i) out += "*";
+    if (bold && !b) out += "**";
+    bold = bold && b;
+    italic = italic && i;
   };
+  for (const run of runs) {
+    // Split into spaces and the text between them: markers hug the text
+    for (const part of run.text.split(/(\s+)/)) {
+      if (!part) continue;
+      if (SPACE.test(part)) {
+        pendingSpace += part;
+        continue;
+      }
+      close(run.bold, run.italic);
+      out += pendingSpace;
+      pendingSpace = "";
+      if (run.bold && !bold) out += "**";
+      if (run.italic && !italic) out += "*";
+      bold = run.bold;
+      italic = run.italic;
+      out += escapeText(part);
+    }
+  }
+  close(false, false);
+  return out + pendingSpace;
+}
+
+function blockLine(type: BlockType, inline: string, index: number): string {
+  switch (type) {
+    case "h1":
+      return `# ${inline}`;
+    case "h2":
+      return `## ${inline}`;
+    case "h3":
+      return `### ${inline}`;
+    case "ul":
+      return `- ${inline}`;
+    case "ol":
+      return `${index}. ${inline}`;
+    default: {
+      // "- not a bullet" typed in a paragraph stays a paragraph
+      const m = inline.match(BLOCK_START);
+      if (!m) return inline;
+      const marker = m[2]!;
+      const escaped = /^\d/.test(marker)
+        ? marker.replace(/([.)])/, "\\$1")
+        : `\\${marker}`;
+      return m[1] + escaped + inline.slice(m[0].length);
+    }
+  }
+}
+
+const BLOCK_TAGS = new Set([
+  "P",
+  "DIV",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "UL",
+  "OL",
+  "LI",
+  "BLOCKQUOTE",
+  "PRE",
+]);
+
+function isBlock(node: Node): node is HTMLElement {
+  return node.nodeType === 1 && BLOCK_TAGS.has((node as Element).tagName);
+}
+
+/** Inline content split at <br> into lines of runs. */
+function inlineLines(nodes: Node[]): Run[][] {
+  const lines: Run[][] = [[]];
+  const walk = (node: Node, bold: boolean, italic: boolean) => {
+    if (node.nodeType === 3) {
+      const text = (node.textContent ?? "").replace(/ /g, " ");
+      if (text) lines[lines.length - 1]!.push({ text, bold, italic });
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as HTMLElement;
+    const tag = el.tagName;
+    if (tag === "BR") {
+      lines.push([]);
+      return;
+    }
+    let b = bold || tag === "B" || tag === "STRONG";
+    let i = italic || tag === "I" || tag === "EM";
+    const weight = el.style?.fontWeight;
+    if (weight === "bold" || Number(weight) >= 600) b = true;
+    else if (weight === "normal" || weight === "400") b = false;
+    if (el.style?.fontStyle === "italic") i = true;
+    else if (el.style?.fontStyle === "normal") i = false;
+    el.childNodes.forEach((child) => walk(child, b, i));
+  };
+  nodes.forEach((n) => walk(n, false, false));
+  // A <br> that ends a block only keeps it open
+  if (lines.length > 1 && lines[lines.length - 1]!.length === 0) lines.pop();
+  return lines;
+}
+
+/** What the editor shows, as the note's Markdown. */
+export function domToMarkdown(root: Node): string {
+  const lines: string[] = [];
+  const emit = (type: BlockType, nodes: Node[], counter = { n: 0 }) => {
+    for (const runs of inlineLines(nodes)) {
+      const inline = runsToMarkdown(runs);
+      lines.push(blockLine(type, inline, ++counter.n));
+    }
+  };
+  const walkBlocks = (parent: Node, type: BlockType | null) => {
+    let inline: Node[] = [];
+    const counter = { n: 0 };
+    const flush = () => {
+      if (inline.length) emit(type ?? "p", inline, counter);
+      inline = [];
+    };
+    parent.childNodes.forEach((child) => {
+      if (!isBlock(child)) {
+        inline.push(child);
+        return;
+      }
+      flush();
+      const tag = child.tagName;
+      if (tag === "UL" || tag === "OL") {
+        const listType: BlockType = tag === "UL" ? "ul" : "ol";
+        const items = { n: 0 };
+        child.childNodes.forEach((li) => {
+          if (isBlock(li) && (li.tagName === "UL" || li.tagName === "OL"))
+            walkBlocks(li, li.tagName === "UL" ? "ul" : "ol");
+          else if (isBlock(li) && li.tagName === "LI") {
+            const inner = [...li.childNodes];
+            const nested = inner.filter(isBlock);
+            if (nested.length === 0) emit(listType, inner, items);
+            else walkBlocks(li, listType);
+          } else if ((li.textContent ?? "").trim()) emit(listType, [li], items);
+        });
+      } else if (/^H[1-6]$/.test(tag)) {
+        const level = Math.min(Number(tag[1]), 3);
+        emit(`h${level}` as BlockType, [...child.childNodes]);
+      } else if ([...child.childNodes].some(isBlock)) {
+        walkBlocks(child, type);
+      } else {
+        emit(type ?? "p", [...child.childNodes]);
+      }
+    });
+    flush();
+  };
+  walkBlocks(root, null);
+  return lines.join("\n");
+}
+
+// ---- Files ----
+
+/** True when a note body has no words, only list or heading markers. */
+export function isBlankBody(body: string): boolean {
+  return markdownToPlain(body).trim() === "";
 }
 
 /** The .md file for a note: the title as a heading, then the body. */
 export function noteToMarkdown(title: string, body: string): string {
   const parts = [];
   if (title.trim()) parts.push(`# ${title.trim()}`);
-  const text = body.replace(/\s+$/, "");
-  if (text.replace(ITEM, "").trim()) parts.push(text);
+  if (!isBlankBody(body)) parts.push(body.replace(/\s+$/, ""));
   return parts.join("\n\n") + "\n";
+}
+
+/** A .md file back to a note: a first "# " line is the title. */
+export function markdownToNote(file: string): { title: string; body: string } {
+  const lines = file.replace(/\r\n?/g, "\n").split("\n");
+  const first = lines.findIndex((l) => l.trim() !== "");
+  const m = first >= 0 ? lines[first]!.match(/^#\s+(.*)$/) : null;
+  if (!m) return { title: "", body: file.replace(/\r\n?/g, "\n").trimEnd() };
+  const rest = lines.slice(first + 1);
+  while (rest.length && rest[0]!.trim() === "") rest.shift();
+  return { title: m[1]!.trim(), body: rest.join("\n").trimEnd() };
 }
 
 /** A file name for the exported note ("Shopping list.md"). */

@@ -75,7 +75,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/letter`       | `@desk/letter`   | Letters, the document editor (`/docs`)                                                      |
 | `apps/drawers`      | `@desk/drawers`  | File manager                                                                                |
 | `apps/boards`       | `@desk/boards`   | Whiteboard                                                                                  |
-| `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                                     |
+| `apps/notes`        | `@desk/notes`    | Notes: quick Markdown notes, optionally synced through the vault (`/notes`)                 |
 | `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export                   |
 | `apps/messages`     | `@desk/messages` | Messages: end-to-end encrypted chats between Desk users on ZK Store (`/messages`)           |
 | `apps/contacts`     | `@desk/contacts` | Contacts: address book with public keys and vCard import/export, in the vault (`/contacts`) |
@@ -114,12 +114,21 @@ lists, tables, pictures and find.
 ## Notes
 
 `/notes` is a deliberately small notes app, like the stock Android one: the home
-screen lists every note by title and when it was created, newest first, and "+"
-starts a new one. A note has a title and a body that is plain text or a bullet
-list (the list button switches between the two; Enter adds the next item). The
-body is Markdown, so the download button exports the note as a `.md` file with
+screen lists every note by title, first lines and when it was created, newest
+first, and "+" starts a new one. A note has a title and a formatted body with a
+small toolbar: heading, bold, italic, bullets and numbers (Ctrl+B, Ctrl+I, and
+"- ", "1. " or "## " typed at the start of a line work too). The body is stored
+as plain Markdown, so the download button exports the note as a `.md` file with
 the title as its heading. Notes are saved in the browser (localStorage) as you
-type, and a note left empty is dropped when you go back to the list.
+type and work offline, and a note left empty is dropped when you go back to the
+list.
+
+Connecting a ZK Store vault (the cloud button) is optional. Once it's unlocked,
+every note is also kept in the vault as its own end-to-end encrypted Markdown
+file in a `Notes` folder, so every device on the same vault sees the same notes
+and Drawers and Letter open them. Edits sync a moment after typing stops, and
+when the app comes back into view; while locked or offline they wait on the
+device. When the same note changed on two devices, the newer edit wins.
 
 ## Calendar
 
