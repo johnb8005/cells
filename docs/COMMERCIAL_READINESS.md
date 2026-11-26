@@ -10,11 +10,11 @@ endpoint. Nothing here comes from a pen test, a load test or a legal review.
 
 **Not yet ready to charge money. Ready for a free, clearly labelled beta with early adopters.**
 
-| Segment | Ready? | Why |
-| --- | --- | --- |
-| Free public beta (privacy-minded individuals, tech early adopters) | **Yes, after the 4 "beta" items below** | The crypto design is sound, tests are green, and the apps are broad and usable. |
-| Paying individuals ($5/month Pro) | **Not yet**, roughly 4 to 8 weeks of focused work | No real terms or privacy policy, no billing UI or cancellation, no backups, no monitoring, the web app has no CSP and the APK is signed with a public debug key. |
-| Paying businesses / teams | **No**, a quarter or more | Also needs an outside security audit, admin and team accounts, a DPA, SLA and support, data residency answers, macOS and Windows apps, and Mail sending. |
+| Segment                                                            | Ready?                                            | Why                                                                                                                                                              |
+| ------------------------------------------------------------------ | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Free public beta (privacy-minded individuals, tech early adopters) | **Yes, after the 4 "beta" items below**           | The crypto design is sound, tests are green, and the apps are broad and usable.                                                                                  |
+| Paying individuals ($5/month Pro)                                  | **Not yet**, roughly 4 to 8 weeks of focused work | No real terms or privacy policy, no billing UI or cancellation, no backups, no monitoring, the web app has no CSP and the APK is signed with a public debug key. |
+| Paying businesses / teams                                          | **No**, a quarter or more                         | Also needs an outside security audit, admin and team accounts, a DPA, SLA and support, data residency answers, macOS and Windows apps, and Mail sending.         |
 
 The product is unusually far along for its feature surface: nine apps, real end-to-end
 encryption, live co-editing, sharing, versioning, an SDK, an MCP server and an
@@ -57,7 +57,7 @@ Ordered by risk. Effort is a rough guess for one person working with Claude.
 
 1. **Get the website deploying again.** desk.nexys.io has served the 8 November build
    since Bramble disappeared. PR #100 moves the deploy to Cloudflare R2 and only needs the
-   five secrets and variables it lists. *Effort: 15 minutes for you, then one CI run.*
+   five secrets and variables it lists. _Effort: 15 minutes for you, then one CI run._
 2. **Real Terms of Service and a Privacy Policy.** `apps/desk/router/Terms.tsx` is a
    generic template from February: it names only Cells and Letters, names no company,
    governing law or contact, says nothing about payment, refunds, cancellation, quotas,
@@ -65,31 +65,31 @@ Ordered by risk. Effort is a rough guess for one person working with Claude.
    There is no privacy policy at all, which GDPR requires as soon as you process EU
    personal data (and Stripe will). Also needed: an imprint/legal notice if you sell from
    the EU, and a sub-processor list (Cloudflare, Stripe, GitHub for releases).
-   *Effort: a few days with a lawyer or a reputable template service.*
+   _Effort: a few days with a lawyer or a reputable template service._
 3. **Backups of the ZK Store bucket.** Everything (blobs, `credentials.csv`,
    `vaults.csv`, shares, subscriptions) lives in one R2 bucket, `zk-store`, with no backup,
    no second copy and no restore drill. Lose `vaults.csv` or `credentials.csv` and every
    user is locked out, even though their ciphertext survives. Add a scheduled copy to a
    second bucket or provider (ciphertext only, so this keeps zero knowledge), turn on
    object versioning or retention for the two CSV files, and test a restore.
-   *Effort: 1 to 2 days.*
+   _Effort: 1 to 2 days._
 4. **A Content-Security-Policy on desk.nexys.io.** Desk keeps the raw vault key in
    `sessionStorage` (or `localStorage` with "remember"), so a single XSS anywhere in nine
    apps, including the Mail HTML renderer, exfiltrates the whole vault. zk-store's own
    frontend already ships a strict CSP (`script-src 'self' 'wasm-unsafe-eval'`,
    `frame-ancestors 'none'`); the desk R2 Worker sends none. Add the same headers in
-   `desk-r2-worker.js`, widening `connect-src` only for zk.nexys.io. *Effort: half a day
-   plus testing every app.*
+   `desk-r2-worker.js`, widening `connect-src` only for zk.nexys.io. _Effort: half a day
+   plus testing every app._
 5. **Billing that a customer can actually use.** The backend has `createCheckout`,
    `getSubscription` and the webhook, but Desk has no upgrade, plan or billing screen, and
    there is no way to cancel, change card or get invoices (add the Stripe Customer
    Portal). Decide what "Pro" buys in Desk (100 GB vs 1 GB; Mail addresses later) and show
    usage against the quota. Also decide what happens on lapse (read-only? deletion after
-   N days?) and write it into the terms. *Effort: 3 to 5 days.*
+   N days?) and write it into the terms. _Effort: 3 to 5 days._
 6. **Account deletion and data export.** There is no API to delete a vault (the OpenAPI
    has no such operation), which GDPR's right to erasure needs and which customers expect.
    Export exists piecemeal (download files from Drawers, .ics, .vcf), so "download
-   everything as a zip" plus "delete my vault" closes it. *Effort: 2 to 3 days.*
+   everything as a zip" plus "delete my vault" closes it. _Effort: 2 to 3 days._
 
 ### P1: before advertising widely or taking more than a handful of paying users
 
@@ -98,12 +98,12 @@ Ordered by risk. Effort is a rough guess for one person working with Claude.
    silent: `schedule_sync` logs the error, but the client already got a 200 for the
    passkey it just registered). Add an external uptime monitor, Cloudflare Worker
    analytics/alerts, and make persistence failures fail the request or retry. Keep the
-   no-access-logs promise by alerting on counts, not on per-request logs. *Effort: 1 day.*
+   no-access-logs promise by alerting on counts, not on per-request logs. _Effort: 1 day._
 8. **Ship a properly signed Android app.** The APK is signed with the Expo template's
    public debug key. Anyone can build an "update" with that key that installs over a
    user's copy and reads their vault. Generate a real upload key, sign releases with it in
-   CI, and go through Play Store review (privacy label, data-safety form). *Effort: 2 to 3
-   days plus review time.*
+   CI, and go through Play Store review (privacy label, data-safety form). _Effort: 2 to 3
+   days plus review time._
 9. **Single-process scaling limits.** The backend is one in-memory process: on Workers,
    one Durable Object named `main` in one location serializes every request in the world.
    Credentials and vaults are whole CSV files rewritten on each change. That's fine for
@@ -111,7 +111,7 @@ Ordered by risk. Effort is a rough guess for one person working with Claude.
    of failure. Before growth: confirm the Workers Paid plan (the free plan's 100,000
    requests a day can be hit by one busy co-editing session), load-test the Durable
    Object, and plan a move of credentials and vaults to the Durable Object's SQLite or D1.
-   *Effort: load test 1 day; migration 1 to 2 weeks when needed.*
+   _Effort: load test 1 day; migration 1 to 2 weeks when needed._
 10. **Honest security claims.** The hosted MCP endpoint and the S3-compatible API decrypt
     on the server for the lifetime of a grant. That's documented in the README but must
     also be in the privacy policy and marketing, or "zero knowledge" becomes a misleading
@@ -142,17 +142,17 @@ Ordered by risk. Effort is a rough guess for one person working with Claude.
 
 ## Feature completeness against mainstream alternatives
 
-| App | State | Gap that will stop a buyer |
-| --- | --- | --- |
-| Cells | Strong: formulas (IronCalc), charts, conditional formatting, validation, named ranges, comments, autosum, xlsx import/export with ongoing fidelity work. | xlsx fidelity on complex files, pivot tables, large-sheet performance. Co-editing: conflicts, undo after remote edits, >2 editors and reconnect are open in the backlog. |
-| Letter | Good for letters and reports: styles, tables, images, headers/footers, footnotes, ToC, track changes, docx import/export. | docx fidelity, comments-in-docx round-trip, same co-editing hardening as Cells. |
-| Drawers | Upload, folders, preview, trash, zip download, versioning on the server. | Upload progress/cancel, share links from Drawers, Starred/Recent, details panel (all in the backlog). |
-| Notes | Simple, synced through the vault. | Fine for the "stock notes app" goal; no sharing or attachments. |
-| Calendar | Month/week/day, repeats, .ics import/export, synced. | No reminders/notifications, no invitations to other people, no CalDAV sync with phones' native calendars. |
-| Messages | E2E chats over shares, live typing and read markers. | No push or background notifications (a chat app without them won't retain users), no attachments, no verified identities. |
-| Contacts | vCard with public keys. | Keys pasted manually, no "my key" card, nothing uses the keys yet. |
-| Mail | Full client in the browser: MIME, threads, search, spam filter, HTML in a sandboxed frame. | **Can't receive or send yet.** The server side in `docs/MAIL_ZK_STORE.md` (deposit inbox, send relay, addresses, domains) isn't built; estimate 1.5 to 2 weeks. Don't sell Mail until it is. |
-| Boards | Whiteboard. | Not assessed in depth. |
+| App      | State                                                                                                                                                    | Gap that will stop a buyer                                                                                                                                                                   |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cells    | Strong: formulas (IronCalc), charts, conditional formatting, validation, named ranges, comments, autosum, xlsx import/export with ongoing fidelity work. | xlsx fidelity on complex files, pivot tables, large-sheet performance. Co-editing: conflicts, undo after remote edits, >2 editors and reconnect are open in the backlog.                     |
+| Letter   | Good for letters and reports: styles, tables, images, headers/footers, footnotes, ToC, track changes, docx import/export.                                | docx fidelity, comments-in-docx round-trip, same co-editing hardening as Cells.                                                                                                              |
+| Drawers  | Upload, folders, preview, trash, zip download, versioning on the server.                                                                                 | Upload progress/cancel, share links from Drawers, Starred/Recent, details panel (all in the backlog).                                                                                        |
+| Notes    | Simple, synced through the vault.                                                                                                                        | Fine for the "stock notes app" goal; no sharing or attachments.                                                                                                                              |
+| Calendar | Month/week/day, repeats, .ics import/export, synced.                                                                                                     | No reminders/notifications, no invitations to other people, no CalDAV sync with phones' native calendars.                                                                                    |
+| Messages | E2E chats over shares, live typing and read markers.                                                                                                     | No push or background notifications (a chat app without them won't retain users), no attachments, no verified identities.                                                                    |
+| Contacts | vCard with public keys.                                                                                                                                  | Keys pasted manually, no "my key" card, nothing uses the keys yet.                                                                                                                           |
+| Mail     | Full client in the browser: MIME, threads, search, spam filter, HTML in a sandboxed frame.                                                               | **Can't receive or send yet.** The server side in `docs/MAIL_ZK_STORE.md` (deposit inbox, send relay, addresses, domains) isn't built; estimate 1.5 to 2 weeks. Don't sell Mail until it is. |
+| Boards   | Whiteboard.                                                                                                                                              | Not assessed in depth.                                                                                                                                                                       |
 
 Note: `BACKLOG.md` still lists "Notes: save to the vault" and "Calendar: save to the vault"
 as open, but the README and code show both are done. Tick them off.
