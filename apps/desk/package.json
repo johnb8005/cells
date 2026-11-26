@@ -12,6 +12,7 @@
     "@desk/cells": "workspace:*",
     "@desk/drawers": "workspace:*",
     "@desk/letter": "workspace:*",
+    "@desk/calendar": "workspace:*",
     "@desk/notes": "workspace:*",
     "@desk/platform": "workspace:*",
     "lucide-react": "^0.563.0",

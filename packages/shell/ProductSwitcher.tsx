@@ -4,6 +4,7 @@ import {
   FileSpreadsheet,
   FileText,
   HardDrive,
+  CalendarDays,
   Layout,
   StickyNote,
 } from "lucide-react";
@@ -48,10 +49,17 @@ const PRODUCTS: Product[] = [
     path: `${BASE_PATH}/notes`,
     icon: <StickyNote size={14} />,
   },
+  {
+    id: "calendar",
+    name: "Calendar",
+    path: `${BASE_PATH}/calendar`,
+    icon: <CalendarDays size={14} />,
+  },
 ];
 
 interface ProductSwitcherProps {
-  currentProduct: "cells" | "letters" | "boards" | "drawers" | "notes";
+  currentProduct:
+    "cells" | "letters" | "boards" | "drawers" | "notes" | "calendar";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {

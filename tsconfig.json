@@ -34,6 +34,7 @@
       "@desk/drawers/*": ["./apps/drawers/*"],
       "@desk/boards/*": ["./apps/boards/*"],
       "@desk/notes/*": ["./apps/notes/*"],
+      "@desk/calendar/*": ["./apps/calendar/*"],
       "@desk/desk/*": ["./apps/desk/*"]
     },
 
