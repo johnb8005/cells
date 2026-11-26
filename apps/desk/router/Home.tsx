@@ -1,29 +1,44 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   BookUser,
   CalendarDays,
+  Check,
+  Code,
+  Download,
   FileSpreadsheet,
   FileText,
-  HardDrive,
-  PenTool,
-  StickyNote,
-  MessageCircle,
-  Mail,
-  Moon,
-  Sun,
-  Shield,
-  Zap,
   Globe,
-  Code,
-  ArrowRight,
-  Check,
+  HardDrive,
+  Laptop,
+  Mail,
+  MessageCircle,
+  Monitor,
+  Moon,
+  PenTool,
+  Shield,
+  Smartphone,
+  StickyNote,
+  Sun,
+  TabletSmartphone,
+  Terminal,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { DeskLogo } from "@desk/platform/pwa/DeskLogo";
+import { getPwaApp, type PwaAppId } from "@desk/platform/pwa/apps";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { useTheme } from "@desk/platform/theme/useTheme";
-import "./Home.css";
 import { APP_RELEASE, APP_VERSION } from "@desk/platform/version";
+import {
+  RELEASES_URL,
+  detectPlatform,
+  downloadsFor,
+  type Download as DownloadEntry,
+  type Platform,
+} from "./downloads";
+import "./Home.css";
 
 const PREVIEW_ROWS = [
   ["Category", "Budget", "Spent", "Left"],
@@ -33,482 +48,558 @@ const PREVIEW_ROWS = [
   ["Total", "1,770", "1,598", "172"],
 ];
 
+interface AppEntry {
+  id: PwaAppId;
+  path: string;
+  icon: LucideIcon;
+  kind: string;
+  blurb: string;
+  tags: string[];
+}
+
+const APPS: AppEntry[] = [
+  {
+    id: "cells",
+    path: "/cells",
+    icon: FileSpreadsheet,
+    kind: "Spreadsheets",
+    blurb:
+      "400+ formulas, charts and conditional formatting, with Excel and CSV in and out.",
+    tags: ["Excel & CSV", "Live formulas", "Charts"],
+  },
+  {
+    id: "letters",
+    path: "/docs",
+    icon: FileText,
+    kind: "Documents",
+    blurb:
+      "Rich documents with styles, tables, images and track changes. Opens and saves Word files.",
+    tags: ["Word import/export", "Track changes", "Print-ready"],
+  },
+  {
+    id: "boards",
+    path: "/boards",
+    icon: PenTool,
+    kind: "Whiteboard",
+    blurb:
+      "An infinite canvas for diagrams, flowcharts and sketches, edited live together.",
+    tags: ["Infinite canvas", "Live together", "Connectors"],
+  },
+  {
+    id: "drawers",
+    path: "/drawers",
+    icon: HardDrive,
+    kind: "Files",
+    blurb:
+      "Folders, search and quick previews for your files, with a trash that forgives.",
+    tags: ["Quick preview", "Folder upload", "Trash & undo"],
+  },
+  {
+    id: "notes",
+    path: "/notes",
+    icon: StickyNote,
+    kind: "Notes",
+    blurb:
+      "Quick notes and bullet lists, kept on your device and exported as Markdown.",
+    tags: ["Bullets", "Markdown", "Offline"],
+  },
+  {
+    id: "calendar",
+    path: "/calendar",
+    icon: CalendarDays,
+    kind: "Calendar",
+    blurb:
+      "Month, week and day views, encrypted in your vault. Imports .ics from any calendar.",
+    tags: ["Repeating events", ".ics", "Vault sync"],
+  },
+  {
+    id: "messages",
+    path: "/messages",
+    icon: MessageCircle,
+    kind: "Chat",
+    blurb:
+      "One-to-one and small group chat with other Desk users, end-to-end encrypted.",
+    tags: ["Live delivery", "Read receipts", "Invite links"],
+  },
+  {
+    id: "contacts",
+    path: "/contacts",
+    icon: BookUser,
+    kind: "Address book",
+    blurb:
+      "Your contacts and each person's public keys, encrypted in your vault.",
+    tags: ["vCard 3 & 4", "Public keys", "Vault sync"],
+  },
+  {
+    id: "mail",
+    path: "/mail",
+    icon: Mail,
+    kind: "Email",
+    blurb:
+      "Email on your own address, sealed in your vault. Search and spam filtering run on your device.",
+    tags: ["Sealed inbox", "Private search", "Learns your spam"],
+  },
+];
+
+const FEATURES = [
+  {
+    icon: Shield,
+    title: "Private by design",
+    text: "Your work stays on your device or in your own end-to-end encrypted vault. No telemetry, no tracking.",
+  },
+  {
+    icon: Zap,
+    title: "Fast where it counts",
+    text: "A WebAssembly engine runs spreadsheet calculations at native speed, right in the app.",
+  },
+  {
+    icon: Globe,
+    title: "Works offline",
+    text: "Everything works without a connection. Sync when you're ready, on your terms.",
+  },
+  {
+    icon: Code,
+    title: "Yours to keep",
+    text: "Excel, Word, Markdown, vCard and .ics in and out. No lock-in, no data held hostage.",
+  },
+];
+
+const PLATFORM_ICONS: Record<Platform, LucideIcon> = {
+  android: Smartphone,
+  ios: TabletSmartphone,
+  linux: Terminal,
+  macos: Laptop,
+  windows: Monitor,
+};
+
 interface HomeProps {
   onNavigate: (path: string) => void;
 }
 
+function useVisitorPlatform(): Platform | null {
+  const [platform, setPlatform] = useState<Platform | null>(null);
+  useEffect(() => {
+    setPlatform(
+      detectPlatform(
+        navigator as Navigator & { userAgentData?: { platform?: string } },
+      ),
+    );
+  }, []);
+  return platform;
+}
+
+function AppIcon({
+  id,
+  icon: Icon,
+  size = 22,
+}: {
+  id: PwaAppId;
+  icon: LucideIcon;
+  size?: number;
+}) {
+  const [from, to] = getPwaApp(id).gradient;
+  return (
+    <span
+      className="app-icon"
+      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
+    >
+      <Icon size={size} strokeWidth={2} />
+    </span>
+  );
+}
+
+/** The big hero button: the build for the visitor's own system */
+function PrimaryDownload({ entry }: { entry: DownloadEntry | null }) {
+  if (!entry) {
+    return (
+      <a href="#download" className="btn btn-primary btn-lg">
+        <Download size={18} />
+        Download Desk
+      </a>
+    );
+  }
+  const Icon = PLATFORM_ICONS[entry.platform];
+  if (!entry.href) {
+    return (
+      <a
+        href="#download"
+        className="btn btn-primary btn-lg is-placeholder"
+        title={`The ${entry.os} app is not available yet`}
+      >
+        <Icon size={18} />
+        <span className="btn-stack">
+          <span>Desk for {entry.os}</span>
+          <small>Coming soon</small>
+        </span>
+      </a>
+    );
+  }
+  return (
+    <a href={entry.href} className="btn btn-primary btn-lg" download>
+      <Download size={18} />
+      <span className="btn-stack">
+        <span>Download for {entry.os}</span>
+        <small>
+          {entry.detail}
+          {APP_RELEASE !== "dev" && ` · ${APP_RELEASE}`}
+        </small>
+      </span>
+    </a>
+  );
+}
+
+function DownloadCard({
+  entry,
+  mine,
+}: {
+  entry: DownloadEntry;
+  mine: boolean;
+}) {
+  const Icon = PLATFORM_ICONS[entry.platform];
+  const body = (
+    <>
+      <div className="dl-card-top">
+        <span className="dl-card-icon">
+          <Icon size={22} />
+        </span>
+        {mine && <span className="dl-badge dl-badge-mine">Your device</span>}
+        {!entry.href && <span className="dl-badge">Coming soon</span>}
+      </div>
+      <h3>{entry.os}</h3>
+      <p>
+        {entry.label} · {entry.detail}
+      </p>
+      <span className="dl-card-action">
+        {entry.href ? (
+          <>
+            Download <Download size={15} />
+          </>
+        ) : (
+          "Not available yet"
+        )}
+      </span>
+    </>
+  );
+  const className = `dl-card${mine ? " is-mine" : ""}${entry.href ? "" : " is-placeholder"}`;
+  return entry.href ? (
+    <a className={className} href={entry.href} download>
+      {body}
+    </a>
+  ) : (
+    <div className={className} aria-disabled="true">
+      {body}
+    </div>
+  );
+}
+
 export function Home({ onNavigate }: HomeProps) {
   const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const toggleTheme = () => {
-    themeStore.toggleTheme();
-  };
+  const platform = useVisitorPlatform();
+  const downloads = useMemo(() => downloadsFor(APP_RELEASE), []);
+  const mine = downloads.find((d) => d.platform === platform) ?? null;
+  const others = downloads.filter((d) => d !== mine);
 
   return (
     <div className="home">
-      {/* Animated background */}
-      <div className="home-bg">
-        <div className="home-bg-gradient" />
+      <div className="home-bg" aria-hidden="true">
+        <div className="home-bg-orb home-bg-orb-a" />
+        <div className="home-bg-orb home-bg-orb-b" />
         <div className="home-bg-grid" />
       </div>
 
-      {/* Header */}
       <header className="home-header">
-        <div className="home-logo">
-          <DeskLogo size={32} />
+        <a className="home-logo" href="#top" aria-label="Desk home">
+          <DeskLogo size={30} />
           <span>Desk</span>
-        </div>
+        </a>
         <nav className="home-nav">
           <a href="#apps" className="home-nav-link">
             Apps
           </a>
-          <a href="#features" className="home-nav-link">
-            Features
+          <a href="#download" className="home-nav-link">
+            Download
+          </a>
+          <a href="#why" className="home-nav-link">
+            Why Desk
           </a>
           <InstallButton appId="desk" variant="header" />
           <button
             className="home-theme-btn"
-            onClick={toggleTheme}
+            onClick={() => themeStore.toggleTheme()}
             title="Toggle theme"
+            aria-label="Toggle theme"
           >
             {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
           </button>
         </nav>
       </header>
 
-      {/* Hero */}
-      <section className={`home-hero ${mounted ? "mounted" : ""}`}>
-        <div className="hero-badge">
-          <span className="hero-badge-dot" />
-          Privacy-First
-        </div>
-        <h1>
-          Your productivity.
-          <br />
-          <span className="hero-gradient">Your rules.</span>
-        </h1>
-        <p className="hero-subtitle">
-          Spreadsheets, documents, files, whiteboards, notes and a calendar that
-          live on your device. No account, no cloud lock-in, no subscription.
-        </p>
-        <div className="hero-cta">
-          <button className="btn-primary" onClick={() => onNavigate("/cells")}>
-            Open Cells
-            <ArrowRight size={18} />
-          </button>
-          <a href="#apps" className="btn-secondary">
-            Explore all apps
-          </a>
-        </div>
-        <ul className="hero-trust">
-          <li>
-            <Check size={14} /> No sign-up
-          </li>
-          <li>
-            <Check size={14} /> Works offline
-          </li>
-          <li>
-            <Check size={14} /> Export to Excel anytime
-          </li>
-        </ul>
-
-        {/* Product preview: a static mock of Cells so visitors see the app */}
-        <button
-          className="hero-preview"
-          onClick={() => onNavigate("/cells")}
-          aria-label="Open Cells"
-        >
-          <div className="hero-preview-chrome">
-            <span />
-            <span />
-            <span />
-            <div className="hero-preview-title">Monthly budget</div>
-          </div>
-          <div className="hero-preview-formula">
-            <span className="hero-preview-ref">D5</span>
-            <span className="hero-preview-fx">=SUM(D2:D4)</span>
-          </div>
-          <table className="hero-preview-grid">
-            <thead>
-              <tr>
-                <th />
-                <th>A</th>
-                <th>B</th>
-                <th>C</th>
-                <th>D</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PREVIEW_ROWS.map((row, i) => (
-                <tr key={i}>
-                  <th>{i + 1}</th>
-                  {row.map((cell, j) => (
-                    <td
-                      key={j}
-                      className={
-                        i === 4 && j === 3
-                          ? "is-active"
-                          : i === 0 || i === 4
-                            ? "is-header"
-                            : undefined
-                      }
-                    >
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
+      <main id="top">
+        {/* Hero */}
+        <section className="hero">
+          <div className="hero-copy">
+            <div className="hero-eyebrow">
+              <span className="hero-eyebrow-dot" />
+              Nine apps · one private desk
+            </div>
+            <h1>
+              Your whole desk.
+              <br />
+              <span className="hero-accent">Private by default.</span>
+            </h1>
+            <p className="hero-subtitle">
+              Spreadsheets, documents, files, whiteboards, notes, calendar,
+              chat, contacts and mail. They live on your device or in your own
+              encrypted vault. No sign-up, no subscription.
+            </p>
+            <div className="hero-cta">
+              <PrimaryDownload entry={mine} />
+              <button
+                className="btn btn-ghost btn-lg"
+                onClick={() => onNavigate("/cells")}
+              >
+                Open in your browser
+                <ArrowRight size={18} />
+              </button>
+            </div>
+            <p className="hero-other">
+              Also for{" "}
+              {others.map((d, i) => (
+                <React.Fragment key={d.platform}>
+                  {i > 0 && (i === others.length - 1 ? " and " : ", ")}
+                  {d.href ? (
+                    <a href={d.href} download>
+                      {d.os}
+                    </a>
+                  ) : (
+                    <a href="#download" className="is-soon">
+                      {d.os} <em>(soon)</em>
+                    </a>
+                  )}
+                </React.Fragment>
               ))}
-            </tbody>
-          </table>
-        </button>
-      </section>
-
-      {/* Apps */}
-      <section id="apps" className={`home-apps ${mounted ? "mounted" : ""}`}>
-        <div className="section-header">
-          <h2>Nine apps, one desk</h2>
-          <p>Pick a tool. Everything stays on your device.</p>
-        </div>
-
-        <div className="apps-grid">
-          <button
-            className="app-card app-card-cells"
-            onClick={() => onNavigate("/cells")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <FileSpreadsheet size={28} />
-                </div>
-                <span className="app-card-badge">Spreadsheets</span>
-              </div>
-              <h3>Cells</h3>
-              <p>
-                Full-featured spreadsheets with 400+ formulas, charts, and Excel
-                import/export.
-              </p>
-              <ul className="app-card-features">
-                <li>Excel & CSV compatible</li>
-                <li>Real-time formulas</li>
-                <li>Charts & visualizations</li>
-              </ul>
-              <div className="app-card-action">
-                Open Cells
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-letters"
-            onClick={() => onNavigate("/docs")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <FileText size={28} />
-                </div>
-                <span className="app-card-badge">Documents</span>
-              </div>
-              <h3>Letters</h3>
-              <p>
-                Beautiful markdown editor with live preview, DOCX export, and
-                distraction-free writing.
-              </p>
-              <ul className="app-card-features">
-                <li>Markdown native</li>
-                <li>Word import/export</li>
-                <li>Focus mode</li>
-              </ul>
-              <div className="app-card-action">
-                Open Letters
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-drawers"
-            onClick={() => onNavigate("/drawers")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <HardDrive size={28} />
-                </div>
-                <span className="app-card-badge">Storage</span>
-              </div>
-              <h3>Drawers</h3>
-              <p>
-                Organize your files locally with folders, search, and quick
-                preview. Your files, your device.
-              </p>
-              <ul className="app-card-features">
-                <li>File organization</li>
-                <li>Quick preview</li>
-                <li>Local-first storage</li>
-              </ul>
-              <div className="app-card-action">
-                Open Drawers
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-boards"
-            onClick={() => onNavigate("/boards")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <PenTool size={28} />
-                </div>
-                <span className="app-card-badge">Whiteboard</span>
-              </div>
-              <h3>Boards</h3>
-              <p>
-                Infinite canvas for diagrams, flowcharts, and visual
-                collaboration. Think and create freely.
-              </p>
-              <ul className="app-card-features">
-                <li>Infinite canvas</li>
-                <li>Real-time collaboration</li>
-                <li>Shapes & connectors</li>
-              </ul>
-              <div className="app-card-action">
-                Open Boards
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-notes"
-            onClick={() => onNavigate("/notes")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <StickyNote size={28} />
-                </div>
-                <span className="app-card-badge">Notes</span>
-              </div>
-              <h3>Notes</h3>
-              <p>
-                Quick notes and bullet lists with a title, kept on your device
-                and exported as Markdown.
-              </p>
-              <ul className="app-card-features">
-                <li>Plain text or bullets</li>
-                <li>Markdown export</li>
-                <li>Works offline</li>
-              </ul>
-              <div className="app-card-action">
-                Open Notes
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-calendar"
-            onClick={() => onNavigate("/calendar")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <CalendarDays size={28} />
-                </div>
-                <span className="app-card-badge">Calendar</span>
-              </div>
-              <h3>Calendar</h3>
-              <p>
-                Month, week and day views, end-to-end encrypted in your vault.
-                Import .ics files from Google, Outlook or Apple Calendar.
-              </p>
-              <ul className="app-card-features">
-                <li>Month, week and day</li>
-                <li>.ics import/export</li>
-                <li>Synced through your vault</li>
-              </ul>
-              <div className="app-card-action">
-                Open Calendar
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-messages"
-            onClick={() => onNavigate("/messages")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <MessageCircle size={28} />
-                </div>
-                <span className="app-card-badge">Messages</span>
-              </div>
-              <h3>Messages</h3>
-              <p>
-                Chat one to one or in small groups with other Desk users,
-                end-to-end encrypted through your ZK Store vault.
-              </p>
-              <ul className="app-card-features">
-                <li>Delivered live</li>
-                <li>Read receipts</li>
-                <li>Invite by link</li>
-              </ul>
-              <div className="app-card-action">
-                Open Messages
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-contacts"
-            onClick={() => onNavigate("/contacts")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <BookUser size={28} />
-                </div>
-                <span className="app-card-badge">Contacts</span>
-              </div>
-              <h3>Contacts</h3>
-              <p>
-                Your address book and each person's public keys, end-to-end
-                encrypted in your vault. Import and export vCard (.vcf).
-              </p>
-              <ul className="app-card-features">
-                <li>vCard 3.0 and 4.0</li>
-                <li>Public keys per contact</li>
-                <li>Synced through your vault</li>
-              </ul>
-              <div className="app-card-action">
-                Open Contacts
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-
-          <button
-            className="app-card app-card-mail"
-            onClick={() => onNavigate("/mail")}
-          >
-            <div className="app-card-glow" />
-            <div className="app-card-inner">
-              <div className="app-card-header">
-                <div className="app-card-icon">
-                  <Mail size={28} />
-                </div>
-                <span className="app-card-badge">Mail</span>
-              </div>
-              <h3>Mail</h3>
-              <p>
-                Email on your own address, kept end-to-end encrypted in your ZK
-                Store vault. Search and spam filtering run on your device.
-              </p>
-              <ul className="app-card-features">
-                <li>Sealed inbox</li>
-                <li>Private search</li>
-                <li>Learns your spam</li>
-              </ul>
-              <div className="app-card-action">
-                Open Mail
-                <ArrowRight size={16} />
-              </div>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* Features */}
-      <section
-        id="features"
-        className={`home-features ${mounted ? "mounted" : ""}`}
-      >
-        <div className="section-header">
-          <h2>Why Desk?</h2>
-          <p>Built for people who value ownership</p>
-        </div>
-
-        <div className="features-grid">
-          <div className="feature-card">
-            <div className="feature-icon">
-              <Shield size={24} />
-            </div>
-            <h3>Privacy by Design</h3>
-            <p>
-              Your data never leaves your device unless you want it to. No
-              telemetry, no tracking.
+              .
             </p>
+            <ul className="hero-trust">
+              <li>
+                <Check size={14} /> No account needed
+              </li>
+              <li>
+                <Check size={14} /> Works offline
+              </li>
+              <li>
+                <Check size={14} /> End-to-end encrypted sync
+              </li>
+            </ul>
           </div>
 
-          <div className="feature-card">
-            <div className="feature-icon">
-              <Zap size={24} />
+          {/* A desktop window with Cells and a phone with the app grid */}
+          <div className="hero-visual" aria-hidden="true">
+            <div className="mock-window">
+              <div className="mock-chrome">
+                <span />
+                <span />
+                <span />
+                <div className="mock-title">Monthly budget — Cells</div>
+              </div>
+              <div className="mock-formula">
+                <span className="mock-ref">D5</span>
+                <span className="mock-fx">=SUM(D2:D4)</span>
+              </div>
+              <table className="mock-grid">
+                <thead>
+                  <tr>
+                    <th />
+                    <th>A</th>
+                    <th>B</th>
+                    <th>C</th>
+                    <th>D</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PREVIEW_ROWS.map((row, i) => (
+                    <tr key={i}>
+                      <th>{i + 1}</th>
+                      {row.map((cell, j) => (
+                        <td
+                          key={j}
+                          className={
+                            i === 4 && j === 3
+                              ? "is-active"
+                              : i === 0 || i === 4
+                                ? "is-header"
+                                : undefined
+                          }
+                        >
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="mock-bars">
+                {[62, 38, 74, 50, 88, 44].map((h, i) => (
+                  <span key={i} style={{ height: `${h}%` }} />
+                ))}
+              </div>
             </div>
-            <h3>Instant Performance</h3>
+            <div className="mock-phone">
+              <div className="mock-phone-notch" />
+              <div className="mock-phone-head">
+                <DeskLogo size={18} />
+                <span>Desk</span>
+              </div>
+              <div className="mock-phone-grid">
+                {APPS.map((app) => (
+                  <div key={app.id} className="mock-phone-app">
+                    <AppIcon id={app.id} icon={app.icon} size={16} />
+                    <span>{getPwaApp(app.id).shortName}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Apps */}
+        <section id="apps" className="home-section">
+          <div className="section-header">
+            <span className="section-kicker">The apps</span>
+            <h2>Nine apps, one desk</h2>
+            <p>Pick a tool and start. Everything stays yours.</p>
+          </div>
+          <div className="apps-grid">
+            {APPS.map((app) => {
+              const name = getPwaApp(app.id).name;
+              return (
+                <button
+                  key={app.id}
+                  className="app-card"
+                  style={
+                    {
+                      "--app-tint": getPwaApp(app.id).gradient[0],
+                    } as React.CSSProperties
+                  }
+                  onClick={() => onNavigate(app.path)}
+                >
+                  <div className="app-card-head">
+                    <AppIcon id={app.id} icon={app.icon} />
+                    <div>
+                      <h3>{name}</h3>
+                      <span className="app-card-kind">{app.kind}</span>
+                    </div>
+                    <ArrowRight className="app-card-arrow" size={18} />
+                  </div>
+                  <p>{app.blurb}</p>
+                  <ul className="app-card-tags">
+                    {app.tags.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Downloads */}
+        <section id="download" className="home-section">
+          <div className="section-header">
+            <span className="section-kicker">Download</span>
+            <h2>Take Desk everywhere</h2>
             <p>
-              WebAssembly-powered engine for spreadsheet calculations at native
-              speed.
+              Native apps for your phone and computer, or install it straight
+              from the browser.
             </p>
           </div>
-
-          <div className="feature-card">
-            <div className="feature-icon">
-              <Globe size={24} />
-            </div>
-            <h3>Works Offline</h3>
-            <p>
-              Full functionality without internet. Sync when you're ready, on
-              your terms.
-            </p>
+          <div className="dl-grid">
+            {downloads.map((d) => (
+              <DownloadCard key={d.platform} entry={d} mine={d === mine} />
+            ))}
+            <button
+              className="dl-card dl-card-web"
+              onClick={() => onNavigate("/cells")}
+            >
+              <div className="dl-card-top">
+                <span className="dl-card-icon">
+                  <Globe size={22} />
+                </span>
+                <span className="dl-badge dl-badge-ready">Ready now</span>
+              </div>
+              <h3>Web</h3>
+              <p>Any modern browser · installable</p>
+              <span className="dl-card-action">
+                Open Desk <ArrowRight size={15} />
+              </span>
+            </button>
           </div>
+          <p className="dl-note">
+            Looking for an older version?{" "}
+            <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+              See all releases
+            </a>
+            .
+          </p>
+        </section>
 
-          <div className="feature-card">
-            <div className="feature-icon">
-              <Code size={24} />
-            </div>
-            <h3>Full Control</h3>
-            <p>
-              Export your data anytime. No vendor lock-in, no data hostage
-              situations.
-            </p>
+        {/* Why */}
+        <section id="why" className="home-section">
+          <div className="section-header">
+            <span className="section-kicker">Why Desk</span>
+            <h2>Built for people who value ownership</h2>
           </div>
-        </div>
-      </section>
+          <div className="features-grid">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="feature-card">
+                <span className="feature-icon">
+                  <Icon size={20} />
+                </span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
 
-      {/* Footer */}
+        {/* Closing call to action */}
+        <section className="home-section">
+          <div className="cta-band">
+            <div className="cta-band-mark" aria-hidden="true">
+              <DeskLogo size={56} />
+            </div>
+            <h2>Your desk is ready when you are.</h2>
+            <p>No account, nothing to set up. Open it and start working.</p>
+            <div className="cta-band-actions">
+              <button
+                className="btn btn-light btn-lg"
+                onClick={() => onNavigate("/cells")}
+              >
+                Open Desk
+                <ArrowRight size={18} />
+              </button>
+              <a href="#download" className="btn btn-outline-light btn-lg">
+                <Download size={18} />
+                Get the apps
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+
       <footer className="home-footer">
         <div className="footer-content">
           <div className="footer-brand">
             <div className="home-logo">
-              <DeskLogo size={28} />
+              <DeskLogo size={26} />
               <span>Desk</span>
             </div>
             <p>Productivity without compromise.</p>
           </div>
           <div className="footer-links">
             <a href="#apps">Apps</a>
-            <a href="#features">Features</a>
+            <a href="#download">Download</a>
+            <a href="#why">Why Desk</a>
             <button
               className="footer-link-btn"
               onClick={() => onNavigate("/terms")}
