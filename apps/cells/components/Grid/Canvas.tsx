@@ -4,6 +4,7 @@ import { selection } from "../../engine/selection";
 import { presence } from "../../live/presence";
 import { formulaEngine } from "../../engine/formulas";
 import { clipboard, type PasteSpecial } from "../../engine/clipboard";
+import { formatPainter } from "../../engine/formatPainter";
 import {
   clearRangeContents,
   fillRange,
@@ -95,6 +96,13 @@ import "./Canvas.css";
 
 // The number format to display a cell with: its own, or for a formula whose
 // result is a date (TODAY(), DATE()...), that date kind
+/** The format painter's paintbrush pointer (Lucide's brush, outlined in white). */
+const BRUSH_PATHS =
+  "<path d='m14.622 17.897-10.68-2.913'/><path d='M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z'/><path d='M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15'/>";
+const PAINT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='white' stroke-width='4'>${BRUSH_PATHS}</g><g stroke='black' stroke-width='1.8'>${BRUSH_PATHS}</g></svg>`,
+)}") 3 19, cell`;
+
 function displayFormat(
   cell: Cell,
   row: number,
@@ -342,9 +350,13 @@ export function CanvasGrid({
       onSelectionChange();
     });
     const unsubClipboard = clipboard.subscribe(() => setVersion((v) => v + 1));
+    const unsubPainter = formatPainter.subscribe(() =>
+      setVersion((v) => v + 1),
+    );
     const unsubFind = findPanel.subscribe(() => setVersion((v) => v + 1));
     const unsubPresence = presence.subscribe(() => setVersion((v) => v + 1));
     return () => {
+      unsubPainter();
       unsubPresence();
       unsubFind();
       unsubStore();
@@ -1394,6 +1406,12 @@ export function CanvasGrid({
       strokeRangeDashed(ctx, marker.range, themeColors.accentPrimary);
     }
 
+    // Format painter: the cells the formats come from
+    const painterSource = formatPainter.sourceRange();
+    if (painterSource) {
+      strokeRangeDashed(ctx, painterSource, themeColors.accentPrimary);
+    }
+
     // Fill handle drag preview
     if (fillPreview && fillDragRef.current) {
       strokeRangeDashed(
@@ -1950,7 +1968,13 @@ export function CanvasGrid({
       }
       return;
     }
+    const selecting = selection.isSelectingNow();
     selection.endSelection();
+    // Format painter: the cells just selected take the formats
+    if (selecting && formatPainter.isActive()) {
+      const painted = formatPainter.paint(selection.getEffectiveRange());
+      if (painted) selection.setSelection(painted);
+    }
   }, [resizing, isSelectingFormulaRange, onRangeSelectEnd]);
 
   const handleDoubleClick = useCallback(
@@ -2135,6 +2159,7 @@ export function CanvasGrid({
           break;
         case "Escape":
           clipboard.clearMarker();
+          formatPainter.stop();
           break;
         case "F2":
           // Shift+F2 adds or edits the cell's note, like Excel
@@ -2299,7 +2324,11 @@ export function CanvasGrid({
         style={{
           width: dimensions.width,
           height: dimensions.height,
-          cursor: freezeDrag ? "grabbing" : cursor,
+          cursor: freezeDrag
+            ? "grabbing"
+            : cursor === "default" && formatPainter.isActive()
+              ? PAINT_CURSOR
+              : cursor,
         }}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}

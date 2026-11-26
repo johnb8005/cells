@@ -1,4 +1,9 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useSyncExternalStore,
+} from "react";
 import { LivePeople } from "@desk/zk/ui/LivePeople";
 import { presence } from "../live/presence";
 import { store } from "../engine/store";
@@ -26,10 +31,12 @@ import {
   TableCellsMerge,
   WrapText,
   Link2,
+  Paintbrush,
   Printer,
 } from "lucide-react";
 import { PRINT_SHORTCUT, printDialog } from "./PrintDialog";
 import { LINK_SHORTCUT, linkDialog } from "./CellLink";
+import { formatPainter } from "../engine/formatPainter";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
@@ -452,6 +459,10 @@ export function Toolbar({
     store.getCell(selection.getActiveCell().row, selection.getActiveCell().col);
 
   const activeFormat = getCell()?.format;
+  const painterOn = useSyncExternalStore(
+    (listener) => formatPainter.subscribe(listener),
+    () => formatPainter.isActive(),
+  );
   const selectionMerged = isMergedRange(selection.getEffectiveRange());
 
   const btnStyle = (id: string, active = false): React.CSSProperties => ({
@@ -842,6 +853,29 @@ export function Toolbar({
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
             <path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z" />
           </svg>
+        </button>
+
+        <button
+          style={btnStyle("painter", painterOn)}
+          onMouseEnter={() => setHoveredBtn("painter")}
+          onMouseLeave={() => setHoveredBtn(null)}
+          onClick={() =>
+            painterOn
+              ? formatPainter.stop()
+              : formatPainter.start(selection.getEffectiveRange())
+          }
+          onDoubleClick={() =>
+            formatPainter.start(selection.getEffectiveRange(), true)
+          }
+          title={
+            painterOn
+              ? "Format painter is on: select cells to paint (Esc to stop)"
+              : "Format painter: click to copy the format to other cells, double-click to keep painting"
+          }
+          aria-label="Format painter"
+          aria-pressed={painterOn}
+        >
+          <Paintbrush size={18} />
         </button>
 
         <span style={styles.sep} />
