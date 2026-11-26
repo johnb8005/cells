@@ -1,20 +1,22 @@
 // Notes live in the browser (localStorage), like the other Desk apps' local
-// documents: no account needed and they work offline.
-import { listToText, textToList, type NoteKind } from "./markdown";
+// documents: no account needed and they work offline. Connecting a vault
+// (vault.ts) keeps them there too, so every device sees the same notes.
+import { isBlankBody } from "./markdown";
 
 export const STORAGE_KEY = "desk-notes";
 
 export interface Note {
   id: string;
   title: string;
-  /** Markdown: plain text, or "- " items when kind is "list". */
+  /** Markdown: paragraphs, headings, bullets, bold and italic. */
   body: string;
-  kind: NoteKind;
   createdAt: number;
   updatedAt: number;
 }
 
-type Listener = () => void;
+/** Who changed the notes: someone typing here, or the vault's copy coming in. */
+export type ChangeSource = "user" | "vault";
+type Listener = (source: ChangeSource) => void;
 
 function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -24,10 +26,7 @@ function newId(): string {
 
 /** True when a note has nothing in it worth keeping. */
 export function isBlank(note: Pick<Note, "title" | "body">): boolean {
-  return (
-    note.title.trim() === "" &&
-    note.body.replace(/^\s*-\s?/gm, "").trim() === ""
-  );
+  return note.title.trim() === "" && isBlankBody(note.body);
 }
 
 export class NotesStore {
@@ -46,20 +45,30 @@ export class NotesStore {
     try {
       const stored = this.storage?.getItem(STORAGE_KEY);
       const parsed = stored ? JSON.parse(stored) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) return [];
+      // Notes from before formatting had a "kind"; their body is Markdown already
+      return parsed.map(
+        ({ id, title, body, createdAt, updatedAt }: Note): Note => ({
+          id,
+          title: title ?? "",
+          body: body ?? "",
+          createdAt,
+          updatedAt,
+        }),
+      );
     } catch (e) {
       console.error("Failed to load notes:", e);
       return [];
     }
   }
 
-  private save(): void {
+  private save(source: ChangeSource = "user"): void {
     try {
       this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.notes));
     } catch (e) {
       console.error("Failed to save notes:", e);
     }
-    this.listeners.forEach((listener) => listener());
+    this.listeners.forEach((listener) => listener(source));
   }
 
   subscribe(listener: Listener): () => void {
@@ -76,12 +85,11 @@ export class NotesStore {
     return this.notes.find((n) => n.id === id);
   }
 
-  create(kind: NoteKind = "text", now = Date.now()): Note {
+  create(now = Date.now()): Note {
     const note: Note = {
       id: newId(),
       title: "",
-      body: kind === "list" ? "- " : "",
-      kind,
+      body: "",
       createdAt: now,
       updatedAt: now,
     };
@@ -97,17 +105,12 @@ export class NotesStore {
   ): void {
     const note = this.get(id);
     if (!note) return;
-    Object.assign(note, changes, { updatedAt: now });
-    this.save();
-  }
-
-  /** Switches a note between plain text and a bullet list. */
-  setKind(id: string, kind: NoteKind, now = Date.now()): void {
-    const note = this.get(id);
-    if (!note || note.kind === kind) return;
-    note.body = kind === "list" ? textToList(note.body) : listToText(note.body);
-    note.kind = kind;
-    note.updatedAt = now;
+    if (
+      (changes.title === undefined || changes.title === note.title) &&
+      (changes.body === undefined || changes.body === note.body)
+    )
+      return;
+    Object.assign(note, changes, { updatedAt: Math.max(now, note.updatedAt) });
     this.save();
   }
 
@@ -122,6 +125,23 @@ export class NotesStore {
     if (!note || !isBlank(note)) return false;
     this.delete(id);
     return true;
+  }
+
+  // ---- From the vault (not changes to send back) ----
+
+  /** Add or replace a note as the vault has it. */
+  putFromVault(note: Note): void {
+    const i = this.notes.findIndex((n) => n.id === note.id);
+    if (i >= 0) this.notes[i] = { ...note };
+    else this.notes.push({ ...note });
+    this.save("vault");
+  }
+
+  /** A note deleted on another device. */
+  removeFromVault(id: string): void {
+    const before = this.notes.length;
+    this.notes = this.notes.filter((n) => n.id !== id);
+    if (this.notes.length !== before) this.save("vault");
   }
 }
 

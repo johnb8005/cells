@@ -75,6 +75,8 @@ export interface VaultDoc {
   name: string;
   size: number;
   updatedAt: number;
+  /** When it first went in the vault (or the time the app gave for it). */
+  createdAt?: number;
   mimeType?: string;
   /** This vault shares it with others. */
   shared?: boolean;
@@ -89,6 +91,8 @@ export interface SaveRequest {
   /** File name, with its extension. */
   name: string;
   data: Blob;
+  /** For a new file, when the document was made (defaults to now). */
+  createdAt?: number;
   /**
    * When someone saved a newer version of a shared document, save over it
    * anyway. Only right while editing live, when this copy already has
@@ -127,6 +131,7 @@ function toDoc(id: string, f: TreeFile, tree?: Tree): VaultDoc {
     name: e.name,
     size: e.size,
     updatedAt: e.modified ?? e.uploaded,
+    createdAt: e.uploaded,
     mimeType: e.mimeType,
     ...(tree && ownedShareOf(tree, id) ? { shared: true } : {}),
   };
@@ -379,7 +384,7 @@ export class ZkLibrary {
         const entry: Entry = {
           name: freeName(tree, request.name, folder, replaced),
           size: request.data.size,
-          uploaded: existing?.[1].uploaded ?? now,
+          uploaded: existing?.[1].uploaded ?? request.createdAt ?? now,
           wrappedFileKey,
           modified: now,
           docId: request.docId,

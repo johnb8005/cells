@@ -6,8 +6,10 @@ import React, {
 } from "react";
 import {
   ArrowLeft,
+  Cloud,
+  CloudOff,
   Download,
-  List,
+  Loader2,
   Moon,
   Plus,
   StickyNote,
@@ -20,8 +22,11 @@ import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
+import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
 import { notesStore, type Note } from "./notesStore";
-import { continueList, markdownFileName, noteToMarkdown } from "./markdown";
+import { markdownFileName, markdownToPlain, noteToMarkdown } from "./markdown";
+import { NoteBody, type NoteBodyHandle } from "./NoteBody";
+import { notesSync, reconnect, type NotesSyncState } from "./vault";
 import "./NotesApp.css";
 
 // The note open in the editor comes from the address: /notes/<id>
@@ -106,7 +111,55 @@ function ThemeButton() {
   );
 }
 
-function NotesList({ notes }: { notes: Note[] }) {
+function useSync(): NotesSyncState {
+  return useSyncExternalStore(
+    (cb) => notesSync.subscribe(cb),
+    () => notesSync.getState(),
+  );
+}
+
+export function syncText(sync: NotesSyncState, unlocked: boolean): string {
+  if (!unlocked) return sync.message ?? "On this device";
+  switch (sync.status) {
+    case "syncing":
+      return "Syncing with your vault…";
+    case "synced":
+      return "Synced with your vault";
+    case "pending":
+    case "error":
+      return sync.message ?? "Waiting to sync with your vault";
+    default:
+      return "Connecting to your vault…";
+  }
+}
+
+/** Connect the vault (or see it's connected): notes then sync everywhere. */
+function VaultButton({ onOpen }: { onOpen: () => void }) {
+  const zk = useZkState();
+  const sync = useSync();
+  const unlocked = zk.status === "unlocked";
+  const label = unlocked
+    ? `Vault connected. ${syncText(sync, true)}`
+    : "Connect your vault to sync notes across devices";
+  return (
+    <button
+      className={`notes-icon-btn${unlocked ? " is-on" : ""}`}
+      onClick={onOpen}
+      title={label}
+      aria-label={unlocked ? "Vault connected" : "Connect vault"}
+    >
+      {sync.status === "syncing" ? (
+        <Loader2 size={18} className="notes-spin" />
+      ) : unlocked ? (
+        <Cloud size={18} />
+      ) : (
+        <CloudOff size={18} />
+      )}
+    </button>
+  );
+}
+
+function NotesList({ notes, onVault }: { notes: Note[]; onVault: () => void }) {
   const create = () => go(notesStore.create().id);
   return (
     <>
@@ -114,7 +167,10 @@ function NotesList({ notes }: { notes: Note[] }) {
         <h1>
           <StickyNote size={20} /> Notes
         </h1>
-        <ThemeButton />
+        <div className="notes-editor-actions">
+          <VaultButton onOpen={onVault} />
+          <ThemeButton />
+        </div>
       </header>
       <main className="notes-main">
         {notes.length === 0 ? (
@@ -125,23 +181,37 @@ function NotesList({ notes }: { notes: Note[] }) {
           </div>
         ) : (
           <ul className="notes-list">
-            {notes.map((note) => (
-              <li key={note.id}>
-                <button className="notes-item" onClick={() => go(note.id)}>
-                  <span
-                    className={`notes-item-title${note.title.trim() ? "" : " is-untitled"}`}
-                  >
-                    {note.title.trim() || "Untitled"}
-                  </span>
-                  <time
-                    className="notes-item-date"
-                    dateTime={new Date(note.createdAt).toISOString()}
-                  >
-                    {formatCreated(note.createdAt)}
-                  </time>
-                </button>
-              </li>
-            ))}
+            {notes.map((note) => {
+              const text = markdownToPlain(note.body);
+              const title = note.title.trim();
+              const preview = (
+                title ? text : text.split("\n").slice(1).join("\n")
+              )
+                .split("\n")
+                .slice(0, 2)
+                .join(" · ");
+              const heading = title || text.split("\n")[0] || "";
+              return (
+                <li key={note.id}>
+                  <button className="notes-item" onClick={() => go(note.id)}>
+                    <span
+                      className={`notes-item-title${heading ? "" : " is-untitled"}`}
+                    >
+                      {heading || "Untitled"}
+                    </span>
+                    {preview && (
+                      <span className="notes-item-preview">{preview}</span>
+                    )}
+                    <time
+                      className="notes-item-date"
+                      dateTime={new Date(note.createdAt).toISOString()}
+                    >
+                      {formatCreated(note.createdAt)}
+                    </time>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>
@@ -158,29 +228,24 @@ function NotesList({ notes }: { notes: Note[] }) {
 }
 
 function NoteEditor({ note }: { note: Note }) {
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<NoteBodyHandle>(null);
   const titleRef = useRef<HTMLInputElement>(null);
-  const caretRef = useRef<number | null>(null);
 
   // A new note starts in the title
   useEffect(() => {
-    if (!note.title && !note.body.replace(/^- ?/, ""))
-      titleRef.current?.focus();
+    if (!note.title && !markdownToPlain(note.body)) titleRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id]);
-
-  // Put the caret back after a programmatic edit (a new list item)
-  useEffect(() => {
-    if (caretRef.current !== null && bodyRef.current) {
-      bodyRef.current.setSelectionRange(caretRef.current, caretRef.current);
-      caretRef.current = null;
-    }
-  });
 
   // Leaving an empty note throws it away, like Android's Notes
   useEffect(() => {
     const id = note.id;
-    return () => void notesStore.discardIfBlank(id);
+    return () => {
+      // After the move, and not when the editor only remounts (StrictMode)
+      setTimeout(() => {
+        if (noteIdFromPath() !== id) notesStore.discardIfBlank(id);
+      });
+    };
   }, [note.id]);
 
   const back = () => {
@@ -192,20 +257,6 @@ function NoteEditor({ note }: { note: Note }) {
   const remove = () => {
     notesStore.delete(note.id);
     go(null, true);
-  };
-
-  const isList = note.kind === "list";
-
-  const onBodyKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!isList || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing)
-      return;
-    const el = e.currentTarget;
-    if (el.selectionStart !== el.selectionEnd) return;
-    const next = continueList(note.body, el.selectionStart);
-    if (!next) return;
-    e.preventDefault();
-    caretRef.current = next.caret;
-    notesStore.update(note.id, { body: next.body });
   };
 
   return (
@@ -220,18 +271,6 @@ function NoteEditor({ note }: { note: Note }) {
           <ArrowLeft size={20} />
         </button>
         <div className="notes-editor-actions">
-          <button
-            className={`notes-icon-btn${isList ? " is-on" : ""}`}
-            onClick={() => {
-              notesStore.setKind(note.id, isList ? "text" : "list");
-              bodyRef.current?.focus();
-            }}
-            title={isList ? "Make plain text" : "Make bullet list"}
-            aria-label="Bullet list"
-            aria-pressed={isList}
-          >
-            <List size={18} />
-          </button>
           <button
             className="notes-icon-btn"
             onClick={() => void exportNote(note)}
@@ -273,14 +312,10 @@ function NoteEditor({ note }: { note: Note }) {
         >
           Created {formatCreated(note.createdAt)}
         </time>
-        <textarea
+        <NoteBody
           ref={bodyRef}
-          className={`notes-body-input${isList ? " is-list" : ""}`}
-          value={note.body}
-          placeholder={isList ? "- Item" : "Note"}
-          aria-label="Note"
-          onChange={(e) => notesStore.update(note.id, { body: e.target.value })}
-          onKeyDown={onBodyKeyDown}
+          body={note.body}
+          onChange={(body) => notesStore.update(note.id, { body })}
         />
       </main>
     </>
@@ -291,6 +326,14 @@ export function NotesApp() {
   const notes = useNotes();
   const openId = useOpenNoteId();
   const open = openId ? notesStore.get(openId) : undefined;
+  const zk = useZkState();
+  const sync = useSync();
+  const [vaultOpen, setVaultOpen] = useState(false);
+
+  // A vault unlocked earlier on this device (or a sign-in coming back)
+  useEffect(() => {
+    void reconnect();
+  }, []);
 
   // An address for a note that no longer exists goes back to the list
   useEffect(() => {
@@ -302,11 +345,17 @@ export function NotesApp() {
       {open ? (
         <NoteEditor key={open.id} note={open} />
       ) : (
-        <NotesList notes={notes} />
+        <NotesList notes={notes} onVault={() => setVaultOpen(true)} />
+      )}
+      {vaultOpen && (
+        <ZkVaultDialog appName="Notes" onClose={() => setVaultOpen(false)} />
       )}
       <footer className="notes-status-bar">
-        <span>
-          {notes.length} note{notes.length === 1 ? "" : "s"}
+        <span
+          className={`notes-sync is-${zk.status === "unlocked" ? sync.status : "local"}`}
+        >
+          {notes.length} note{notes.length === 1 ? "" : "s"} ·{" "}
+          {syncText(sync, zk.status === "unlocked")}
         </span>
         <div className="notes-status-right">
           <InstallButton appId="notes" />
