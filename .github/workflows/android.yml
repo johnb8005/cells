@@ -172,9 +172,11 @@ jobs:
 
       # Booting a fresh emulator is most of this job. Keep the system image and
       # a booted snapshot of the AVD between runs, so later runs resume from it.
-      - name: Cache emulator
+      # Restore and save are separate steps: actions/cache only saves when the
+      # whole job passes, and the snapshot is worth keeping either way.
+      - name: Restore emulator
         id: avd-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.android/avd/*
@@ -193,6 +195,16 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: echo "Saved an emulator snapshot for later runs"
+
+      - name: Save emulator
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
+          key: ${{ steps.avd-cache.outputs.cache-primary-key }}
 
       # The APK is built for arm64 only; API 34 x86_64 images translate ARM code
       - uses: reactivecircus/android-emulator-runner@v2
