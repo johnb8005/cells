@@ -35,6 +35,7 @@
       "@desk/boards/*": ["./apps/boards/*"],
       "@desk/notes/*": ["./apps/notes/*"],
       "@desk/calendar/*": ["./apps/calendar/*"],
+      "@desk/messages/*": ["./apps/messages/*"],
       "@desk/desk/*": ["./apps/desk/*"]
     },
 

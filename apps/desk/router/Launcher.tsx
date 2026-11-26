@@ -5,6 +5,7 @@ import {
   FileText,
   FolderOpen,
   HardDrive,
+  MessageCircle,
   Moon,
   PenTool,
   Sparkles,
@@ -40,6 +41,7 @@ const ICONS: Partial<Record<PwaAppId, typeof FileSpreadsheet>> = {
   boards: PenTool,
   notes: StickyNote,
   calendar: CalendarDays,
+  messages: MessageCircle,
 };
 
 const APPS = PWA_APPS.filter((app) => app.path !== "");

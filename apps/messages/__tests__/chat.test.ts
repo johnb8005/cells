@@ -1,0 +1,162 @@
+import { describe, expect, test } from "bun:test";
+import {
+  applyOp,
+  chatFileName,
+  chatTitle,
+  emptyChat,
+  mergeChats,
+  newMessage,
+  parseChat,
+  participants,
+  seenBy,
+  serializeChat,
+  unreadCount,
+  type Chat,
+} from "../chat";
+
+const msg = (by: string, name: string, text: string, at: number) => ({
+  ...newMessage(by, name, text, at),
+  id: `${by}-${at}`,
+});
+
+function chatOf(...messages: ReturnType<typeof msg>[]): Chat {
+  return messages.reduce(
+    (c, message) => applyOp(c, { t: "msg", message }),
+    emptyChat(),
+  );
+}
+
+describe("parse and serialize", () => {
+  test("round-trips", () => {
+    const chat = chatOf(
+      msg("owner", "Sam", "hi", 1),
+      msg("m1", "Alex", "yo", 2),
+    );
+    chat.read.m1 = { name: "Alex", at: 2 };
+    expect(parseChat(serializeChat(chat))).toEqual(chat);
+  });
+
+  test("an empty file is an empty conversation", () => {
+    expect(parseChat("")).toEqual(emptyChat());
+  });
+
+  test("drops malformed messages and sorts by time", () => {
+    const chat = parseChat(
+      JSON.stringify({
+        v: 1,
+        messages: [
+          { id: "b", by: "x", name: "X", text: "second", at: 2 },
+          { id: "bad", by: "x", text: 3 },
+          { id: "a", by: "x", name: "X", text: "first", at: 1 },
+        ],
+        read: { x: { name: "X", at: 2 }, y: "nope" },
+      }),
+    );
+    expect(chat.messages.map((m) => m.text)).toEqual(["first", "second"]);
+    expect(Object.keys(chat.read)).toEqual(["x"]);
+  });
+});
+
+describe("merging copies", () => {
+  test("keeps every message from both, once", () => {
+    const shared = msg("owner", "Sam", "hello", 1);
+    const a = chatOf(shared, msg("owner", "Sam", "from Sam", 3));
+    const b = chatOf(shared, msg("m1", "Alex", "from Alex", 2));
+    const merged = mergeChats(a, b);
+    expect(merged.messages.map((m) => m.text)).toEqual([
+      "hello",
+      "from Alex",
+      "from Sam",
+    ]);
+    expect(mergeChats(b, a)).toEqual(merged);
+  });
+
+  test("read markers only move forward", () => {
+    const a = emptyChat();
+    a.read.m1 = { name: "Alex", at: 5 };
+    const b = emptyChat();
+    b.read.m1 = { name: "Alex", at: 3 };
+    b.read.owner = { name: "Sam", at: 4 };
+    const merged = mergeChats(b, a);
+    expect(merged.read.m1!.at).toBe(5);
+    expect(merged.read.owner!.at).toBe(4);
+  });
+});
+
+describe("live ops", () => {
+  test("a message seen twice (replayed) is added once", () => {
+    const m = msg("m1", "Alex", "hi", 1);
+    const once = applyOp(emptyChat(), { t: "msg", message: m });
+    expect(applyOp(once, { t: "msg", message: m })).toBe(once);
+  });
+
+  test("a message arriving late goes in its place", () => {
+    const chat = applyOp(
+      chatOf(msg("a", "A", "one", 1), msg("a", "A", "three", 3)),
+      {
+        t: "msg",
+        message: msg("b", "B", "two", 2),
+      },
+    );
+    expect(chat.messages.map((m) => m.text)).toEqual(["one", "two", "three"]);
+  });
+
+  test("an older read marker changes nothing", () => {
+    const chat = applyOp(emptyChat(), {
+      t: "read",
+      by: "m1",
+      marker: { name: "Alex", at: 5 },
+    });
+    expect(
+      applyOp(chat, { t: "read", by: "m1", marker: { name: "Alex", at: 4 } }),
+    ).toBe(chat);
+  });
+});
+
+describe("read state", () => {
+  const chat = chatOf(
+    msg("owner", "Sam", "hi", 1),
+    msg("m1", "Alex", "hey", 2),
+    msg("m1", "Alex", "you there?", 3),
+  );
+
+  test("counts others' messages after my marker", () => {
+    expect(unreadCount(chat, "owner")).toBe(2);
+    const read = applyOp(chat, {
+      t: "read",
+      by: "owner",
+      marker: { name: "Sam", at: 2 },
+    });
+    expect(unreadCount(read, "owner")).toBe(1);
+    expect(unreadCount(read, "m1")).toBe(1);
+  });
+
+  test("seen by: only under my own last message", () => {
+    expect(seenBy(chat, "m1")).toEqual([]);
+    const withRead = applyOp(chat, {
+      t: "read",
+      by: "owner",
+      marker: { name: "Sam", at: 3 },
+    });
+    expect(seenBy(withRead, "m1")).toEqual(["Sam"]);
+    expect(seenBy(withRead, "owner")).toEqual([]);
+  });
+
+  test("participants are everyone but me", () => {
+    const c = applyOp(chat, {
+      t: "read",
+      by: "m2",
+      marker: { name: "Kim", at: 3 },
+    });
+    expect(participants(c, "owner")).toEqual(["Alex", "Kim"]);
+    expect(participants(c, "m1")).toEqual(["Sam", "Kim"]);
+  });
+});
+
+describe("names", () => {
+  test("file name and title", () => {
+    expect(chatFileName("Weekend / plans?")).toBe("Weekend plans.chat");
+    expect(chatFileName("  ")).toBe("Conversation.chat");
+    expect(chatTitle("Weekend plans.chat")).toBe("Weekend plans");
+  });
+});

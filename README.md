@@ -77,6 +77,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/boards`       | `@desk/boards`   | Whiteboard                                                                           |
 | `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                              |
 | `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export            |
+| `apps/messages`     | `@desk/messages` | Messages: end-to-end encrypted chats between Desk users on ZK Store (`/messages`)    |
 | `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
 | `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
 | `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                    |
@@ -146,10 +147,28 @@ across daylight saving changes. Importing the same file again updates events
 by their `UID` instead of doubling them. Exports include a `VTIMEZONE` for
 each zone used.
 
+## Messages
+
+`/messages` is chat between Desk users: one to one or small groups, text only. Unlike
+the other apps it has no local mode: it asks you to connect your ZK Store vault first.
+
+- A conversation is a `.chat` file (JSON) in the starter's vault, under `Messages/`,
+  shared by link as "Can edit". Others open the invite link, sign in to their own vault
+  and join, the same way as a shared spreadsheet or document.
+- Messages are delivered live on the share's live channel, and the sender also saves the
+  conversation. Saves only go on top of the newest version; on a refusal the app reads
+  the other copy, merges (messages are a set keyed by id) and saves again.
+- Read state is a marker per person (the newest message they've seen), sent live and
+  saved with the file. It drives the unread badges and the "Seen by" line. Typing is a
+  live signal and isn't kept.
+- Everything goes through ZK Store's share key, so the server relays and stores only
+  ciphertext. Code: `apps/messages/chat.ts` (the model and merging) and
+  `messagesStore.ts` (vault and live wiring).
+
 ## Installable apps (PWA)
 
 Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
-(`/boards`), Drawers (`/drawers`), Notes (`/notes`) and Calendar (`/calendar`) each have a web manifest with its own scope, name,
+(`/boards`), Drawers (`/drawers`), Notes (`/notes`), Calendar (`/calendar`) and Messages (`/messages`) each have a web manifest with its own scope, name,
 colour and icons (`packages/platform/pwa/apps.ts`). The router swaps the manifest link when the app on
 screen changes, and an "Install" button appears in each app's status bar (and in the Desk
 header) when the browser offers to install it; on iOS it explains Add to Home Screen.
