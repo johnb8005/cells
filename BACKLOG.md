@@ -4,7 +4,7 @@ Ideas and known gaps for Desk, so they don't get lost. Tick items off (or delete
 
 ## New apps
 
-- [ ] **Messaging**: chat between Desk users, built on zk.nexys.io / ZK Store sharing.
+- [x] **Messaging**: chat between Desk users, built on zk.nexys.io / ZK Store sharing.
 - [ ] **Video calls**: likely WebRTC.
 - [ ] **Mail**: port Postbox (johnb8005/postbox) into Desk as `apps/mail`.
   - zk-store handles receiving through a sealed, write-only inbox endpoint, plus a sending relay.

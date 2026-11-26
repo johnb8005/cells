@@ -5,6 +5,7 @@ import {
   FileText,
   HardDrive,
   Layout,
+  MessageCircle,
   StickyNote,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
@@ -48,10 +49,17 @@ const PRODUCTS: Product[] = [
     path: `${BASE_PATH}/notes`,
     icon: <StickyNote size={14} />,
   },
+  {
+    id: "messages",
+    name: "Messages",
+    path: `${BASE_PATH}/messages`,
+    icon: <MessageCircle size={14} />,
+  },
 ];
 
 interface ProductSwitcherProps {
-  currentProduct: "cells" | "letters" | "boards" | "drawers" | "notes";
+  currentProduct:
+    "cells" | "letters" | "boards" | "drawers" | "notes" | "messages";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {

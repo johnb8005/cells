@@ -5,6 +5,7 @@ import {
   HardDrive,
   PenTool,
   StickyNote,
+  MessageCircle,
   Moon,
   Sun,
   Shield,
@@ -167,7 +168,7 @@ export function Home({ onNavigate }: HomeProps) {
       {/* Apps */}
       <section id="apps" className={`home-apps ${mounted ? "mounted" : ""}`}>
         <div className="section-header">
-          <h2>Five apps, one desk</h2>
+          <h2>Six apps, one desk</h2>
           <p>Pick a tool. Everything stays on your device.</p>
         </div>
 
@@ -312,6 +313,34 @@ export function Home({ onNavigate }: HomeProps) {
               </ul>
               <div className="app-card-action">
                 Open Notes
+                <ArrowRight size={16} />
+              </div>
+            </div>
+          </button>
+          <button
+            className="app-card app-card-messages"
+            onClick={() => onNavigate("/messages")}
+          >
+            <div className="app-card-glow" />
+            <div className="app-card-inner">
+              <div className="app-card-header">
+                <div className="app-card-icon">
+                  <MessageCircle size={28} />
+                </div>
+                <span className="app-card-badge">Messages</span>
+              </div>
+              <h3>Messages</h3>
+              <p>
+                Chat one to one or in small groups with other Desk users,
+                end-to-end encrypted through your ZK Store vault.
+              </p>
+              <ul className="app-card-features">
+                <li>Delivered live</li>
+                <li>Read receipts</li>
+                <li>Invite by link</li>
+              </ul>
+              <div className="app-card-action">
+                Open Messages
                 <ArrowRight size={16} />
               </div>
             </div>

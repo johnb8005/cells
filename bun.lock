@@ -59,6 +59,7 @@
         "@desk/cells": "workspace:*",
         "@desk/drawers": "workspace:*",
         "@desk/letter": "workspace:*",
+        "@desk/messages": "workspace:*",
         "@desk/notes": "workspace:*",
         "@desk/platform": "workspace:*",
         "lucide-react": "^0.563.0",
@@ -96,6 +97,18 @@
         "react-dom": "^19",
         "turndown": "^7.2.4",
         "turndown-plugin-gfm": "^1.0.2",
+      },
+    },
+    "apps/messages": {
+      "name": "@desk/messages",
+      "version": "0.0.0",
+      "dependencies": {
+        "@desk/platform": "workspace:*",
+        "@desk/shell": "workspace:*",
+        "@desk/zk": "workspace:*",
+        "@nexys/zk-store": "0.1.14",
+        "lucide-react": "^0.563.0",
+        "react": "^19",
       },
     },
     "apps/notes": {
@@ -167,6 +180,8 @@
     "@desk/drawers": ["@desk/drawers@workspace:apps/drawers"],
 
     "@desk/letter": ["@desk/letter@workspace:apps/letter"],
+
+    "@desk/messages": ["@desk/messages@workspace:apps/messages"],
 
     "@desk/notes": ["@desk/notes@workspace:apps/notes"],
 
