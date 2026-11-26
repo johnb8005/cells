@@ -44,6 +44,12 @@ const MessagesApp = lazy(() =>
   })),
 );
 
+const ContactsApp = lazy(() =>
+  import("@desk/contacts/ContactsApp").then((m) => ({
+    default: m.ContactsApp,
+  })),
+);
+
 type Route =
   | "home"
   | "cells"
@@ -53,6 +59,7 @@ type Route =
   | "notes"
   | "calendar"
   | "messages"
+  | "contacts"
   | "terms";
 
 function getRouteFromPath(path: string): Route {
@@ -66,6 +73,7 @@ function getRouteFromPath(path: string): Route {
   if (routePath.startsWith("/notes")) return "notes";
   if (routePath.startsWith("/calendar")) return "calendar";
   if (routePath.startsWith("/messages")) return "messages";
+  if (routePath.startsWith("/contacts")) return "contacts";
   if (routePath.startsWith("/terms")) return "terms";
   return "home";
 }
@@ -125,6 +133,7 @@ export function Router() {
       {route === "notes" && <NotesApp />}
       {route === "calendar" && <CalendarApp />}
       {route === "messages" && <MessagesApp />}
+      {route === "contacts" && <ContactsApp />}
       <UpdateToast />
     </Suspense>
   );

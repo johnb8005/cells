@@ -9,7 +9,8 @@ export type PwaAppId =
   | "drawers"
   | "notes"
   | "calendar"
-  | "messages";
+  | "messages"
+  | "contacts";
 
 export interface PwaApp {
   id: PwaAppId;
@@ -25,7 +26,8 @@ export interface PwaApp {
     | "/drawers"
     | "/notes"
     | "/calendar"
-    | "/messages";
+    | "/messages"
+    | "/contacts";
   themeColor: string;
   backgroundColor: string;
   // Icon background, top-left to bottom-right
@@ -105,11 +107,21 @@ export const PWA_APPS: PwaApp[] = [
     gradient: ["#0ea5e9", "#0369a1"],
   },
   {
+    id: "contacts",
+    name: "Contacts",
+    shortName: "Contacts",
+    description: "Contacts and their public keys, with vCard import/export",
+    path: "/contacts",
+    themeColor: "#4338ca",
+    backgroundColor: "#ffffff",
+    gradient: ["#6366f1", "#4338ca"],
+  },
+  {
     id: "desk",
     name: "Desk",
     shortName: "Desk",
     description:
-      "Spreadsheets, documents, files, whiteboards, notes, a calendar and messages on your device",
+      "Spreadsheets, documents, files, whiteboards, notes, a calendar, messages and contacts on your device",
     path: "",
     themeColor: "#1a73e8",
     backgroundColor: "#ffffff",

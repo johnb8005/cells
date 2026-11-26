@@ -551,6 +551,22 @@
   color: #0369a1;
 }
 
+.app-card-contacts .app-card-glow {
+  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+}
+
+.app-card-contacts .app-card-icon {
+  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+}
+
+.app-card-contacts .app-card-features li::before {
+  background: #4338ca;
+}
+
+.app-card-contacts .app-card-action {
+  color: #4338ca;
+}
+
 /* Disabled card state */
 .app-card-disabled {
   cursor: default;
