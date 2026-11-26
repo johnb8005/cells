@@ -12,12 +12,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Loader2,
+  Lock,
   Moon,
   Plus,
   Repeat,
   Sun,
+  ShieldCheck,
   Upload,
 } from "lucide-react";
+import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -48,6 +52,7 @@ import {
   type Placed,
 } from "./layout";
 import { EventDialog, type DialogTarget } from "./EventDialog";
+import { calendarSync, loadFromVault, reconnect } from "./vault";
 import { DAY, localZone, zoneFor } from "./zones";
 import "./CalendarApp.css";
 
@@ -489,6 +494,72 @@ function TimeGridView({
   );
 }
 
+function syncText(status: string, message: string | null): string {
+  switch (status) {
+    case "saving":
+      return "Saving to your vault…";
+    case "saved":
+      return "Saved in your vault";
+    case "pending":
+    case "error":
+      return message ?? "Waiting to save to your vault";
+    default:
+      return "Opening your vault…";
+  }
+}
+
+/** Calendar needs the vault: this is what shows until it's unlocked. */
+function ConnectScreen({
+  busy,
+  error,
+  onConnect,
+}: {
+  busy: boolean;
+  error: string | null;
+  onConnect: () => void;
+}) {
+  return (
+    <main className="cal-connect">
+      <div className="cal-connect-card">
+        <span className="cal-connect-icon">
+          <CalendarDays size={32} />
+        </span>
+        <h2>Connect your vault to use Calendar</h2>
+        <p>
+          Your calendar is kept end-to-end encrypted in your ZK Store vault, so
+          it's the same on every device you sign in on. Only you can read it.
+        </p>
+        <ul>
+          <li>
+            <ShieldCheck size={16} aria-hidden /> Encrypted on this device
+            before it's saved
+          </li>
+          <li>
+            <ShieldCheck size={16} aria-hidden /> Kept as a standard .ics file
+            you can download any time
+          </li>
+        </ul>
+        <button
+          className="cal-btn is-primary cal-connect-btn"
+          onClick={onConnect}
+          disabled={busy}
+        >
+          {busy ? (
+            <>
+              <Loader2 size={18} className="cal-spin" /> Opening vault…
+            </>
+          ) : (
+            <>
+              <Lock size={18} /> Connect to ZK Store
+            </>
+          )}
+        </button>
+        {error && <p className="cal-connect-error">{error}</p>}
+      </div>
+    </main>
+  );
+}
+
 /** Shifts a series by how far one of its occurrences moved, on its clock. */
 function shiftSeries(series: CalendarEvent, from: number, to: number): number {
   if (series.allDay) return series.start + (to - from);
@@ -510,6 +581,37 @@ export function CalendarApp() {
   const [toast, setToast] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const zk = useZkState();
+  const unlocked = zk.status === "unlocked";
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const sync = useSyncExternalStore(
+    (cb) => calendarSync.subscribe(cb),
+    () => calendarSync.getState(),
+  );
+
+  // A key kept on this device, or back from signing in on ZK Store
+  useEffect(() => {
+    void reconnect();
+  }, []);
+
+  // Once unlocked, read the calendar from the vault
+  useEffect(() => {
+    if (!unlocked) return;
+    let cancelled = false;
+    setLoading(true);
+    loadFromVault()
+      .catch((e) => {
+        console.error("Couldn't read the calendar from the vault:", e);
+        if (!cancelled) setToast("Couldn't read your calendar from the vault.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [unlocked, zk.vaultId]);
 
   const setView = (v: View) => {
     setViewState(v);
@@ -669,7 +771,15 @@ export function CalendarApp() {
   // Keyboard: T today, M/W/D views, arrows move
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (dialog || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        !unlocked ||
+        dialog ||
+        vaultOpen ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      )
+        return;
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable]")) return;
       const k = e.key.toLowerCase();
@@ -692,166 +802,219 @@ export function CalendarApp() {
     setView("day");
   };
 
-  return (
-    <div
-      className={`cal-app${dragging ? " is-dragging" : ""}`}
-      onDragOver={(e) => {
-        if ([...e.dataTransfer.types].includes("Files")) {
-          e.preventDefault();
-          setDragging(true);
-        }
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        if (e.dataTransfer.files.length) void importFiles(e.dataTransfer.files);
-      }}
-    >
-      <header className="cal-header">
-        <h1 className="cal-brand">
-          <CalendarDays size={20} /> <span>Calendar</span>
-        </h1>
-        <div className="cal-nav">
-          <button
-            className="cal-btn"
-            onClick={() => setAnchor(today())}
-            title="Today (T)"
-          >
-            Today
-          </button>
-          <button
-            className="cal-icon-btn"
-            onClick={() => step(-1)}
-            aria-label="Previous"
-            title="Previous"
-          >
-            <ChevronLeft size={20} />
-          </button>
-          <button
-            className="cal-icon-btn"
-            onClick={() => step(1)}
-            aria-label="Next"
-            title="Next"
-          >
-            <ChevronRight size={20} />
-          </button>
-          <h2 className="cal-range">{rangeLabel(view, anchor, weekStart)}</h2>
-        </div>
-        <div className="cal-actions">
-          <div className="cal-views" role="tablist" aria-label="View">
-            {(["month", "week", "day"] as const).map((v) => (
-              <button
-                key={v}
-                role="tab"
-                aria-selected={view === v}
-                className={view === v ? "is-on" : ""}
-                onClick={() => setView(v)}
-                title={`${v[0]!.toUpperCase()}${v.slice(1)} (${v[0]!.toUpperCase()})`}
-              >
-                {v[0]!.toUpperCase() + v.slice(1)}
-              </button>
-            ))}
-          </div>
-          <button
-            className="cal-icon-btn"
-            onClick={() => fileRef.current?.click()}
-            title="Import .ics file"
-            aria-label="Import .ics file"
-          >
-            <Upload size={18} />
-          </button>
-          <button
-            className="cal-icon-btn"
-            onClick={exportAll}
-            title="Export calendar (.ics)"
-            aria-label="Export calendar as .ics"
-          >
-            <Download size={18} />
-          </button>
-          <ThemeButton />
-          <button className="cal-btn is-primary cal-new" onClick={newNow}>
-            <Plus size={18} /> <span>New event</span>
-          </button>
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".ics,text/calendar"
-          multiple
-          hidden
-          onChange={(e) => {
-            if (e.target.files) void importFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      </header>
+  const footerRight = (
+    <div className="cal-status-right">
+      <InstallButton appId="calendar" />
+      <ProductSwitcher currentProduct="calendar" />
+    </div>
+  );
 
-      <main className="cal-main">
-        {view === "month" ? (
-          <MonthView
-            anchor={anchor}
-            weekStart={weekStart}
-            events={events}
-            onOpen={openOccurrence}
-            onNewOnDay={(day) => newEvent(day, true)}
-            onShowDay={showDay}
+  // One place for the dialog, so it stays open (showing a new vault's
+  // recovery phrase) when the calendar appears behind it
+  const vaultDialog = vaultOpen && (
+    <ZkVaultDialog appName="Calendar" onClose={() => setVaultOpen(false)} />
+  );
+
+  if (!unlocked)
+    return (
+      <>
+        <div className="cal-app">
+          <header className="cal-header">
+            <h1 className="cal-brand">
+              <CalendarDays size={20} /> <span>Calendar</span>
+            </h1>
+            <div className="cal-nav" />
+            <ThemeButton />
+          </header>
+          <ConnectScreen
+            busy={zk.status === "busy"}
+            error={zk.error}
+            onConnect={() => setVaultOpen(true)}
           />
-        ) : (
-          <TimeGridView
-            days={days}
-            events={events}
-            onOpen={openOccurrence}
-            onNewAt={(start) => newEvent(start, false)}
-            onNewOnDay={(day) => newEvent(day, true)}
-            onShowDay={showDay}
+          <footer className="cal-status-bar">
+            <span>Needs your vault</span>
+            {footerRight}
+          </footer>
+        </div>
+        {vaultDialog}
+      </>
+    );
+
+  return (
+    <>
+      <div
+        className={`cal-app${dragging ? " is-dragging" : ""}`}
+        onDragOver={(e) => {
+          if ([...e.dataTransfer.types].includes("Files")) {
+            e.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragging(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (e.dataTransfer.files.length)
+            void importFiles(e.dataTransfer.files);
+        }}
+      >
+        <header className="cal-header">
+          <h1 className="cal-brand">
+            <CalendarDays size={20} /> <span>Calendar</span>
+          </h1>
+          <div className="cal-nav">
+            <button
+              className="cal-btn"
+              onClick={() => setAnchor(today())}
+              title="Today (T)"
+            >
+              Today
+            </button>
+            <button
+              className="cal-icon-btn"
+              onClick={() => step(-1)}
+              aria-label="Previous"
+              title="Previous"
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <button
+              className="cal-icon-btn"
+              onClick={() => step(1)}
+              aria-label="Next"
+              title="Next"
+            >
+              <ChevronRight size={20} />
+            </button>
+            <h2 className="cal-range">{rangeLabel(view, anchor, weekStart)}</h2>
+          </div>
+          <div className="cal-actions">
+            <div className="cal-views" role="tablist" aria-label="View">
+              {(["month", "week", "day"] as const).map((v) => (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={view === v}
+                  className={view === v ? "is-on" : ""}
+                  onClick={() => setView(v)}
+                  title={`${v[0]!.toUpperCase()}${v.slice(1)} (${v[0]!.toUpperCase()})`}
+                >
+                  {v[0]!.toUpperCase() + v.slice(1)}
+                </button>
+              ))}
+            </div>
+            <button
+              className="cal-icon-btn"
+              onClick={() => fileRef.current?.click()}
+              title="Import .ics file"
+              aria-label="Import .ics file"
+            >
+              <Upload size={18} />
+            </button>
+            <button
+              className="cal-icon-btn"
+              onClick={exportAll}
+              title="Export calendar (.ics)"
+              aria-label="Export calendar as .ics"
+            >
+              <Download size={18} />
+            </button>
+            <button
+              className="cal-icon-btn"
+              onClick={() => setVaultOpen(true)}
+              title="Vault"
+              aria-label="Vault"
+            >
+              <ShieldCheck size={18} />
+            </button>
+            <ThemeButton />
+            <button className="cal-btn is-primary cal-new" onClick={newNow}>
+              <Plus size={18} /> <span>New event</span>
+            </button>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".ics,text/calendar"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) void importFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </header>
+
+        <main className="cal-main">
+          {view === "month" ? (
+            <MonthView
+              anchor={anchor}
+              weekStart={weekStart}
+              events={events}
+              onOpen={openOccurrence}
+              onNewOnDay={(day) => newEvent(day, true)}
+              onShowDay={showDay}
+            />
+          ) : (
+            <TimeGridView
+              days={days}
+              events={events}
+              onOpen={openOccurrence}
+              onNewAt={(start) => newEvent(start, false)}
+              onNewOnDay={(day) => newEvent(day, true)}
+              onShowDay={showDay}
+            />
+          )}
+        </main>
+
+        <button
+          className="cal-fab"
+          onClick={newNow}
+          aria-label="New event"
+          title="New event"
+        >
+          <Plus size={26} />
+        </button>
+
+        {dragging && (
+          <div className="cal-drop" aria-hidden>
+            <Upload size={32} />
+            Drop an .ics file to import it
+          </div>
+        )}
+        {toast && (
+          <div className="cal-toast" role="status">
+            {toast}
+          </div>
+        )}
+        {dialog && (
+          <EventDialog
+            key={`${dialog.event?.id ?? "new"}@${dialog.start}`}
+            target={dialog}
+            onSave={saveDialog}
+            onDelete={dialog.event ? deleteFromDialog : undefined}
+            onExport={dialog.event ? exportOne : undefined}
+            onClose={() => setDialog(null)}
           />
         )}
-      </main>
 
-      <button
-        className="cal-fab"
-        onClick={newNow}
-        aria-label="New event"
-        title="New event"
-      >
-        <Plus size={26} />
-      </button>
-
-      {dragging && (
-        <div className="cal-drop" aria-hidden>
-          <Upload size={32} />
-          Drop an .ics file to import it
-        </div>
-      )}
-      {toast && (
-        <div className="cal-toast" role="status">
-          {toast}
-        </div>
-      )}
-      {dialog && (
-        <EventDialog
-          key={`${dialog.event?.id ?? "new"}@${dialog.start}`}
-          target={dialog}
-          onSave={saveDialog}
-          onDelete={dialog.event ? deleteFromDialog : undefined}
-          onExport={dialog.event ? exportOne : undefined}
-          onClose={() => setDialog(null)}
-        />
-      )}
-
-      <footer className="cal-status-bar">
-        <span>
-          {events.length} event{events.length === 1 ? "" : "s"} · saved on this
-          device
-        </span>
-        <div className="cal-status-right">
-          <InstallButton appId="calendar" />
-          <ProductSwitcher currentProduct="calendar" />
-        </div>
-      </footer>
-    </div>
+        <footer className="cal-status-bar">
+          <span className={`cal-sync is-${sync.status}`}>
+            {loading ? (
+              "Opening your calendar…"
+            ) : (
+              <>
+                {events.length} event{events.length === 1 ? "" : "s"} ·{" "}
+                {syncText(sync.status, sync.message)}
+              </>
+            )}
+          </span>
+          {footerRight}
+        </footer>
+      </div>
+      {vaultDialog}
+    </>
   );
 }

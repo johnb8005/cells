@@ -1,5 +1,7 @@
-// Events live in the browser (localStorage), like Notes: no account needed
-// and they work offline. Files in and out are .ics (see ics.ts).
+// The events on screen. The calendar itself lives in the vault as
+// Calendar/Calendar.ics (see vault.ts); this device keeps a copy in
+// localStorage, like Letter and Cells do, so it opens fast and offline
+// changes survive a reload until they reach the vault.
 import type { CalendarEvent } from "./events";
 import type { ImportedEvent } from "./ics";
 import { parseRRule, formatRRule } from "./recurrence";
@@ -7,7 +9,9 @@ import { DAY, deviceTimeZone } from "./zones";
 
 export const STORAGE_KEY = "desk-calendar";
 
-type Listener = () => void;
+/** "user" for edits and imports, "load" when the vault copy was read in. */
+export type ChangeSource = "user" | "load";
+type Listener = (source: ChangeSource) => void;
 
 function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -58,7 +62,7 @@ export class CalendarStore {
     }
   }
 
-  private save(): void {
+  private save(source: ChangeSource = "user"): void {
     this.events = [...this.events];
     this.version++;
     try {
@@ -66,7 +70,7 @@ export class CalendarStore {
     } catch (e) {
       console.error("Failed to save calendar:", e);
     }
-    this.listeners.forEach((listener) => listener());
+    this.listeners.forEach((listener) => listener(source));
   }
 
   subscribe = (listener: Listener): (() => void) => {
@@ -185,6 +189,17 @@ export class CalendarStore {
     }
     if (imported.length) this.save();
     return result;
+  }
+
+  /** Replaces every event with the vault's copy (not a change to save). */
+  replaceAll(imported: ImportedEvent[], now = Date.now()): void {
+    this.events = imported.map((item) => ({
+      ...item,
+      id: newId(),
+      createdAt: item.createdAt ?? now,
+      updatedAt: item.updatedAt ?? now,
+    }));
+    this.save("load");
   }
 
   /** The series an occurrence override belongs to, if any. */

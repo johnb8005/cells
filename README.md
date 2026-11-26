@@ -76,7 +76,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/drawers`      | `@desk/drawers`  | File manager                                                                         |
 | `apps/boards`       | `@desk/boards`   | Whiteboard                                                                           |
 | `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                              |
-| `apps/calendar`     | `@desk/calendar` | Calendar: month, week and day views with `.ics` import/export (`/calendar`)          |
+| `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export            |
 | `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
 | `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
 | `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                    |
@@ -122,8 +122,16 @@ type, and a note left empty is dropped when you go back to the list.
 
 `/calendar` is a calendar with month, week and day views. Click a day or a time
 slot (or "New event") to add an event with a title, start and end, all day,
-location, notes and a simple repeat (daily, weekly, monthly, yearly). Events
-are saved in the browser (localStorage), like Notes.
+location, notes and a simple repeat (daily, weekly, monthly, yearly).
+
+Unlike Cells and Letter, Calendar needs a ZK Store vault: until one is unlocked
+it shows a "Connect to ZK Store" screen. The whole calendar is one end-to-end
+encrypted file in the vault, `Calendar/Calendar.ics` (`apps/calendar/vault.ts`),
+so every device signed in to the vault sees the same events, and Drawers can
+download the file as a normal `.ics`. Changes reach the vault a moment after
+they're made; offline they wait on the device (in localStorage, as Letter's
+documents do) and go out when it's back. Locking the vault clears the calendar
+from the screen and the device unless changes are still waiting to be saved.
 
 It reads and writes standard iCalendar (`.ics`, RFC 5545) files, so events move
 to and from Google Calendar, Outlook and Apple Calendar: import with the upload

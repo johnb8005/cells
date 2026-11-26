@@ -862,6 +862,96 @@
   gap: 16px;
 }
 
+/* Connect to the vault */
+.cal-connect {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.cal-connect-card {
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.cal-connect-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f43f5e, #be123c);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+}
+
+.cal-connect-card h2 {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.cal-connect-card p {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.cal-connect-card ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.cal-connect-card li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-connect-card li svg {
+  color: var(--cal-accent);
+  flex-shrink: 0;
+}
+
+.cal-connect-btn {
+  height: 42px;
+  padding: 0 20px;
+  font-size: 15px;
+  margin-top: 4px;
+}
+
+.cal-connect-error {
+  font-size: 13px;
+  color: #dc2626 !important;
+}
+
+.cal-spin {
+  animation: cal-spin 1s linear infinite;
+}
+
+@keyframes cal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cal-sync.is-pending,
+.cal-sync.is-error {
+  color: #b45309;
+}
+
 /* Phones */
 @media (max-width: 720px) {
   .cal-header {

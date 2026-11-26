@@ -332,13 +332,13 @@ export function Home({ onNavigate }: HomeProps) {
               </div>
               <h3>Calendar</h3>
               <p>
-                Month, week and day views. Import .ics files from Google,
-                Outlook or Apple Calendar and export them back.
+                Month, week and day views, end-to-end encrypted in your vault.
+                Import .ics files from Google, Outlook or Apple Calendar.
               </p>
               <ul className="app-card-features">
                 <li>Month, week and day</li>
                 <li>.ics import/export</li>
-                <li>Repeating events</li>
+                <li>Synced through your vault</li>
               </ul>
               <div className="app-card-action">
                 Open Calendar
