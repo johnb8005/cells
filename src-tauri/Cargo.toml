@@ -1,7 +1,7 @@
 [package]
 name = "desk"
 version = "0.1.0"
-description = "Desk desktop app: Cells, Letter, Drawers, Boards, Notes and Messages"
+description = "Desk desktop app: Cells, Letter, Drawers, Boards, Notes, Calendar and Messages"
 edition = "2021"
 publish = false
 

@@ -11,6 +11,7 @@ export const APPS: DeskApp[] = [
   { name: "Boards", path: "boards", description: "Whiteboard" },
   { name: "Drawers", path: "drawers", description: "Files" },
   { name: "Notes", path: "notes", description: "Notes" },
+  { name: "Calendar", path: "calendar", description: "Calendar" },
   { name: "Messages", path: "messages", description: "Chat" },
 ];
 

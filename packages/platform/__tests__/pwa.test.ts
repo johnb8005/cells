@@ -29,6 +29,7 @@ describe("pwaAppForRoute", () => {
     expect(pwaAppForRoute("/boards").id).toBe("boards");
     expect(pwaAppForRoute("/drawers").id).toBe("drawers");
     expect(pwaAppForRoute("/notes/abc").id).toBe("notes");
+    expect(pwaAppForRoute("/calendar").id).toBe("calendar");
     expect(pwaAppForRoute("/messages/abc").id).toBe("messages");
   });
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  CalendarDays,
   FileSpreadsheet,
   FileText,
   FolderOpen,
@@ -39,6 +40,7 @@ const ICONS: Partial<Record<PwaAppId, typeof FileSpreadsheet>> = {
   drawers: HardDrive,
   boards: PenTool,
   notes: StickyNote,
+  calendar: CalendarDays,
   messages: MessageCircle,
 };
 

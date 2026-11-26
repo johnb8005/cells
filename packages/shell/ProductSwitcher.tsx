@@ -4,6 +4,7 @@ import {
   FileSpreadsheet,
   FileText,
   HardDrive,
+  CalendarDays,
   Layout,
   MessageCircle,
   StickyNote,
@@ -50,6 +51,12 @@ const PRODUCTS: Product[] = [
     icon: <StickyNote size={14} />,
   },
   {
+    id: "calendar",
+    name: "Calendar",
+    path: `${BASE_PATH}/calendar`,
+    icon: <CalendarDays size={14} />,
+  },
+  {
     id: "messages",
     name: "Messages",
     path: `${BASE_PATH}/messages`,
@@ -59,7 +66,13 @@ const PRODUCTS: Product[] = [
 
 interface ProductSwitcherProps {
   currentProduct:
-    "cells" | "letters" | "boards" | "drawers" | "notes" | "messages";
+    | "cells"
+    | "letters"
+    | "boards"
+    | "drawers"
+    | "notes"
+    | "calendar"
+    | "messages";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {

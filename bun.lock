@@ -34,6 +34,17 @@
         "react": "^19",
       },
     },
+    "apps/calendar": {
+      "name": "@desk/calendar",
+      "version": "0.0.0",
+      "dependencies": {
+        "@desk/platform": "workspace:*",
+        "@desk/shell": "workspace:*",
+        "@desk/zk": "workspace:*",
+        "lucide-react": "^0.563.0",
+        "react": "^19",
+      },
+    },
     "apps/cells": {
       "name": "@desk/cells",
       "version": "0.0.0",
@@ -56,6 +67,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@desk/boards": "workspace:*",
+        "@desk/calendar": "workspace:*",
         "@desk/cells": "workspace:*",
         "@desk/drawers": "workspace:*",
         "@desk/letter": "workspace:*",
@@ -172,6 +184,8 @@
   },
   "packages": {
     "@desk/boards": ["@desk/boards@workspace:apps/boards"],
+
+    "@desk/calendar": ["@desk/calendar@workspace:apps/calendar"],
 
     "@desk/cells": ["@desk/cells@workspace:apps/cells"],
 

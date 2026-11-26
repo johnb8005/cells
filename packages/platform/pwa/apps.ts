@@ -2,7 +2,14 @@
 // one web manifest per app with its own scope, name, colours and icons.
 
 export type PwaAppId =
-  "desk" | "cells" | "letters" | "boards" | "drawers" | "notes" | "messages";
+  | "desk"
+  | "cells"
+  | "letters"
+  | "boards"
+  | "drawers"
+  | "notes"
+  | "calendar"
+  | "messages";
 
 export interface PwaApp {
   id: PwaAppId;
@@ -11,7 +18,14 @@ export interface PwaApp {
   description: string;
   // Route relative to the deployment base ("" is the Desk home)
   path:
-    "" | "/cells" | "/docs" | "/boards" | "/drawers" | "/notes" | "/messages";
+    | ""
+    | "/cells"
+    | "/docs"
+    | "/boards"
+    | "/drawers"
+    | "/notes"
+    | "/calendar"
+    | "/messages";
   themeColor: string;
   backgroundColor: string;
   // Icon background, top-left to bottom-right
@@ -71,6 +85,16 @@ export const PWA_APPS: PwaApp[] = [
     gradient: ["#14b8a6", "#0f766e"],
   },
   {
+    id: "calendar",
+    name: "Calendar",
+    shortName: "Calendar",
+    description: "Month and week calendar with .ics import/export",
+    path: "/calendar",
+    themeColor: "#e11d48",
+    backgroundColor: "#ffffff",
+    gradient: ["#f43f5e", "#be123c"],
+  },
+  {
     id: "messages",
     name: "Messages",
     shortName: "Messages",
@@ -85,7 +109,7 @@ export const PWA_APPS: PwaApp[] = [
     name: "Desk",
     shortName: "Desk",
     description:
-      "Spreadsheets, documents, files, whiteboards, notes and messages on your device",
+      "Spreadsheets, documents, files, whiteboards, notes, a calendar and messages on your device",
     path: "",
     themeColor: "#1a73e8",
     backgroundColor: "#ffffff",

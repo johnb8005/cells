@@ -76,6 +76,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/drawers`      | `@desk/drawers`  | File manager                                                                         |
 | `apps/boards`       | `@desk/boards`   | Whiteboard                                                                           |
 | `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                              |
+| `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export            |
 | `apps/messages`     | `@desk/messages` | Messages: end-to-end encrypted chats between Desk users on ZK Store (`/messages`)    |
 | `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
 | `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
@@ -118,6 +119,34 @@ body is Markdown, so the download button exports the note as a `.md` file with
 the title as its heading. Notes are saved in the browser (localStorage) as you
 type, and a note left empty is dropped when you go back to the list.
 
+## Calendar
+
+`/calendar` is a calendar with month, week and day views. Click a day or a time
+slot (or "New event") to add an event with a title, start and end, all day,
+location, notes and a simple repeat (daily, weekly, monthly, yearly).
+
+Unlike Cells and Letter, Calendar needs a ZK Store vault: until one is unlocked
+it shows a "Connect to ZK Store" screen. The whole calendar is one end-to-end
+encrypted file in the vault, `Calendar/Calendar.ics` (`apps/calendar/vault.ts`),
+so every device signed in to the vault sees the same events, and Drawers can
+download the file as a normal `.ics`. Changes reach the vault a moment after
+they're made; offline they wait on the device (in localStorage, as Letter's
+documents do) and go out when it's back. Locking the vault clears the calendar
+from the screen and the device unless changes are still waiting to be saved.
+
+It reads and writes standard iCalendar (`.ics`, RFC 5545) files, so events move
+to and from Google Calendar, Outlook and Apple Calendar: import with the upload
+button or by dropping a file on the window, export the whole calendar or one
+event. `apps/calendar/ics.ts` handles folded lines, escaped text, all-day
+dates, UTC and zoned times (IANA names, Outlook's Windows names and custom
+`VTIMEZONE`s), `DURATION`, and repeating events: `RRULE` (with `BYDAY`,
+`BYMONTHDAY`, `BYMONTH`, `BYSETPOS`, `COUNT`, `UNTIL`), `RDATE`, `EXDATE`, and
+changed or cancelled occurrences (`RECURRENCE-ID`). Repeats are worked out on
+the event zone's wall clock (`recurrence.ts`), so a 9:00 meeting stays at 9:00
+across daylight saving changes. Importing the same file again updates events
+by their `UID` instead of doubling them. Exports include a `VTIMEZONE` for
+each zone used.
+
 ## Messages
 
 `/messages` is chat between Desk users: one to one or small groups, text only. Unlike
@@ -139,7 +168,7 @@ the other apps it has no local mode: it asks you to connect your ZK Store vault 
 ## Installable apps (PWA)
 
 Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
-(`/boards`), Drawers (`/drawers`), Notes (`/notes`) and Messages (`/messages`) each have a web manifest with its own scope, name,
+(`/boards`), Drawers (`/drawers`), Notes (`/notes`), Calendar (`/calendar`) and Messages (`/messages`) each have a web manifest with its own scope, name,
 colour and icons (`packages/platform/pwa/apps.ts`). The router swaps the manifest link when the app on
 screen changes, and an "Install" button appears in each app's status bar (and in the Desk
 header) when the browser offers to install it; on iOS it explains Add to Home Screen.
