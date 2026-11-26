@@ -192,11 +192,17 @@ jobs:
           ls -la dist/
           (cd dist && zip -qr ../site.zip .)
           unzip -l site.zip
-          curl -fsS -X PUT --data-binary @site.zip \
+          # Print Bramble's answer on failure too, so a 404 says whether the site or the route is gone
+          STATUS=$(curl -sS -o response.txt -w "%{http_code}" -X PUT --data-binary @site.zip \
             -H "content-type: application/zip" \
             -H "authorization: Bearer $BRAMBLE_EDIT_TOKEN" \
-            "https://bramble-vnbtmfrr6q-ez.a.run.app/api/static-sites/$BRAMBLE_SITE_ID/files"
-          echo
+            "https://bramble-vnbtmfrr6q-ez.a.run.app/api/static-sites/$BRAMBLE_SITE_ID/files")
+          echo "Bramble answered HTTP $STATUS:"
+          cat response.txt; echo
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+            echo "::error::Deploy to Bramble failed with HTTP $STATUS, so the live site keeps the previous release"
+            exit 1
+          fi
           rm site.zip
 
   # Desktop app (Tauri, src-tauri/) for Ubuntu: a .deb. Every run uploads it as
