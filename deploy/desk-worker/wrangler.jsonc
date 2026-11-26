@@ -1,0 +1,14 @@
+// The Worker that serves https://desk.nexys.io from the desk-static R2 bucket.
+// Deploy by hand with `bunx wrangler deploy` in this folder. Releases don't
+// need a redeploy: the Worker reads R2 on every request.
+//
+// desk.nexys.io is attached as a route, so the existing proxied "desk" DNS
+// record in the nexys.io zone must stay in place.
+{
+  "name": "desk",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "desk-static" }],
+  "vars": { "PREFIX": "" },
+  "routes": [{ "pattern": "desk.nexys.io/*", "zone_name": "nexys.io" }],
+}
