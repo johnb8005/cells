@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - "mobile/**"
+      - "apps/**"
+      - "packages/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
   workflow_call:
@@ -28,8 +30,6 @@ jobs:
       contents: write
     env:
       TAG: ${{ inputs.tag }}
-      # Address of the deployed Desk web apps, opened by the app (repository variable)
-      DESK_URL: ${{ vars.DESK_URL }}
     defaults:
       run:
         working-directory: mobile
@@ -63,6 +63,11 @@ jobs:
           restore-keys: bun-mobile-${{ runner.os }}-
 
       - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The APK carries the web build (scripts/bundle-web.ts), which builds from the repo root
+      - name: Install web dependencies
+        working-directory: .
         run: bun install --frozen-lockfile
 
       - name: Type check
@@ -118,3 +123,38 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 \
             || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
           gh release upload "$TAG" "../out/$APK_NAME.apk" --clobber
+
+  # Pull requests only: installs the APK on an emulator and opens the apps from
+  # the home screen, so a broken bundle or local server fails the PR.
+  smoke:
+    name: Smoke test APK
+    needs: apk
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The APK is built for arm64 only; API 34 x86_64 images translate ARM code
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: mobile/scripts/smoke-test.sh "$(find apk -name '*.apk' | head -1)"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: smoke/

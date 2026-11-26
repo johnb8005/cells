@@ -1,7 +1,10 @@
 # Desk for Android
 
-An [Expo](https://docs.expo.dev) app (SDK 58) that lists the Desk apps (Cells, Letters,
-Boards, Drawers) and opens each one from the deployed web build. Android only for now.
+An [Expo](https://docs.expo.dev) app (SDK 58) that lists the Desk apps and opens each one
+in a WebView. The web build ships inside the APK: `scripts/bundle-web.ts` copies the
+desktop bundle (WASM included) into `modules/desk-server`, whose small native server
+serves it on `http://127.0.0.1:8735`. The only network the apps need is the ZK Store
+server (and a mail server for Mail). Android only for now.
 
 It is its own project, outside the Bun workspace, with its own `bun.lock` and
 `tsconfig.json`, so React Native's dependencies stay out of the web build.
@@ -11,7 +14,7 @@ cd mobile
 bun install
 bun run start       # Expo dev server; open in Expo Go or an emulator
 bun run typecheck
-bun run build:apk   # needs the Android SDK and JDK 17; APK lands in android/app/build/outputs/apk/release/
+bun run build:apk   # needs the Android SDK, JDK 17 and `bun install` at the repo root; APK lands in android/app/build/outputs/apk/release/
 ```
 
 ## Configuration
@@ -20,7 +23,7 @@ bun run build:apk   # needs the Android SDK and JDK 17; APK lands in android/app
 
 | Variable               | What it sets                                      | Default |
 | ---------------------- | ------------------------------------------------- | ------- |
-| `DESK_URL`             | Address of the Desk web apps the app opens        | none    |
+| `DESK_URL`             | Expo Go only: where to open the apps from         | none    |
 | `DESK_VERSION`         | `versionName`                                     | `0.0.0` |
 | `ANDROID_VERSION_CODE` | `versionCode`, which must grow with every release | `1`     |
 
@@ -34,4 +37,4 @@ bun run build:apk   # needs the Android SDK and JDK 17; APK lands in android/app
 - **Actions → Android APK → Run workflow** builds one for any branch.
 
 The APK is signed with the Expo template's debug key, which is fine for sideloading but
-not for the Play Store. Set the `DESK_URL` repository variable so CI builds open the apps.
+not for the Play Store.

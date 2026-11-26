@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# the web build copied in by scripts/bundle-web.ts
+/modules/desk-server/android/src/main/assets/
