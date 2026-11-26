@@ -35,6 +35,9 @@ done
 rm -f "$OUT/body"
 
 # 2. Each app opens from the home screen
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
+echo "Screen ${W}x${H}"
 dump() {
   for _ in 1 2 3; do
     if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; then
@@ -81,9 +84,10 @@ for check in "${CHECKS[@]}"; do
     diagnose; exit 1
   fi
   # The lower cards need a scroll on small screens
-  for _ in 1 2 3; do
+  for _ in 1 2 3 4; do
     dump | grep -q "text=\"$name\"" && break
-    adb shell input swipe 500 1400 500 400 300; sleep 1
+    adb shell input swipe "$((W / 2))" "$((H * 3 / 4))" "$((W / 2))" "$((H / 4))" 300
+    sleep 1
   done
   if ! tap "$name"; then
     echo "FAIL $name card not found on the home screen"; status=1; continue
