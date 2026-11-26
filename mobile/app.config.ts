@@ -34,6 +34,8 @@ const config: ExpoConfig = {
     // Development only: in Expo Go, which can't run the bundled server, open the
     // Desk web apps from this address instead (such as a local `bun run dev`).
     deskUrl: process.env.DESK_URL ?? "",
+    // Pull request builds: the emulator test inspects the WebView over DevTools
+    webviewDebug: process.env.DESK_WEBVIEW_DEBUG === "1",
   },
 };
 

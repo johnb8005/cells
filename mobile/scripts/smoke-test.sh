@@ -111,5 +111,36 @@ for check in "${CHECKS[@]}"; do
   adb exec-out screencap -p > "$OUT/$name.png"
 done
 
+# 3. Inside the WebView (DevTools, test builds): ZK Store is reachable, and
+# "Continue with ZK Store" hands the sign-in to the browser without an error
+eval_js() { bun mobile/scripts/webview-eval.ts "$1" 2>&1; }
+adb shell am force-stop "$PKG"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+wait_for 'text="Calendar"' 30 && tap "Calendar"
+wait_for "Connect your vault to use Calendar" 45
+sock=$(adb shell cat /proc/net/unix | grep -oE 'webview_devtools_remote_[0-9]+' | head -1)
+if [ -z "$sock" ]; then
+  echo "FAIL no WebView DevTools socket (build without DESK_WEBVIEW_DEBUG=1?)"; status=1
+else
+  adb forward tcp:9222 "localabstract:$sock"
+  echo "WebView: $(eval_js 'navigator.userAgent') online=$(eval_js 'navigator.onLine')"
+  health=$(eval_js 'fetch("https://zk.nexys.io/health").then(r => "HTTP " + r.status).catch(e => "ERROR " + e)')
+  echo "fetch zk.nexys.io/health from the WebView: $health"
+  case "$health" in "HTTP 200") echo "PASS ZK Store reachable from the WebView" ;; *) echo "FAIL ZK Store not reachable from the WebView"; status=1 ;; esac
+  eval_js '[...document.querySelectorAll("button")].find(b => /Connect to ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
+  sleep 2
+  eval_js '[...document.querySelectorAll("button")].find(b => /Continue with ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
+  sleep 6
+  dialog=$(eval_js 'document.querySelector(".zk-error")?.textContent ?? (document.body.innerText.match(/Waiting for your browser/) ? "waiting" : "neither")')
+  echo "After Continue with ZK Store: $dialog"
+  adb exec-out screencap -p > "$OUT/continue-with-zk.png"
+  case "$dialog" in waiting) echo "PASS sign-in waiting for the browser" ;; *) echo "FAIL sign-in: $dialog"; status=1 ;; esac
+  if adb logcat -d | grep -E "START .*act=android.intent.action.VIEW.*zk.nexys.io" >/dev/null; then
+    echo "PASS the app opened ZK Store in the phone's browser"
+  else
+    echo "FAIL the app didn't open ZK Store in the browser"; adb logcat -d | grep -E "START u0" | tail -5; status=1
+  fi
+fi
+
 [ $status = 0 ] || diagnose
 exit $status

@@ -21,6 +21,8 @@ import { startDeskServer } from "./modules/desk-server";
 // Development fallback for Expo Go, which has no bundled server
 const DEV_DESK_URL: string = Constants.expoConfig?.extra?.deskUrl ?? "";
 const VERSION = Constants.expoConfig?.version ?? "0.0.0";
+// Test builds only (DESK_WEBVIEW_DEBUG=1): lets the emulator test inspect the WebView
+const WEBVIEW_DEBUG = Constants.expoConfig?.extra?.webviewDebug === true;
 
 export default function App() {
   const [open, setOpen] = useState<DeskApp | null>(null);
@@ -66,6 +68,16 @@ export default function App() {
             injectedJavaScriptBeforeContentLoaded="window.__DESK_ANDROID__ = true; true;"
             // Pages outside the bundled apps (ZK Store's sign-in, links)
             // open in the phone's browser instead of in here
+            // Desk asks to open a page in the phone's browser (ZK Store sign-in)
+            onMessage={(event) => {
+              try {
+                const msg = JSON.parse(event.nativeEvent.data);
+                if (msg?.type === "open-url" && /^https?:\/\//.test(msg.url))
+                  Linking.openURL(msg.url).catch(() => {});
+              } catch {
+                // Not for us
+              }
+            }}
             onShouldStartLoadWithRequest={(request) => {
               if (request.url.startsWith(DESK_URL)) return true;
               if (/^(about|blob|data):/.test(request.url)) return true;
@@ -73,6 +85,7 @@ export default function App() {
               return false;
             }}
             style={styles.web}
+            webviewDebuggingEnabled={WEBVIEW_DEBUG}
             domStorageEnabled
             javaScriptEnabled
           />
