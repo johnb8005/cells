@@ -64,7 +64,17 @@ for check in "${CHECKS[@]}"; do
   adb shell am force-stop "$PKG"
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
   # The first card shows once the app has started; then find this one
-  if ! wait_for 'text="Cells"' 60 || ! scroll_to "$name"; then
+  if ! wait_for 'text="Cells"' 60; then
+    # The app never showed its home screen: report why and stop, since every
+    # other check would wait out the same timeout
+    echo "FAIL Desk did not start. Running: $(adb shell pidof "$PKG" || echo no)"
+    adb exec-out screencap -p > "$OUT/start.png"
+    echo "--- crash log"; adb logcat -d -b crash | tail -80 || true
+    echo "--- app log"
+    adb logcat -d | grep -E "$PKG|FATAL|ReactNative|ReactNativeJS|DeskServer|libc  |DEBUG   " | grep -v uiautomator | tail -120 || true
+    exit 1
+  fi
+  if ! scroll_to "$name"; then
     echo "FAIL $name is not on the home screen"; status=1
     adb exec-out screencap -p > "$OUT/$name.png"
     continue
