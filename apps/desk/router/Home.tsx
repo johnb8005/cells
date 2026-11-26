@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  BookUser,
   CalendarDays,
   FileSpreadsheet,
   FileText,
@@ -372,6 +373,35 @@ export function Home({ onNavigate }: HomeProps) {
               </ul>
               <div className="app-card-action">
                 Open Messages
+                <ArrowRight size={16} />
+              </div>
+            </div>
+          </button>
+
+          <button
+            className="app-card app-card-contacts"
+            onClick={() => onNavigate("/contacts")}
+          >
+            <div className="app-card-glow" />
+            <div className="app-card-inner">
+              <div className="app-card-header">
+                <div className="app-card-icon">
+                  <BookUser size={28} />
+                </div>
+                <span className="app-card-badge">Contacts</span>
+              </div>
+              <h3>Contacts</h3>
+              <p>
+                Your address book and each person's public keys, end-to-end
+                encrypted in your vault. Import and export vCard (.vcf).
+              </p>
+              <ul className="app-card-features">
+                <li>vCard 3.0 and 4.0</li>
+                <li>Public keys per contact</li>
+                <li>Synced through your vault</li>
+              </ul>
+              <div className="app-card-action">
+                Open Contacts
                 <ArrowRight size={16} />
               </div>
             </div>

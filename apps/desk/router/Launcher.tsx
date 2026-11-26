@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  BookUser,
   CalendarDays,
   FileSpreadsheet,
   FileText,
@@ -42,6 +43,7 @@ const ICONS: Partial<Record<PwaAppId, typeof FileSpreadsheet>> = {
   notes: StickyNote,
   calendar: CalendarDays,
   messages: MessageCircle,
+  contacts: BookUser,
 };
 
 const APPS = PWA_APPS.filter((app) => app.path !== "");

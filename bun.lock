@@ -63,6 +63,17 @@
         "sql.js": "^1.10.0",
       },
     },
+    "apps/contacts": {
+      "name": "@desk/contacts",
+      "version": "0.0.0",
+      "dependencies": {
+        "@desk/platform": "workspace:*",
+        "@desk/shell": "workspace:*",
+        "@desk/zk": "workspace:*",
+        "lucide-react": "^0.563.0",
+        "react": "^19",
+      },
+    },
     "apps/desk": {
       "name": "@desk/desk",
       "version": "0.0.0",
@@ -189,6 +200,8 @@
     "@desk/calendar": ["@desk/calendar@workspace:apps/calendar"],
 
     "@desk/cells": ["@desk/cells@workspace:apps/cells"],
+
+    "@desk/contacts": ["@desk/contacts@workspace:apps/contacts"],
 
     "@desk/desk": ["@desk/desk@workspace:apps/desk"],
 

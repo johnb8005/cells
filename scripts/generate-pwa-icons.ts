@@ -9,6 +9,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  BookUser,
   CalendarDays,
   FileText,
   HardDrive,
@@ -36,6 +37,7 @@ const LUCIDE: Record<Exclude<PwaAppId, "cells" | "desk">, typeof FileText> = {
   notes: StickyNote,
   calendar: CalendarDays,
   messages: MessageCircle,
+  contacts: BookUser,
 };
 
 // The Cells grid
