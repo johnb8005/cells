@@ -1,0 +1,264 @@
+// Tidy an .xlsx package before ExcelJS reads it. Excel opens these files,
+// but ExcelJS (4.4) fails on them, so a real file wouldn't open in Cells:
+//
+// - Parts written with a namespace prefix, like <ap:Properties> in
+//   docProps/app.xml (Microsoft's own templates) or <x:worksheet> (files
+//   made with the .NET Open XML SDK, which many business systems export).
+//   ExcelJS matches element names without looking at namespaces.
+// - Relationships with absolute targets, like Target="/xl/tables/table1.xml"
+//   (Microsoft's templates again). ExcelJS only resolves relative ones.
+//
+// Only parts that need it are rewritten; anything else is passed through.
+
+import JSZip from "jszip";
+
+const SPREADSHEET_NS =
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const NAMESPACES = [
+  SPREADSHEET_NS,
+  "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties",
+  "http://schemas.openxmlformats.org/package/2006/relationships",
+  "http://schemas.openxmlformats.org/package/2006/content-types",
+];
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Make a part's default namespace unprefixed: when its root element is
+ * written as <p:root xmlns:p="…known namespace…">, drop the "p:" from every
+ * element of that namespace. Returns the text unchanged otherwise.
+ */
+export function unprefixXml(xml: string): string {
+  const root = /<([A-Za-z_][\w.-]*):[A-Za-z_][\w.-]*[\s>/]/.exec(
+    xml.replace(/<\?[^?]*\?>/g, ""),
+  );
+  if (!root) return xml;
+  const prefix = root[1]!;
+  const decl = new RegExp(
+    `xmlns:${escapeRegExp(prefix)}\\s*=\\s*("([^"]*)"|'([^']*)')`,
+  ).exec(xml);
+  const ns = decl?.[2] ?? decl?.[3];
+  if (!ns || !NAMESPACES.includes(ns)) return xml;
+  // A default namespace already on the root would clash
+  const start = xml.indexOf(`<${prefix}:`);
+  const rootTag = xml.slice(start, xml.indexOf(">", start) + 1);
+  if (/\sxmlns\s*=/.test(rootTag)) return xml;
+  const p = escapeRegExp(prefix);
+  return xml
+    .replace(new RegExp(`<(/?)${p}:`, "g"), "<$1")
+    .replace(new RegExp(`xmlns:${p}(\\s*=)`, "g"), "xmlns$1")
+    .replace(new RegExp(`(\\s)${p}:([\\w.-]+\\s*=)`, "g"), "$1$2");
+}
+
+/** The folder a part sits in, for the .rels file that describes it. */
+function sourceFolder(relsPath: string): string {
+  // xl/worksheets/_rels/sheet1.xml.rels → xl/worksheets
+  const folder = relsPath.replace(/(^|\/)_rels\/[^/]+$/, "");
+  return folder === relsPath ? "" : folder;
+}
+
+/** A path from `fromFolder` to `target` (both from the package root). */
+export function relativePath(fromFolder: string, target: string): string {
+  const from = fromFolder ? fromFolder.split("/") : [];
+  const to = target.split("/");
+  let i = 0;
+  while (i < from.length && i < to.length - 1 && from[i] === to[i]) i++;
+  return [...from.slice(i).map(() => ".."), ...to.slice(i)].join("/");
+}
+
+/**
+ * Rewrite absolute relationship targets ("/xl/media/image1.png") as
+ * relative ones ("../media/image1.png"). External links are left alone.
+ */
+export function relativeTargets(rels: string, relsPath: string): string {
+  const folder = sourceFolder(relsPath);
+  return rels.replace(/<Relationship\b[^>]*>/g, (tag) => {
+    if (/TargetMode\s*=\s*["']External["']/.test(tag)) return tag;
+    return tag.replace(
+      /(\sTarget\s*=\s*)(["'])\/([^"']*)\2/,
+      (_, attr: string, q: string, path: string) =>
+        `${attr}${q}${relativePath(folder, path)}${q}`,
+    );
+  });
+}
+
+/**
+ * The package with the parts ExcelJS can't read fixed, or the same bytes
+ * when nothing needed fixing (or the file isn't a zip at all, which
+ * ExcelJS then reports).
+ */
+export async function normalizeXlsx(data: ArrayBuffer): Promise<ArrayBuffer> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(data);
+  } catch {
+    return data;
+  }
+  let changed = false;
+  for (const entry of Object.values(zip.files)) {
+    if (entry.dir) continue;
+    const name = entry.name.replace(/^\//, "");
+    const isRels = name.endsWith(".rels");
+    if (!isRels && !name.endsWith(".xml")) continue;
+    if (name.startsWith("customXml/")) continue;
+    const text = await entry.async("string");
+    let fixed = unprefixXml(text);
+    if (isRels) fixed = relativeTargets(fixed, name);
+    if (fixed !== text) {
+      zip.file(entry.name, fixed);
+      changed = true;
+    }
+  }
+  if (!changed) return data;
+  return zip.generateAsync({ type: "arraybuffer" });
+}
+
+// ---- What ExcelJS doesn't read (or reads wrongly) from a package ----
+
+/** A defined name as written in xl/workbook.xml. */
+export interface RawDefinedName {
+  name: string;
+  /** The formula after "=" (a range, a constant or any formula). */
+  formula: string;
+  /** Index of the sheet it belongs to, when it's local to one. */
+  localSheetId?: number;
+}
+
+/** An Excel table (Insert > Table): where it is and its column names. */
+export interface RawTable {
+  name: string;
+  sheet: string;
+  /** "B13:K23", headers and totals included. */
+  ref: string;
+  headerRow: boolean;
+  totalsRow: boolean;
+  columns: string[];
+}
+
+const unescapeXml = (s: string) =>
+  s
+    .replace(/_x([0-9a-fA-F]{4})_/g, (_, hex: string) =>
+      String.fromCharCode(parseInt(hex, 16)),
+    )
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n: string) =>
+      String.fromCharCode(parseInt(n, 16)),
+    )
+    .replace(/&amp;/g, "&");
+
+function attr(tag: string, name: string): string | undefined {
+  const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`).exec(tag);
+  const v = m?.[2] ?? m?.[3];
+  return v === undefined ? undefined : unescapeXml(v);
+}
+
+/** The defined names of a workbook.xml, exactly as Excel wrote them. */
+export function parseDefinedNames(workbookXml: string): RawDefinedName[] {
+  const names: RawDefinedName[] = [];
+  const re = /<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g;
+  for (let m = re.exec(workbookXml); m; m = re.exec(workbookXml)) {
+    const name = attr(m[1]!, "name");
+    if (!name) continue;
+    const local = attr(m[1]!, "localSheetId");
+    names.push({
+      name,
+      formula: unescapeXml(m[2]!).replace(/^=/, ""),
+      ...(local !== undefined ? { localSheetId: Number(local) } : {}),
+    });
+  }
+  return names;
+}
+
+/** A table part (xl/tables/table1.xml). */
+export function parseTable(xml: string, sheet: string): RawTable | null {
+  const tag = /<table\b[^>]*>/.exec(xml)?.[0];
+  if (!tag) return null;
+  const name = attr(tag, "displayName") ?? attr(tag, "name");
+  const ref = attr(tag, "ref");
+  if (!name || !ref) return null;
+  const columns: string[] = [];
+  const re = /<tableColumn\b[^>]*>/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    columns.push(attr(m[0], "name") ?? "");
+  }
+  return {
+    name,
+    sheet,
+    ref,
+    headerRow: attr(tag, "headerRowCount") !== "0",
+    totalsRow: Number(attr(tag, "totalsRowCount") ?? 0) > 0,
+    columns,
+  };
+}
+
+/** Where a relationship's target is, from the package root. */
+function resolveTarget(fromFolder: string, target: string): string {
+  if (target.startsWith("/")) return target.slice(1);
+  const parts = fromFolder ? fromFolder.split("/") : [];
+  for (const piece of target.split("/")) {
+    if (piece === "..") parts.pop();
+    else if (piece !== ".") parts.push(piece);
+  }
+  return parts.join("/");
+}
+
+function relsTargets(xml: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const re = /<Relationship\b[^>]*>/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const id = attr(m[0], "Id");
+    const target = attr(m[0], "Target");
+    if (id && target) map.set(id, target);
+  }
+  return map;
+}
+
+/**
+ * The workbook's defined names and tables, read from the package itself:
+ * ExcelJS loses names that are formulas and most of a table's columns.
+ */
+export async function readPackageInfo(
+  data: ArrayBuffer,
+): Promise<{ definedNames: RawDefinedName[]; tables: RawTable[] }> {
+  const none = { definedNames: [], tables: [] };
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(data);
+  } catch {
+    return none;
+  }
+  const read = (path: string) =>
+    (zip.file(path) ?? zip.file("/" + path))?.async("string") ??
+    Promise.resolve(undefined);
+  const workbookXml = await read("xl/workbook.xml");
+  if (!workbookXml) return none;
+  const definedNames = parseDefinedNames(workbookXml);
+
+  const tables: RawTable[] = [];
+  const workbookRels = relsTargets(
+    (await read("xl/_rels/workbook.xml.rels")) ?? "",
+  );
+  const sheetRe = /<sheet\b[^>]*>/g;
+  for (let m = sheetRe.exec(workbookXml); m; m = sheetRe.exec(workbookXml)) {
+    const sheetName = attr(m[0], "name");
+    const rid = attr(m[0], "r:id");
+    const target = rid && workbookRels.get(rid);
+    if (!sheetName || !target) continue;
+    const sheetPath = resolveTarget("xl", target);
+    const folder = sheetPath.replace(/\/[^/]*$/, "");
+    const file = sheetPath.slice(folder.length + 1);
+    const rels = await read(`${folder}/_rels/${file}.rels`);
+    if (!rels) continue;
+    for (const tableTarget of relsTargets(rels).values()) {
+      if (!/tables\/[^/]+\.xml$/.test(tableTarget)) continue;
+      const xml = await read(resolveTarget(folder, tableTarget));
+      const table = xml && parseTable(xml, sheetName);
+      if (table) tables.push(table);
+    }
+  }
+  return { definedNames, tables };
+}

@@ -1,0 +1,248 @@
+// Real Excel files that Cells must open like Excel does. The fixture is
+// shaped like Excel's own loan amortization template (see
+// test/fixtures/compat/README.md).
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import ExcelJS from "exceljs";
+import {
+  formatExcelNumber,
+  numberFormatFromExcel,
+  sections,
+} from "../engine/excelNumberFormat";
+import {
+  normalizeXlsx,
+  parseDefinedNames,
+  parseTable,
+  readPackageInfo,
+  relativePath,
+  relativeTargets,
+  unprefixXml,
+} from "../engine/xlsxPackage";
+import {
+  firstCellOfIndex,
+  importFormula,
+  isPlainRange,
+  resolveStructuredRefs,
+  sortDefinedNames,
+  tableBox,
+  type TableBox,
+} from "../engine/xlsxFormulas";
+import { importXlsxData, writeWorksheet } from "../engine/xlsx";
+import { formulaEngine } from "../engine/formulas";
+import { store } from "../engine/store";
+import { history } from "../engine/history";
+import { cellDisplayText } from "../engine/dataOps";
+import { parseCellAddress } from "../engine/types";
+
+const FIXTURE = new URL(
+  "../../../test/fixtures/compat/loan-schedule.xlsx",
+  import.meta.url,
+);
+
+describe("Excel number formats", () => {
+  test("currency, thousands and decimals", () => {
+    expect(formatExcelNumber(5000, '"$"#,##0.00')).toBe("$5,000.00");
+    expect(formatExcelNumber(-5000, '"$"#,##0.00')).toBe("-$5,000.00");
+    expect(formatExcelNumber(14030.7, '#,##0.00 "€"')).toBe("14,030.70 €");
+    expect(formatExcelNumber(1234.5, "#,##0")).toBe("1,235");
+    expect(formatExcelNumber(1234.5, "0.0")).toBe("1234.5");
+    expect(formatExcelNumber(3, "[$€-407] #,##0.00")).toBe("€ 3.00");
+  });
+
+  test("percentages multiply by 100, like Excel", () => {
+    expect(formatExcelNumber(0.04, "0.00%")).toBe("4.00%");
+    expect(formatExcelNumber(0.125, "0%")).toBe("13%");
+  });
+
+  test("accounting sections: negatives in brackets, zero as a dash", () => {
+    const code = '#,##0.00_);[Red](#,##0.00);"-"_)';
+    expect(sections(code)).toHaveLength(3);
+    expect(formatExcelNumber(1500, code)).toBe("1,500.00 ");
+    expect(formatExcelNumber(-1500, code)).toBe("(1,500.00)");
+    expect(formatExcelNumber(0, code)).toBe("- ");
+  });
+
+  test("thousands scaling, scientific and General", () => {
+    expect(formatExcelNumber(2500000, '#,##0,"K"')).toBe("2,500K");
+    expect(formatExcelNumber(12345, "0.00E+00")).toBe("1.23E+04");
+    expect(numberFormatFromExcel("General")).toBeNull();
+    expect(numberFormatFromExcel("0.00%")).toBe("excel:0.00%");
+  });
+});
+
+describe("Excel's packages", () => {
+  test("prefixed parts lose their prefix", () => {
+    const app =
+      '<?xml version="1.0"?><ap:Properties xmlns:vt="v" xmlns:ap="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><ap:Company>Acme</ap:Company></ap:Properties>';
+    expect(unprefixXml(app)).toBe(
+      '<?xml version="1.0"?><Properties xmlns:vt="v" xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Acme</Company></Properties>',
+    );
+    const sheet =
+      '<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="r"><x:sheetData><x:row r="1"><x:c r="A1" r:id="q"/></x:row></x:sheetData></x:worksheet>';
+    expect(unprefixXml(sheet)).toContain('<row r="1"><c r="A1" r:id="q"/>');
+    // Unknown namespaces and already unprefixed parts are left alone
+    expect(unprefixXml('<a:theme xmlns:a="drawing"/>')).toBe(
+      '<a:theme xmlns:a="drawing"/>',
+    );
+  });
+
+  test("absolute relationship targets become relative", () => {
+    expect(relativePath("xl/worksheets", "xl/tables/table1.xml")).toBe(
+      "../tables/table1.xml",
+    );
+    expect(relativePath("xl", "xl/worksheets/sheet1.xml")).toBe(
+      "worksheets/sheet1.xml",
+    );
+    expect(relativePath("", "xl/workbook.xml")).toBe("xl/workbook.xml");
+    const rels =
+      '<Relationships><Relationship Id="rId1" Target="/xl/tables/table11.xml"/><Relationship Id="rId2" TargetMode="External" Target="/x"/></Relationships>';
+    expect(relativeTargets(rels, "xl/worksheets/_rels/sheet11.xml.rels")).toBe(
+      '<Relationships><Relationship Id="rId1" Target="../tables/table11.xml"/><Relationship Id="rId2" TargetMode="External" Target="/x"/></Relationships>',
+    );
+  });
+
+  test("names and tables are read as Excel wrote them", () => {
+    expect(
+      parseDefinedNames(
+        `<definedNames><definedName name="Big" localSheetId="0">(A!$A$1*2)&gt;0</definedName></definedNames>`,
+      ),
+    ).toEqual([{ name: "Big", formula: "(A!$A$1*2)>0", localSheetId: 0 }]);
+    const table = parseTable(
+      '<table displayName="T" ref="B2:C5" totalsRowCount="1"><tableColumns><tableColumn name="Ending_x000a_Balance"/><tableColumn name="A &amp; B"/></tableColumns></table>',
+      "Sheet1",
+    );
+    expect(table).toEqual({
+      name: "T",
+      sheet: "Sheet1",
+      ref: "B2:C5",
+      headerRow: true,
+      totalsRow: true,
+      columns: ["Ending\nBalance", "A & B"],
+    });
+  });
+
+  test("the loan schedule only opens once tidied", async () => {
+    const bytes = await Bun.file(FIXTURE).arrayBuffer();
+    const plain = new ExcelJS.Workbook();
+    expect(plain.xlsx.load(bytes)).rejects.toThrow();
+    const fixed = new ExcelJS.Workbook();
+    await fixed.xlsx.load(await normalizeXlsx(bytes));
+    expect(fixed.worksheets[0]!.name).toBe("Loan Schedule");
+    const info = await readPackageInfo(bytes);
+    expect(info.tables[0]!.columns).toHaveLength(10);
+    expect(info.definedNames.map((n) => n.name)).toContain("TotalInterest");
+  });
+});
+
+describe("table references and names", () => {
+  const table: TableBox = tableBox({
+    name: "Pay",
+    sheet: "Loan",
+    ref: "B13:D23",
+    headerRow: true,
+    totalsRow: false,
+    columns: ["Number", "Ending\nBalance", "Interest"],
+  })!;
+  const at = { sheet: "Loan", row: 14, col: 3 }; // D15
+
+  test("become A1 references", () => {
+    const r = (f: string) => resolveStructuredRefs(f, [table], at);
+    expect(r("Pay[[#This Row],[Interest]]")).toBe("D15");
+    expect(r("Pay[@Interest]")).toBe("D15");
+    expect(r("[@[Ending Balance]]*2")).toBe("C15*2");
+    expect(r("ROW(Pay[[#Headers],[Number]])")).toBe("ROW($B$13)");
+    expect(r("SUM(Pay[Ending\nBalance])")).toBe("SUM($C$14:$C$23)");
+    expect(r("SUM(Pay[[Number]:[Interest]])")).toBe("SUM($B$14:$D$23)");
+    expect(r("ROWS(Pay[#All])")).toBe("ROWS($B$13:$D$23)");
+    expect(r("COUNT(Pay)")).toBe("COUNT($B$14:$D$23)");
+    expect(r('IF(A1="Pay[x]",1)')).toBe('IF(A1="Pay[x]",1)');
+    expect(r("Pay[Nope]")).toBe("Pay[Nope]");
+    expect(
+      resolveStructuredRefs("SUM(Pay[Interest])", [table], {
+        sheet: "Summary",
+        row: 0,
+        col: 0,
+      }),
+    ).toBe("SUM(Loan!$D$14:$D$23)");
+  });
+
+  test("names that are formulas are written out where they're used", () => {
+    const names = sortDefinedNames([
+      { name: "Rate", formula: "'Loan'!$E$6" },
+      { name: "Good", formula: "('Loan'!$E$5*'Loan'!$E$6)>0" },
+      { name: "Total", formula: "SUM(Pay[Interest])" },
+      { name: "Twice", formula: "Total*2" },
+      { name: "Broken", formula: "OFFSET('Loan'!#REF!,1,1)" },
+      { name: "_xlnm.Print_Titles", formula: "'Loan'!$13:$13" },
+    ]);
+    expect([...names.ranges.keys()]).toEqual(["rate"]);
+    expect([...names.formulas.keys()]).toEqual(["good", "total", "twice"]);
+    const f = (formula: string) => importFormula(formula, names, [table], at);
+    expect(f("IF(Good,Rate/12,0)")).toBe(
+      "IF((('Loan'!$E$5*'Loan'!$E$6)>0),Rate/12,0)",
+    );
+    expect(f("Twice+'Loan'!Rate")).toBe("((SUM($D$14:$D$23))*2)+'Loan'!$E$6");
+    expect(f('"Total"&Total')).toBe('"Total"&(SUM($D$14:$D$23))');
+    expect(isPlainRange("'My sheet'!$A$1:$B$2")).toBe(true);
+    expect(isPlainRange("SUM(A1)")).toBe(false);
+  });
+
+  test("a running total from INDEX(range,1,1) starts at the first cell", () => {
+    expect(firstCellOfIndex("SUM(INDEX($I$14:$I$23,1,1):I15)")).toBe(
+      "SUM($I$14:I15)",
+    );
+    expect(firstCellOfIndex("INDEX($I$14:$I$23,2,1)")).toBe(
+      "INDEX($I$14:$I$23,2,1)",
+    );
+  });
+});
+
+describe("the loan amortization schedule", () => {
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    store.reset();
+    history.clear();
+    await importXlsxData(await Bun.file(FIXTURE).arrayBuffer());
+  });
+
+  const at = (ref: string) => {
+    const { row, col } = parseCellAddress(ref)!;
+    return {
+      value: store.getCell(row, col)?.computedValue ?? null,
+      text: cellDisplayText(row, col),
+    };
+  };
+
+  test("inputs show with the file's currency and percent formats", () => {
+    expect(at("E5").text).toBe("$5,000.00");
+    expect(at("E6").text).toBe("4.00%");
+    expect(at("E11").text).toBe("$100.00");
+  });
+
+  test("the summary computes, through names that are formulas", () => {
+    expect(at("I5").text).toBe("$425.75");
+    expect(at("I6").value).toBe(12);
+    expect(at("I7").value).toBe(10);
+    expect(at("I8").text).toBe("$900.00");
+    expect(at("I9").text).toBe("$89.62");
+  });
+
+  test("the payment table computes, through its table references", () => {
+    expect(at("B14").value).toBe(1);
+    expect(at("D14").text).toBe("$5,000.00");
+    expect(at("I14").text).toBe("$16.67");
+    expect(at("J14").text).toBe("$4,490.92");
+    expect(at("K15").text).toBe("$31.64");
+    expect(at("J23").text).toBe("$0.00");
+    expect(at("K23").text).toBe("$89.62");
+    expect(at("B24").value).toBeNull();
+  });
+
+  test("saving keeps the formats as Excel codes", () => {
+    const workbook = new ExcelJS.Workbook();
+    const ws = workbook.addWorksheet("Loan Schedule");
+    writeWorksheet(ws, store.getActiveSheet());
+    expect(ws.getCell("E5").numFmt).toBe('"$"#,##0.00');
+    expect(ws.getCell("E6").numFmt).toBe("0.00%");
+  });
+});

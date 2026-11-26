@@ -34,6 +34,23 @@ import {
 } from "./validation";
 import { nameError, nameFormula } from "./names";
 import { normalizeLink } from "./links";
+import {
+  normalizeXlsx,
+  readPackageInfo,
+  type RawDefinedName,
+} from "./xlsxPackage";
+import {
+  importFormula,
+  sortDefinedNames,
+  tableBox,
+  type NameContext,
+  type TableBox,
+} from "./xlsxFormulas";
+import {
+  excelCode,
+  isExcelFormat,
+  numberFormatFromExcel,
+} from "./excelNumberFormat";
 
 /** Named ranges as the workbook's defined names (Formulas > Name Manager). */
 export function writeDefinedNames(
@@ -55,8 +72,15 @@ export function writeDefinedNames(
 export function importDefinedNames(
   workbook: ExcelJS.Workbook,
   tabs: Map<string, string>,
+  raw?: RawDefinedName[],
 ): void {
-  const model = (workbook.definedNames.model ?? []) as {
+  // The names as the file wrote them, when read (ExcelJS garbles names
+  // that are formulas); formulas get written out where they're used
+  const model = (
+    raw
+      ? raw.map(({ name, formula }) => ({ name, ranges: [formula] }))
+      : (workbook.definedNames.model ?? [])
+  ) as {
     name: string;
     ranges: string[];
   }[];
@@ -109,6 +133,8 @@ export function writeWorksheet(
     const numberFormat = cell.format?.numberFormat;
     if (isDateFormat(numberFormat)) {
       wsCell.numFmt = excelFormatFor(numberFormat);
+    } else if (isExcelFormat(numberFormat)) {
+      wsCell.numFmt = excelCode(numberFormat!);
     }
 
     // Apply formatting
@@ -305,7 +331,16 @@ function noteText(note: string | ExcelJS.Comment | undefined): string {
     .trim();
 }
 
-export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
+/** What formulas from a file need to be read: its names and tables. */
+export interface ImportContext {
+  names: NameContext;
+  tables: TableBox[];
+}
+
+export function importWorksheet(
+  worksheet: ExcelJS.Worksheet,
+  context?: ImportContext,
+): void {
   // Frozen panes
   const view = worksheet.views?.find((v) => v.state === "frozen") as
     ExcelJS.WorksheetViewFrozen | undefined;
@@ -442,6 +477,17 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
         }
       }
 
+      // Table references and names that are formulas, written out
+      if (context && typeof value === "string" && value.startsWith("=")) {
+        value =
+          "=" +
+          importFormula(value.slice(1), context.names, context.tables, {
+            sheet: worksheet.name,
+            row: r,
+            col: c,
+          });
+      }
+
       if (value !== undefined && value !== null && value !== "") {
         // Go through applyCellData so the formula engine computes
         // formulas instead of showing "=A1+B1" as text
@@ -461,6 +507,10 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
         format.numberFormat = dateKind;
       } else if (cell.value instanceof Date) {
         format.numberFormat = "date";
+      } else if (!dateKind) {
+        // Currency, percentages, thousands… as the file shows them
+        const code = numberFormatFromExcel(cell.numFmt);
+        if (code) format.numberFormat = code;
       }
 
       // Font properties
@@ -507,72 +557,84 @@ export function importWorksheet(worksheet: ExcelJS.Worksheet): void {
   });
 }
 
+/**
+ * Open an .xlsx file's bytes: every visible worksheet becomes a tab, the
+ * first one replacing the current tab. Returns how many sheets were read.
+ */
+export async function importXlsxData(buffer: ArrayBuffer): Promise<number> {
+  const data = await normalizeXlsx(buffer);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(data);
+  const info = await readPackageInfo(data);
+  const context: ImportContext = {
+    names: sortDefinedNames(info.definedNames),
+    tables: info.tables.map(tableBox).filter((t): t is TableBox => !!t),
+  };
+
+  // Every visible worksheet becomes a tab; the first one replaces the
+  // current tab's contents
+  const worksheets = workbook.worksheets.filter(
+    (ws) => ws.state !== "hidden" && ws.name !== "_ChartConfig",
+  );
+  if (worksheets.length === 0) {
+    throw new Error("No worksheet found in file");
+  }
+
+  chartStore.clearCharts();
+  const firstTabId = store.getActiveSheet().id;
+  // The file's sheet names → tabs, for its named ranges
+  const tabs = new Map<string, string>();
+  worksheets.forEach((worksheet, index) => {
+    if (index === 0) {
+      store.clearAllCells();
+      store.getActiveSheet().names = undefined;
+      // Formulas in the file refer to sheets by their names, and
+      // saving the file back keeps them
+      renameSheet(firstTabId, worksheet.name);
+    } else {
+      const taken = new Set(
+        store.getWorkbook().sheets.map((t) => t.name.toLowerCase()),
+      );
+      let name = worksheet.name;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) {
+        name = `${worksheet.name} (${n})`;
+      }
+      addSheet(name);
+    }
+    importWorksheet(worksheet, context);
+    tabs.set(worksheet.name, store.getActiveSheet().id);
+  });
+  importDefinedNames(workbook, tabs, info.definedNames);
+  store.setActiveSheet(firstTabId);
+  // Rebuild now that every sheet exists, so cross-sheet refs resolve
+  formulaEngine.loadWorkbook();
+
+  // Check for chart config in hidden sheet
+  const metaSheet = workbook.getWorksheet("_ChartConfig");
+  if (metaSheet) {
+    const configCell = metaSheet.getCell("A1");
+    if (configCell.value) {
+      try {
+        const charts = JSON.parse(String(configCell.value)) as StoredChart[];
+        chartStore.fromJSON(charts);
+        console.log(`Imported ${charts.length} chart(s)`);
+      } catch (e) {
+        console.warn("Failed to parse chart config:", e);
+      }
+    }
+  }
+
+  return worksheets.length;
+}
+
 export async function importFromXlsx(file: File): Promise<void> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
     reader.onload = async (e) => {
       try {
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = new ExcelJS.Workbook();
-        await workbook.xlsx.load(data.buffer as ArrayBuffer);
-
-        // Every visible worksheet becomes a tab; the first one replaces the
-        // current tab's contents
-        const worksheets = workbook.worksheets.filter(
-          (ws) => ws.state !== "hidden" && ws.name !== "_ChartConfig",
-        );
-        if (worksheets.length === 0) {
-          throw new Error("No worksheet found in file");
-        }
-
-        chartStore.clearCharts();
-        const firstTabId = store.getActiveSheet().id;
-        // The file's sheet names → tabs, for its named ranges
-        const tabs = new Map<string, string>();
-        worksheets.forEach((worksheet, index) => {
-          if (index === 0) {
-            store.clearAllCells();
-            store.getActiveSheet().names = undefined;
-            // Formulas in the file refer to sheets by their names, and
-            // saving the file back keeps them
-            renameSheet(firstTabId, worksheet.name);
-          } else {
-            const taken = new Set(
-              store.getWorkbook().sheets.map((t) => t.name.toLowerCase()),
-            );
-            let name = worksheet.name;
-            for (let n = 2; taken.has(name.toLowerCase()); n++) {
-              name = `${worksheet.name} (${n})`;
-            }
-            addSheet(name);
-          }
-          importWorksheet(worksheet);
-          tabs.set(worksheet.name, store.getActiveSheet().id);
-        });
-        importDefinedNames(workbook, tabs);
-        store.setActiveSheet(firstTabId);
-        // Rebuild now that every sheet exists, so cross-sheet refs resolve
-        formulaEngine.loadWorkbook();
-
-        // Check for chart config in hidden sheet
-        const metaSheet = workbook.getWorksheet("_ChartConfig");
-        if (metaSheet) {
-          const configCell = metaSheet.getCell("A1");
-          if (configCell.value) {
-            try {
-              const charts = JSON.parse(
-                String(configCell.value),
-              ) as StoredChart[];
-              chartStore.fromJSON(charts);
-              console.log(`Imported ${charts.length} chart(s)`);
-            } catch (e) {
-              console.warn("Failed to parse chart config:", e);
-            }
-          }
-        }
-
-        console.log(`Imported ${worksheets.length} sheet(s)`);
+        const count = await importXlsxData(e.target?.result as ArrayBuffer);
+        console.log(`Imported ${count} sheet(s)`);
         resolve();
       } catch (error) {
         console.error("Error importing XLSX:", error);

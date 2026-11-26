@@ -6,6 +6,11 @@ import { localeStore } from "./localeStore";
 import { isErrorValue } from "./formulaUtils";
 import { nameFormula } from "./names";
 import {
+  excelCode,
+  formatExcelNumber,
+  isExcelFormat,
+} from "./excelNumberFormat";
+import {
   type DateKind,
   formatSerial,
   isDateFormat,
@@ -514,6 +519,14 @@ class FormulaEngine {
     if (typeof value === "number") {
       if (isDateFormat(numberFormat)) {
         return formatSerial(value, numberFormat, localeStore.getLocale());
+      }
+      // A format code from an Excel file
+      if (isExcelFormat(numberFormat)) {
+        return formatExcelNumber(
+          value,
+          excelCode(numberFormat!),
+          localeStore.getLocale(),
+        );
       }
       // Apply number format if specified
       if (numberFormat === "currency") {
