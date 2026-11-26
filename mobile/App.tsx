@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   BackHandler,
+  Linking,
   Image,
   Pressable,
   ScrollView,
@@ -60,6 +61,17 @@ export default function App() {
         {open && DESK_URL ? (
           <WebView
             source={{ uri: appUrl(DESK_URL, open) }}
+            // Tells Desk it runs in the app, so "Continue with ZK Store"
+            // signs in through the phone's browser (no passkeys in here)
+            injectedJavaScriptBeforeContentLoaded="window.__DESK_ANDROID__ = true; true;"
+            // Pages outside the bundled apps (ZK Store's sign-in, links)
+            // open in the phone's browser instead of in here
+            onShouldStartLoadWithRequest={(request) => {
+              if (request.url.startsWith(DESK_URL)) return true;
+              if (/^(about|blob|data):/.test(request.url)) return true;
+              Linking.openURL(request.url).catch(() => {});
+              return false;
+            }}
             style={styles.web}
             domStorageEnabled
             javaScriptEnabled
