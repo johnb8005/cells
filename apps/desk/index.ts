@@ -52,6 +52,8 @@ const server = Bun.serve<WSData>({
     "/drawers/*": index,
     "/boards": index,
     "/boards/*": index,
+    "/notes": index,
+    "/notes/*": index,
     "/terms": index,
 
     "/wasm_bg.wasm": () =>

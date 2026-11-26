@@ -1,7 +1,8 @@
 // Each Desk app is its own installable PWA: same origin and service worker,
 // one web manifest per app with its own scope, name, colours and icons.
 
-export type PwaAppId = "desk" | "cells" | "letters" | "boards" | "drawers";
+export type PwaAppId =
+  "desk" | "cells" | "letters" | "boards" | "drawers" | "notes";
 
 export interface PwaApp {
   id: PwaAppId;
@@ -9,7 +10,7 @@ export interface PwaApp {
   shortName: string;
   description: string;
   // Route relative to the deployment base ("" is the Desk home)
-  path: "" | "/cells" | "/docs" | "/boards" | "/drawers";
+  path: "" | "/cells" | "/docs" | "/boards" | "/drawers" | "/notes";
   themeColor: string;
   backgroundColor: string;
   // Icon background, top-left to bottom-right
@@ -59,11 +60,21 @@ export const PWA_APPS: PwaApp[] = [
     gradient: ["#f59e0b", "#d97706"],
   },
   {
+    id: "notes",
+    name: "Notes",
+    shortName: "Notes",
+    description: "Quick notes and bullet lists",
+    path: "/notes",
+    themeColor: "#0f766e",
+    backgroundColor: "#ffffff",
+    gradient: ["#14b8a6", "#0f766e"],
+  },
+  {
     id: "desk",
     name: "Desk",
     shortName: "Desk",
     description:
-      "Spreadsheets, documents, files and whiteboards on your device",
+      "Spreadsheets, documents, files, whiteboards and notes on your device",
     path: "",
     themeColor: "#1a73e8",
     backgroundColor: "#ffffff",

@@ -59,6 +59,7 @@
         "@desk/cells": "workspace:*",
         "@desk/drawers": "workspace:*",
         "@desk/letter": "workspace:*",
+        "@desk/notes": "workspace:*",
         "@desk/platform": "workspace:*",
         "lucide-react": "^0.563.0",
         "react": "^19",
@@ -94,6 +95,16 @@
         "react-dom": "^19",
         "turndown": "^7.2.4",
         "turndown-plugin-gfm": "^1.0.2",
+      },
+    },
+    "apps/notes": {
+      "name": "@desk/notes",
+      "version": "0.0.0",
+      "dependencies": {
+        "@desk/platform": "workspace:*",
+        "@desk/shell": "workspace:*",
+        "lucide-react": "^0.563.0",
+        "react": "^19",
       },
     },
     "packages/platform": {
@@ -155,6 +166,8 @@
     "@desk/drawers": ["@desk/drawers@workspace:apps/drawers"],
 
     "@desk/letter": ["@desk/letter@workspace:apps/letter"],
+
+    "@desk/notes": ["@desk/notes@workspace:apps/notes"],
 
     "@desk/platform": ["@desk/platform@workspace:packages/platform"],
 

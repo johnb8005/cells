@@ -5,6 +5,7 @@ import {
   FileText,
   HardDrive,
   Layout,
+  StickyNote,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import "./ProductSwitcher.css";
@@ -41,10 +42,16 @@ const PRODUCTS: Product[] = [
     path: `${BASE_PATH}/drawers`,
     icon: <HardDrive size={14} />,
   },
+  {
+    id: "notes",
+    name: "Notes",
+    path: `${BASE_PATH}/notes`,
+    icon: <StickyNote size={14} />,
+  },
 ];
 
 interface ProductSwitcherProps {
-  currentProduct: "cells" | "letters" | "boards" | "drawers";
+  currentProduct: "cells" | "letters" | "boards" | "drawers" | "notes";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {

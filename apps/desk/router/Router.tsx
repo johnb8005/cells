@@ -28,7 +28,12 @@ const BoardsApp = lazy(() =>
   import("@desk/boards/BoardsApp").then((m) => ({ default: m.BoardsApp })),
 );
 
-type Route = "home" | "cells" | "docs" | "drawers" | "boards" | "terms";
+const NotesApp = lazy(() =>
+  import("@desk/notes/NotesApp").then((m) => ({ default: m.NotesApp })),
+);
+
+type Route =
+  "home" | "cells" | "docs" | "drawers" | "boards" | "notes" | "terms";
 
 function getRouteFromPath(path: string): Route {
   // Remove base path prefix for route matching
@@ -38,6 +43,7 @@ function getRouteFromPath(path: string): Route {
   if (routePath.startsWith("/docs")) return "docs";
   if (routePath.startsWith("/drawers")) return "drawers";
   if (routePath.startsWith("/boards")) return "boards";
+  if (routePath.startsWith("/notes")) return "notes";
   if (routePath.startsWith("/terms")) return "terms";
   return "home";
 }
@@ -94,6 +100,7 @@ export function Router() {
       {route === "docs" && <DocsApp />}
       {route === "drawers" && <DrawersApp />}
       {route === "boards" && <BoardsApp onNavigate={navigate} />}
+      {route === "notes" && <NotesApp />}
       <UpdateToast />
     </Suspense>
   );
