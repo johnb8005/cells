@@ -19,7 +19,25 @@ wait_for() {
     if dump | grep -q "$1"; then return 0; fi
     sleep 1
   done
-  echo "Timed out waiting for: $1"; return 1
+  echo "Timed out waiting for: $1. The screen shows:"
+  dump | tr '>' '\n' | grep -o '\(text\|content-desc\)="[^"]\+"' || true
+  return 1
+}
+
+# Screen height, for swipes that work on any emulator size
+HEIGHT=$(adb shell wm size | sed -E 's/.*x([0-9]+).*/\1/' | tail -1)
+
+# Scrolls the home screen down until text $1 is on screen (the list of nine
+# apps is taller than a phone screen, more so on the emulator's small default)
+scroll_to() {
+  for _ in $(seq 1 8); do
+    if dump | grep -q "text=\"$1\""; then return 0; fi
+    adb shell input swipe 200 $((HEIGHT * 3 / 4)) 200 $((HEIGHT / 4)) 300
+    sleep 1
+  done
+  echo "Could not find $1 on the home screen. It shows:"
+  dump | tr '>' '\n' | grep -o '\(text\|content-desc\)="[^"]\+"' || true
+  return 1
 }
 
 # Taps the centre of the first element whose text is $1
@@ -45,9 +63,12 @@ for check in "${CHECKS[@]}"; do
   name="${check%%|*}"; expect="${check#*|}"
   adb shell am force-stop "$PKG"
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
-  wait_for "text=\"$name\"" 60
-  # Scroll so the lower cards are on screen too
-  if ! dump | grep -q "text=\"$name\""; then adb shell input swipe 500 1500 500 500; sleep 1; fi
+  # The first card shows once the app has started; then find this one
+  if ! wait_for 'text="Cells"' 60 || ! scroll_to "$name"; then
+    echo "FAIL $name is not on the home screen"; status=1
+    adb exec-out screencap -p > "$OUT/$name.png"
+    continue
+  fi
   tap "$name"
   if wait_for "$expect" 45; then
     echo "PASS $name opens ($expect)"
