@@ -75,6 +75,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/letter`       | `@desk/letter`   | Letters, the document editor (`/docs`)                                               |
 | `apps/drawers`      | `@desk/drawers`  | File manager                                                                         |
 | `apps/boards`       | `@desk/boards`   | Whiteboard                                                                           |
+| `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                              |
 | `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
 | `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
 | `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                    |
@@ -106,10 +107,20 @@ document; `apps/letter/editor/` holds the pieces: cleaning pasted HTML and Markd
 conversion (`html.ts`), Word export/import (`docx.ts`), undo history, paragraph styles,
 lists, tables, pictures and find.
 
+## Notes
+
+`/notes` is a deliberately small notes app, like the stock Android one: the home
+screen lists every note by title and when it was created, newest first, and "+"
+starts a new one. A note has a title and a body that is plain text or a bullet
+list (the list button switches between the two; Enter adds the next item). The
+body is Markdown, so the download button exports the note as a `.md` file with
+the title as its heading. Notes are saved in the browser (localStorage) as you
+type, and a note left empty is dropped when you go back to the list.
+
 ## Installable apps (PWA)
 
 Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
-(`/boards`) and Drawers (`/drawers`) each have a web manifest with its own scope, name,
+(`/boards`), Drawers (`/drawers`) and Notes (`/notes`) each have a web manifest with its own scope, name,
 colour and icons (`packages/platform/pwa/apps.ts`). The router swaps the manifest link when the app on
 screen changes, and an "Install" button appears in each app's status bar (and in the Desk
 header) when the browser offers to install it; on iOS it explains Add to Home Screen.

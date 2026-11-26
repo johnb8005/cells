@@ -33,6 +33,7 @@
       "@desk/letter/*": ["./apps/letter/*"],
       "@desk/drawers/*": ["./apps/drawers/*"],
       "@desk/boards/*": ["./apps/boards/*"],
+      "@desk/notes/*": ["./apps/notes/*"],
       "@desk/desk/*": ["./apps/desk/*"]
     },
 

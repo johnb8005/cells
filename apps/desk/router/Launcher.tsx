@@ -7,6 +7,7 @@ import {
   Moon,
   PenTool,
   Sparkles,
+  StickyNote,
   Sun,
 } from "lucide-react";
 import { PWA_APPS, type PwaAppId } from "@desk/platform/pwa/apps";
@@ -36,6 +37,7 @@ const ICONS: Partial<Record<PwaAppId, typeof FileSpreadsheet>> = {
   letters: FileText,
   drawers: HardDrive,
   boards: PenTool,
+  notes: StickyNote,
 };
 
 const APPS = PWA_APPS.filter((app) => app.path !== "");

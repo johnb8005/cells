@@ -4,6 +4,7 @@ import {
   FileText,
   HardDrive,
   PenTool,
+  StickyNote,
   Moon,
   Sun,
   Shield,
@@ -88,8 +89,8 @@ export function Home({ onNavigate }: HomeProps) {
           <span className="hero-gradient">Your rules.</span>
         </h1>
         <p className="hero-subtitle">
-          Spreadsheets, documents, files and whiteboards that live on your
-          device. No account, no cloud lock-in, no subscription.
+          Spreadsheets, documents, files, whiteboards and notes that live on
+          your device. No account, no cloud lock-in, no subscription.
         </p>
         <div className="hero-cta">
           <button className="btn-primary" onClick={() => onNavigate("/cells")}>
@@ -166,7 +167,7 @@ export function Home({ onNavigate }: HomeProps) {
       {/* Apps */}
       <section id="apps" className={`home-apps ${mounted ? "mounted" : ""}`}>
         <div className="section-header">
-          <h2>Four apps, one desk</h2>
+          <h2>Five apps, one desk</h2>
           <p>Pick a tool. Everything stays on your device.</p>
         </div>
 
@@ -282,6 +283,35 @@ export function Home({ onNavigate }: HomeProps) {
               </ul>
               <div className="app-card-action">
                 Open Boards
+                <ArrowRight size={16} />
+              </div>
+            </div>
+          </button>
+
+          <button
+            className="app-card app-card-notes"
+            onClick={() => onNavigate("/notes")}
+          >
+            <div className="app-card-glow" />
+            <div className="app-card-inner">
+              <div className="app-card-header">
+                <div className="app-card-icon">
+                  <StickyNote size={28} />
+                </div>
+                <span className="app-card-badge">Notes</span>
+              </div>
+              <h3>Notes</h3>
+              <p>
+                Quick notes and bullet lists with a title, kept on your device
+                and exported as Markdown.
+              </p>
+              <ul className="app-card-features">
+                <li>Plain text or bullets</li>
+                <li>Markdown export</li>
+                <li>Works offline</li>
+              </ul>
+              <div className="app-card-action">
+                Open Notes
                 <ArrowRight size={16} />
               </div>
             </div>

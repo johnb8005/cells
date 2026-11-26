@@ -1,0 +1,16 @@
+{
+  "name": "@desk/notes",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Notes, quick plain-text and bullet-list notes",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "@desk/shell": "workspace:*",
+    "lucide-react": "^0.563.0",
+    "react": "^19"
+  }
+}

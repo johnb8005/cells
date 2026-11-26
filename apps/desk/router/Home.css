@@ -500,6 +500,23 @@
   color: #6b7280;
 }
 
+/* Notes (teal theme) */
+.app-card-notes .app-card-glow {
+  background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
+}
+
+.app-card-notes .app-card-icon {
+  background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
+}
+
+.app-card-notes .app-card-features li::before {
+  background: #0f766e;
+}
+
+.app-card-notes .app-card-action {
+  color: #0f766e;
+}
+
 /* Disabled card state */
 .app-card-disabled {
   cursor: default;

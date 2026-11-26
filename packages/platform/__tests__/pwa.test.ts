@@ -28,6 +28,7 @@ describe("pwaAppForRoute", () => {
     expect(pwaAppForRoute("/docs").id).toBe("letters");
     expect(pwaAppForRoute("/boards").id).toBe("boards");
     expect(pwaAppForRoute("/drawers").id).toBe("drawers");
+    expect(pwaAppForRoute("/notes/abc").id).toBe("notes");
   });
 
   test("falls back to the Desk home", () => {
