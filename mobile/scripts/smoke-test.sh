@@ -134,7 +134,12 @@ else
   dialog=$(eval_js 'document.querySelector(".zk-error")?.textContent ?? (document.body.innerText.match(/Waiting for your browser/) ? "waiting" : "neither")')
   echo "After Continue with ZK Store: $dialog"
   adb exec-out screencap -p > "$OUT/continue-with-zk.png"
-  case "$dialog" in waiting) echo "PASS sign-in handed to the browser" ;; *) echo "FAIL sign-in: $dialog"; status=1 ;; esac
+  case "$dialog" in waiting) echo "PASS sign-in waiting for the browser" ;; *) echo "FAIL sign-in: $dialog"; status=1 ;; esac
+  if adb logcat -d | grep -E "START .*act=android.intent.action.VIEW.*zk.nexys.io" >/dev/null; then
+    echo "PASS the app opened ZK Store in the phone's browser"
+  else
+    echo "FAIL the app didn't open ZK Store in the browser"; adb logcat -d | grep -E "START u0" | tail -5; status=1
+  fi
 fi
 
 [ $status = 0 ] || diagnose

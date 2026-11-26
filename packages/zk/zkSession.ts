@@ -246,7 +246,12 @@ export class ZkSession {
             appName,
             abort.signal,
           );
-          this.opened(await unlockWithKey(userKeyRaw), remember);
+          // Coming back from the browser, the phone may need a moment
+          // before the network answers again
+          this.opened(
+            await withRetry(() => unlockWithKey(userKeyRaw)),
+            remember,
+          );
         } finally {
           if (this.browserSignIn === abort) this.browserSignIn = null;
         }
@@ -529,11 +534,29 @@ export function isNetworkError(e: unknown): boolean {
   );
 }
 
+/** Retries a call that failed on the network, twice, a second apart. */
+async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= tries || !isNetworkError(e)) throw e;
+      await new Promise((r) => setTimeout(r, 1000 * i));
+    }
+  }
+}
+
 /** Turn SDK and network errors into something a person can act on. */
 export function describeError(e: unknown, server = ZK_DEFAULT_SERVER): string {
   const message = e instanceof Error ? e.message : String(e);
-  if (isNetworkError(e))
-    return `Couldn't reach ${server.replace(/^https?:\/\//, "")}. Check your connection.`;
+  if (isNetworkError(e)) {
+    // The browser's own words help tell DNS, TLS and offline apart
+    const detail =
+      message && !/^(Failed to fetch|Load failed|fetch failed)$/i.test(message)
+        ? ` (${message})`
+        : "";
+    return `Couldn't reach ${server.replace(/^https?:\/\//, "")}. Check your connection.${detail}`;
+  }
   if (/Invalid recovery phrase/i.test(message))
     return "That isn't a valid recovery phrase. Check the 12 words and their order.";
   if (

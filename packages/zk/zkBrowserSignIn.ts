@@ -37,6 +37,8 @@ declare global {
   interface Window {
     /** Set by the Android app (mobile/App.tsx) before the page loads. */
     __DESK_ANDROID__?: boolean;
+    /** react-native-webview's bridge to the Android app. */
+    ReactNativeWebView?: { postMessage(message: string): void };
   }
 }
 
@@ -57,7 +59,12 @@ export async function shellHandoff(): Promise<BrowserHandoff | null> {
     return {
       origin: location.origin,
       open: async (url) => {
-        window.location.assign(url);
+        // The app opens it with the phone's browser (mobile/App.tsx)
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(
+            JSON.stringify({ type: "open-url", url }),
+          );
+        } else window.location.assign(url);
       },
       poll: async () => {
         const res = await fetch("/connect-answer", { cache: "no-store" });

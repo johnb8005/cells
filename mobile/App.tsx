@@ -68,6 +68,16 @@ export default function App() {
             injectedJavaScriptBeforeContentLoaded="window.__DESK_ANDROID__ = true; true;"
             // Pages outside the bundled apps (ZK Store's sign-in, links)
             // open in the phone's browser instead of in here
+            // Desk asks to open a page in the phone's browser (ZK Store sign-in)
+            onMessage={(event) => {
+              try {
+                const msg = JSON.parse(event.nativeEvent.data);
+                if (msg?.type === "open-url" && /^https?:\/\//.test(msg.url))
+                  Linking.openURL(msg.url).catch(() => {});
+              } catch {
+                // Not for us
+              }
+            }}
             onShouldStartLoadWithRequest={(request) => {
               if (request.url.startsWith(DESK_URL)) return true;
               if (/^(about|blob|data):/.test(request.url)) return true;
