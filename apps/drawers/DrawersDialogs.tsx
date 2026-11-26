@@ -69,10 +69,13 @@ export function ConfirmDeleteDialog({
       },
       { items: 0, size: 0 },
     );
-  const title =
-    items.length === 1
-      ? `Delete “${items[0].name}”?`
-      : `Delete ${items.length} items?`;
+  const emptying =
+    items.length > 0 && items.length === drawersStore.getTrashedFiles().length;
+  const title = emptying
+    ? "Empty the Trash?"
+    : items.length === 1
+      ? `Delete “${items[0].name}” forever?`
+      : `Delete ${items.length} items forever?`;
 
   return (
     <Dialog title={title} onClose={onClose}>
@@ -80,7 +83,9 @@ export function ConfirmDeleteDialog({
         {nested.items > 0
           ? `This also deletes everything inside (${formatSize(nested.size)}). `
           : ""}
-        Files are removed from this browser and can't be recovered.
+        {drawersStore.getStorageKind() === "zk"
+          ? "They're removed from your vault on every device and can't be recovered."
+          : "They're removed from this browser and can't be recovered."}
       </p>
       <div className="dr-dialog-actions">
         <button className="dr-ghost-btn" onClick={onClose}>
@@ -93,14 +98,16 @@ export function ConfirmDeleteDialog({
             drawersStore.deleteFiles(ids);
             drawersStore.showNotice(
               "success",
-              items.length === 1
-                ? `Deleted “${items[0].name}”`
-                : `Deleted ${items.length} items`,
+              emptying
+                ? "Emptied the Trash"
+                : items.length === 1
+                  ? `Deleted “${items[0].name}” forever`
+                  : `Deleted ${items.length} items forever`,
             );
             onClose();
           }}
         >
-          Delete
+          {emptying ? "Empty Trash" : "Delete forever"}
         </button>
       </div>
     </Dialog>

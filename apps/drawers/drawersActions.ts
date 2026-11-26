@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { IS_DESKTOP } from "@desk/platform/desktop";
-import { drawersStore } from "./drawersStore";
+import { drawersStore, type UploadItem } from "./drawersStore";
 import { openWithApp, type OpenWithApp } from "./drawersUtils";
 import type { DriveFile } from "./types";
 
@@ -15,6 +15,8 @@ export interface DrawersUi {
     fileId: string | null,
   ): void;
   pickUpload(): void;
+  /** Pick a folder from the computer and upload it with everything inside. */
+  pickFolderUpload(): void;
   /** Open the vault dialog (unlock, create, lock). */
   openVault(): void;
 }
@@ -47,34 +49,147 @@ export function readDraggedIds(e: React.DragEvent): string[] {
 }
 
 export async function downloadFiles(files: DriveFile[]): Promise<void> {
-  const downloadable = files.filter((f) => f.type === "file");
-  if (downloadable.length < files.length) {
-    drawersStore.showNotice(
-      "error",
-      "Folders can't be downloaded yet; select the files inside instead",
-    );
-  }
-  if (IS_DESKTOP) return saveToDisk(downloadable);
-  for (const file of downloadable) {
+  // Folders come down as one .zip with everything inside, like Drive
+  if (files.some((f) => f.type === "folder")) return downloadZip(files);
+  if (IS_DESKTOP) return saveToDisk(files);
+  for (const file of files) {
     const blob = await drawersStore.getBlob(file.id);
     if (!blob) {
-      drawersStore.showNotice(
-        "error",
-        drawersStore.isOffline()
-          ? `"${file.name}" isn't available offline yet`
-          : `"${file.name}" has no stored content`,
-      );
+      drawersStore.showNotice("error", missingBody(file));
       continue;
     }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveBlob(blob, file.name);
   }
+}
+
+function missingBody(file: DriveFile): string {
+  return drawersStore.isOffline()
+    ? `"${file.name}" isn't available offline yet`
+    : `"${file.name}" has no stored content`;
+}
+
+function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** The name a .zip of these items gets: the folder's name for one folder. */
+export function zipName(files: DriveFile[]): string {
+  if (files.length === 1) return `${files[0].name}.zip`;
+  const folder = drawersStore.getCurrentFolder();
+  return `${folder?.name ?? "My Drawers"}.zip`;
+}
+
+/** Every file under these items, with its path inside the .zip. Empty folders are kept. */
+export function zipEntries(
+  files: DriveFile[],
+): { path: string; file: DriveFile }[] {
+  const entries: { path: string; file: DriveFile }[] = [];
+  const walk = (item: DriveFile, prefix: string) => {
+    const path = prefix + item.name;
+    entries.push({
+      path: item.type === "folder" ? path + "/" : path,
+      file: item,
+    });
+    if (item.type === "folder")
+      for (const child of drawersStore.getChildren(item.id))
+        walk(child, path + "/");
+  };
+  for (const f of files) walk(f, "");
+  return entries;
+}
+
+async function downloadZip(files: DriveFile[]): Promise<void> {
+  const name = zipName(files);
+  const entries = zipEntries(files);
+  const count = entries.filter((e) => e.file.type === "file").length;
+  drawersStore.showNotice(
+    "success",
+    `Zipping ${count} ${count === 1 ? "file" : "files"}…`,
+  );
+  try {
+    const { default: JSZip } = await import("jszip");
+    const zip = new JSZip();
+    const missing: string[] = [];
+    for (const entry of entries) {
+      if (entry.file.type === "folder") {
+        zip.folder(entry.path);
+        continue;
+      }
+      const blob = await drawersStore.getBlob(entry.file.id);
+      if (blob)
+        zip.file(entry.path, blob, { date: new Date(entry.file.updatedAt) });
+      else missing.push(entry.file.name);
+    }
+    const blob = await zip.generateAsync({ type: "blob" });
+    if (IS_DESKTOP) {
+      const { pickSavePath, safeFileName, writeFileBytes } =
+        await import("@desk/platform/desktopFiles");
+      const path = await pickSavePath(safeFileName(name), [], "Download");
+      if (!path) return;
+      await writeFileBytes(path, new Uint8Array(await blob.arrayBuffer()));
+      drawersStore.showNotice("success", `Saved "${name}"`);
+    } else {
+      saveBlob(blob, name);
+    }
+    if (missing.length)
+      drawersStore.showNotice(
+        "error",
+        `${missing.length === 1 ? `"${missing[0]}" was` : `${missing.length} files were`} left out: ${drawersStore.isOffline() ? "not available offline yet" : "no stored content"}`,
+      );
+  } catch (e) {
+    console.error("Failed to zip:", e);
+    drawersStore.showNotice("error", `Couldn't make "${name}"`);
+  }
+}
+
+/**
+ * Files and folders dragged in from the computer, with paths for what's
+ * inside folders. Browsers only expose folders through the entries API.
+ */
+export async function readDroppedItems(
+  dataTransfer: DataTransfer,
+): Promise<UploadItem[]> {
+  const entries = Array.from(dataTransfer.items ?? [])
+    .filter((item) => item.kind === "file")
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter((e): e is FileSystemEntry => !!e);
+  if (!entries.some((e) => e.isDirectory))
+    return Array.from(dataTransfer.files);
+  const out: UploadItem[] = [];
+  const walk = async (entry: FileSystemEntry, prefix: string) => {
+    if (entry.isFile) {
+      const file = await new Promise<File>((resolve, reject) =>
+        (entry as FileSystemFileEntry).file(resolve, reject),
+      );
+      out.push(prefix ? { file, path: prefix + file.name } : file);
+    } else if (entry.isDirectory) {
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      // readEntries hands back at most 100 at a time
+      for (;;) {
+        const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>
+          reader.readEntries(resolve, reject),
+        );
+        if (batch.length === 0) break;
+        for (const child of batch) await walk(child, `${prefix}${entry.name}/`);
+      }
+    }
+  };
+  for (const entry of entries) await walk(entry, "");
+  return out;
+}
+
+/** Files from a folder picker (`webkitdirectory`), keeping their folders. */
+export function pickedFolderItems(files: File[]): UploadItem[] {
+  return files.map((file) =>
+    file.webkitRelativePath ? { file, path: file.webkitRelativePath } : file,
+  );
 }
 
 /**
@@ -103,12 +218,7 @@ async function saveToDisk(files: DriveFile[]): Promise<void> {
   for (const [i, file] of files.entries()) {
     const blob = await drawersStore.getBlob(file.id);
     if (!blob) {
-      drawersStore.showNotice(
-        "error",
-        drawersStore.isOffline()
-          ? `"${file.name}" isn't available offline yet`
-          : `"${file.name}" has no stored content`,
-      );
+      drawersStore.showNotice("error", missingBody(file));
       continue;
     }
     try {

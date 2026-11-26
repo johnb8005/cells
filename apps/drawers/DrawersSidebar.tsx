@@ -5,6 +5,7 @@ import {
   HardDrive,
   Lock,
   ShieldCheck,
+  Trash2,
   WifiOff,
 } from "lucide-react";
 import { useZkState } from "@desk/zk/ui/ZkVaultDialog";
@@ -14,6 +15,7 @@ import { useDrawers } from "./useDrawers";
 import {
   hasExternalFiles,
   readDraggedIds,
+  readDroppedItems,
   DRAG_MIME,
   useDrawersUi,
 } from "./drawersActions";
@@ -42,9 +44,8 @@ export function useFolderDrop(folderId: string | null) {
         e.preventDefault();
         e.stopPropagation();
         if (hasExternalFiles(e)) {
-          void drawersStore.uploadFiles(
-            Array.from(e.dataTransfer.files),
-            folderId,
+          void readDroppedItems(e.dataTransfer).then((items) =>
+            drawersStore.uploadFiles(items, folderId),
           );
         } else {
           const ids = readDraggedIds(e);
@@ -82,7 +83,10 @@ function FolderTreeItem({
     if (containsCurrent) setExpanded(true);
   }, [containsCurrent]);
 
-  const isActive = currentFolderId === folder.id && !drawersStore.isSearching();
+  const isActive =
+    currentFolderId === folder.id &&
+    !drawersStore.isSearching() &&
+    !drawersStore.isTrashView();
 
   return (
     <li
@@ -168,7 +172,10 @@ export function DrawersSidebar({
     onNavigated();
   };
 
-  const isRoot = currentFolderId === null && !drawersStore.isSearching();
+  const isRoot =
+    currentFolderId === null &&
+    !drawersStore.isSearching() &&
+    !drawersStore.isTrashView();
   const kind = drawersStore.getStorageKind();
   const ready = drawersStore.isReady();
 
@@ -199,6 +206,7 @@ export function DrawersSidebar({
             />
           ))}
         </ul>
+        <TrashRow onNavigated={onNavigated} />
       </div>
 
       <StoragePanel />
@@ -235,6 +243,47 @@ export function DrawersSidebar({
         )}
       </div>
     </nav>
+  );
+}
+
+/** The Trash in the sidebar. Items dragged onto it go to the Trash. */
+function TrashRow({ onNavigated }: { onNavigated: () => void }) {
+  const [over, setOver] = useState(false);
+  const count = drawersStore.getTrashedFiles().length;
+  const active = drawersStore.isTrashView();
+  const isInternal = (e: React.DragEvent) =>
+    Array.from(e.dataTransfer.types).includes(DRAG_MIME);
+  return (
+    <div
+      className={`dr-tree-row dr-trash-row ${active ? "active" : ""} ${over ? "drop-over" : ""}`}
+      onDragOver={(e) => {
+        if (!isInternal(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false);
+        if (!isInternal(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        drawersStore.trashFiles(readDraggedIds(e));
+      }}
+    >
+      <button
+        className="dr-tree-label"
+        onClick={() => {
+          drawersStore.openTrash();
+          onNavigated();
+        }}
+      >
+        <Trash2 size={18} aria-hidden />
+        <span>Trash</span>
+        {count > 0 && <span className="dr-tree-count">{count}</span>}
+      </button>
+    </div>
   );
 }
 

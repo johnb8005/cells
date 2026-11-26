@@ -102,6 +102,101 @@ describe("DrawersStore", () => {
     expect(mem.blobs.has(uploaded.id)).toBe(false);
   });
 
+  test("deleting puts items in the Trash, and Undo brings them back", async () => {
+    const sub = store.createFolder("Sub", "folder_documents")!;
+    const [inner] = await store.uploadFiles([file("a.txt")], sub.id);
+    store.select("folder_documents");
+    expect(store.trashFiles(["folder_documents"])).toBe(1);
+    // Gone from every listing, contents included, but nothing deleted yet
+    expect(store.getVisibleFiles().map((f) => f.name)).toEqual([
+      "Images",
+      "Spreadsheets",
+    ]);
+    expect(store.getSelectedFiles().size).toBe(0);
+    expect(store.isHidden(inner.id)).toBe(true);
+    store.setSearchQuery("a.txt");
+    expect(store.getVisibleFiles()).toEqual([]);
+    store.setSearchQuery("");
+    expect(mem.blobs.has(inner.id)).toBe(true);
+    expect(
+      mem.meta()!.find((f) => f.id === "folder_documents")!.trashedAt,
+    ).toBeNumber();
+
+    store.openTrash();
+    expect(store.getVisibleFiles().map((f) => f.name)).toEqual(["Documents"]);
+
+    const notice = store.getNotices().at(-1)!;
+    expect(notice.action?.label).toBe("Undo");
+    notice.action!.run();
+    expect(store.getTrashedFiles()).toEqual([]);
+    expect(store.getFile(inner.id)!.parentId).toBe(sub.id);
+    expect(store.isHidden(inner.id)).toBe(false);
+  });
+
+  test("restoring goes to My Drawers when the old folder is gone, and frees the name", () => {
+    const a = store.createFolder("A", "folder_images")!;
+    store.trashFiles([a.id]);
+    store.createFolder("A", "folder_images");
+    store.trashFiles(["folder_images"]);
+    store.deleteFiles(["folder_images"]);
+    store.restoreFiles([a.id]);
+    expect(store.getFile(a.id)!.parentId).toBeNull();
+    expect(store.getFile(a.id)!.name).toBe("A");
+    const again = store.createFolder("A", null)!;
+    store.trashFiles([again.id]);
+    store.restoreFiles([again.id]);
+    expect(store.getFile(again.id)!.name).toBe("A (1)");
+  });
+
+  test("emptying the Trash deletes for good, and old items go by themselves", async () => {
+    const [old] = await store.uploadFiles([file("old.txt")]);
+    const [recent] = await store.uploadFiles([file("recent.txt")]);
+    store.trashFiles([old.id, recent.id]);
+    store.getFile(old.id)!.trashedAt = Date.now() - 31 * 24 * 3600 * 1000;
+    const saved = mem.meta()!;
+    saved.find((f) => f.id === old.id)!.trashedAt =
+      Date.now() - 31 * 24 * 3600 * 1000;
+    const reopened = new DrawersStore(memoryPersistence(saved).persistence);
+    expect(reopened.getTrashedFiles().map((f) => f.name)).toEqual([
+      "recent.txt",
+    ]);
+
+    store.emptyTrash();
+    await Promise.resolve();
+    expect(store.getTrashedFiles()).toEqual([]);
+    expect(mem.blobs.size).toBe(0);
+  });
+
+  test("uploading a folder recreates its folders", async () => {
+    const created = await store.uploadFiles([
+      { file: file("a.txt"), path: "Trip/a.txt" },
+      { file: file("b.png"), path: "Trip/Photos/b.png" },
+      { file: file("c.png"), path: "Trip/Photos/c.png" },
+      file("loose.txt"),
+    ]);
+    expect(created).toHaveLength(6);
+    const trip = store.getVisibleFiles().find((f) => f.name === "Trip")!;
+    expect(
+      store
+        .getChildren(trip.id)
+        .map((f) => f.name)
+        .sort(),
+    ).toEqual(["Photos", "a.txt"]);
+    const photos = store.getChildren(trip.id).find((f) => f.type === "folder")!;
+    expect(store.getChildren(photos.id)).toHaveLength(2);
+    // The same folder again gets its own name rather than merging
+    await store.uploadFiles([{ file: file("a.txt"), path: "Trip/a.txt" }]);
+    expect(
+      store
+        .getVisibleFiles()
+        .filter((f) => f.name.startsWith("Trip"))
+        .map((f) => f.name),
+    ).toEqual(["Trip", "Trip (1)"]);
+    expect(store.getNotices().at(-1)!.message).toBe(
+      'Uploaded "Trip (1)" (1 file)',
+    );
+  });
+
   test("duplicating a folder copies the whole tree", async () => {
     store.setCurrentFolder("folder_documents");
     await store.uploadFiles([file("a.txt", "hello")]);

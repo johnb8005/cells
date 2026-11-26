@@ -2,6 +2,8 @@ import { test, expect, describe, beforeEach } from "bun:test";
 import { DrawersStore, type DrawersPersistence } from "../drawersStore";
 import { zkPersistence } from "../drawersZk";
 import { getFileKind } from "../drawersUtils";
+import { loadTree } from "@nexys/zk-store";
+import { libraryDocs } from "@desk/zk/zkLibrary";
 import type { ZkSession } from "@desk/zk/zkSession";
 import { memoryCacheStore, type ZkCacheStore } from "@desk/zk/zkCache";
 import { contains, memoryStorage, zkTestbed } from "../../../test/zkTestbed";
@@ -118,6 +120,40 @@ describe("Drawers on a ZK vault", () => {
     store.deleteFiles([two.id]);
     await settle(store);
     expect(names(store)).toEqual(["One"]);
+    expect(bed.server.blobIds().filter((id) => id.startsWith("file_"))).toEqual(
+      [],
+    );
+  });
+
+  test("the Trash reaches other devices, keeps bodies until emptied, and hides files from Cells and Letter", async () => {
+    const store = await drawersOn(a);
+    const docs = store.createFolder("Docs")!;
+    const [sheet] = await store.uploadFiles(
+      [new File(["a,b"], "budget.xlsx")],
+      docs.id,
+    );
+    store.trashFiles([docs.id]);
+    await settle(store);
+
+    const b = bed.device();
+    await b.unlock(phrase);
+    const other = await drawersOn(b);
+    expect(names(other)).toEqual([]);
+    expect(other.getTrashedFiles().map((f) => f.name)).toEqual(["Docs"]);
+    expect(other.isHidden(sheet.id)).toBe(true);
+    const tree = await loadTree(b.getUserKey()!);
+    expect(libraryDocs(tree, { extensions: ["xlsx"] } as never)).toEqual([]);
+
+    other.restoreFiles([docs.id]);
+    await settle(other);
+    await settle(store);
+    expect(names(store)).toEqual(["Docs"]);
+    expect(await (await store.getBlob(sheet.id))!.text()).toBe("a,b");
+
+    store.trashFiles([docs.id]);
+    store.emptyTrash();
+    await settle(store);
+    expect(store.getAllFiles()).toEqual([]);
     expect(bed.server.blobIds().filter((id) => id.startsWith("file_"))).toEqual(
       [],
     );

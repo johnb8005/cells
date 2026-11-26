@@ -74,6 +74,7 @@
         "@desk/shell": "workspace:*",
         "@desk/zk": "workspace:*",
         "@nexys/zk-store": "0.1.14",
+        "jszip": "^3.10.1",
         "lucide-react": "^0.563.0",
         "react": "^19",
       },
