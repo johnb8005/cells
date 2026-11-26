@@ -15,6 +15,7 @@
     "@desk/mail": "workspace:*",
     "@desk/calendar": "workspace:*",
     "@desk/messages": "workspace:*",
+    "@desk/contacts": "workspace:*",
     "@desk/notes": "workspace:*",
     "@desk/platform": "workspace:*",
     "lucide-react": "^0.563.0",

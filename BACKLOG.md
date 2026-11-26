@@ -5,6 +5,8 @@ Ideas and known gaps for Desk, so they don't get lost. Tick items off (or delete
 ## New apps
 
 - [x] **Messaging**: chat between Desk users, built on zk.nexys.io / ZK Store sharing.
+- [x] **Contacts**: address book with vCard (.vcf) import/export and a public key per contact (vCard `KEY`), kept in the vault. Other apps look keys up through `@desk/contacts/directory`.
+- [ ] **Contacts: use the keys**: Messages, Mail and sharing look people up by key; a "my key" card to share your own once Desk has per-user public keys.
 - [ ] **Video calls**: likely WebRTC.
 - [x] **Mail (client)**: Postbox (johnb8005/postbox) ported into Desk as `apps/mail`.
       Parsing, threads, search and spam filtering run in the browser; mail and its index are

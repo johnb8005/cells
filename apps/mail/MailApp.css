@@ -1,6 +1,6 @@
 /* Mail: folders, message list and reader, ported from Postbox */
 .mail-app {
-  --mail-accent: #4f46e5;
+  --mail-accent: #a21caf;
   --mail-accent-soft: color-mix(in srgb, var(--mail-accent) 12%, transparent);
   display: flex;
   flex-direction: column;
@@ -12,11 +12,11 @@
 
 [data-theme="dark"] .mail-app,
 [data-theme="dark"] .mail-dialog-backdrop {
-  --mail-accent: #a5b4fc;
+  --mail-accent: #f0abfc;
 }
 
 .mail-dialog-backdrop {
-  --mail-accent: #4f46e5;
+  --mail-accent: #a21caf;
   --mail-accent-soft: color-mix(in srgb, var(--mail-accent) 12%, transparent);
 }
 
@@ -133,7 +133,7 @@
 }
 
 [data-theme="dark"] .mail-btn.is-primary {
-  color: #1e1b4b;
+  color: #4a044e;
 }
 
 .mail-btn.is-primary:hover {
@@ -741,7 +741,7 @@
   width: 72px;
   height: 72px;
   border-radius: 20px;
-  background: linear-gradient(135deg, #6366f1, #4338ca);
+  background: linear-gradient(135deg, #d946ef, #a21caf);
   color: #fff;
   box-shadow: var(--shadow-lg);
 }
@@ -984,7 +984,7 @@
   }
 
   [data-theme="dark"] .mail-fab {
-    color: #1e1b4b;
+    color: #4a044e;
   }
 
   .mail-body.has-open ~ .mail-fab {

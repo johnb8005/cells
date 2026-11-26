@@ -10,6 +10,7 @@ export type PwaAppId =
   | "notes"
   | "calendar"
   | "messages"
+  | "contacts"
   | "mail";
 
 export interface PwaApp {
@@ -27,6 +28,7 @@ export interface PwaApp {
     | "/notes"
     | "/calendar"
     | "/messages"
+    | "/contacts"
     | "/mail";
   themeColor: string;
   backgroundColor: string;
@@ -107,21 +109,31 @@ export const PWA_APPS: PwaApp[] = [
     gradient: ["#0ea5e9", "#0369a1"],
   },
   {
+    id: "contacts",
+    name: "Contacts",
+    shortName: "Contacts",
+    description: "Contacts and their public keys, with vCard import/export",
+    path: "/contacts",
+    themeColor: "#4338ca",
+    backgroundColor: "#ffffff",
+    gradient: ["#6366f1", "#4338ca"],
+  },
+  {
     id: "mail",
     name: "Mail",
     shortName: "Mail",
     description: "Email, end-to-end encrypted in your ZK Store vault",
     path: "/mail",
-    themeColor: "#4338ca",
+    themeColor: "#a21caf",
     backgroundColor: "#ffffff",
-    gradient: ["#6366f1", "#4338ca"],
+    gradient: ["#d946ef", "#a21caf"],
   },
   {
     id: "desk",
     name: "Desk",
     shortName: "Desk",
     description:
-      "Spreadsheets, documents, files, whiteboards, notes, a calendar, messages and mail on your device",
+      "Spreadsheets, documents, files, whiteboards, notes, a calendar, messages, contacts and mail on your device",
     path: "",
     themeColor: "#1a73e8",
     backgroundColor: "#ffffff",

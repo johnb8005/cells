@@ -68,21 +68,22 @@ CI builds the Ubuntu .deb on every run (artifact `desk-linux`) and attaches it t
 
 A Bun workspace: one package per app, plus the shared packages they build on.
 
-| Path                | Package          | What's in it                                                                         |
-| ------------------- | ---------------- | ------------------------------------------------------------------------------------ |
-| `apps/desk`         | `@desk/desk`     | Home page, router, dev server; the one build entry (`index.html`)                    |
-| `apps/cells`        | `@desk/cells`    | Spreadsheet: grid, formula engine, charts, templates                                 |
-| `apps/letter`       | `@desk/letter`   | Letters, the document editor (`/docs`)                                               |
-| `apps/drawers`      | `@desk/drawers`  | File manager                                                                         |
-| `apps/boards`       | `@desk/boards`   | Whiteboard                                                                           |
-| `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                              |
-| `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export            |
-| `apps/messages`     | `@desk/messages` | Messages: end-to-end encrypted chats between Desk users on ZK Store (`/messages`)    |
-| `apps/mail`         | `@desk/mail`     | Mail: the Postbox email client, end-to-end encrypted in the vault (`/mail`)          |
-| `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
-| `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
-| `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                    |
-| `mobile`            | `@desk/mobile`   | Android app (Expo), outside the workspace; its APK is built on release               |
+| Path                | Package          | What's in it                                                                                |
+| ------------------- | ---------------- | ------------------------------------------------------------------------------------------- |
+| `apps/desk`         | `@desk/desk`     | Home page, router, dev server; the one build entry (`index.html`)                           |
+| `apps/cells`        | `@desk/cells`    | Spreadsheet: grid, formula engine, charts, templates                                        |
+| `apps/letter`       | `@desk/letter`   | Letters, the document editor (`/docs`)                                                      |
+| `apps/drawers`      | `@desk/drawers`  | File manager                                                                                |
+| `apps/boards`       | `@desk/boards`   | Whiteboard                                                                                  |
+| `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                                     |
+| `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export                   |
+| `apps/messages`     | `@desk/messages` | Messages: end-to-end encrypted chats between Desk users on ZK Store (`/messages`)           |
+| `apps/contacts`     | `@desk/contacts` | Contacts: address book with public keys and vCard import/export, in the vault (`/contacts`) |
+| `apps/mail`         | `@desk/mail`     | Mail: the Postbox email client, end-to-end encrypted in the vault (`/mail`)                 |
+| `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store        |
+| `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles         |
+| `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                           |
+| `mobile`            | `@desk/mobile`   | Android app (Expo), outside the workspace; its APK is built on release                      |
 
 Import shared code by package and path, such as `@desk/platform/config` or
 `@desk/ui/button`; each package declares what it imports in its own `package.json`.
@@ -166,6 +167,24 @@ the other apps it has no local mode: it asks you to connect your ZK Store vault 
   ciphertext. Code: `apps/messages/chat.ts` (the model and merging) and
   `messagesStore.ts` (vault and live wiring).
 
+## Contacts
+
+`/contacts` is the address book, and where Desk keeps each person's public keys. Like
+Calendar, it needs the vault: the whole address book is one encrypted
+`Contacts/Contacts.vcf` in it, so every signed-in device sees the same contacts.
+
+- Import reads vCard 2.1 (Outlook), 3.0 (Google, Apple) and 4.0 files, including folded
+  lines, quoted-printable values, embedded photos and Apple's custom labels. Properties
+  Desk doesn't show are kept and written back out. Importing the same people again merges
+  them (same `UID`, or same name and a shared email or phone) instead of doubling them.
+- Export writes vCard 3.0, which Google, Apple and Outlook all import (`vcard.ts` can
+  also write 4.0).
+- Public keys are the vCard `KEY` property, so they survive any export: OpenPGP, SSH, age,
+  JWK or X.509 keys, as text, a link or a `data:` URI. Each shows a SHA-256 fingerprint
+  to compare with its owner.
+- Other apps look keys up with `@desk/contacts/directory`: `keysFor(email)`,
+  `contactForKey(key)`, `fingerprint(key)`.
+
 ## Mail
 
 `/mail` is email, ported from Postbox. Like Calendar and Messages it needs your ZK Store
@@ -186,7 +205,7 @@ vault, and everything stays in it, encrypted: one `.eml` file per message and an
 ## Installable apps (PWA)
 
 Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
-(`/boards`), Drawers (`/drawers`), Notes (`/notes`), Calendar (`/calendar`), Messages (`/messages`) and Mail (`/mail`) each have a web manifest with its own scope, name,
+(`/boards`), Drawers (`/drawers`), Notes (`/notes`), Calendar (`/calendar`), Messages (`/messages`), Contacts (`/contacts`) and Mail (`/mail`) each have a web manifest with its own scope, name,
 colour and icons (`packages/platform/pwa/apps.ts`). The router swaps the manifest link when the app on
 screen changes, and an "Install" button appears in each app's status bar (and in the Desk
 header) when the browser offers to install it; on iOS it explains Add to Home Screen.

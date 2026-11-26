@@ -1,0 +1,17 @@
+{
+  "name": "@desk/contacts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Contacts with vCard import and export and public keys, kept in the ZK vault",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "@desk/shell": "workspace:*",
+    "@desk/zk": "workspace:*",
+    "lucide-react": "^0.563.0",
+    "react": "^19"
+  }
+}
