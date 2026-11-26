@@ -32,8 +32,21 @@ const NotesApp = lazy(() =>
   import("@desk/notes/NotesApp").then((m) => ({ default: m.NotesApp })),
 );
 
+const CalendarApp = lazy(() =>
+  import("@desk/calendar/CalendarApp").then((m) => ({
+    default: m.CalendarApp,
+  })),
+);
+
 type Route =
-  "home" | "cells" | "docs" | "drawers" | "boards" | "notes" | "terms";
+  | "home"
+  | "cells"
+  | "docs"
+  | "drawers"
+  | "boards"
+  | "notes"
+  | "calendar"
+  | "terms";
 
 function getRouteFromPath(path: string): Route {
   // Remove base path prefix for route matching
@@ -44,6 +57,7 @@ function getRouteFromPath(path: string): Route {
   if (routePath.startsWith("/drawers")) return "drawers";
   if (routePath.startsWith("/boards")) return "boards";
   if (routePath.startsWith("/notes")) return "notes";
+  if (routePath.startsWith("/calendar")) return "calendar";
   if (routePath.startsWith("/terms")) return "terms";
   return "home";
 }
@@ -101,6 +115,7 @@ export function Router() {
       {route === "drawers" && <DrawersApp />}
       {route === "boards" && <BoardsApp onNavigate={navigate} />}
       {route === "notes" && <NotesApp />}
+      {route === "calendar" && <CalendarApp />}
       <UpdateToast />
     </Suspense>
   );

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  CalendarDays,
   FileSpreadsheet,
   FileText,
   HardDrive,
@@ -89,8 +90,8 @@ export function Home({ onNavigate }: HomeProps) {
           <span className="hero-gradient">Your rules.</span>
         </h1>
         <p className="hero-subtitle">
-          Spreadsheets, documents, files, whiteboards and notes that live on
-          your device. No account, no cloud lock-in, no subscription.
+          Spreadsheets, documents, files, whiteboards, notes and a calendar that
+          live on your device. No account, no cloud lock-in, no subscription.
         </p>
         <div className="hero-cta">
           <button className="btn-primary" onClick={() => onNavigate("/cells")}>
@@ -167,7 +168,7 @@ export function Home({ onNavigate }: HomeProps) {
       {/* Apps */}
       <section id="apps" className={`home-apps ${mounted ? "mounted" : ""}`}>
         <div className="section-header">
-          <h2>Five apps, one desk</h2>
+          <h2>Six apps, one desk</h2>
           <p>Pick a tool. Everything stays on your device.</p>
         </div>
 
@@ -312,6 +313,35 @@ export function Home({ onNavigate }: HomeProps) {
               </ul>
               <div className="app-card-action">
                 Open Notes
+                <ArrowRight size={16} />
+              </div>
+            </div>
+          </button>
+
+          <button
+            className="app-card app-card-calendar"
+            onClick={() => onNavigate("/calendar")}
+          >
+            <div className="app-card-glow" />
+            <div className="app-card-inner">
+              <div className="app-card-header">
+                <div className="app-card-icon">
+                  <CalendarDays size={28} />
+                </div>
+                <span className="app-card-badge">Calendar</span>
+              </div>
+              <h3>Calendar</h3>
+              <p>
+                Month, week and day views. Import .ics files from Google,
+                Outlook or Apple Calendar and export them back.
+              </p>
+              <ul className="app-card-features">
+                <li>Month, week and day</li>
+                <li>.ics import/export</li>
+                <li>Repeating events</li>
+              </ul>
+              <div className="app-card-action">
+                Open Calendar
                 <ArrowRight size={16} />
               </div>
             </div>

@@ -8,7 +8,13 @@
 // output is committed, so builds never need a browser.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FileText, HardDrive, PenTool, StickyNote } from "lucide-react";
+import {
+  CalendarDays,
+  FileText,
+  HardDrive,
+  PenTool,
+  StickyNote,
+} from "lucide-react";
 import { mkdir } from "node:fs/promises";
 import {
   APPLE_TOUCH_SIZE,
@@ -27,6 +33,7 @@ const LUCIDE: Record<Exclude<PwaAppId, "cells" | "desk">, typeof FileText> = {
   drawers: HardDrive,
   boards: PenTool,
   notes: StickyNote,
+  calendar: CalendarDays,
 };
 
 // The Cells grid
