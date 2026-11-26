@@ -1,63 +1,87 @@
-// Cloudflare Worker: serves Desk on https://desk.nexys.io straight from R2.
-// The Deploy job in .github/workflows/ci.yml uploads the web build to the
-// bucket under PREFIX, then deploys this Worker with wrangler.toml beside it.
-//
-// Bindings: BUCKET (the R2 bucket). Variables: PREFIX (key prefix of the
-// site's files, "" or "some/path/").
+// Serves the static Desk site from the R2 bucket bound as BUCKET.
+// PREFIX (optional) is prepended to every key. Unknown extensionless paths
+// fall back to index.html so client-side routes work.
 const TYPES = {
   html: "text/html; charset=utf-8",
   js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
   css: "text/css; charset=utf-8",
   json: "application/json",
-  png: "image/png",
-  svg: "image/svg+xml",
-  ico: "image/x-icon",
   webmanifest: "application/manifest+json",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  txt: "text/plain; charset=utf-8",
+  xml: "application/xml",
   wasm: "application/wasm",
+  map: "application/json",
+  pdf: "application/pdf",
 };
+
+function contentType(key) {
+  const ext = key.split(".").pop().toLowerCase();
+  return TYPES[ext] || "application/octet-stream";
+}
 
 export default {
   async fetch(request, env) {
-    if (!["GET", "HEAD"].includes(request.method)) {
-      return new Response("Method not allowed", { status: 405 });
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response("Method not allowed", {
+        status: 405,
+        headers: { allow: "GET, HEAD" },
+      });
     }
-    const prefix = env.PREFIX || "";
-    const url = new URL(request.url);
-    let path = decodeURIComponent(url.pathname).replace(/^\/+/, "");
-    if (path === "" || path.endsWith("/")) path += "index.html";
-    if (path.split("/").includes("..")) {
-      return new Response("Bad path", { status: 400 });
-    }
-
-    let obj = await env.BUCKET.get(prefix + path, {
-      onlyIf: request.headers,
-      range: request.headers,
-    });
-    // App routes such as /cells or /docs have no file: serve the app shell
-    if (!obj && !path.split("/").pop().includes(".")) {
-      path = "index.html";
-      obj = await env.BUCKET.get(prefix + path);
-    }
-    if (!obj) return new Response("Not found", { status: 404 });
-
-    const headers = new Headers();
-    obj.writeHttpMetadata(headers);
-    headers.set("etag", obj.httpEtag);
-    const ext = path.split(".").pop();
-    if (!headers.get("content-type") && TYPES[ext]) {
-      headers.set("content-type", TYPES[ext]);
-    }
-    // Hashed chunks never change; the shell and service worker must stay fresh
-    headers.set(
-      "cache-control",
-      /^chunk-/.test(path) ? "public, max-age=31536000, immutable" : "no-cache",
+    const prefix = env.PREFIX
+      ? env.PREFIX.replace(/^\/+/, "").replace(/\/?$/, "/")
+      : "";
+    let path = decodeURIComponent(new URL(request.url).pathname).replace(
+      /^\/+/,
+      "",
     );
+    if (path === "" || path.endsWith("/")) path += "index.html";
 
-    // A conditional request that matched: the browser's copy is current
-    if (!("body" in obj)) return new Response(null, { status: 304, headers });
-    return new Response(request.method === "HEAD" ? null : obj.body, {
-      status: obj.range ? 206 : 200,
-      headers,
+    const candidates = [path];
+    const hasExt = /\.[^/]+$/.test(path);
+    if (!hasExt)
+      candidates.push(`${path}/index.html`, `${path}.html`, "index.html");
+
+    for (const key of candidates) {
+      const obj = await env.BUCKET.get(prefix + key, {
+        onlyIf: request.headers,
+        range: request.headers,
+      });
+      if (!obj) continue;
+      const headers = new Headers();
+      obj.writeHttpMetadata(headers);
+      headers.set("etag", obj.httpEtag);
+      if (!headers.has("content-type"))
+        headers.set("content-type", contentType(key));
+      if (!headers.has("cache-control")) {
+        headers.set(
+          "cache-control",
+          key.endsWith(".html") || key.endsWith("sw.js")
+            ? "no-cache"
+            : "public, max-age=3600",
+        );
+      }
+      if (!("body" in obj)) return new Response(null, { status: 304, headers });
+      const status = obj.range && request.headers.has("range") ? 206 : 200;
+      return new Response(request.method === "HEAD" ? null : obj.body, {
+        status,
+        headers,
+      });
+    }
+    return new Response("Not found", {
+      status: 404,
+      headers: { "content-type": "text/plain" },
     });
   },
 };
