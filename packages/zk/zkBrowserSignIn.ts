@@ -1,0 +1,211 @@
+// "Continue with ZK Store" from the desktop and Android apps.
+//
+// The apps show Desk in a built-in web view, which has no passkeys
+// (navigator.credentials), so the ZK Store sign-in page can't run inside it.
+// Instead the app opens that page in the computer's or phone's own browser,
+// where the user's passkeys are, and listens on http://127.0.0.1 for the
+// answer, the same way the ZK Store CLI does:
+//
+//   app (web view)                        user's browser
+//   ─────────────────────────────────     ──────────────────────────────────
+//   one-time ECDH key pair, request  →    zk.nexys.io/#connect:{request}
+//   (origin and returnTo on 127.0.0.1)    sign in with the passkey, approve
+//                                          ↓
+//   local listener gets the answer   ←    127.0.0.1:{port}/connect-return
+//   (POSTed by that page's script)          #zk-store:{answer}
+//   decrypts the vault key, unlocks
+//
+// Same protocol and crypto as @nexys/zk-store's signInWithZkStore: the vault
+// key only travels encrypted to a key that exists in this web view.
+import { IS_DESKTOP } from "@desk/platform/desktop";
+
+const REQUEST_PREFIX = "#connect:";
+const HKDF_INFO = new TextEncoder().encode("zk-store-connect-v1");
+const ECDH = { name: "ECDH", namedCurve: "P-256" } as const;
+
+/** How one app shell hands the sign-in to the system browser and back. */
+export interface BrowserHandoff {
+  /** Where the answer comes back to: http://127.0.0.1:{port} */
+  origin: string;
+  /** Opens a URL in the system browser. */
+  open(url: string): Promise<void>;
+  /** The answer the browser posted back (`#zk-store:…`), once it has. */
+  poll(): Promise<string | null>;
+}
+
+declare global {
+  interface Window {
+    /** Set by the Android app (mobile/App.tsx) before the page loads. */
+    __DESK_ANDROID__?: boolean;
+  }
+}
+
+/** Whether this page runs in a Desk app shell rather than a browser. */
+export function inAppShell(): boolean {
+  return (
+    IS_DESKTOP || (typeof window !== "undefined" && !!window.__DESK_ANDROID__)
+  );
+}
+
+/** The handoff for this shell; null in a plain browser. */
+export async function shellHandoff(): Promise<BrowserHandoff | null> {
+  if (typeof window === "undefined") return null;
+  if (window.__DESK_ANDROID__) {
+    // The app's own server (mobile/modules/desk-server) is this page's
+    // origin. Leaving the origin is caught by the app, which opens the URL
+    // in the phone's browser instead.
+    return {
+      origin: location.origin,
+      open: async (url) => {
+        window.location.assign(url);
+      },
+      poll: async () => {
+        const res = await fetch("/connect-answer", { cache: "no-store" });
+        return res.status === 200 ? await res.text() : null;
+      },
+    };
+  }
+  if (IS_DESKTOP) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const port = await invoke<number>("connect_listen");
+    return {
+      origin: `http://127.0.0.1:${port}`,
+      open: (url) => invoke("open_in_browser", { url }),
+      poll: () => invoke<string | null>("connect_answer"),
+    };
+  }
+  return null;
+}
+
+// ---------- the one-time key exchange (as in @nexys/zk-store) ----------
+
+function bytesToB64url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64urlToBytes(s: string): Uint8Array {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+function encodeJson(value: unknown): string {
+  return bytesToB64url(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+async function sharedKey(
+  privateKey: CryptoKey,
+  peerRaw: Uint8Array,
+  nonce: string,
+): Promise<CryptoKey> {
+  const peer = await crypto.subtle.importKey(
+    "raw",
+    peerRaw as BufferSource,
+    ECDH,
+    false,
+    [],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "ECDH", public: peer },
+    privateKey,
+    256,
+  );
+  const hkdf = await crypto.subtle.importKey("raw", bits, "HKDF", false, [
+    "deriveKey",
+  ]);
+  return crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: new TextEncoder().encode(nonce),
+      info: HKDF_INFO,
+    },
+    hkdf,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"],
+  );
+}
+
+export interface SignInRequest {
+  /** Open this in the user's browser. */
+  url: string;
+  /** Decrypts the vault key from the answer (`…#zk-store:…` or just its body). */
+  finish(answer: string): Promise<Uint8Array>;
+}
+
+/** A sign-in request whose answer goes to `origin`/connect-return. */
+export async function newSignInRequest(
+  appUrl: string,
+  origin: string,
+  appName: string,
+): Promise<SignInRequest> {
+  const pair = (await crypto.subtle.generateKey(ECDH, false, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
+  const publicKey = bytesToB64url(
+    new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)),
+  );
+  const nonce = bytesToB64url(crypto.getRandomValues(new Uint8Array(24)));
+  const request = {
+    origin,
+    returnTo: `${origin}/connect-return`,
+    nonce,
+    publicKey,
+    appName,
+  };
+  const url = `${appUrl.replace(/\/+$/, "")}/${REQUEST_PREFIX}${encodeJson(request)}`;
+  return {
+    url,
+    finish: async (raw) => {
+      const at = raw.indexOf("zk-store:");
+      const body = at >= 0 ? raw.slice(at + "zk-store:".length) : raw;
+      const answer = JSON.parse(
+        new TextDecoder().decode(b64urlToBytes(body)),
+      ) as
+        | { nonce: string; publicKey: string; key: string }
+        | { nonce: string; error: string };
+      if (answer.nonce !== nonce)
+        throw new Error("This sign-in answer is not for this request");
+      if ("error" in answer) throw new Error(answer.error);
+      const key = await sharedKey(
+        pair.privateKey,
+        b64urlToBytes(answer.publicKey),
+        nonce,
+      );
+      const sealed = b64urlToBytes(answer.key);
+      return new Uint8Array(
+        await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: sealed.slice(0, 12) },
+          key,
+          sealed.slice(12),
+        ),
+      );
+    },
+  };
+}
+
+/**
+ * Opens the ZK Store sign-in in the system browser and resolves to the
+ * vault key once the user approved there. Gives up after `timeoutMs` or
+ * when `signal` aborts.
+ */
+export async function signInThroughBrowser(
+  handoff: BrowserHandoff,
+  appUrl: string,
+  appName: string,
+  signal?: AbortSignal,
+  timeoutMs = 10 * 60 * 1000,
+): Promise<Uint8Array> {
+  const request = await newSignInRequest(appUrl, handoff.origin, appName);
+  await handoff.open(request.url);
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    if (signal?.aborted) throw new Error("Sign-in cancelled.");
+    const answer = await handoff.poll().catch(() => null);
+    if (answer) return request.finish(answer);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("The sign-in in your browser timed out. Try again.");
+}

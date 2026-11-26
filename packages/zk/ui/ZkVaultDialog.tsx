@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { zkSession, ZK_DEFAULT_SERVER } from "../zkSession";
 import { passkeysSupported } from "../zkPasskey";
+import { inAppShell } from "../zkBrowserSignIn";
 import "./ZkVaultDialog.css";
 
 export function useZkState() {
@@ -55,6 +56,9 @@ export function ZkVaultDialog({
   /** The recovery phrase / device passkey ways in, tucked under SSO. */
   const [showDeviceOptions, setShowDeviceOptions] = useState(false);
   const canPasskey = passkeysSupported();
+  // The desktop and Android apps sign in through the system browser
+  const viaBrowser = inAppShell();
+  const [waitingForBrowser, setWaitingForBrowser] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const busy = state.status === "busy";
 
@@ -101,10 +105,14 @@ export function ZkVaultDialog({
 
   const continueWithZkStore = async () => {
     try {
-      // This page goes to ZK Store and comes back signed in
+      // This page goes to ZK Store and comes back signed in (in the apps,
+      // the system browser does and the answer comes back to the app)
+      if (viaBrowser) setWaitingForBrowser(true);
       await zkSession.signInWithZkStore(remember, appName);
     } catch {
       // Shown from state.error
+    } finally {
+      setWaitingForBrowser(false);
     }
   };
 
@@ -268,12 +276,32 @@ export function ZkVaultDialog({
               data-autofocus
             >
               <ShieldCheck size={16} aria-hidden />
-              Continue with ZK Store
+              {waitingForBrowser
+                ? "Waiting for your browser…"
+                : "Continue with ZK Store"}
             </button>
-            <p className="zk-hint">
-              Use the ZK Store account and passkey you already have, on any
-              device. New to ZK Store? You can create your vault there.
-            </p>
+            {waitingForBrowser ? (
+              <>
+                <p className="zk-hint">
+                  Sign in and approve Desk in the browser that just opened, then
+                  come back here.
+                </p>
+                <button
+                  className="zk-link-btn"
+                  onClick={() => zkSession.cancelBrowserSignIn()}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <p className="zk-hint">
+                {viaBrowser
+                  ? "Opens ZK Store in your browser, where your passkey is. "
+                  : ""}
+                Use the ZK Store account and passkey you already have, on any
+                device. New to ZK Store? You can create your vault there.
+              </p>
+            )}
           </div>
         )}
         {state.error && (

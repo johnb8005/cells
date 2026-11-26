@@ -5,6 +5,8 @@
 // Files: the dialog plugin shows the system Open and Save dialogs, the fs
 // plugin reads and writes the files the user picks (see
 // packages/platform/desktopFiles.ts and capabilities/default.json).
+mod connect;
+
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -24,10 +26,12 @@ fn launch_files() -> Vec<String> {
         .map(PathBuf::from)
         // Flags are for the runtime; file:// URLs come from some file managers
         .filter(|p| !p.to_string_lossy().starts_with('-'))
-        .map(|p| match p.to_str().and_then(|s| s.strip_prefix("file://")) {
-            Some(rest) => PathBuf::from(rest),
-            None => p,
-        })
+        .map(
+            |p| match p.to_str().and_then(|s| s.strip_prefix("file://")) {
+                Some(rest) => PathBuf::from(rest),
+                None => p,
+            },
+        )
         .map(|p| if p.is_absolute() { p } else { cwd.join(p) })
         .filter(|p| p.is_file())
         .map(|p| p.to_string_lossy().into_owned())
@@ -40,7 +44,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(LaunchFiles(Mutex::new(launch_files())))
-        .invoke_handler(tauri::generate_handler![take_launch_files])
+        .manage(connect::ConnectAnswer::default())
+        .invoke_handler(tauri::generate_handler![
+            take_launch_files,
+            connect::connect_listen,
+            connect::connect_answer,
+            connect::open_in_browser
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the Desk desktop app");
 }

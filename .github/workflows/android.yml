@@ -56,6 +56,29 @@ jobs:
         with:
           cache-read-only: false
 
+      # Turn the Gradle build cache on (the Expo template leaves it off, so the
+      # cache above held only dependencies): compiled Gradle plugins, Kotlin
+      # modules and other unchanged task outputs come back from the cache.
+      # The template caps Gradle at 2 GB, which leaves R8 short of memory. The
+      # Kotlin daemon copies Gradle's heap unless told otherwise, so it gets its
+      # own smaller one to keep both inside the 16 GB runner.
+      # ~/.gradle/gradle.properties wins over the project's.
+      - name: Gradle settings
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<'PROPS'
+          org.gradle.caching=true
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
+          kotlin.daemon.jvmargs=-Xmx2g
+          PROPS
+
+      # The native (CMake) part of React Native and Expo compiles the same C++
+      # on every run; ccache keeps the object files between runs.
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-${{ runner.os }}
+          max-size: 500M
+
       - uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
@@ -100,8 +123,12 @@ jobs:
         env:
           # Compile React Native's C++ for 64-bit ARM phones only, instead of all
           # four ABIs (armeabi-v7a, arm64-v8a, x86, x86_64): most of the build is
-          # that native code. Drops old 32-bit phones and x86 emulators.
-          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+          # that native code. Drops old 32-bit phones. Pull requests add x86_64 so
+          # the smoke test below runs natively on the emulator.
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: ${{ github.event_name == 'pull_request' && 'arm64-v8a,x86_64' || 'arm64-v8a' }}
+          # CMake reads these on configure, so every C/C++ compile goes through ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
 
       - name: Collect APK
         run: |
@@ -144,12 +171,49 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # The APK is built for arm64 only; API 34 x86_64 images translate ARM code
+      # Booting a fresh emulator is most of this job. Keep the system image and
+      # a booted snapshot of the AVD between runs, so later runs resume from it.
+      # Restore and save are separate steps: actions/cache only saves when the
+      # whole job passes, and the snapshot is worth keeping either way.
+      - name: Restore emulator
+        id: avd-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
+          key: avd-34-google_apis-x86_64-v1
+
+      - name: Create emulator snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Saved an emulator snapshot for later runs"
+
+      - name: Save emulator
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
+          key: ${{ steps.avd-cache.outputs.cache-primary-key }}
+
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: mobile/scripts/smoke-test.sh "$(find apk -name '*.apk' | head -1)"
 
