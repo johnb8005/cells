@@ -221,6 +221,33 @@ jobs:
           $S3 cp dist/sw.js "${DEST}sw.js" --content-type "text/javascript; charset=utf-8"
           $S3 cp dist/index.html "${DEST}index.html" --content-type "text/html; charset=utf-8"
 
+      # The Worker that serves desk.nexys.io from that bucket (deploy/desk-worker).
+      # wrangler creates or updates it and attaches the desk.nexys.io custom domain.
+      # Secret: CLOUDFLARE_API_TOKEN with Account > Workers Scripts: Edit,
+      #   Account > Workers R2 Storage: Edit, Zone (nexys.io) > Workers Routes: Edit
+      #   and Zone (nexys.io) > DNS: Edit. The account is R2_ACCOUNT_ID.
+      - name: Deploy the desk.nexys.io Worker
+        working-directory: deploy/desk-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_PREFIX: ${{ vars.R2_PREFIX }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing the CLOUDFLARE_API_TOKEN secret (see the comment above this step)"
+            exit 1
+          fi
+          # Same prefix as the upload above: "" or "some/path/"
+          PREFIX="${R2_PREFIX#/}"
+          [ -z "$PREFIX" ] || PREFIX="${PREFIX%/}/"
+          sed -i "s|^bucket_name = .*|bucket_name = \"$R2_BUCKET\"|" wrangler.toml
+          if [ -n "$PREFIX" ]; then
+            bunx wrangler@4 deploy --var "PREFIX:$PREFIX"
+          else
+            bunx wrangler@4 deploy
+          fi
+
       # Fails the job when the live site doesn't serve this build's index.html
       - name: Check the live site
         run: |
