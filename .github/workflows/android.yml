@@ -123,11 +123,9 @@ jobs:
         env:
           # Compile React Native's C++ for 64-bit ARM phones only, instead of all
           # four ABIs (armeabi-v7a, arm64-v8a, x86, x86_64): most of the build is
-          # that native code. Drops old 32-bit phones and x86 emulators.
-          # Pull request builds add x86_64 for the emulator smoke test: an
-          # ARM-only APK crashes there at start ("couldn't find DSO to load:
-          # libreactnative.so"), since SoLoader looks in the APK for x86_64 libs.
-          ORG_GRADLE_PROJECT_reactNativeArchitectures: ${{ inputs.tag && 'arm64-v8a' || 'arm64-v8a,x86_64' }}
+          # that native code. Drops old 32-bit phones. Pull requests add x86_64 so
+          # the smoke test below runs natively on the emulator.
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: ${{ github.event_name == 'pull_request' && 'arm64-v8a,x86_64' || 'arm64-v8a' }}
           # CMake reads these on configure, so every C/C++ compile goes through ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -209,7 +207,6 @@ jobs:
             /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
           key: ${{ steps.avd-cache.outputs.cache-primary-key }}
 
-      # Pull request APKs carry x86_64 libraries for this emulator
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

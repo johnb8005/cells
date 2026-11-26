@@ -1,49 +1,66 @@
 #!/usr/bin/env bash
-# Installs the APK on a running emulator, opens each app from the home screen
-# and checks that the bundled web app renders. Used by android.yml.
+# Installs the APK on a running emulator, checks that the app's bundled server
+# serves every Desk app, then opens each app from the home screen and checks
+# that it renders. Screenshots land in smoke/. Used by android.yml.
 #   mobile/scripts/smoke-test.sh path/to/app.apk
-set -euo pipefail
+set -uo pipefail
 APK="$1"
 PKG=com.johnb8005.desk
 OUT=smoke
 mkdir -p "$OUT"
+status=0
 
-adb install -r "$APK"
+adb install -r "$APK" || exit 1
 adb logcat -c
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 15
 
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+diagnose() {
+  echo "--- top activity"; adb shell dumpsys activity top | grep -E "ACTIVITY|mResumed" | head -5
+  echo "--- app process: $(adb shell pidof "$PKG" || echo none)"
+  echo "--- crashes"; adb logcat -d -b crash | tail -40
+  echo "--- app log"; adb logcat -d | grep -iE "ReactNative|chromium|desk|AndroidRuntime" | tail -60
+}
 
-# Waits up to $2 seconds for text $1 on screen
+# 1. The bundled server answers on the phone
+adb forward tcp:8735 tcp:8735
+for route in "" notes calendar messages contacts mail cells wasm_bg.wasm; do
+  code=$(curl -s -o "$OUT/body" -w "%{http_code}" "http://127.0.0.1:8735/$route")
+  if [ "$code" = 200 ]; then
+    echo "PASS server /$route ($(wc -c < "$OUT/body") bytes)"
+  else
+    echo "FAIL server /$route answered $code"; status=1
+  fi
+done
+rm -f "$OUT/body"
+
+# 2. Each app opens from the home screen
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
+echo "Screen ${W}x${H}"
+dump() {
+  for _ in 1 2 3; do
+    if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; then
+      adb shell cat /sdcard/ui.xml; return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 wait_for() {
   for _ in $(seq 1 "$2"); do
     if dump | grep -q "$1"; then return 0; fi
     sleep 1
   done
-  echo "Timed out waiting for: $1. The screen shows:"
-  dump | tr '>' '\n' | grep -o '\(text\|content-desc\)="[^"]\+"' || true
   return 1
 }
 
-# Screen height, for swipes that work on any emulator size
-HEIGHT=$(adb shell wm size | sed -E 's/.*x([0-9]+).*/\1/' | tail -1)
-
-# Scrolls the home screen down until text $1 is on screen (the list of nine
-# apps is taller than a phone screen, more so on the emulator's small default)
-scroll_to() {
-  for _ in $(seq 1 8); do
-    if dump | grep -q "text=\"$1\""; then return 0; fi
-    adb shell input swipe 200 $((HEIGHT * 3 / 4)) 200 $((HEIGHT / 4)) 300
-    sleep 1
-  done
-  echo "Could not find $1 on the home screen. It shows:"
-  dump | tr '>' '\n' | grep -o '\(text\|content-desc\)="[^"]\+"' || true
-  return 1
-}
-
-# Taps the centre of the first element whose text is $1
 tap() {
-  local bounds
-  bounds=$(dump | tr '>' '\n' | grep "text=\"$1\"" | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
+  local bounds x1 y1 x2 y2
+  bounds=$(dump | tr '>' '\n' | grep "text=\"$1\"" | head -1 |
+    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
+  [ -n "$bounds" ] || return 1
   read -r x1 y1 x2 y2 <<< "$bounds"
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
@@ -58,28 +75,23 @@ CHECKS=(
   "Cells|Sheet1"
 )
 
-status=0
 for check in "${CHECKS[@]}"; do
   name="${check%%|*}"; expect="${check#*|}"
   adb shell am force-stop "$PKG"
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
-  # The first card shows once the app has started; then find this one
-  if ! wait_for 'text="Cells"' 60; then
-    # The app never showed its home screen: report why and stop, since every
-    # other check would wait out the same timeout
-    echo "FAIL Desk did not start. Running: $(adb shell pidof "$PKG" || echo no)"
-    adb exec-out screencap -p > "$OUT/start.png"
-    echo "--- crash log"; adb logcat -d -b crash | tail -80 || true
-    echo "--- app log"
-    adb logcat -d | grep -E "$PKG|FATAL|ReactNative|ReactNativeJS|DeskServer|libc  |DEBUG   " | grep -v uiautomator | tail -120 || true
-    exit 1
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  if ! wait_for 'text="Desk"' 30; then
+    echo "FAIL home screen did not appear"; adb exec-out screencap -p > "$OUT/home.png"
+    diagnose; exit 1
   fi
-  if ! scroll_to "$name"; then
-    echo "FAIL $name is not on the home screen"; status=1
-    adb exec-out screencap -p > "$OUT/$name.png"
-    continue
+  # The lower cards need a scroll on small screens
+  for _ in 1 2 3 4; do
+    dump | grep -q "text=\"$name\"" && break
+    adb shell input swipe "$((W / 2))" "$((H * 3 / 4))" "$((W / 2))" "$((H / 4))" 300
+    sleep 1
+  done
+  if ! tap "$name"; then
+    echo "FAIL $name card not found on the home screen"; status=1; continue
   fi
-  tap "$name"
   if wait_for "$expect" 45; then
     echo "PASS $name opens ($expect)"
   else
@@ -88,5 +100,5 @@ for check in "${CHECKS[@]}"; do
   adb exec-out screencap -p > "$OUT/$name.png"
 done
 
-adb logcat -d | grep -iE "chromium|desk-server|AndroidRuntime" | tail -50 || true
+[ $status = 0 ] || diagnose
 exit $status
