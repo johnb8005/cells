@@ -65,7 +65,14 @@ pub fn connect_answer(state: tauri::State<ConnectAnswer>) -> Option<String> {
 /// Opens the ZK Store sign-in page in the user's default browser.
 #[tauri::command]
 pub fn open_in_browser(url: String) -> Result<(), String> {
-    if !url.starts_with("https://") {
+    // https, or a ZK Store server on this computer (self-hosted, local testing)
+    let local = [
+        "http://localhost:",
+        "http://localhost/",
+        "http://127.0.0.1:",
+        "http://127.0.0.1/",
+    ];
+    if !url.starts_with("https://") && !local.iter().any(|p| url.starts_with(p)) {
         return Err("Only https addresses open in the browser".into());
     }
     #[cfg(target_os = "linux")]
@@ -95,7 +102,13 @@ fn handle(mut stream: TcpStream, slot: &Arc<Mutex<Option<String>>>) -> bool {
     }
     let mut parts = line.split_whitespace();
     let method = parts.next().unwrap_or("").to_string();
-    let path = parts.next().unwrap_or("/").split('?').next().unwrap_or("/").to_string();
+    let path = parts
+        .next()
+        .unwrap_or("/")
+        .split('?')
+        .next()
+        .unwrap_or("/")
+        .to_string();
     let mut length = 0usize;
     loop {
         let mut header = String::new();

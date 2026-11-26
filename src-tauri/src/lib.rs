@@ -26,10 +26,12 @@ fn launch_files() -> Vec<String> {
         .map(PathBuf::from)
         // Flags are for the runtime; file:// URLs come from some file managers
         .filter(|p| !p.to_string_lossy().starts_with('-'))
-        .map(|p| match p.to_str().and_then(|s| s.strip_prefix("file://")) {
-            Some(rest) => PathBuf::from(rest),
-            None => p,
-        })
+        .map(
+            |p| match p.to_str().and_then(|s| s.strip_prefix("file://")) {
+                Some(rest) => PathBuf::from(rest),
+                None => p,
+            },
+        )
         .map(|p| if p.is_absolute() { p } else { cwd.join(p) })
         .filter(|p| p.is_file())
         .map(|p| p.to_string_lossy().into_owned())
