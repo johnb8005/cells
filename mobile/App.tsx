@@ -21,6 +21,8 @@ import { startDeskServer } from "./modules/desk-server";
 // Development fallback for Expo Go, which has no bundled server
 const DEV_DESK_URL: string = Constants.expoConfig?.extra?.deskUrl ?? "";
 const VERSION = Constants.expoConfig?.version ?? "0.0.0";
+// Test builds only (DESK_WEBVIEW_DEBUG=1): lets the emulator test inspect the WebView
+const WEBVIEW_DEBUG = Constants.expoConfig?.extra?.webviewDebug === true;
 
 export default function App() {
   const [open, setOpen] = useState<DeskApp | null>(null);
@@ -73,6 +75,7 @@ export default function App() {
               return false;
             }}
             style={styles.web}
+            webviewDebuggingEnabled={WEBVIEW_DEBUG}
             domStorageEnabled
             javaScriptEnabled
           />
