@@ -57,14 +57,24 @@ object DeskServer {
       try {
         val reader = BufferedReader(InputStreamReader(client.getInputStream()))
         val requestLine = reader.readLine() ?: return
+        var length = 0
         while (true) {
           val header = reader.readLine() ?: break
           if (header.isEmpty()) break
+          val name = header.substringBefore(':').trim()
+          if (name.equals("content-length", ignoreCase = true)) {
+            length = header.substringAfter(':').trim().toIntOrNull()?.coerceIn(0, 65536) ?: 0
+          }
         }
         val parts = requestLine.split(" ")
         val method = parts.getOrNull(0) ?: ""
         val target = parts.getOrNull(1) ?: "/"
         val out = client.getOutputStream()
+        val route = target.substringBefore('?')
+        if (route == "/connect-return" || route == "/connect-answer") {
+          connect(method, route, reader, length, out)
+          return
+        }
         if (method != "GET" && method != "HEAD") {
           out.write(head(405, "text/plain", 0))
           out.flush()
@@ -84,6 +94,77 @@ object DeskServer {
         // The WebView dropped the connection; nothing to answer
       }
     }
+  }
+
+  // ---- "Continue with ZK Store" (packages/zk/zkBrowserSignIn.ts) ----
+  // The web view has no passkeys, so the sign-in runs in the phone's browser.
+  // ZK Store sends that browser back to /connect-return with the answer in
+  // the URL fragment; the page there posts it to /connect-answer, and the web
+  // view collects it with a GET. The answer is encrypted to a key only the
+  // web view holds.
+  @Volatile private var connectAnswer: String? = null
+
+  private val returnPage = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Desk</title></head>
+<body style="font-family:system-ui,sans-serif;text-align:center;padding:3em 1em">
+<p id="m">Finishing sign-in…</p>
+<p><a id="back" href="desk://open" style="display:none;font-size:1.1em">Back to Desk</a></p>
+<script>
+fetch("/connect-answer", { method: "POST", body: location.hash })
+  .then(function (r) {
+    if (!r.ok) throw new Error();
+    history.replaceState(null, "", location.pathname);
+    document.getElementById("m").textContent = "Signed in.";
+    document.getElementById("back").style.display = "inline";
+  })
+  .catch(function () {
+    document.getElementById("m").textContent = "Desk isn't running any more. Open Desk and start the sign-in again.";
+  });
+</script></body></html>"""
+
+  private fun connect(
+    method: String,
+    route: String,
+    reader: BufferedReader,
+    length: Int,
+    out: java.io.OutputStream,
+  ) {
+    when {
+      method == "GET" && route == "/connect-return" -> {
+        val page = returnPage.toByteArray()
+        out.write(head(200, "text/html; charset=utf-8", page.size))
+        out.write(page)
+      }
+      method == "POST" && route == "/connect-answer" -> {
+        val buf = CharArray(length)
+        var read = 0
+        while (read < length) {
+          val n = reader.read(buf, read, length - read)
+          if (n < 0) break
+          read += n
+        }
+        val answer = String(buf, 0, read)
+        if (answer.contains("zk-store:")) {
+          connectAnswer = answer
+          out.write(head(204, "text/plain", 0))
+        } else {
+          out.write(head(400, "text/plain", 0))
+        }
+      }
+      method == "GET" && route == "/connect-answer" -> {
+        val answer = synchronized(this) { connectAnswer.also { connectAnswer = null } }
+        if (answer == null) {
+          out.write(head(204, "text/plain", 0))
+        } else {
+          val bytes = answer.toByteArray()
+          out.write(head(200, "text/plain; charset=utf-8", bytes.size))
+          out.write(bytes)
+        }
+      }
+      else -> out.write(head(405, "text/plain", 0))
+    }
+    out.flush()
   }
 
   // App routes such as /notes or /cells/x have no file: they get index.html
@@ -111,6 +192,8 @@ object DeskServer {
   private fun head(status: Int, type: String, length: Int): ByteArray {
     val reason = when (status) {
       200 -> "OK"
+      204 -> "No Content"
+      400 -> "Bad Request"
       404 -> "Not Found"
       else -> "Method Not Allowed"
     }

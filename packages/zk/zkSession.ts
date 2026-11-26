@@ -30,6 +30,7 @@ import {
 } from "@nexys/zk-store";
 import { assetPath } from "@desk/platform/config";
 import { decodeBase64 } from "./zkTree";
+import { shellHandoff, signInThroughBrowser } from "./zkBrowserSignIn";
 import {
   browserWebAuthn,
   describePasskeyError,
@@ -230,8 +231,41 @@ export class ZkSession {
     if (remember) this.write(this.env.session, CONNECT_REMEMBER, "1");
     else this.remove(this.env.session, CONNECT_REMEMBER);
     await this.run(async () => {
+      // The desktop and Android apps have no passkeys in their web view:
+      // sign in in the system browser and get the answer back on 127.0.0.1
+      const handoff = await shellHandoff();
+      if (handoff) {
+        this.remove(this.env.session, CONNECT_REMEMBER);
+        this.browserSignIn?.abort();
+        const abort = new AbortController();
+        this.browserSignIn = abort;
+        try {
+          const userKeyRaw = await signInThroughBrowser(
+            handoff,
+            this.state.server,
+            appName,
+            abort.signal,
+          );
+          this.opened(await unlockWithKey(userKeyRaw), remember);
+        } finally {
+          if (this.browserSignIn === abort) this.browserSignIn = null;
+        }
+        return;
+      }
       await signInWithZkStore({ appName });
     });
+  }
+
+  private browserSignIn: AbortController | null = null;
+
+  /** Whether a sign-in is waiting on the system browser (desktop and Android apps). */
+  waitingForBrowser(): boolean {
+    return !!this.browserSignIn;
+  }
+
+  /** Stop waiting for the browser sign-in. */
+  cancelBrowserSignIn(): void {
+    this.browserSignIn?.abort();
   }
 
   private async finishSignIn(): Promise<boolean> {

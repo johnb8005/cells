@@ -34,6 +34,17 @@ for route in "" notes calendar messages contacts mail cells wasm_bg.wasm; do
 done
 rm -f "$OUT/body"
 
+# The ZK Store sign-in handoff: the browser's return page posts the answer,
+# the web view collects it once
+if curl -s "http://127.0.0.1:8735/connect-return" | grep -q "connect-answer" &&
+  [ "$(curl -s -o /dev/null -w "%{http_code}" -X POST --data '#zk-store:abc' http://127.0.0.1:8735/connect-answer)" = 204 ] &&
+  [ "$(curl -s http://127.0.0.1:8735/connect-answer)" = "#zk-store:abc" ] &&
+  [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8735/connect-answer)" = 204 ]; then
+  echo "PASS sign-in handoff on the app's server"
+else
+  echo "FAIL sign-in handoff on the app's server"; status=1
+fi
+
 # 2. Each app opens from the home screen
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 W=${SIZE%x*}; H=${SIZE#*x}

@@ -5,6 +5,8 @@
 // Files: the dialog plugin shows the system Open and Save dialogs, the fs
 // plugin reads and writes the files the user picks (see
 // packages/platform/desktopFiles.ts and capabilities/default.json).
+mod connect;
+
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -40,7 +42,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(LaunchFiles(Mutex::new(launch_files())))
-        .invoke_handler(tauri::generate_handler![take_launch_files])
+        .manage(connect::ConnectAnswer::default())
+        .invoke_handler(tauri::generate_handler![
+            take_launch_files,
+            connect::connect_listen,
+            connect::connect_answer,
+            connect::open_in_browser
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the Desk desktop app");
 }

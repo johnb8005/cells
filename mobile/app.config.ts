@@ -13,6 +13,8 @@ const config: ExpoConfig = {
   platforms: ["android"],
   version,
   orientation: "portrait",
+  // desk://open brings the app back after signing in to ZK Store in the browser
+  scheme: "desk",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
   android: {
