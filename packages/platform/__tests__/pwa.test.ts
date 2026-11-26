@@ -31,6 +31,7 @@ describe("pwaAppForRoute", () => {
     expect(pwaAppForRoute("/notes/abc").id).toBe("notes");
     expect(pwaAppForRoute("/calendar").id).toBe("calendar");
     expect(pwaAppForRoute("/messages/abc").id).toBe("messages");
+    expect(pwaAppForRoute("/mail").id).toBe("mail");
   });
 
   test("falls back to the Desk home", () => {

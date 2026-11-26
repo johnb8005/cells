@@ -78,6 +78,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/notes`        | `@desk/notes`    | Notes: quick plain-text or bullet-list notes (`/notes`)                              |
 | `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export            |
 | `apps/messages`     | `@desk/messages` | Messages: end-to-end encrypted chats between Desk users on ZK Store (`/messages`)    |
+| `apps/mail`         | `@desk/mail`     | Mail: the Postbox email client, end-to-end encrypted in the vault (`/mail`)          |
 | `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store |
 | `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles  |
 | `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                    |
@@ -165,10 +166,27 @@ the other apps it has no local mode: it asks you to connect your ZK Store vault 
   ciphertext. Code: `apps/messages/chat.ts` (the model and merging) and
   `messagesStore.ts` (vault and live wiring).
 
+## Mail
+
+`/mail` is email, ported from Postbox. Like Calendar and Messages it needs your ZK Store
+vault, and everything stays in it, encrypted: one `.eml` file per message and an index
+(`Mail/Mailbox.json`) for the list, threads, search and the spam filter.
+
+- Mail is parsed, cleaned and searched in the browser (`apps/mail/mime.ts`,
+  `sanitize.ts`, `mailbox.ts`). HTML mail shows in a sandboxed frame that loads nothing
+  from the network until you choose "Load images".
+- The spam filter is Postbox's naive Bayes (`spam.ts`). It learns only from your Spam /
+  Not spam marks and starts filing once it has five of each.
+- New mail comes from ZK Store's sealed inbox: the receiving Worker seals each message to
+  a public key whose private half only your vault holds (`seal.ts`). Sending goes through
+  ZK Store's relay. Neither exists on the server yet: the endpoints are specified in
+  [docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md). Until then Mail shows any `.eml` in the
+  vault (what Postbox's Worker writes, or files from Drawers) and imports dropped `.eml` files.
+
 ## Installable apps (PWA)
 
 Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
-(`/boards`), Drawers (`/drawers`), Notes (`/notes`), Calendar (`/calendar`) and Messages (`/messages`) each have a web manifest with its own scope, name,
+(`/boards`), Drawers (`/drawers`), Notes (`/notes`), Calendar (`/calendar`), Messages (`/messages`) and Mail (`/mail`) each have a web manifest with its own scope, name,
 colour and icons (`packages/platform/pwa/apps.ts`). The router swaps the manifest link when the app on
 screen changes, and an "Install" button appears in each app's status bar (and in the Desk
 header) when the browser offers to install it; on iOS it explains Add to Home Screen.

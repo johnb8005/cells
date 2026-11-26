@@ -1,0 +1,19 @@
+{
+  "name": "@desk/mail",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Mail, the Postbox email client: mail is parsed, searched and filtered in the browser and kept in the ZK vault",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "@desk/shell": "workspace:*",
+    "@desk/zk": "workspace:*",
+    "@nexys/zk-store": "0.1.14",
+    "lucide-react": "^0.563.0",
+    "postal-mime": "4.2.1",
+    "react": "^19"
+  }
+}

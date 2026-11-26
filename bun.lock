@@ -72,6 +72,7 @@
         "@desk/cells": "workspace:*",
         "@desk/drawers": "workspace:*",
         "@desk/letter": "workspace:*",
+        "@desk/mail": "workspace:*",
         "@desk/messages": "workspace:*",
         "@desk/notes": "workspace:*",
         "@desk/platform": "workspace:*",
@@ -110,6 +111,19 @@
         "react-dom": "^19",
         "turndown": "^7.2.4",
         "turndown-plugin-gfm": "^1.0.2",
+      },
+    },
+    "apps/mail": {
+      "name": "@desk/mail",
+      "version": "0.0.0",
+      "dependencies": {
+        "@desk/platform": "workspace:*",
+        "@desk/shell": "workspace:*",
+        "@desk/zk": "workspace:*",
+        "@nexys/zk-store": "0.1.14",
+        "lucide-react": "^0.563.0",
+        "postal-mime": "4.2.1",
+        "react": "^19",
       },
     },
     "apps/messages": {
@@ -195,6 +209,8 @@
     "@desk/drawers": ["@desk/drawers@workspace:apps/drawers"],
 
     "@desk/letter": ["@desk/letter@workspace:apps/letter"],
+
+    "@desk/mail": ["@desk/mail@workspace:apps/mail"],
 
     "@desk/messages": ["@desk/messages@workspace:apps/messages"],
 
@@ -559,6 +575,8 @@
     "pako": ["pako@1.0.11", "", {}, "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="],
 
     "path-is-absolute": ["path-is-absolute@1.0.1", "", {}, "sha512-AVbw3UJ2e9bq64vSaS9Am0fje1Pa8pbGqTTsmXfaIiMpnr5DlDhfJOuLj9Sf95ZPVDAUerDfEk88MPmPe7UCQg=="],
+
+    "postal-mime": ["postal-mime@4.2.1", "", {}, "sha512-uFQnu6TPJe5IGzj3ZIjzAYCk7qnVYM3KFvo0JpRFftJKtxJcUSMgTaWsIXDakTKfN71fUULhjNNVbNonim5f0Q=="],
 
     "process-nextick-args": ["process-nextick-args@2.0.1", "", {}, "sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag=="],
 

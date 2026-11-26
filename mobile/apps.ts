@@ -13,6 +13,7 @@ export const APPS: DeskApp[] = [
   { name: "Notes", path: "notes", description: "Notes" },
   { name: "Calendar", path: "calendar", description: "Calendar" },
   { name: "Messages", path: "messages", description: "Chat" },
+  { name: "Mail", path: "mail", description: "Email" },
 ];
 
 // Joins the Desk address (with or without a trailing slash) and an app route.

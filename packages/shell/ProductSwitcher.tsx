@@ -6,6 +6,7 @@ import {
   HardDrive,
   CalendarDays,
   Layout,
+  Mail,
   MessageCircle,
   StickyNote,
 } from "lucide-react";
@@ -62,6 +63,12 @@ const PRODUCTS: Product[] = [
     path: `${BASE_PATH}/messages`,
     icon: <MessageCircle size={14} />,
   },
+  {
+    id: "mail",
+    name: "Mail",
+    path: `${BASE_PATH}/mail`,
+    icon: <Mail size={14} />,
+  },
 ];
 
 interface ProductSwitcherProps {
@@ -72,7 +79,8 @@ interface ProductSwitcherProps {
     | "drawers"
     | "notes"
     | "calendar"
-    | "messages";
+    | "messages"
+    | "mail";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {

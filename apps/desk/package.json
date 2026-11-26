@@ -12,6 +12,7 @@
     "@desk/cells": "workspace:*",
     "@desk/drawers": "workspace:*",
     "@desk/letter": "workspace:*",
+    "@desk/mail": "workspace:*",
     "@desk/calendar": "workspace:*",
     "@desk/messages": "workspace:*",
     "@desk/notes": "workspace:*",
