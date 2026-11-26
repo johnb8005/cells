@@ -3,6 +3,7 @@ import {
   BackHandler,
   Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -47,7 +48,8 @@ export default function App() {
             javaScriptEnabled
           />
         ) : (
-          <View style={styles.home}>
+          // Scrolls: with nine apps the list is taller than most phone screens
+          <ScrollView contentContainerStyle={styles.home}>
             <View style={styles.brand}>
               <Image
                 source={require("./assets/icon.png")}
@@ -87,7 +89,7 @@ export default function App() {
                 open the apps.
               </Text>
             )}
-          </View>
+          </ScrollView>
         )}
       </SafeAreaView>
     </SafeAreaProvider>
@@ -112,7 +114,7 @@ const DARK = {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   web: { flex: 1 },
-  home: { flex: 1, padding: 24, gap: 12 },
+  home: { padding: 24, gap: 12 },
   brand: { flexDirection: "row", alignItems: "center", gap: 12 },
   logo: { width: 40, height: 40, borderRadius: 10 },
   title: { fontSize: 32, fontWeight: "700" },
