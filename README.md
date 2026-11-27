@@ -54,7 +54,7 @@ In the desktop app, Cells and Letters work on real files, like any desktop app:
   screen as `.csv`); Letters saves `.docx`, `.md` or `.html`.
 - The window title shows the file name, with a `*` while there are unsaved
   changes, and closing a window with unsaved changes asks to save them.
-- Each new or opened file gets its own window; the launcher lists recent files.
+- Each new or opened file gets its own tab; the new tab page lists recent files.
 - The .deb registers Desk for `.xlsx`, `.csv`, `.docx` and `.md`, so files open
   from the file manager ("Open with Desk").
 
@@ -211,13 +211,42 @@ vault, and everything stays in it, encrypted: one `.eml` file per message and an
   [docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md). Until then Mail shows any `.eml` in the
   vault (what Postbox's Worker writes, or files from Drawers) and imports dropped `.eml` files.
 
+## The Desk shell (tabs)
+
+Desk is one window with a strip of tabs, like a browser
+(`apps/desk/shell/`). Each tab is a document, a mailbox, a chat or the calendar;
+"+" (Ctrl+T in the installed and desktop apps) opens the new tab page, which lists
+the apps, recently closed tabs and, in the desktop app, recent files. One search
+box (Ctrl+K) finds apps, open tabs and files, and the Vault button and the
+settings menu (theme) are shared by every app. On phones the strip becomes a
+bottom bar (Home, Search, New, Tabs, Me) and a tab overview.
+
+- **Each tab is an app's own page in an iframe** (`/cells?id=…`, `/mail`), so the apps
+  stay separate bundles that load only when a tab shows them, keep their state
+  while you're in another tab, and two spreadsheets can be open side by side. The
+  same router runs in the frame and shows just the app (`IN_SHELL` in
+  `packages/platform/shellHost.ts`).
+- **The address follows the active tab**, so deep links and share links still open
+  straight into the file: desk.nexys.io/cells?id=… opens the shell with that tab
+  (or switches to it). The root stays the landing page in a browser; `/apps` is the
+  new tab page.
+- **Tabs come back** after a reload or restart (localStorage, `desk-shell-tabs`),
+  without share links or sign-in answers.
+- Apps ask the shell through `shellHost.ts`: open a tab (Drawers' "Open with", the
+  product switcher, the desktop app's New and Open), close their tab (Ctrl+W, after
+  "Save changes?"), and sign in with ZK Store from the top of the window. The tabs
+  borrow the desktop and Android apps' injected globals from the shell page.
+- The tab model (open, close, reopen, reorder, saving) is plain TypeScript in
+  `apps/desk/shell/tabs.ts`, tested in `apps/desk/__tests__/tabs.test.ts`.
+
 ## Installable apps (PWA)
 
-Each app installs on its own: Desk (`/`), Cells (`/cells`), Letters (`/docs`), Boards
-(`/boards`), Drawers (`/drawers`), Notes (`/notes`), Calendar (`/calendar`), Messages (`/messages`), Contacts (`/contacts`) and Mail (`/mail`) each have a web manifest with its own scope, name,
-colour and icons (`packages/platform/pwa/apps.ts`). The router swaps the manifest link when the app on
-screen changes, and an "Install" button appears in each app's status bar (and in the Desk
-header) when the browser offers to install it; on iOS it explains Add to Home Screen.
+Desk installs as one app. Each app still has its own web manifest
+(`packages/platform/pwa/apps.ts`) that starts on its route, so an earlier install of
+Cells or Mail keeps working, but every manifest's scope is all of Desk: they all open
+the shell, and moving between tabs never leaves the installed window. The shell shows
+an "Install" button for Desk when the browser offers it; on iOS it explains Add to Home
+Screen.
 
 `bun run build` (`scripts/build.ts`) bundles the app, writes the manifests and icons to
 `dist/pwa/` and generates `dist/sw.js`. One service worker at the deployment base precaches

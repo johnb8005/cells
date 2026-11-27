@@ -36,7 +36,12 @@ import {
 } from "@nexys/zk-store";
 import { assetPath } from "@desk/platform/config";
 import { decodeBase64 } from "./zkTree";
-import { shellHandoff, signInThroughBrowser } from "./zkBrowserSignIn";
+import {
+  inAppShell,
+  shellHandoff,
+  signInThroughBrowser,
+} from "./zkBrowserSignIn";
+import { shellApi } from "@desk/platform/shellHost";
 import {
   browserWebAuthn,
   describePasskeyError,
@@ -367,6 +372,11 @@ export class ZkSession {
    * encrypted to a one-time key that only this tab holds.
    */
   async signInWithZkStore(remember = false, appName = "Desk"): Promise<void> {
+    // In a Desk shell tab the browser leaves the whole window for ZK Store
+    // (it can't be framed), so the shell page signs in and comes back
+    const shell = shellApi();
+    if (shell && !inAppShell())
+      return shell.signInWithZkStore(remember, appName);
     if (remember) this.write(this.env.session, CONNECT_REMEMBER, "1");
     else this.remove(this.env.session, CONNECT_REMEMBER);
     await this.run(async () => {

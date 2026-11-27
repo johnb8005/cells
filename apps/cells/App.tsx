@@ -57,6 +57,7 @@ import "./components/WelcomeModal.css";
 import { FindReplace } from "./components/FindReplace";
 import { ConditionalFormatPanel } from "./components/ConditionalFormatPanel";
 import { findPanel } from "./engine/findOps";
+import { IN_SHELL } from "@desk/platform/shellHost";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { fileNameOf } from "@desk/platform/desktopFiles";
 import { useDesktopFile } from "@desk/platform/useDesktopFile";
@@ -125,6 +126,11 @@ export function App() {
     setWorkbookName(name);
     setWorkbookTitle(workbookName());
   }, []);
+
+  // In a Desk shell tab the page title names the tab
+  useEffect(() => {
+    if (IN_SHELL && !IS_DESKTOP) document.title = `${workbookTitle} · Cells`;
+  }, [workbookTitle]);
 
   // Desktop app: the workbook is a file on disk (see desktopFile.ts)
   const [dirty, setDirty] = useState(false);

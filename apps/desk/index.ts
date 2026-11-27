@@ -63,6 +63,19 @@ const server = Bun.serve<WSData>({
     "/mail": index,
     "/mail/*": index,
     "/terms": index,
+    "/apps": index,
+
+    // App icons (the build copies them to pwa/; manifests are build-only)
+    "/pwa/:file": (req: Bun.BunRequest<"/pwa/:file">) => {
+      const file = req.params.file;
+      if (!/^[a-z-]+(-\d+)?\.(svg|png)$/.test(file))
+        return new Response("Not found", { status: 404 });
+      return new Response(
+        Bun.file(
+          new URL(`../../packages/platform/pwa/icons/${file}`, import.meta.url),
+        ),
+      );
+    },
 
     "/wasm_bg.wasm": () =>
       new Response(ironCalcWasmBuffer, {
