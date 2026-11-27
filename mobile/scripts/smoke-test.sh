@@ -80,10 +80,18 @@ tap() {
 LAUNCHER="Search apps, tabs and files"
 
 # A fresh start (no tabs kept from the last run) on the new tab page
+# (Right after pm clear the package can still be settling and a launch is
+# dropped without a word, so launch again until the app's process is up)
 fresh_start() {
   adb shell am force-stop "$PKG"
   adb shell pm clear "$PKG" >/dev/null
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 2
+  for _ in 1 2 3 4 5; do
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    sleep 3
+    adb shell pidof "$PKG" >/dev/null 2>&1 && break
+    echo "  (the app didn't start after clearing its data, launching again)"
+  done
   wait_for "$LAUNCHER" 45
 }
 
