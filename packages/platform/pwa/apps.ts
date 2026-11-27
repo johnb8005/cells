@@ -1,5 +1,5 @@
 // Each Desk app is its own installable PWA: same origin and service worker,
-// one web manifest per app with its own scope, name, colours and icons.
+// one web manifest per app with its own name, colours, icons and start page.
 
 export type PwaAppId =
   | "desk"
@@ -186,8 +186,11 @@ export const APPLE_TOUCH_SIZE = 180;
 export function buildManifest(app: PwaApp) {
   // Icons sit next to the manifests
   const fromManifest = (file: string) => file.slice(ICON_DIR.length + 1);
-  // "../cells" (no trailing slash) so the scope covers the /cells route itself
-  const scope = `../${app.path.replace(/^\//, "")}`;
+  // Every app opens in the Desk shell, which moves between apps in tabs, so
+  // each one starts on its own route ("../cells") but its scope is all of
+  // Desk: switching tabs never leaves an installed app's window
+  const startUrl = `../${app.path.replace(/^\//, "")}`;
+  const scope = "../";
   const others = PWA_APPS.filter((other) => other.id !== app.id);
   return {
     // Resolved against start_url, so a bare name keeps the apps distinct
@@ -195,7 +198,7 @@ export function buildManifest(app: PwaApp) {
     name: app.name,
     short_name: app.shortName,
     description: app.description,
-    start_url: scope,
+    start_url: startUrl,
     scope,
     display: "standalone",
     orientation: "any",

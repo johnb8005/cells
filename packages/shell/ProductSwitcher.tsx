@@ -12,6 +12,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
+import { openInShell } from "@desk/platform/shellHost";
 import "./ProductSwitcher.css";
 
 interface Product {
@@ -115,7 +116,11 @@ export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {
   }, [showDropdown]);
 
   const handleSwitch = (product: Product) => {
-    if (product.id !== currentProduct) {
+    // In the Desk shell another app opens in a tab (or its open tab)
+    if (
+      product.id !== currentProduct &&
+      !openInShell(product.path, BASE_PATH, { focusApp: true })
+    ) {
       window.location.href = product.path;
     }
     setShowDropdown(false);

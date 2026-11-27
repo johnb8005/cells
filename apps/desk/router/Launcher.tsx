@@ -29,7 +29,6 @@ import {
   pickFilesToOpen,
   recentFiles,
   showError,
-  takeLaunchFiles,
 } from "@desk/platform/desktopFiles";
 import "./Launcher.css";
 
@@ -57,18 +56,23 @@ const RECENT_ON_LAUNCHER = 8;
  * Desktop app: open files from disk, each in the app that reads it. The
  * first one opens in this window, the others in new windows.
  */
-async function openFiles(paths: string[]) {
+export async function openFiles(
+  paths: string[],
+  openUrls?: (urls: string[]) => void,
+) {
   const unknown = paths.filter((p) => !fileUrl(p));
   if (unknown.length)
     await showError(
       `Desk can't open ${unknown.map((p) => `“${fileNameOf(p)}”`).join(", ")}. It opens spreadsheets (.xlsx, .csv) in Cells and documents (.docx, .md, .txt) in Letter.`,
     );
   const urls = paths.map(fileUrl).filter((u): u is string => !!u);
+  // In the shell every file gets a tab
+  if (openUrls) return void (urls.length && openUrls(urls));
   urls.slice(1).forEach((url) => void openWindow(url));
   if (urls[0]) window.location.assign(urls[0]);
 }
 
-function pickAndOpen() {
+function pickAndOpen(openUrls?: (urls: string[]) => void) {
   void pickFilesToOpen([
     {
       name: "Spreadsheets and documents",
@@ -78,17 +82,20 @@ function pickAndOpen() {
       ],
     },
     { name: "All files", extensions: ["*"] },
-  ]).then((paths) => void (paths.length && openFiles(paths)));
+  ]).then((paths) => void (paths.length && openFiles(paths, openUrls)));
 }
 
-function RecentFiles() {
+function RecentFiles({ openUrls }: { openUrls?: (urls: string[]) => void }) {
   const [recent, setRecent] = useState(() => recentFiles());
   useEffect(() => onRecentFilesChange(() => setRecent(recentFiles())), []);
   return (
     <section className="launcher-recent" aria-label="Recent files">
       <div className="launcher-recent-head">
         <h2>Recent files</h2>
-        <button className="launcher-open-btn" onClick={pickAndOpen}>
+        <button
+          className="launcher-open-btn"
+          onClick={() => pickAndOpen(openUrls)}
+        >
           <FolderOpen size={16} /> Open file…
         </button>
       </div>
@@ -104,7 +111,7 @@ function RecentFiles() {
               <li key={f.path}>
                 <button
                   className="launcher-recent-file"
-                  onClick={() => void openFiles([f.path])}
+                  onClick={() => void openFiles([f.path], openUrls)}
                   title={f.path}
                 >
                   <Icon size={18} className={`launcher-recent-icon ${f.app}`} />
@@ -126,40 +133,46 @@ function RecentFiles() {
 
 interface LauncherProps {
   onNavigate: (path: string) => void;
+  /** In the Desk shell: open these addresses (files from disk) as tabs. */
+  onOpenUrls?: (urls: string[]) => void;
+  /** In the Desk shell, which has its own header: shown above the apps. */
+  top?: React.ReactNode;
+  /** In the Desk shell: shown under the apps (recently closed tabs). */
+  children?: React.ReactNode;
 }
 
-export function Launcher({ onNavigate }: LauncherProps) {
+export function Launcher({
+  onNavigate,
+  onOpenUrls,
+  top,
+  children,
+}: LauncherProps) {
+  const inShell = !!onOpenUrls;
   const { resolvedTheme } = useTheme();
 
-  // Started with files ("Open with Desk" in the file manager): open them
-  useEffect(() => {
-    if (!IS_DESKTOP) return;
-    takeLaunchFiles().then(
-      (paths) => void (paths.length && openFiles(paths)),
-      (e) => console.error("Couldn't read the files Desk was opened with:", e),
-    );
-  }, []);
-
   return (
-    <div className="launcher">
-      <header className="launcher-header">
-        <div className="launcher-logo">
-          <div className="launcher-logo-icon">
-            <Sparkles size={18} />
+    <div className={`launcher${inShell ? " launcher-in-shell" : ""}`}>
+      {!inShell && (
+        <header className="launcher-header">
+          <div className="launcher-logo">
+            <div className="launcher-logo-icon">
+              <Sparkles size={18} />
+            </div>
+            <span>Desk</span>
           </div>
-          <span>Desk</span>
-        </div>
-        <button
-          className="launcher-theme-btn"
-          onClick={() => themeStore.toggleTheme()}
-          title="Toggle theme"
-          aria-label="Toggle theme"
-        >
-          {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
-        </button>
-      </header>
+          <button
+            className="launcher-theme-btn"
+            onClick={() => themeStore.toggleTheme()}
+            title="Toggle theme"
+            aria-label="Toggle theme"
+          >
+            {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
+          </button>
+        </header>
+      )}
 
       <main className="launcher-main">
+        {top}
         <ul className="launcher-grid">
           {APPS.map((app) => {
             const Icon = ICONS[app.id] ?? Sparkles;
@@ -184,7 +197,8 @@ export function Launcher({ onNavigate }: LauncherProps) {
             );
           })}
         </ul>
-        {IS_DESKTOP && <RecentFiles />}
+        {IS_DESKTOP && <RecentFiles openUrls={onOpenUrls} />}
+        {children}
       </main>
 
       <footer className="launcher-footer">

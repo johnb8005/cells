@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the APK on a running emulator, checks that the app's bundled server
-# serves every Desk app, then opens each app from the home screen and checks
-# that it renders. Screenshots land in smoke/. Used by android.yml.
+# serves every Desk app, then opens each app from the Desk shell's new tab
+# page and checks that it renders in its tab. Screenshots land in smoke/. Used by android.yml.
 #   mobile/scripts/smoke-test.sh path/to/app.apk
 set -uo pipefail
 APK="$1"
@@ -24,7 +24,7 @@ diagnose() {
 
 # 1. The bundled server answers on the phone
 adb forward tcp:8735 tcp:8735
-for route in "" notes calendar messages contacts mail cells wasm_bg.wasm; do
+for route in "" apps notes calendar messages contacts mail cells wasm_bg.wasm; do
   code=$(curl -s -o "$OUT/body" -w "%{http_code}" "http://127.0.0.1:8735/$route")
   if [ "$code" = 200 ]; then
     echo "PASS server /$route ($(wc -c < "$OUT/body") bytes)"
@@ -45,7 +45,7 @@ else
   echo "FAIL sign-in handoff on the app's server"; status=1
 fi
 
-# 2. Each app opens from the home screen
+# 2. Each app opens from the Desk shell's new tab page
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 W=${SIZE%x*}; H=${SIZE#*x}
 echo "Screen ${W}x${H}"
@@ -76,7 +76,18 @@ tap() {
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 
-# app name on the home screen | text the app shows once open
+# The new tab page's search box: the shell is up and shows its launcher
+LAUNCHER="Search apps, tabs and files"
+
+# A fresh start (no tabs kept from the last run) on the new tab page
+fresh_start() {
+  adb shell am force-stop "$PKG"
+  adb shell pm clear "$PKG" >/dev/null
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  wait_for "$LAUNCHER" 45
+}
+
+# app name on the new tab page | text the app shows once open
 CHECKS=(
   "Notes|No notes yet"
   "Calendar|Connect your vault to use Calendar"
@@ -88,20 +99,12 @@ CHECKS=(
 
 for check in "${CHECKS[@]}"; do
   name="${check%%|*}"; expect="${check#*|}"
-  adb shell am force-stop "$PKG"
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  if ! wait_for 'text="Desk"' 30; then
-    echo "FAIL home screen did not appear"; adb exec-out screencap -p > "$OUT/home.png"
+  if ! fresh_start; then
+    echo "FAIL the Desk shell did not appear"; adb exec-out screencap -p > "$OUT/home.png"
     diagnose; exit 1
   fi
-  # The lower cards need a scroll on small screens
-  for _ in 1 2 3 4; do
-    dump | grep -q "text=\"$name\"" && break
-    adb shell input swipe "$((W / 2))" "$((H * 3 / 4))" "$((W / 2))" "$((H / 4))" 300
-    sleep 1
-  done
   if ! tap "$name"; then
-    echo "FAIL $name card not found on the home screen"; status=1; continue
+    echo "FAIL $name not found on the new tab page"; status=1; continue
   fi
   if wait_for "$expect" 45; then
     echo "PASS $name opens ($expect)"
@@ -114,9 +117,9 @@ done
 # 3. Inside the WebView (DevTools, test builds): ZK Store is reachable, and
 # "Continue with ZK Store" hands the sign-in to the browser without an error
 eval_js() { bun mobile/scripts/webview-eval.ts "$1" 2>&1; }
-adb shell am force-stop "$PKG"
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-wait_for 'text="Calendar"' 30 && tap "Calendar"
+# The same, in the app on screen (its tab's frame)
+eval_tab() { bun mobile/scripts/webview-eval.ts --tab "$1" 2>&1; }
+fresh_start && tap "Calendar"
 wait_for "Connect your vault to use Calendar" 45
 sock=$(adb shell cat /proc/net/unix | grep -oE 'webview_devtools_remote_[0-9]+' | head -1)
 if [ -z "$sock" ]; then
@@ -127,11 +130,12 @@ else
   health=$(eval_js 'fetch("https://zk.nexys.io/health").then(r => "HTTP " + r.status).catch(e => "ERROR " + e)')
   echo "fetch zk.nexys.io/health from the WebView: $health"
   case "$health" in "HTTP 200") echo "PASS ZK Store reachable from the WebView" ;; *) echo "FAIL ZK Store not reachable from the WebView"; status=1 ;; esac
-  eval_js '[...document.querySelectorAll("button")].find(b => /Connect to ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
+  echo "Calendar tab knows it's in the app: $(eval_tab 'String(!!window.__DESK_ANDROID__)')"
+  eval_tab '[...document.querySelectorAll("button")].find(b => /Connect to ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
   sleep 2
-  eval_js '[...document.querySelectorAll("button")].find(b => /Continue with ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
+  eval_tab '[...document.querySelectorAll("button")].find(b => /Continue with ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
   sleep 6
-  dialog=$(eval_js 'document.querySelector(".zk-error")?.textContent ?? (document.body.innerText.match(/Waiting for your browser/) ? "waiting" : "neither")')
+  dialog=$(eval_tab 'document.querySelector(".zk-error")?.textContent ?? (document.body.innerText.match(/Waiting for your browser/) ? "waiting" : "neither")')
   echo "After Continue with ZK Store: $dialog"
   adb exec-out screencap -p > "$OUT/continue-with-zk.png"
   case "$dialog" in waiting) echo "PASS sign-in waiting for the browser" ;; *) echo "FAIL sign-in: $dialog"; status=1 ;; esac
@@ -142,32 +146,37 @@ else
   fi
 fi
 
-# 4. One web view for every app: what Calendar keeps in its page session
-# (where the vault key lives) is still there in Contacts, so connecting the
-# vault in one app connects them all
+# 4. Tabs: a second app opens in its own tab next to the first, both share
+# one page session (so connecting the vault in one connects them all), and
+# the tabs are still there after the app is closed and opened again
 if [ -n "$sock" ]; then
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
-  adb shell am force-stop "$PKG"
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  wait_for 'text="Calendar"' 30 && tap "Calendar"
+  fresh_start && tap "Calendar"
   wait_for "Connect your vault to use Calendar" 45
   sock=$(adb shell cat /proc/net/unix | grep -oE 'webview_devtools_remote_[0-9]+' | head -1)
   adb forward tcp:9222 "localabstract:$sock"
-  eval_js 'sessionStorage.setItem("desk-smoke", "shared"), "ok"' >/dev/null
-  adb shell input keyevent KEYCODE_BACK
-  wait_for 'text="Contacts"' 15
-  for _ in 1 2 3 4; do
-    dump | grep -q 'text="Contacts"' && break
-    adb shell input swipe "$((W / 2))" "$((H * 3 / 4))" "$((W / 2))" "$((H / 4))" 300
-    sleep 1
-  done
+  eval_tab 'sessionStorage.setItem("desk-smoke", "shared"), "ok"' >/dev/null
+  tap "New"
+  wait_for "$LAUNCHER" 15
   tap "Contacts"
   wait_for "Connect your vault to use Contacts" 45
-  shared=$(eval_js 'location.pathname + " " + sessionStorage.getItem("desk-smoke")')
+  shared=$(eval_tab 'location.pathname + " " + sessionStorage.getItem("desk-smoke")')
   echo "Contacts after Calendar: $shared"
   adb exec-out screencap -p > "$OUT/contacts-after-calendar.png"
   case "$shared" in "/contacts shared") echo "PASS apps share one page session" ;; *) echo "FAIL apps don't share a page session: $shared"; status=1 ;; esac
+  tabs=$(eval_js 'document.querySelector(".shell-bar-count")?.textContent')
+  case "$tabs" in 2) echo "PASS two tabs open" ;; *) echo "FAIL expected 2 tabs, the bar says: $tabs"; status=1 ;; esac
+  adb shell am force-stop "$PKG"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  if wait_for "Connect your vault to use Contacts" 45; then
+    sock=$(adb shell cat /proc/net/unix | grep -oE 'webview_devtools_remote_[0-9]+' | head -1)
+    adb forward tcp:9222 "localabstract:$sock"
+    kept=$(eval_js 'JSON.parse(localStorage.getItem("desk-shell-tabs")).tabs.map(t => t.url).join(" ")')
+    echo "Tabs after restarting: $kept"
+    case "$kept" in "/calendar /contacts") echo "PASS tabs come back after a restart" ;; *) echo "FAIL tabs after a restart: $kept"; status=1 ;; esac
+  else
+    echo "FAIL the open tab didn't come back after a restart"; status=1
+  fi
+  adb exec-out screencap -p > "$OUT/after-restart.png"
 fi
 
 [ $status = 0 ] || diagnose
