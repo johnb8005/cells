@@ -8,7 +8,7 @@ import {
   Trash2,
   WifiOff,
 } from "lucide-react";
-import { useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import { useZkState } from "@desk/zk/ui/VaultConnect";
 import { switchToLocal, switchToVault } from "./drawersBackend";
 import { drawersStore } from "./drawersStore";
 import { useDrawers } from "./useDrawers";
@@ -338,7 +338,9 @@ function StoragePanel() {
             <>
               <Lock size={14} aria-hidden />
               <span>
-                {zk.status === "busy" ? "Unlocking…" : "Locked · unlock"}
+                {zk.status === "busy"
+                  ? "Connecting…"
+                  : "Not connected · Connect vault"}
               </span>
             </>
           )}

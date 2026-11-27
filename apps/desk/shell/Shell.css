@@ -203,27 +203,6 @@
   font-size: 11px;
 }
 
-.shell-vault {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 15px;
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.shell-vault.unlocked {
-  background: var(--accent-secondary);
-  color: var(--accent-primary);
-}
-
 .shell-icon-btn {
   width: 30px;
   height: 30px;

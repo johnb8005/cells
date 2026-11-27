@@ -24,7 +24,7 @@ import {
   type LibraryOptions,
   type VaultDoc,
 } from "../zkLibrary";
-import { ZkVaultDialog, useZkState } from "./ZkVaultDialog";
+import { openVault, useZkState } from "./VaultConnect";
 import "./ZkVaultDialog.css";
 import "./ShareDialog.css";
 
@@ -370,7 +370,6 @@ export function ShareLinkDialog({
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [signIn, setSignIn] = useState(false);
   const unlocked = zk.status === "unlocked" && !zk.offline;
 
   useEffect(() => {
@@ -421,8 +420,6 @@ export function ShareLinkDialog({
   };
 
   if (!open) return null;
-  if (signIn)
-    return <ZkVaultDialog appName={appName} onClose={() => setSignIn(false)} />;
 
   return (
     <Dialog title={`Shared ${noun}`} onClose={close}>
@@ -461,7 +458,7 @@ export function ShareLinkDialog({
             </>
           ) : (
             <p className="zk-text">
-              Sign in to your vault to open it. It's added to your vault list,
+              Connect your vault to open it. It's added to your vault list,
               still end-to-end encrypted.
             </p>
           )}
@@ -485,10 +482,10 @@ export function ShareLinkDialog({
             ) : (
               <button
                 className="zk-btn zk-btn-primary"
-                onClick={() => setSignIn(true)}
+                onClick={() => openVault(appName)}
                 disabled={zk.status === "busy"}
               >
-                Sign in to open
+                {zk.status === "busy" ? "Connecting…" : "Connect vault"}
               </button>
             )}
           </div>

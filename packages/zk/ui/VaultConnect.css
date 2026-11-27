@@ -1,0 +1,148 @@
+/* The connect screen, panel and button every app shares (VaultConnect.tsx).
+   Theme tokens only, so it fits each app in light and dark. */
+
+.zk-connect {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.zk-connect-card {
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  color: var(--text-primary);
+}
+
+.zk-connect-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: var(--accent-primary);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+}
+
+.zk-connect-icon.is-plain {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--bg-secondary);
+  color: var(--accent-success);
+  box-shadow: none;
+}
+
+.zk-connect-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.zk-connect-panel .zk-connect-title {
+  font-size: 18px;
+}
+
+.zk-connect-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.zk-connect-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.zk-connect-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.zk-connect-points li svg {
+  margin-top: 2px;
+  color: var(--accent-success);
+  flex-shrink: 0;
+}
+
+.zk-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.zk-connect-actions .zk-btn {
+  height: 42px;
+  padding: 0 20px;
+  font-size: 15px;
+  gap: 8px;
+}
+
+.zk-connect-error {
+  margin: 0;
+}
+
+/* The header / toolbar button (the shell's look, in every app) */
+.zk-vault-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 15px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.zk-vault-btn:hover {
+  background: var(--bg-hover);
+}
+
+.zk-vault-btn.is-unlocked {
+  background: var(--accent-secondary);
+  color: var(--accent-primary);
+}
+
+.zk-vault-btn.is-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.zk-spin {
+  animation: zk-spin 1s linear infinite;
+}
+
+@keyframes zk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

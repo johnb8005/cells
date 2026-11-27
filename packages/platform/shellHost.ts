@@ -5,7 +5,8 @@
 //
 // This module is the app side of that: whether this page is a tab, and the
 // few things a tab asks of the shell (open another tab, close this one, sign
-// in at the top of the window). Nothing here imports the shell itself.
+// in at the top of the window, show the vault dialog). Nothing here imports
+// the shell itself.
 
 export interface OpenOptions {
   /** Open the tab without switching to it. */
@@ -22,6 +23,12 @@ export interface DeskShellApi {
   closeFrame(frame: Window): void;
   /** Sign in with ZK Store from the top of the window (it leaves the page). */
   signInWithZkStore(remember: boolean, appName: string): Promise<void>;
+  /**
+   * Show the vault dialog over the whole window, for `appName`. Every app
+   * connects through this one dialog (see @desk/zk/ui/VaultConnect).
+   * Optional: a shell from before it existed leaves the tab to show its own.
+   */
+  openVault?(appName: string): void;
 }
 
 declare global {

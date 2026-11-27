@@ -38,8 +38,8 @@
   color: var(--accent-error, #d93025);
 }
 
-.cloud-sidebar-login-prompt .vault-note {
-  margin: 0 0 16px;
+.zk-connect-panel .vault-note {
+  margin: 0;
 }
 
 /* The file name is a real button, for the keyboard */

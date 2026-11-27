@@ -9,7 +9,6 @@ import React, {
 import {
   Home as HomeIcon,
   Lock,
-  LockOpen,
   Monitor,
   Moon,
   Plus,
@@ -40,7 +39,13 @@ import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { APP_RELEASE, APP_VERSION } from "@desk/platform/version";
 import { zkSession } from "@desk/zk/zkSession";
-import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import {
+  VaultButton,
+  VaultDialogHost,
+  openVault,
+  useZkState,
+  vaultLabel,
+} from "@desk/zk/ui/VaultConnect";
 import { Launcher, openFiles } from "../router/Launcher";
 import { SearchPalette } from "./SearchPalette";
 import {
@@ -136,7 +141,6 @@ export function Shell() {
   const ownsWindowKeys = standalone || IS_DESKTOP;
   const [searchOpen, setSearchOpen] = useState(false);
   const [overview, setOverview] = useState(false);
-  const [vaultOpen, setVaultOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   /** Tabs whose page has been loaded this visit; the others wait for a click. */
@@ -243,6 +247,8 @@ export function Shell() {
       },
       signInWithZkStore: (remember, appName) =>
         zkSession.signInWithZkStore(remember, appName),
+      // One vault dialog for the window, whichever tab asks
+      openVault: (appName) => openVault(appName),
     };
     window.__deskShell = api;
     return () => {
@@ -373,12 +379,6 @@ export function Shell() {
   // ---- render ----
 
   const zk = useZkState();
-  const vaultLabel =
-    zk.status === "unlocked"
-      ? "Vault"
-      : zk.status === "busy"
-        ? "Vault…"
-        : "Connect vault";
 
   const tabFrames = state.tabs.map((tab) => {
     const shown = tab.id === state.active && !overview;
@@ -508,18 +508,7 @@ export function Shell() {
               <kbd>Ctrl K</kbd>
             </button>
             <InstallButton appId="desk" variant="header" />
-            <button
-              className={`shell-vault ${zk.status}`}
-              onClick={() => setVaultOpen(true)}
-              title="Your ZK Store vault, shared by every app"
-            >
-              {zk.status === "unlocked" ? (
-                <LockOpen size={15} />
-              ) : (
-                <Lock size={15} />
-              )}
-              <span>{vaultLabel}</span>
-            </button>
+            <VaultButton appName="Desk" />
             <button
               className="shell-icon-btn"
               onClick={() => setMenuOpen(true)}
@@ -595,16 +584,16 @@ export function Shell() {
       {menuOpen && (
         <SettingsMenu
           phone={phone}
-          vaultLabel={vaultLabel}
+          vaultLabel={vaultLabel(zk)}
           onVault={() => {
             setMenuOpen(false);
-            setVaultOpen(true);
+            openVault("Desk");
           }}
           onClose={() => setMenuOpen(false)}
         />
       )}
 
-      {vaultOpen && <ZkVaultDialog onClose={() => setVaultOpen(false)} />}
+      <VaultDialogHost />
     </div>
   );
 }

@@ -91,7 +91,7 @@ fresh_start() {
 CHECKS=(
   "Notes|No notes yet"
   "Calendar|Connect your vault to use Calendar"
-  "Messages|Connect to ZK Store to use Messages"
+  "Messages|Connect your vault to use Messages"
   "Contacts|Connect your vault to use Contacts"
   "Mail|Connect your vault to use Mail"
   "Cells|Sheet1"
@@ -131,11 +131,13 @@ else
   echo "fetch zk.nexys.io/health from the WebView: $health"
   case "$health" in "HTTP 200") echo "PASS ZK Store reachable from the WebView" ;; *) echo "FAIL ZK Store not reachable from the WebView"; status=1 ;; esac
   echo "Calendar tab knows it's in the app: $(eval_tab 'String(!!window.__DESK_ANDROID__)')"
-  eval_tab '[...document.querySelectorAll("button")].find(b => /Connect to ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
+  # The app's Connect vault opens the one vault dialog, which the shell shows
+  # over the whole window
+  eval_tab '[...document.querySelectorAll("button")].find(b => /^Connect vault$/.test(b.textContent.trim()))?.click(), "ok"' >/dev/null
   sleep 2
-  eval_tab '[...document.querySelectorAll("button")].find(b => /Continue with ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
+  eval_js '[...document.querySelectorAll("button")].find(b => /Continue with ZK Store/.test(b.textContent))?.click(), "ok"' >/dev/null
   sleep 6
-  dialog=$(eval_tab 'document.querySelector(".zk-error")?.textContent ?? (document.body.innerText.match(/Waiting for your browser/) ? "waiting" : "neither")')
+  dialog=$(eval_js 'document.querySelector(".zk-error")?.textContent ?? (document.body.innerText.match(/Waiting for your browser/) ? "waiting" : "neither")')
   echo "After Continue with ZK Store: $dialog"
   adb exec-out screencap -p > "$OUT/continue-with-zk.png"
   case "$dialog" in waiting) echo "PASS sign-in waiting for the browser" ;; *) echo "FAIL sign-in: $dialog"; status=1 ;; esac
