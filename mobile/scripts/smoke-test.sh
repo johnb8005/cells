@@ -155,7 +155,7 @@ if [ -n "$sock" ]; then
   sock=$(adb shell cat /proc/net/unix | grep -oE 'webview_devtools_remote_[0-9]+' | head -1)
   adb forward tcp:9222 "localabstract:$sock"
   eval_tab 'sessionStorage.setItem("desk-smoke", "shared"), "ok"' >/dev/null
-  tap "New"
+  tap "Home"
   wait_for "$LAUNCHER" 15
   tap "Contacts"
   wait_for "Connect your vault to use Contacts" 45
