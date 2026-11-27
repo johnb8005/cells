@@ -3,8 +3,14 @@
 // ZK Store is zero-knowledge encrypted storage: files are encrypted in the
 // browser before upload and the server only ever holds ciphertext. A vault is
 // opened with its 12-word recovery phrase. This module owns the one vault
-// session a page may have (the SDK keeps a single session token), so Drawers,
-// and later Cells, Letter and Boards, all share it.
+// session a page may have (the SDK keeps a single session token), so every
+// app in the page shares it.
+//
+// Every Desk page on the same origin also shares it: other tabs, the windows
+// of installed apps and of the desktop app. Unlocking in one (phrase, passkey
+// or ZK Store sign-in) unlocks the others, a page that opens later asks an
+// open one for the key, and locking in one locks them all. "Keep unlocked"
+// still decides whether the key outlives the last open Desk page.
 import {
   configure,
   createTree,
@@ -49,6 +55,10 @@ const KEY_STORAGE = "zk-vault-key";
 const CONNECT_REMEMBER = "zk-connect-remember";
 /** What ZK Store puts in the URL fragment when it sends the user back. */
 const CONNECT_ANSWER = "#zk-store:";
+/** The channel Desk pages on this origin share the session on. */
+export const SESSION_CHANNEL = "desk-zk-session";
+/** How long a page that opens locked waits for another page to answer. */
+const ASK_TIMEOUT = 300;
 
 export type ZkStatus = "locked" | "busy" | "unlocked";
 
@@ -74,9 +84,48 @@ export interface ZkEnvironment {
   local?: Storage | null;
   session?: Storage | null;
   webauthn?: WebAuthnApi;
+  /**
+   * Shares the session with the other Desk pages on this origin; a
+   * BroadcastChannel by default, null for none.
+   */
+  channel?: SessionChannel | null;
 }
 
+/** The part of BroadcastChannel the session uses. */
+export interface SessionChannel {
+  postMessage(message: SessionMessage): void;
+  addEventListener(
+    type: "message",
+    listener: (event: { data: unknown }) => void,
+  ): void;
+}
+
+/** What Desk pages tell each other about the vault session. */
+export type SessionMessage =
+  /** A page opened locked: does any page have the key? */
+  | { type: "ask"; server: string }
+  /** The vault is unlocked here (an answer, or just unlocked). */
+  | { type: "key"; server: string; key: string }
+  /** The vault was locked: lock everywhere. */
+  | { type: "locked"; server: string };
+
 type Listener = () => void;
+
+function defaultChannel(): SessionChannel | null {
+  try {
+    if (
+      typeof window === "undefined" ||
+      typeof BroadcastChannel === "undefined"
+    )
+      return null;
+    const channel = new BroadcastChannel(SESSION_CHANNEL);
+    // Don't keep a test runner alive (Bun)
+    (channel as { unref?: () => void }).unref?.();
+    return channel;
+  } catch {
+    return null;
+  }
+}
 
 function safeStorage(get: () => Storage): Storage | null {
   try {
@@ -99,6 +148,9 @@ export class ZkSession {
   /** A passkey sign-in that still needs the phrase once (no PRF or no stored key). */
   private pendingPasskey: PasskeySignIn | null = null;
   private env: ZkEnvironment;
+  private channel: SessionChannel | null;
+  /** Restores waiting for another page to answer "ask". */
+  private askWaiters = new Set<() => void>();
 
   constructor(env: ZkEnvironment = {}) {
     this.env = {
@@ -107,6 +159,7 @@ export class ZkSession {
       session: safeStorage(() => sessionStorage),
       ...env,
     };
+    this.channel = env.channel !== undefined ? env.channel : defaultChannel();
     const server = this.read(this.env.local, SERVER_KEY) || ZK_DEFAULT_SERVER;
     this.state = {
       status: "locked",
@@ -121,7 +174,93 @@ export class ZkSession {
       window.addEventListener("online", () => {
         if (this.state.offline) void this.restore();
       });
+      // Another page pointed Desk at another server (and locked)
+      window.addEventListener("storage", (e) => {
+        if (e.key !== SERVER_KEY) return;
+        const server = e.newValue || ZK_DEFAULT_SERVER;
+        if (server === this.state.server) return;
+        this.lockHere();
+        this.ready = null;
+        this.set({ server });
+      });
     }
+    this.channel?.addEventListener("message", (e) => this.onPeer(e.data));
+    // Opened locked: another open page may have the key. Its answer
+    // unlocks this page by itself, whichever app asked.
+    if (!this.hasStoredKey() && !this.hasSignInAnswer())
+      this.post({ type: "ask", server: this.state.server });
+  }
+
+  // ---- Other Desk pages ----
+
+  private post(message: SessionMessage): void {
+    try {
+      this.channel?.postMessage(message);
+    } catch {
+      // Closed channel: this page keeps its own session
+    }
+  }
+
+  private onPeer(data: unknown): void {
+    const message = data as SessionMessage | null;
+    if (!message || typeof message !== "object") return;
+    if (message.server !== this.state.server) return;
+    switch (message.type) {
+      case "ask": {
+        const key = this.read(this.env.session, KEY_STORAGE);
+        if (key && this.getUserKey())
+          this.post({
+            type: "key",
+            server: this.state.server,
+            key,
+          });
+        return;
+      }
+      case "key":
+        if (typeof message.key === "string") this.adopt(message.key);
+        return;
+      case "locked":
+        if (this.getUserKey() || this.hasStoredKey()) this.lockHere();
+        return;
+    }
+  }
+
+  /** Another page unlocked (or answered): unlock here with its key. */
+  private adopt(key: string): void {
+    if (this.read(this.env.session, KEY_STORAGE) === key && this.getUserKey())
+      return;
+    // A passkey sign-in waiting for the phrase here is done elsewhere
+    this.pendingPasskey = null;
+    // The other page already kept it on this device (or not) as chosen
+    this.write(this.env.session, KEY_STORAGE, key);
+    if (this.askWaiters.size) {
+      // restore() is waiting for this answer and opens the vault itself
+      this.askWaiters.forEach((done) => done());
+      return;
+    }
+    // Another vault than the one open here: switch to it (no lock(): the
+    // SDK has one session per page, and the new unlock replaces it)
+    this.vault = null;
+    this.offlineKey = null;
+    const after = this.restoring ?? Promise.resolve(false);
+    void after.then(() => {
+      if (!this.getUserKey()) void this.restore();
+    });
+  }
+
+  /** Ask the other pages for the key; resolves once one answers or after a moment. */
+  private askPeers(): Promise<void> {
+    if (!this.channel) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.askWaiters.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, ASK_TIMEOUT);
+      this.askWaiters.add(done);
+      this.post({ type: "ask", server: this.state.server });
+    });
   }
 
   // ---- State ----
@@ -388,6 +527,8 @@ export class ZkSession {
 
   private async restoreOnce(): Promise<boolean> {
     if (this.hasSignInAnswer()) return this.finishSignIn();
+    // Nothing kept here: another open Desk page may be unlocked
+    if (!this.hasStoredKey()) await this.askPeers();
     const remembered = !!this.read(this.env.local, KEY_STORAGE);
     const saved =
       this.read(this.env.session, KEY_STORAGE) ||
@@ -421,8 +562,16 @@ export class ZkSession {
     }
   }
 
-  /** Lock the vault and forget its key on this device. */
+  /** Lock the vault and forget its key on this device, in every Desk page. */
   lock(): void {
+    const server = this.state.server;
+    this.lockHere();
+    this.post({ type: "locked", server });
+  }
+
+  private lockHere(): void {
+    this.pendingPasskey = null;
+    this.browserSignIn?.abort();
     this.vault?.lock();
     this.vault = null;
     this.offlineKey = null;
@@ -451,6 +600,12 @@ export class ZkSession {
       error: null,
       remembered: remember,
       offline: false,
+    });
+    // Unlock the other Desk pages too
+    this.post({
+      type: "key",
+      server: this.state.server,
+      key,
     });
   }
 

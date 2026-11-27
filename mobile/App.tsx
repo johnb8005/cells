@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   BackHandler,
   Linking,
@@ -41,6 +41,25 @@ export default function App() {
       });
   }, []);
   const DESK_URL = deskUrl;
+  // The first app opened loads the web view. It stays loaded (hidden) behind
+  // the home screen, and opening another app loads it in the same web view,
+  // so every app shares one page session: connect the vault in one and the
+  // others are connected too (the key lives in the web view's sessionStorage
+  // unless "Keep unlocked" is on).
+  const [first, setFirst] = useState<DeskApp | null>(null);
+  const webview = useRef<ComponentRef<typeof WebView>>(null);
+  const openApp = (app: DeskApp) => {
+    setOpen(app);
+    if (!first || !webview.current) {
+      setFirst(app);
+      return;
+    }
+    // Already in that app (left with back): carry on where it was
+    const url = appUrl(DESK_URL, app);
+    webview.current.injectJavaScript(
+      `(function () { var url = ${JSON.stringify(url)}; if (location.pathname.indexOf(new URL(url).pathname) !== 0) location.assign(url); })(); true;`,
+    );
+  };
   const dark = useColorScheme() === "dark";
   const colors = dark ? DARK : LIGHT;
 
@@ -60,9 +79,10 @@ export default function App() {
         style={[styles.screen, { backgroundColor: colors.background }]}
       >
         <StatusBar style={dark ? "light" : "dark"} />
-        {open && DESK_URL ? (
+        {first && DESK_URL && (
           <WebView
-            source={{ uri: appUrl(DESK_URL, open) }}
+            ref={webview}
+            source={{ uri: appUrl(DESK_URL, first) }}
             // Tells Desk it runs in the app, so "Continue with ZK Store"
             // signs in through the phone's browser (no passkeys in here)
             injectedJavaScriptBeforeContentLoaded="window.__DESK_ANDROID__ = true; true;"
@@ -84,12 +104,13 @@ export default function App() {
               Linking.openURL(request.url).catch(() => {});
               return false;
             }}
-            style={styles.web}
+            style={open ? styles.web : styles.hidden}
             webviewDebuggingEnabled={WEBVIEW_DEBUG}
             domStorageEnabled
             javaScriptEnabled
           />
-        ) : (
+        )}
+        {!open && (
           // Scrolls: with nine apps the list is taller than most phone screens
           <ScrollView contentContainerStyle={styles.home}>
             <View style={styles.brand}>
@@ -107,7 +128,7 @@ export default function App() {
                 key={app.path}
                 accessibilityRole="button"
                 disabled={!DESK_URL}
-                onPress={() => setOpen(app)}
+                onPress={() => openApp(app)}
                 style={({ pressed }) => [
                   styles.card,
                   {
@@ -157,6 +178,7 @@ const DARK = {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   web: { flex: 1 },
+  hidden: { display: "none" },
   home: { padding: 24, gap: 12 },
   brand: { flexDirection: "row", alignItems: "center", gap: 12 },
   logo: { width: 40, height: 40, borderRadius: 10 },

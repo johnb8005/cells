@@ -12,7 +12,25 @@ import { zkPersistence } from "./drawersZk";
 
 export type DrawersBackend = "local" | "zk";
 
-export const getBackend: () => DrawersBackend = savedBackend;
+/**
+ * "This browser" picked while the vault is unlocked: just for this page,
+ * until the vault is unlocked again.
+ */
+let browserChosen = false;
+
+/**
+ * Where Drawers keeps files now. The vault whenever it's connected, from
+ * any app (one connection is shared by all of them), or when Drawers was
+ * switched to it and it's locked; otherwise this browser.
+ */
+export function getBackend(): DrawersBackend {
+  if (browserChosen) return "local";
+  return savedBackend() === "zk" ||
+    zkSession.getUserKey() ||
+    zkSession.hasStoredKey()
+    ? "zk"
+    : "local";
+}
 
 function saveBackend(backend: DrawersBackend): void {
   try {
@@ -57,7 +75,14 @@ let started = false;
 export function startDrawersBackend(store: DrawersStore = drawersStore): void {
   if (started) return;
   started = true;
-  zkSession.subscribe(() => sync(store));
+  let unlocked = zkSession.getState().status === "unlocked";
+  zkSession.subscribe(() => {
+    // Unlocked again (here or in another app): back to the vault
+    const now = zkSession.getState().status === "unlocked";
+    if (now && !unlocked) browserChosen = false;
+    unlocked = now;
+    sync(store);
+  });
   // Back from signing in on ZK Store: that was a switch to the vault
   if (zkSession.hasSignInAnswer()) saveBackend("zk");
   if (getBackend() === "zk") void zkSession.restore();
@@ -81,12 +106,14 @@ export function startDrawersBackend(store: DrawersStore = drawersStore): void {
 
 /** Keep files in the vault. Locked until the vault is unlocked. */
 export function switchToVault(store: DrawersStore = drawersStore): void {
+  browserChosen = false;
   saveBackend("zk");
   sync(store);
 }
 
 /** Keep files in this browser again. The vault stays unlocked for other apps. */
 export function switchToLocal(store: DrawersStore = drawersStore): void {
+  browserChosen = !!(zkSession.getUserKey() || zkSession.hasStoredKey());
   saveBackend("local");
   sync(store);
 }

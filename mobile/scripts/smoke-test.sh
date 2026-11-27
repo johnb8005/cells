@@ -142,5 +142,33 @@ else
   fi
 fi
 
+# 4. One web view for every app: what Calendar keeps in its page session
+# (where the vault key lives) is still there in Contacts, so connecting the
+# vault in one app connects them all
+if [ -n "$sock" ]; then
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+  adb shell am force-stop "$PKG"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  wait_for 'text="Calendar"' 30 && tap "Calendar"
+  wait_for "Connect your vault to use Calendar" 45
+  sock=$(adb shell cat /proc/net/unix | grep -oE 'webview_devtools_remote_[0-9]+' | head -1)
+  adb forward tcp:9222 "localabstract:$sock"
+  eval_js 'sessionStorage.setItem("desk-smoke", "shared"), "ok"' >/dev/null
+  adb shell input keyevent KEYCODE_BACK
+  wait_for 'text="Contacts"' 15
+  for _ in 1 2 3 4; do
+    dump | grep -q 'text="Contacts"' && break
+    adb shell input swipe "$((W / 2))" "$((H * 3 / 4))" "$((W / 2))" "$((H / 4))" 300
+    sleep 1
+  done
+  tap "Contacts"
+  wait_for "Connect your vault to use Contacts" 45
+  shared=$(eval_js 'location.pathname + " " + sessionStorage.getItem("desk-smoke")')
+  echo "Contacts after Calendar: $shared"
+  adb exec-out screencap -p > "$OUT/contacts-after-calendar.png"
+  case "$shared" in "/contacts shared") echo "PASS apps share one page session" ;; *) echo "FAIL apps don't share a page session: $shared"; status=1 ;; esac
+fi
+
 [ $status = 0 ] || diagnose
 exit $status
