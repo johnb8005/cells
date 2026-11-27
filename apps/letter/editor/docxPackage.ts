@@ -1,0 +1,387 @@
+// Tidy a .docx before mammoth reads it. Word shows these files one way and
+// mammoth, left alone, another:
+//
+// - Numbered headings, the way contracts number their clauses (1. / 1.1 /
+//   a.), either from the paragraph or from the heading style. Mammoth
+//   drops the numbers of any paragraph it maps to a heading, so a contract
+//   lost every clause number. The numbers are written into the text, as
+//   Word shows them.
+// - Paragraphs in a heading style whose own formatting makes them body text
+//   (not bold, no bigger than normal text): Google Docs exports each clause
+//   of a contract like that. They became huge bold headings; they are read
+//   as ordinary paragraphs.
+// - Table rows marked <w:tblHeader w:val="0"/> ("not a header row", which
+//   Google Docs writes on every row): mammoth took them all as header rows,
+//   so every cell of every table came out bold.
+//
+// Only document.xml is rewritten, and only when something needs it.
+
+import JSZip from "jszip";
+
+const ON = (val: string | undefined) =>
+  val === undefined || !/^(0|false|off|none)$/i.test(val);
+
+function attrOf(tag: string, name: string): string | undefined {
+  return new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1];
+}
+
+/** The first <w:tag …> (or <w:tag/>) element in `xml`, as written. */
+function first(xml: string, tag: string): string | undefined {
+  return new RegExp(`<w:${tag}(?=[\\s/>])[^>]*>`).exec(xml)?.[0];
+}
+
+/** An element's inner XML: <w:tag …>inner</w:tag>. */
+function inner(xml: string, tag: string): string | undefined {
+  return new RegExp(`<w:${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</w:${tag}>`).exec(
+    xml,
+  )?.[1];
+}
+
+const val = (el: string | undefined) => (el ? attrOf(el, "w:val") : undefined);
+
+/** Bold (true/false) as a run's properties set it, or undefined. */
+function boldOf(rPr: string | undefined): boolean | undefined {
+  const b = rPr && first(rPr, "b");
+  return b ? ON(val(b)) : undefined;
+}
+
+/** Font size in half-points as a run's properties set it, or undefined. */
+function sizeOf(rPr: string | undefined): number | undefined {
+  const sz = rPr && first(rPr, "sz");
+  const v = val(sz);
+  return v ? Number(v) : undefined;
+}
+
+// ---------- styles ----------
+
+interface Style {
+  name: string;
+  basedOn?: string;
+  bold?: boolean;
+  size?: number;
+  numId?: string;
+  ilvl?: number;
+}
+
+export interface Styles {
+  byId: Map<string, Style>;
+  /** The default paragraph style's id ("Normal"). */
+  normal?: string;
+  /** Document default font size, half-points. */
+  defaultSize: number;
+}
+
+export function readStyles(xml: string): Styles {
+  const byId = new Map<string, Style>();
+  let normal: string | undefined;
+  const re = /<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const tag = m[1]!;
+    const body = m[2]!;
+    const id = attrOf(tag, "w:styleId");
+    if (!id) continue;
+    const isDefault = attrOf(tag, "w:default");
+    if (attrOf(tag, "w:type") === "paragraph" && isDefault && ON(isDefault))
+      normal = id;
+    const rPr = inner(body, "rPr");
+    const pPr = inner(body, "pPr") ?? "";
+    const numPr = inner(pPr, "numPr");
+    byId.set(id, {
+      name: val(first(body, "name")) ?? id,
+      basedOn: val(first(body, "basedOn")),
+      bold: boldOf(rPr),
+      size: sizeOf(rPr),
+      numId: numPr ? val(first(numPr, "numId")) : undefined,
+      ilvl: numPr ? Number(val(first(numPr, "ilvl")) ?? 0) : undefined,
+    });
+  }
+  const defaults = inner(xml, "rPrDefault");
+  return { byId, normal, defaultSize: sizeOf(defaults) ?? 20 };
+}
+
+/** A style property, looked up through the styles it's based on. */
+function inherited<K extends keyof Style>(
+  styles: Styles,
+  id: string | undefined,
+  key: K,
+): Style[K] | undefined {
+  for (let i = 0; id && i < 20; i++) {
+    const style = styles.byId.get(id);
+    if (!style) return undefined;
+    if (style[key] !== undefined) return style[key];
+    id = style.basedOn;
+  }
+  return undefined;
+}
+
+const HEADING = /^heading [1-6]$/i;
+/** Styles Letter maps to headings and titles (mammoth drops their numbers). */
+const TITLED = /^(heading [1-9]|title|subtitle)$/i;
+
+// ---------- numbering ----------
+
+interface Level {
+  start: number;
+  format: string;
+  text: string;
+  suffix: string;
+  rPr: string;
+}
+
+export interface Numbering {
+  /** abstractNumId → its levels */
+  abstracts: Map<string, Level[]>;
+  /** numId → its abstractNumId and any start overrides by level */
+  nums: Map<string, { abstract: string; starts: Map<number, number> }>;
+}
+
+export function readNumbering(xml: string): Numbering {
+  const abstracts = new Map<string, Level[]>();
+  const absRe = /<w:abstractNum\b([^>]*)>([\s\S]*?)<\/w:abstractNum>/g;
+  for (let m = absRe.exec(xml); m; m = absRe.exec(xml)) {
+    const id = attrOf(m[1]!, "w:abstractNumId");
+    if (id === undefined) continue;
+    const levels: Level[] = [];
+    const lvlRe = /<w:lvl\b([^>]*)>([\s\S]*?)<\/w:lvl>/g;
+    for (let l = lvlRe.exec(m[2]!); l; l = lvlRe.exec(m[2]!)) {
+      const body = l[2]!;
+      levels[Number(attrOf(l[1]!, "w:ilvl") ?? 0)] = {
+        start: Number(val(first(body, "start")) ?? 1),
+        format: val(first(body, "numFmt")) ?? "decimal",
+        text: val(first(body, "lvlText")) ?? "",
+        suffix: val(first(body, "suff")) ?? "tab",
+        rPr: inner(body, "rPr") ?? "",
+      };
+    }
+    abstracts.set(id, levels);
+  }
+  const nums = new Map<
+    string,
+    { abstract: string; starts: Map<number, number> }
+  >();
+  const numRe = /<w:num\b([^>]*)>([\s\S]*?)<\/w:num>/g;
+  for (let m = numRe.exec(xml); m; m = numRe.exec(xml)) {
+    const id = attrOf(m[1]!, "w:numId");
+    const abstract = val(first(m[2]!, "abstractNumId"));
+    if (id === undefined || abstract === undefined) continue;
+    const starts = new Map<number, number>();
+    const ovRe = /<w:lvlOverride\b([^>]*)>([\s\S]*?)<\/w:lvlOverride>/g;
+    for (let o = ovRe.exec(m[2]!); o; o = ovRe.exec(m[2]!)) {
+      const start = val(first(o[2]!, "startOverride"));
+      if (start !== undefined)
+        starts.set(Number(attrOf(o[1]!, "w:ilvl") ?? 0), Number(start));
+    }
+    nums.set(id, { abstract, starts });
+  }
+  return { abstracts, nums };
+}
+
+function alpha(n: number): string {
+  // Word repeats the letter past z: aa, bb …
+  const letter = String.fromCharCode(97 + ((n - 1) % 26));
+  return letter.repeat(Math.floor((n - 1) / 26) + 1);
+}
+
+function roman(n: number): string {
+  const parts: [number, string][] = [
+    [1000, "m"],
+    [900, "cm"],
+    [500, "d"],
+    [400, "cd"],
+    [100, "c"],
+    [90, "xc"],
+    [50, "l"],
+    [40, "xl"],
+    [10, "x"],
+    [9, "ix"],
+    [5, "v"],
+    [4, "iv"],
+    [1, "i"],
+  ];
+  let out = "";
+  for (const [value, text] of parts)
+    while (n >= value) {
+      out += text;
+      n -= value;
+    }
+  return out;
+}
+
+/** One level's number in a Word number format (decimal, lowerLetter …). */
+export function formatNumber(n: number, format: string): string {
+  switch (format) {
+    case "lowerLetter":
+      return alpha(n);
+    case "upperLetter":
+      return alpha(n).toUpperCase();
+    case "lowerRoman":
+      return roman(n);
+    case "upperRoman":
+      return roman(n).toUpperCase();
+    case "decimalZero":
+      return String(n).padStart(2, "0");
+    case "none":
+      return "";
+    default:
+      return String(n);
+  }
+}
+
+/** Counts paragraphs through Word's lists, giving each its number. */
+export class ListCounter {
+  private counters = new Map<string, number[]>();
+  constructor(private numbering: Numbering) {}
+
+  /**
+   * The next number of list `numId` at `ilvl`, as Word shows it ("1.1",
+   * "a. "), with the level's suffix and run properties; null for no list.
+   */
+  next(
+    numId: string,
+    ilvl: number,
+  ): { text: string; suffix: string; rPr: string } | null {
+    const num = this.numbering.nums.get(numId);
+    const levels = num && this.numbering.abstracts.get(num.abstract);
+    const level = levels?.[ilvl];
+    if (!num || !levels || !level) return null;
+    // Lists sharing a definition continue each other unless one restarts
+    const key = num.starts.size ? `n${numId}` : `a${num.abstract}`;
+    const counts = this.counters.get(key) ?? [];
+    this.counters.set(key, counts);
+    const startOf = (l: number) => num.starts.get(l) ?? levels[l]?.start ?? 1;
+    counts[ilvl] =
+      counts[ilvl] === undefined ? startOf(ilvl) : counts[ilvl]! + 1;
+    counts.length = ilvl + 1;
+    if (level.format === "bullet")
+      return { text: level.text, suffix: level.suffix, rPr: level.rPr };
+    const text = level.text.replace(/%(\d)/g, (_, d: string) => {
+      const l = Number(d) - 1;
+      const n = counts[l] ?? startOf(l);
+      return formatNumber(n, levels[l]?.format ?? "decimal");
+    });
+    return { text, suffix: level.suffix, rPr: level.rPr };
+  }
+}
+
+// ---------- the document ----------
+
+const escapeText = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * Whether a paragraph in a heading style reads as body text: no bigger than
+ * body text, and not all bold. Contracts written in Google Docs put every
+ * clause ("1.1 Payment. Company will pay…") in Heading 1 like that.
+ */
+function looksLikeBodyText(
+  paragraph: string,
+  styleId: string,
+  styles: Styles,
+): boolean {
+  const styleBold = inherited(styles, styleId, "bold") ?? false;
+  const styleSize = inherited(styles, styleId, "size") ?? styles.defaultSize;
+  const normalSize =
+    inherited(styles, styles.normal, "size") ?? styles.defaultSize;
+  let plain = false;
+  const runRe = /<w:r(?=[\s>])[^>]*>([\s\S]*?)<\/w:r>/g;
+  for (let m = runRe.exec(paragraph); m; m = runRe.exec(paragraph)) {
+    const run = m[1]!;
+    const t = /<w:t(?=[\s>])[^>]*>([^<]*)<\/w:t>/.exec(run)?.[1];
+    if (!t?.trim()) continue;
+    const rPr = inner(run, "rPr");
+    if ((sizeOf(rPr) ?? styleSize) > normalSize) return false;
+    if (!(boldOf(rPr) ?? styleBold)) plain = true;
+  }
+  return plain;
+}
+
+/**
+ * A heading paragraph as body text: no style, and the runs that were bold
+ * through the style made bold themselves.
+ */
+function asBodyText(paragraph: string, styleBold: boolean): string {
+  const out = paragraph.replace(/<w:pStyle\b[^>]*\/>/, "");
+  if (!styleBold) return out;
+  return out.replace(
+    /(<w:r(?=[\s>])[^>]*>)(?:<w:rPr>([\s\S]*?)<\/w:rPr>)?/g,
+    (all, open: string, rPr: string | undefined) =>
+      boldOf(rPr) !== undefined
+        ? all
+        : `${open}<w:rPr><w:b/>${rPr ?? ""}</w:rPr>`,
+  );
+}
+
+/**
+ * document.xml with numbered headings' numbers written in, headings that
+ * look like body text made body text, and "not a header" rows unmarked.
+ */
+export function tidyDocumentXml(
+  xml: string,
+  styles: Styles,
+  numbering: Numbering,
+): string {
+  const counter = new ListCounter(numbering);
+  let out = xml.replace(/<w:tblHeader\b[^>]*\/>/g, (tag) =>
+    ON(val(tag)) ? tag : "",
+  );
+  out = out.replace(/<w:p(?=[\s>])[^>]*>[\s\S]*?<\/w:p>/g, (p) => {
+    if (p.includes("<w:txbxContent")) return p;
+    const pPr = inner(p, "pPr") ?? "";
+    const styleId = val(first(pPr, "pStyle"));
+    const styleName = styleId ? (styles.byId.get(styleId)?.name ?? "") : "";
+    const numPr = inner(pPr, "numPr");
+    const numId =
+      (numPr && val(first(numPr, "numId"))) ??
+      inherited(styles, styleId, "numId");
+    const ilvl = Number(
+      (numPr && val(first(numPr, "ilvl"))) ??
+        inherited(styles, styleId, "ilvl") ??
+        0,
+    );
+    const number = numId && numId !== "0" ? counter.next(numId, ilvl) : null;
+    if (!styleId || !TITLED.test(styleName)) return p;
+
+    let fixed = p;
+    if (number) {
+      // The number, formatted like the paragraph mark plus its level
+      const mark = inner(pPr, "rPr") ?? "";
+      const gap =
+        number.suffix === "nothing"
+          ? ""
+          : number.suffix === "space"
+            ? " "
+            : " ";
+      const run = `<w:r><w:rPr>${number.rPr}${mark}</w:rPr><w:t xml:space="preserve">${escapeText(number.text.trimEnd() + gap)}</w:t></w:r>`;
+      fixed = fixed.replace(/<w:numPr>[\s\S]*?<\/w:numPr>/, "");
+      fixed = /<\/w:pPr>/.test(fixed)
+        ? fixed.replace(/<\/w:pPr>/, `</w:pPr>${run}`)
+        : fixed.replace(/^<w:p(?=[\s>])[^>]*>/, (open) => open + run);
+    }
+    if (HEADING.test(styleName) && looksLikeBodyText(p, styleId, styles))
+      fixed = asBodyText(fixed, inherited(styles, styleId, "bold") ?? false);
+    return fixed;
+  });
+  return out;
+}
+
+/** The package with document.xml tidied for mammoth, or the same bytes. */
+export async function tidyDocx(data: ArrayBuffer): Promise<ArrayBuffer> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(data);
+  } catch {
+    return data;
+  }
+  const main = await zip.file("word/document.xml")?.async("string");
+  if (!main) return data;
+  const styles = readStyles(
+    (await zip.file("word/styles.xml")?.async("string")) ?? "",
+  );
+  const numbering = readNumbering(
+    (await zip.file("word/numbering.xml")?.async("string")) ?? "",
+  );
+  const fixed = tidyDocumentXml(main, styles, numbering);
+  if (fixed === main) return data;
+  zip.file("word/document.xml", fixed);
+  return zip.generateAsync({ type: "arraybuffer" });
+}

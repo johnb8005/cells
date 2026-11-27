@@ -62,6 +62,7 @@ import {
   readThreads,
   readWordComments,
 } from "./comments";
+import { tidyDocx } from "./docxPackage";
 import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
 import {
   isDefaultPageSetup,
@@ -1126,15 +1127,46 @@ async function commentInfo(arrayBuffer: ArrayBuffer) {
   return comments && main ? readWordComments(comments, main) : undefined;
 }
 
+/** Word's highlight colours (w:highlight) as CSS colours. */
+const HIGHLIGHTS: Record<string, string> = {
+  yellow: "#ffff00",
+  green: "#00ff00",
+  cyan: "#00ffff",
+  magenta: "#ff00ff",
+  blue: "#0000ff",
+  red: "#ff0000",
+  darkBlue: "#000080",
+  darkCyan: "#008080",
+  darkGreen: "#008000",
+  darkMagenta: "#800080",
+  darkRed: "#800000",
+  darkYellow: "#808000",
+  darkGray: "#808080",
+  lightGray: "#c0c0c0",
+  black: "#000000",
+  white: "#ffffff",
+};
+
+/** Highlighted text, as mammoth marks it, as Letter's highlight. */
+function importHighlights(root: Element) {
+  for (const span of Array.from(
+    root.querySelectorAll<HTMLElement>("span[class^='docx-hl-']"),
+  )) {
+    const color = HIGHLIGHTS[span.className.slice("docx-hl-".length)];
+    span.removeAttribute("class");
+    if (color) span.style.backgroundColor = color;
+  }
+}
+
 /** Read a .docx file into editor HTML (formatting, lists, tables, images). */
 export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
+  const tidied = await tidyDocx(arrayBuffer);
   const result = await mammoth.convertToHtml(
     // the browser build reads arrayBuffer, the Node build (tests) buffer
     {
-      arrayBuffer,
-      buffer:
-        typeof Buffer !== "undefined" ? Buffer.from(arrayBuffer) : undefined,
+      arrayBuffer: tidied,
+      buffer: typeof Buffer !== "undefined" ? Buffer.from(tidied) : undefined,
     } as any,
     {
       styleMap: [
@@ -1143,6 +1175,9 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
         "u => u",
         "strike => s",
         "comment-reference => sup",
+        ...Object.keys(HIGHLIGHTS).map(
+          (color) => `highlight[color='${color}'] => span.docx-hl-${color}`,
+        ),
       ],
     } as any,
   );
@@ -1152,6 +1187,7 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
     "text/html",
   );
   importMammothFootnotes(parsed.body);
+  importHighlights(parsed.body);
   importMammothComments(
     parsed.body,
     await commentInfo(arrayBuffer).catch(() => undefined),

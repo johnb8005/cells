@@ -31,3 +31,28 @@ What it covers:
   (`'Loan Schedule'!LoanIsGood`).
 - A running total `SUM(INDEX(Table[Interest],1,1):[@Interest])`.
 - Number formats `"$"#,##0.00` and `0.00%`.
+
+## independent-contractor-agreement.docx
+
+Common Paper's **Independent Contractor Agreement** (version 1.0), a
+standard contract a lawyer or a small company's admin is likely to have
+open. Copied unchanged from the `open-agreements` npm package (0.10.2,
+`templates/common-paper-cc-by-4.0/common-paper-independent-contractor-agreement/template.docx`),
+downloaded on 2026-11-27. The fields are still `{placeholders}`, so it holds
+no one's details.
+
+Source: https://commonpaper.com/standards/independent-contractor-agreement.
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on
+the Common Paper Independent Contractor Agreement, available at
+https://commonpaper.com. Copyright Common Paper, Inc.
+
+The file is a Google Docs export, and Letter tests it with
+`apps/letter/__tests__/docxCompat.test.ts`. What it covers:
+
+- Clauses numbered 1. / 1.1 / a. by a multilevel list on the Heading 1
+  style. Before the fix every number was lost.
+- Clauses written in Heading 1 but formatted as body text (8 pt, not bold).
+  Before the fix each one showed as a large bold heading.
+- Every table row marked `<w:tblHeader w:val="0"/>`. Before the fix every
+  cell of every table was bold, as a header.
+- Yellow highlighted fields to fill in, which came in unhighlighted.
