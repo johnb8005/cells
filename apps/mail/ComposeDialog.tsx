@@ -9,6 +9,7 @@ import {
   type OutgoingMail,
 } from "./mime";
 import type { SendResult } from "./mailServer";
+import { RecipientInput } from "@desk/people/ui/People";
 
 export interface ComposeDraft {
   to: string;
@@ -180,11 +181,12 @@ export function ComposeDialog({
           </label>
           <label className="mail-field">
             <span>To</span>
-            <input
-              ref={toRef}
+            <RecipientInput
+              inputRef={toRef}
               value={to}
-              onChange={(e) => setTo(e.target.value)}
-              placeholder="ann@example.com, Bo <bo@example.com>"
+              onChange={setTo}
+              ariaLabel="To"
+              placeholder="Type a name or an address"
             />
             {!showBcc && (
               <button
@@ -198,12 +200,12 @@ export function ComposeDialog({
           </label>
           <label className="mail-field">
             <span>Cc</span>
-            <input value={cc} onChange={(e) => setCc(e.target.value)} />
+            <RecipientInput value={cc} onChange={setCc} ariaLabel="Cc" />
           </label>
           {showBcc && (
             <label className="mail-field">
               <span>Bcc</span>
-              <input value={bcc} onChange={(e) => setBcc(e.target.value)} />
+              <RecipientInput value={bcc} onChange={setBcc} ariaLabel="Bcc" />
             </label>
           )}
           <label className="mail-field">

@@ -10,9 +10,15 @@ import {
   participants,
   seenBy,
   serializeChat,
+  signedText,
   unreadCount,
   type Chat,
 } from "../chat";
+import {
+  identityFromJwk,
+  newIdentityKeys,
+  verifySignature,
+} from "@desk/people/identity";
 
 const msg = (by: string, name: string, text: string, at: number) => ({
   ...newMessage(by, name, text, at),
@@ -158,5 +164,64 @@ describe("names", () => {
     expect(chatFileName("Weekend / plans?")).toBe("Weekend plans.chat");
     expect(chatFileName("  ")).toBe("Conversation.chat");
     expect(chatTitle("Weekend plans.chat")).toBe("Weekend plans");
+  });
+});
+
+describe("signed messages", () => {
+  test("parse keeps the conversation id, keys and signatures", () => {
+    const chat = parseChat(
+      JSON.stringify({
+        v: 1,
+        id: "c1",
+        messages: [
+          {
+            id: "m1",
+            by: "owner",
+            name: "A",
+            text: "hi",
+            at: 1,
+            key: "k",
+            sig: "s",
+          },
+          { id: "m2", by: "owner", name: "A", text: "x", at: 2, key: 5 },
+        ],
+        read: {},
+      }),
+    );
+    expect(chat.id).toBe("c1");
+    expect(chat.messages).toHaveLength(1);
+    expect(chat.messages[0]!.key).toBe("k");
+    expect(chat.messages[0]!.sig).toBe("s");
+    expect(parseChat(serializeChat(chat))).toEqual(chat);
+  });
+
+  test("merging keeps the conversation id from either copy", () => {
+    const a = emptyChat();
+    const b = emptyChat("c1");
+    expect(mergeChats(a, b).id).toBe("c1");
+    expect(mergeChats(b, a).id).toBe("c1");
+    expect(mergeChats(a, a).id).toBeUndefined();
+  });
+
+  test("the signed text names the conversation, message and key", () => {
+    const m = { id: "m1", at: 5, text: "hi", key: "K" };
+    expect(signedText("c1", m)).not.toBe(signedText("c2", m));
+    expect(signedText("c1", m)).not.toBe(signedText("c1", { ...m, key: "L" }));
+    expect(signedText("c1", m)).not.toBe(signedText("c1", { ...m, at: 6 }));
+  });
+
+  test("a message signed with a Desk key verifies only in its conversation", async () => {
+    const id = await identityFromJwk(await newIdentityKeys());
+    const m = { ...newMessage("owner", "Ada", "hello", 10), key: id.publicKey };
+    const sig = await id.sign(signedText("c1", m));
+    expect(await verifySignature(m.key, sig, signedText("c1", m))).toBe(true);
+    expect(await verifySignature(m.key, sig, signedText("c2", m))).toBe(false);
+    expect(
+      await verifySignature(
+        m.key,
+        sig,
+        signedText("c1", { ...m, text: "bye" }),
+      ),
+    ).toBe(false);
   });
 });

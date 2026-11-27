@@ -106,6 +106,18 @@ export class ContactsStore {
       : undefined,
   ) {
     this.contacts = this.load();
+    // Another Desk app open in this browser (Contacts, Mail, Messages)
+    // changed the address book: show its copy here too
+    if (
+      typeof window !== "undefined" &&
+      typeof window.addEventListener === "function" &&
+      storage === (globalThis as { localStorage?: Storage }).localStorage
+    )
+      window.addEventListener("storage", (e) => {
+        if (e.key !== STORAGE_KEY || e.storageArea !== this.storage) return;
+        this.contacts = this.load();
+        this.listeners.forEach((listener) => listener("load"));
+      });
   }
 
   private load(): Contact[] {

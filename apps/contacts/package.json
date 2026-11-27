@@ -8,6 +8,7 @@
     "./*": "./*"
   },
   "dependencies": {
+    "@desk/people": "workspace:*",
     "@desk/platform": "workspace:*",
     "@desk/shell": "workspace:*",
     "@desk/zk": "workspace:*",

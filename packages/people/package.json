@@ -1,0 +1,15 @@
+{
+  "name": "@desk/people",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The address book every Desk app shares: contacts kept as vCards in the ZK vault, lookups by email or public key, Desk keys, and the people pickers",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/zk": "workspace:*",
+    "lucide-react": "^0.563.0",
+    "react": "^19"
+  }
+}

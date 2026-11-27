@@ -38,6 +38,18 @@ export interface ContactsVault {
   load(): Promise<LoadResult>;
 }
 
+/** Resolves once the sync isn't in the middle of a save. */
+function savedOrSettled(sync: VaultDocSync): Promise<void> {
+  if (sync.getState().status !== "saving") return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = sync.subscribe(() => {
+      if (sync.getState().status === "saving") return;
+      stop();
+      resolve();
+    });
+  });
+}
+
 export function contactsVault(
   store: ContactsStore,
   options: {
@@ -71,6 +83,9 @@ export function contactsVault(
   async function load(): Promise<LoadResult> {
     const lib = library();
     if (!lib) return "locked";
+    // Changes from before a reload may be on their way to the vault right
+    // now: wait for them, or the older vault copy would replace them here
+    await savedOrSettled(sync);
     const state = sync.getState();
     if (state.status === "pending" || state.status === "error") {
       sync.resume();

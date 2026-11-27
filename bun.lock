@@ -67,6 +67,7 @@
       "name": "@desk/contacts",
       "version": "0.0.0",
       "dependencies": {
+        "@desk/people": "workspace:*",
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
         "@desk/zk": "workspace:*",
@@ -129,6 +130,7 @@
       "name": "@desk/mail",
       "version": "0.0.0",
       "dependencies": {
+        "@desk/people": "workspace:*",
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
         "@desk/zk": "workspace:*",
@@ -142,6 +144,7 @@
       "name": "@desk/messages",
       "version": "0.0.0",
       "dependencies": {
+        "@desk/people": "workspace:*",
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
         "@desk/zk": "workspace:*",
@@ -156,6 +159,15 @@
       "dependencies": {
         "@desk/platform": "workspace:*",
         "@desk/shell": "workspace:*",
+        "@desk/zk": "workspace:*",
+        "lucide-react": "^0.563.0",
+        "react": "^19",
+      },
+    },
+    "packages/people": {
+      "name": "@desk/people",
+      "version": "0.0.0",
+      "dependencies": {
         "@desk/zk": "workspace:*",
         "lucide-react": "^0.563.0",
         "react": "^19",
@@ -231,6 +243,8 @@
     "@desk/messages": ["@desk/messages@workspace:apps/messages"],
 
     "@desk/notes": ["@desk/notes@workspace:apps/notes"],
+
+    "@desk/people": ["@desk/people@workspace:packages/people"],
 
     "@desk/platform": ["@desk/platform@workspace:packages/platform"],
 

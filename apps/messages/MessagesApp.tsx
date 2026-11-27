@@ -1,14 +1,17 @@
 import React, {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import {
   ArrowLeft,
+  BadgeCheck,
   Check,
   Copy,
+  Mail,
   LogOut,
   MessageCircle,
   Moon,
@@ -27,13 +30,21 @@ import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
 import { ShareDialog, ShareLinkDialog } from "@desk/zk/ui/ShareDialog";
 import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
 import { zkSession } from "@desk/zk/zkSession";
+import { displayName, type Contact } from "@desk/people/contact";
+import { contactForKey } from "@desk/people/directory";
+import { deskContactKey, isDeskKey } from "@desk/people/identity";
+import {
+  AddToContactsButton,
+  ContactPicker,
+  PersonAvatar,
+  useContacts,
+  useContactsFromVault,
+} from "@desk/people/ui/People";
 import {
   MAX_MESSAGE_LENGTH,
   formatDay,
   formatListTime,
   lastMessage,
-  participants,
-  seenBy,
   unreadCount,
   type ChatMessage,
 } from "./chat";
@@ -84,25 +95,83 @@ function ThemeButton() {
   );
 }
 
-function Avatar({ name, size = 40 }: { name: string; size?: number }) {
-  const letter = name.trim().charAt(0).toUpperCase() || "?";
-  // A colour per name, the same on every device
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
-  const hue = Math.abs(hash) % 360;
+// ---- Who's who ----
+
+/** Someone in a conversation, as this vault knows them. */
+interface Person {
+  /** Their id in the conversation. */
+  by: string;
+  /** The contact's name when they're in Contacts, else the name they gave. */
+  name: string;
+  /** In Contacts, matched by a Desk key their messages are signed with. */
+  contact: Contact | null;
+  /** Their Desk key, from a message whose signature checks out. */
+  key: string | null;
+}
+
+/**
+ * Who wrote what. A message is matched to a contact only by its sender's Desk
+ * key, and only when its signature checks out; the name a sender types is
+ * never enough.
+ */
+function usePeople(c: Conversation): (by: string, typed?: string) => Person {
+  const contacts = useContacts();
+  return useMemo(() => {
+    const keys = new Map<string, string>();
+    const names = new Map<string, string>();
+    for (const m of c.chat.messages) {
+      names.set(m.by, m.name);
+      if (m.key && c.verified[m.id]) keys.set(m.by, m.key);
+    }
+    for (const [by, r] of Object.entries(c.chat.read))
+      if (!names.has(by) && r.name) names.set(by, r.name);
+    const cache = new Map<string, Person>();
+    return (by: string, typed?: string) => {
+      const hit = cache.get(by);
+      if (hit && !typed) return hit;
+      const key = keys.get(by) ?? null;
+      const contact = key ? (contactForKey(key)?.contact ?? null) : null;
+      const person: Person = {
+        by,
+        name: contact
+          ? displayName(contact)
+          : (typed ?? names.get(by) ?? "Someone"),
+        contact,
+        key,
+      };
+      if (!typed) cache.set(by, person);
+      return person;
+    };
+    // contacts: names change when the address book does
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.chat, c.verified, contacts]);
+}
+
+/** Everyone in the conversation but you, by their id. */
+function othersIn(c: Conversation): string[] {
+  const ids = new Set<string>();
+  for (const m of c.chat.messages) if (m.by !== c.me) ids.add(m.by);
+  for (const [by, r] of Object.entries(c.chat.read))
+    if (by !== c.me && r.name) ids.add(by);
+  return [...ids];
+}
+
+function Avatar({
+  name,
+  contact,
+  size = 40,
+}: {
+  name: string;
+  contact?: Contact | null;
+  size?: number;
+}) {
   return (
-    <span
+    <PersonAvatar
       className="msg-avatar"
-      style={{
-        width: size,
-        height: size,
-        fontSize: size * 0.42,
-        background: `hsl(${hue} 55% 45%)`,
-      }}
-      aria-hidden
-    >
-      {letter}
-    </span>
+      contact={contact}
+      name={name}
+      size={size}
+    />
   );
 }
 
@@ -141,12 +210,52 @@ function ConnectGate({
 
 // ---- Conversation list ----
 
-function preview(c: Conversation): string {
+function ConversationRow({ c }: { c: Conversation }) {
+  const person = usePeople(c);
+  const unread = unreadCount(c.chat, c.me);
   const last = lastMessage(c.chat);
-  if (!last)
-    return c.startedBy ? `Started by ${c.startedBy}` : "No messages yet";
-  const who = last.by === c.me ? "You" : last.name;
-  return `${who}: ${last.text.replace(/\s+/g, " ")}`;
+  const others = othersIn(c).map((by) => person(by));
+  // Just one other person: their picture
+  const face = others.length === 1 ? others[0]! : null;
+  const preview = !last
+    ? c.startedBy
+      ? `Started by ${c.startedBy}`
+      : "No messages yet"
+    : `${last.by === c.me ? "You" : person(last.by).name}: ${last.text.replace(/\s+/g, " ")}`;
+  return (
+    <li>
+      <button
+        className={`msg-item${unread ? " is-unread" : ""}`}
+        onClick={() => go(c.fileId)}
+      >
+        <Avatar
+          name={face?.contact ? face.name : c.title}
+          contact={face?.contact}
+        />
+        <span className="msg-item-text">
+          <span className="msg-item-top">
+            <span className="msg-item-title">{c.title}</span>
+            {last && (
+              <time
+                className="msg-item-time"
+                dateTime={new Date(last.at).toISOString()}
+              >
+                {formatListTime(last.at)}
+              </time>
+            )}
+          </span>
+          <span className="msg-item-bottom">
+            <span className="msg-item-preview">{preview}</span>
+            {unread > 0 && (
+              <span className="msg-badge" aria-label={`${unread} unread`}>
+                {unread > 99 ? "99+" : unread}
+              </span>
+            )}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
 }
 
 function ConversationList({
@@ -182,44 +291,9 @@ function ConversationList({
         </div>
       ) : (
         <ul className="msg-list">
-          {conversations.map((c) => {
-            const unread = unreadCount(c.chat, c.me);
-            const last = lastMessage(c.chat);
-            return (
-              <li key={c.fileId}>
-                <button
-                  className={`msg-item${unread ? " is-unread" : ""}`}
-                  onClick={() => go(c.fileId)}
-                >
-                  <Avatar name={c.title} />
-                  <span className="msg-item-text">
-                    <span className="msg-item-top">
-                      <span className="msg-item-title">{c.title}</span>
-                      {last && (
-                        <time
-                          className="msg-item-time"
-                          dateTime={new Date(last.at).toISOString()}
-                        >
-                          {formatListTime(last.at)}
-                        </time>
-                      )}
-                    </span>
-                    <span className="msg-item-bottom">
-                      <span className="msg-item-preview">{preview(c)}</span>
-                      {unread > 0 && (
-                        <span
-                          className="msg-badge"
-                          aria-label={`${unread} unread`}
-                        >
-                          {unread > 99 ? "99+" : unread}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
+          {conversations.map((c) => (
+            <ConversationRow key={c.fileId} c={c} />
+          ))}
         </ul>
       )}
       <button
@@ -267,6 +341,16 @@ function Modal({
   );
 }
 
+/** Someone picked to invite, from Contacts. */
+interface Invitee {
+  name: string;
+  email: string | null;
+  /** They have a Desk key, so they're recognised once they write. */
+  hasKey: boolean;
+}
+
+const hasDeskKey = (c: Contact) => c.keys.some((k) => isDeskKey(k));
+
 function NewConversationDialog({
   myName,
   onClose,
@@ -274,21 +358,38 @@ function NewConversationDialog({
 }: {
   myName: string;
   onClose: () => void;
-  onCreated: (fileId: string, link: string | null) => void;
+  onCreated: (fileId: string, link: string | null, invitees: Invitee[]) => void;
 }) {
+  const contacts = useContacts();
+  const [picked, setPicked] = useState<string[]>([]);
   const [title, setTitle] = useState("");
+  const [titleTouched, setTitleTouched] = useState(false);
   const [name, setName] = useState(myName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const people = picked
+    .map((id) => contacts.find((c) => c.id === id))
+    .filter((c): c is Contact => !!c);
+  // Named after the people in it until you name it yourself
+  const autoTitle = people.map((c) => displayName(c)).join(", ");
+  const finalTitle = titleTouched ? title : title || autoTitle;
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !name.trim()) return;
+    if (!finalTitle.trim() || !name.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const { fileId, link } = await messagesStore.create(title, name);
-      onCreated(fileId, link);
+      const { fileId, link } = await messagesStore.create(finalTitle, name);
+      onCreated(
+        fileId,
+        link,
+        people.map((c) => ({
+          name: displayName(c),
+          email: c.emails[0]?.value ?? null,
+          hasKey: hasDeskKey(c),
+        })),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
@@ -298,15 +399,30 @@ function NewConversationDialog({
   return (
     <Modal title="New conversation" onClose={onClose}>
       <form className="msg-form" onSubmit={create}>
+        <span className="msg-label">With</span>
+        <ContactPicker
+          selected={picked}
+          autoFocus
+          onToggle={(c) =>
+            setPicked((list) =>
+              list.includes(c.id)
+                ? list.filter((id) => id !== c.id)
+                : [...list, c.id],
+            )
+          }
+          badge={(c) => (hasDeskKey(c) ? "Desk key" : null)}
+        />
         <label htmlFor="msg-new-title">Name</label>
         <input
           id="msg-new-title"
           className="msg-input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          value={titleTouched ? title : title || autoTitle}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setTitleTouched(true);
+          }}
           placeholder="Sam and me, Weekend plans…"
           maxLength={80}
-          autoFocus
         />
         <label htmlFor="msg-new-me">Your name, as the others will see it</label>
         <input
@@ -317,8 +433,10 @@ function NewConversationDialog({
           maxLength={60}
         />
         <p className="msg-hint">
-          You'll get an invite link to send to the people you want in it. Anyone
-          with the link can join after signing in to their own vault.
+          You'll get an invite link to send to them. Anyone with the link can
+          join after signing in to their own vault. People with a Desk key in
+          your contacts show with their contact name once they write, so you
+          know it's them.
         </p>
         {error && (
           <p className="msg-error" role="alert">
@@ -332,7 +450,7 @@ function NewConversationDialog({
           <button
             type="submit"
             className="msg-btn msg-btn-primary"
-            disabled={busy || !title.trim() || !name.trim()}
+            disabled={busy || !finalTitle.trim() || !name.trim()}
           >
             {busy ? "Starting…" : "Start"}
           </button>
@@ -342,11 +460,28 @@ function NewConversationDialog({
   );
 }
 
+/** Desk Mail, with a new message filled in. */
+function deskMailUrl(to: string, subject: string, body: string): string {
+  const q = new URLSearchParams({ to, subject, body });
+  return `${BASE_PATH}/mail#compose?${q.toString()}`;
+}
+
+function inviteText(link: string, title: string) {
+  return {
+    subject: `Join "${title}" on Desk Messages`,
+    body: `I started a conversation on Desk Messages. It's end-to-end encrypted: open this link and sign in to your vault to join.\n\n${link}\n`,
+  };
+}
+
 function InviteDialog({
   link,
+  title,
+  invitees = [],
   onClose,
 }: {
   link: string;
+  title: string;
+  invitees?: Invitee[];
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -359,6 +494,11 @@ function InviteDialog({
       // Clipboard refused: the link stays selectable
     }
   };
+  const { subject, body } = inviteText(link, title);
+  const emails = invitees
+    .map((p) => p.email)
+    .filter((e): e is string => !!e)
+    .join(", ");
   return (
     <Modal title="Invite people" onClose={onClose}>
       <div className="msg-form">
@@ -379,6 +519,41 @@ function InviteDialog({
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
+        {invitees.length > 0 && (
+          <div className="msg-invitees">
+            <span className="msg-label">Invite</span>
+            <ul>
+              {invitees.map((p) => (
+                <li key={`${p.name}-${p.email}`}>
+                  <Avatar name={p.name} size={26} />
+                  <span className="msg-invitee-name">
+                    {p.name}
+                    <span className="msg-hint">
+                      {p.email ?? "No email address in Contacts"}
+                      {p.hasKey ? " · Desk key" : ""}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {emails && (
+              <div className="msg-actions msg-actions-start">
+                <a
+                  className="msg-btn msg-btn-primary"
+                  href={deskMailUrl(emails, subject, body)}
+                >
+                  <Mail size={16} /> Email with Desk Mail
+                </a>
+                <a
+                  className="msg-btn"
+                  href={`mailto:${encodeURIComponent(emails).replace(/%2C/g, ",").replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}
+                >
+                  Other mail app
+                </a>
+              </div>
+            )}
+          </div>
+        )}
         <div className="msg-actions">
           <button className="msg-btn" onClick={onClose}>
             Done
@@ -409,31 +584,56 @@ function liveLabel(c: Conversation): string {
 
 function ChatView({
   c,
+  myKey,
   initialInvite,
   onInviteShown,
 }: {
   c: Conversation;
-  initialInvite: string | null;
+  myKey: string | null;
+  initialInvite: { link: string; invitees: Invitee[] } | null;
   onInviteShown: () => void;
 }) {
   const [text, setText] = useState("");
-  const [invite, setInvite] = useState<string | null>(initialInvite);
+  const [invite, setInvite] = useState<{
+    link: string;
+    invitees: Invitee[];
+  } | null>(initialInvite);
   const [manage, setManage] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastTyping = useRef(0);
   const owner = c.me === "owner";
-  const others = participants(c.chat, c.me);
-  const seen = seenBy(c.chat, c.me);
+  const person = usePeople(c);
+  const otherIds = othersIn(c);
+  const others = otherIds.map((by) => person(by).name);
+  const face = otherIds.length === 1 ? person(otherIds[0]!) : null;
+  // "Seen by" under your newest message
+  const last = lastMessage(c.chat);
+  const seen =
+    last && last.by === c.me
+      ? Object.entries(c.chat.read)
+          .filter(([by, r]) => by !== c.me && r.at >= last.at)
+          .map(([by, r]) => person(by, r.name || undefined).name)
+      : [];
   const typing = Object.entries(c.typing)
     .filter(([by]) => by !== c.me)
-    .map(([, name]) => name);
+    .map(([by, name]) => person(by, name).name);
+  // Yours: sent as you, and not signed with somebody else's key
+  const isMine = (m: ChatMessage) =>
+    m.by === c.me && !(m.key && myKey && m.key !== myKey);
   const status = liveLabel(c);
 
   useEffect(() => {
     if (initialInvite) onInviteShown();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(null), 3000);
+    return () => clearTimeout(t);
+  }, [added]);
 
   // Keep the newest message in view
   useLayoutEffect(() => {
@@ -454,7 +654,7 @@ function ChatView({
 
   const send = () => {
     if (!text.trim()) return;
-    messagesStore.send(c.fileId, text);
+    void messagesStore.send(c.fileId, text);
     setText("");
     lastTyping.current = 0;
     inputRef.current?.focus();
@@ -474,7 +674,7 @@ function ChatView({
 
   const showInvite = async () => {
     const link = await messagesStore.inviteLink(c.fileId).catch(() => null);
-    if (link) setInvite(link);
+    if (link) setInvite({ link, invitees: [] });
     else setManage(true);
   };
 
@@ -508,14 +708,40 @@ function ChatView({
         </div>,
       );
     }
-    const mine = m.by === c.me;
+    const mine = isMine(m);
     const first = !previous || previous.by !== m.by;
+    const who = mine ? null : person(m.by);
+    const verified = !!(who?.contact && m.key && c.verified[m.id]);
     rows.push(
       <div
         key={m.id}
         className={`msg-row${mine ? " is-mine" : ""}${first ? " is-first" : ""}`}
       >
-        {!mine && first && <span className="msg-author">{m.name}</span>}
+        {who && first && (
+          <span className="msg-author">
+            <Avatar name={who.name} contact={who.contact} size={20} />
+            {who.contact ? who.name : m.name}
+            {verified && (
+              <span
+                className="people-verified"
+                title="Signed with the Desk key in your contacts"
+                aria-label="Verified"
+              >
+                <BadgeCheck size={14} />
+              </span>
+            )}
+            {who.key && !who.contact && (
+              <AddToContactsButton
+                key={who.key}
+                name={m.name}
+                contactKey={deskContactKey(who.key)}
+                onAdded={(contact) =>
+                  setAdded(`Added ${displayName(contact)} to Contacts`)
+                }
+              />
+            )}
+          </span>
+        )}
         <div className="msg-bubble">
           <span className="msg-text">{m.text}</span>
           <time className="msg-time" dateTime={new Date(m.at).toISOString()}>
@@ -541,7 +767,11 @@ function ChatView({
         >
           <ArrowLeft size={20} />
         </button>
-        <Avatar name={c.title} size={34} />
+        <Avatar
+          name={face?.contact ? face.name : c.title}
+          contact={face?.contact}
+          size={34}
+        />
         <div className="msg-chat-title">
           <h1>{c.title}</h1>
           <span className="msg-chat-sub">
@@ -595,6 +825,11 @@ function ChatView({
           {c.error}
         </p>
       )}
+      {added && (
+        <p className="msg-toast" role="status">
+          {added}
+        </p>
+      )}
       {c.readOnly ? (
         <div className="msg-readonly">You can read this conversation only.</div>
       ) : (
@@ -636,7 +871,14 @@ function ChatView({
           </button>
         </form>
       )}
-      {invite && <InviteDialog link={invite} onClose={() => setInvite(null)} />}
+      {invite && (
+        <InviteDialog
+          link={invite.link}
+          title={c.title}
+          invitees={invite.invitees}
+          onClose={() => setInvite(null)}
+        />
+      )}
       {manage && (
         <ShareDialog
           doc={{
@@ -662,12 +904,15 @@ export function MessagesApp() {
   const zk = useZkState();
   const state = useMessages();
   const openId = useOpenId();
+  useContactsFromVault();
   const [creating, setCreating] = useState(false);
   // Kept up here: a new vault's recovery phrase shows after it unlocks
   const [connecting, setConnecting] = useState(false);
-  const [invite, setInvite] = useState<{ fileId: string; link: string } | null>(
-    null,
-  );
+  const [invite, setInvite] = useState<{
+    fileId: string;
+    link: string;
+    invitees: Invitee[];
+  } | null>(null);
   const unlocked = zk.status === "unlocked" && !zk.offline;
   const open = openId ? messagesStore.get(openId) : undefined;
 
@@ -712,7 +957,8 @@ export function MessagesApp() {
       <ChatView
         key={open.fileId}
         c={open}
-        initialInvite={invite?.fileId === open.fileId ? invite.link : null}
+        myKey={state.myKey}
+        initialInvite={invite?.fileId === open.fileId ? invite : null}
         onInviteShown={() => setInvite(null)}
       />
     );
@@ -768,9 +1014,9 @@ export function MessagesApp() {
         <NewConversationDialog
           myName={state.myName}
           onClose={() => setCreating(false)}
-          onCreated={(fileId, link) => {
+          onCreated={(fileId, link, invitees) => {
             setCreating(false);
-            if (link) setInvite({ fileId, link });
+            if (link) setInvite({ fileId, link, invitees });
             go(fileId);
           }}
         />

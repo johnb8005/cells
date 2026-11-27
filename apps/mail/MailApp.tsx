@@ -37,6 +37,13 @@ import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
+import type { Contact } from "@desk/people/contact";
+import {
+  AddToContactsButton,
+  PersonAvatar,
+  useContacts,
+  useContactsFromVault,
+} from "@desk/people/ui/People";
 import { ComposeDialog, draftFor, type ComposeDraft } from "./ComposeDialog";
 import { HtmlBody } from "./HtmlBody";
 import {
@@ -47,7 +54,7 @@ import {
   type MailMessage,
 } from "./mailbox";
 import { mailStore, reconnect } from "./mailStore";
-import { formatAddress, type ParsedMail } from "./mime";
+import type { Address, ParsedMail } from "./mime";
 import { stats } from "./spam";
 import "./MailApp.css";
 
@@ -64,6 +71,34 @@ const CHECK_EVERY = 2 * 60_000;
 
 function useMail() {
   return useSyncExternalStore(mailStore.subscribe, mailStore.getState);
+}
+
+/** Who an address is: the contact with that email, if there is one. */
+type People = (address: string) => Contact | null;
+
+function usePeople(): People {
+  const contacts = useContacts();
+  return useMemo(() => {
+    const byEmail = new Map<string, Contact>();
+    for (const c of contacts)
+      for (const e of c.emails) {
+        const key = e.value.trim().toLowerCase();
+        if (!byEmail.has(key)) byEmail.set(key, c);
+      }
+    return (address: string) => byEmail.get(address.toLowerCase()) ?? null;
+  }, [contacts]);
+}
+
+/** The contact's name for an address, else the name the mail gave. */
+function nameOf(a: Address, people: People): string {
+  const c = people(a.address);
+  return (c && (c.name.trim() || null)) ?? a.name ?? a.address;
+}
+
+/** "Ada Lovelace <ada@example.com>", with the contact's name when known. */
+function labelOf(a: Address, people: People): string {
+  const name = nameOf(a, people);
+  return name === a.address ? a.address : `${name} <${a.address}>`;
 }
 
 export function formatWhen(at: number, now = Date.now()): string {
@@ -234,21 +269,30 @@ function Sidebar({
 function MessageRow({
   m,
   active,
+  people,
   onOpen,
 }: {
   m: MailMessage;
   active: boolean;
+  people: People;
   onOpen: () => void;
 }) {
-  const who =
-    m.folder === "sent"
-      ? `To ${m.to.map((a) => a.name ?? a.address).join(", ")}`
-      : (m.from.name ?? m.from.address);
+  const sent = m.folder === "sent";
+  const who = sent
+    ? `To ${m.to.map((a) => nameOf(a, people)).join(", ")}`
+    : nameOf(m.from, people);
+  const face = sent ? m.to[0] : m.from;
   return (
     <button
       className={`mail-row${active ? " is-on" : ""}${m.isRead ? "" : " is-unread"}`}
       onClick={onOpen}
     >
+      <PersonAvatar
+        className="mail-row-avatar"
+        contact={face ? people(face.address) : null}
+        name={face ? (face.name ?? face.address) : "?"}
+        size={36}
+      />
       <div className="mail-row-top">
         <span className="mail-row-from">{who}</span>
         <span className="mail-row-when">{formatWhen(m.receivedAt)}</span>
@@ -319,6 +363,20 @@ function Reader({
     [s.box, m.threadId],
   );
   const self = mailStore.sendAs();
+  const people = usePeople();
+  const sender = people(m.from.address);
+  const mine = new Set(
+    [...self, ...(s.status?.addresses.map((a) => a.address) ?? [])].map((a) =>
+      a.toLowerCase(),
+    ),
+  );
+  // Everyone on the message who isn't in Contacts yet (and isn't you)
+  const strangers = [m.from, ...m.to, ...m.cc].filter(
+    (a, i, all) =>
+      !mine.has(a.address.toLowerCase()) &&
+      !people(a.address) &&
+      all.findIndex((b) => b.address === a.address) === i,
+  );
   const body = parsed?.text ?? m.text;
   const files = (parsed?.attachments ?? []).filter(
     (a) => !a.inline || !a.contentId,
@@ -468,18 +526,49 @@ function Reader({
       <div className="mail-reader-scroll">
         <h1 className="mail-subject">{m.subject ?? "(no subject)"}</h1>
         <div className="mail-meta">
-          <div>
-            <strong>{m.from.name ?? m.from.address}</strong>
-            {m.from.name && (
-              <span className="mail-dim"> &lt;{m.from.address}&gt;</span>
+          <PersonAvatar
+            className="mail-meta-avatar"
+            contact={sender}
+            name={m.from.name ?? m.from.address}
+            size={40}
+          />
+          <div className="mail-meta-text">
+            <div>
+              <strong>{nameOf(m.from, people)}</strong>
+              {nameOf(m.from, people) !== m.from.address && (
+                <span className="mail-dim"> &lt;{m.from.address}&gt;</span>
+              )}
+            </div>
+            <div className="mail-dim">
+              to{" "}
+              {m.to.map((a) => labelOf(a, people)).join(", ") ||
+                "(no recipients)"}
+              {m.cc.length > 0 &&
+                ` · cc ${m.cc.map((a) => labelOf(a, people)).join(", ")}`}
+            </div>
+            <div className="mail-dim">
+              {new Date(m.receivedAt).toLocaleString()}
+            </div>
+            {strangers.length > 0 && (
+              <div className="mail-strangers">
+                {strangers.slice(0, 4).map((a) => (
+                  <span key={a.address} className="mail-stranger">
+                    <span className="mail-dim">
+                      {a.name ?? a.address}
+                      {a === m.from ? " isn't in your contacts" : ""}
+                    </span>
+                    <AddToContactsButton
+                      key={`${m.id}-${a.address}`}
+                      name={a.name ?? ""}
+                      email={a.address}
+                      onAdded={(c) =>
+                        onToast(`Added ${c.name || a.address} to Contacts`)
+                      }
+                    />
+                  </span>
+                ))}
+              </div>
             )}
-          </div>
-          <div className="mail-dim">
-            to {m.to.map(formatAddress).join(", ") || "(no recipients)"}
-            {m.cc.length > 0 && ` · cc ${m.cc.map(formatAddress).join(", ")}`}
-          </div>
-          <div className="mail-dim">
-            {new Date(m.receivedAt).toLocaleString()}
           </div>
         </div>
         {failed ? (
@@ -537,7 +626,7 @@ function Reader({
                 onClick={() => onOpen(c.id)}
                 disabled={c.id === m.id}
               >
-                <span>{c.from.name ?? c.from.address}</span>
+                <span>{nameOf(c.from, people)}</span>
                 <span className="mail-dim">{c.snippet}</span>
                 <span className="mail-dim">{formatWhen(c.receivedAt)}</span>
               </button>
@@ -700,6 +789,26 @@ export function MailApp() {
   useEffect(() => {
     void reconnect();
   }, []);
+  useContactsFromVault();
+  const people = usePeople();
+
+  // Another app asked for a new message: /mail#compose?to=…&subject=…&body=…
+  useEffect(() => {
+    if (!unlocked || !location.hash.startsWith("#compose")) return;
+    const q = new URLSearchParams(location.hash.replace(/^#compose\??/, ""));
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search,
+    );
+    setCompose({
+      to: q.get("to") ?? "",
+      cc: "",
+      bcc: "",
+      subject: q.get("subject") ?? "",
+      text: q.get("body") ?? "",
+    });
+  }, [unlocked]);
 
   useEffect(() => {
     if (!unlocked) return;
@@ -972,6 +1081,7 @@ export function MailApp() {
                   key={m.id}
                   m={m}
                   active={m.id === selected}
+                  people={people}
                   onOpen={() => setSelected(m.id)}
                 />
               ))}

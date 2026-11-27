@@ -71,4 +71,17 @@ describe("Contacts in the vault", () => {
     expect(await a.vault.load()).toBe("loaded");
     expect(a.store.list()).toHaveLength(0);
   });
+
+  test("loading while a change is being saved keeps the change", async () => {
+    const laptop = bed.device();
+    await laptop.create();
+    const a = contactsOn(laptop);
+    expect(await a.vault.load()).toBe("created");
+    a.store.create({ ...emptyContact(), name: "Robin" });
+    // The save starts (delay 0) and a load comes in before it lands
+    await new Promise((r) => setTimeout(r, 1));
+    expect(a.vault.sync.getState().status).toBe("saving");
+    await a.vault.load();
+    expect(a.store.list().map((c) => c.name)).toEqual(["Robin"]);
+  });
 });
