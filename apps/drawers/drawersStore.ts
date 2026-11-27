@@ -8,6 +8,7 @@ import type {
   ViewMode,
 } from "./types";
 import * as blobs from "@desk/platform/storage/drawersBlobs";
+import { zkSession } from "@desk/zk/zkSession";
 import {
   collectDescendants,
   getPathNames,
@@ -1051,7 +1052,11 @@ export class DrawersStore {
 
 export const { DRAWERS_BACKEND_KEY, savedBackend } = blobs;
 
-// In vault mode, start locked: drawersBackend unlocks and loads the vault
+// In vault mode, start locked: drawersBackend unlocks and loads the vault.
+// That's also when another app already connected the vault (its key is kept
+// in this tab or on this device), since every app shares one connection.
 export const drawersStore = new DrawersStore(
-  savedBackend() === "zk" ? null : browserPersistence,
+  savedBackend() === "zk" || zkSession.hasStoredKey()
+    ? null
+    : browserPersistence,
 );
