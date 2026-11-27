@@ -11,8 +11,8 @@ import {
   type ContactData,
   type ContactKey,
   type Typed,
-} from "./contact";
-import { normaliseBirthday } from "./vcard";
+} from "@desk/people/contact";
+import { normaliseBirthday } from "@desk/people/vcard";
 
 type Kind = { value: string; label: string };
 

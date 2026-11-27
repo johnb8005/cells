@@ -1,0 +1,174 @@
+/* Contacts inside other apps: avatars, address autocomplete, pickers */
+.people-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+
+.people-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.people-dim {
+  color: var(--text-secondary);
+  font-size: 0.85em;
+}
+
+.people-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-secondary);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--people-accent, var(--text-primary));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.people-add:hover:not(:disabled) {
+  background: var(--bg-secondary);
+}
+
+.people-add:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.people-recipient {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.people-recipient > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.people-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-secondary);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.people-suggestions li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.people-suggestions li.is-active {
+  background: var(--bg-secondary);
+}
+
+.people-suggestion-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.people-suggestion-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.people-picker-search {
+  padding: 8px 10px;
+  border: 1px solid var(--border-secondary);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.people-picker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border-secondary);
+  border-radius: 8px;
+}
+
+.people-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.people-pick:hover {
+  background: var(--bg-secondary);
+}
+
+.people-pick.is-off {
+  opacity: 0.55;
+}
+
+.people-pick input {
+  accent-color: var(--people-accent, currentColor);
+}
+
+.people-badge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--people-accent, var(--text-primary)) 14%,
+    transparent
+  );
+  color: var(--people-accent, var(--text-primary));
+  white-space: nowrap;
+}
+
+.people-empty {
+  padding: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.people-verified {
+  display: inline-flex;
+  vertical-align: -2px;
+  color: var(--people-accent, currentColor);
+}

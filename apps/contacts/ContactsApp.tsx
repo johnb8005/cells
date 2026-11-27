@@ -47,12 +47,12 @@ import {
   type Contact,
   type ContactData,
   type ContactKey,
-} from "./contact";
-import { contactsStore } from "./contactsStore";
+} from "@desk/people/contact";
+import { contactsStore } from "@desk/people/contactsStore";
 import { ContactEditor } from "./ContactEditor";
-import { fingerprint } from "./directory";
-import { parseVCards, serializeVCards, vcfFileName } from "./vcard";
-import { contactsSync, loadFromVault, reconnect } from "./vault";
+import { fingerprint } from "@desk/people/directory";
+import { parseVCards, serializeVCards, vcfFileName } from "@desk/people/vcard";
+import { contactsSync, loadFromVault, reconnect } from "@desk/people/vault";
 import "./ContactsApp.css";
 
 async function saveFile(name: string, text: string) {

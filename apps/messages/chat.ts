@@ -18,6 +18,10 @@ export interface ChatMessage {
   text: string;
   /** When it was sent (ms since epoch, the sender's clock). */
   at: number;
+  /** The sender's Desk key (see @desk/people/identity), when they have one. */
+  key?: string;
+  /** The key's signature of `signedText(chat id, message)`. */
+  sig?: string;
 }
 
 export interface ReadMarker {
@@ -28,6 +32,8 @@ export interface ReadMarker {
 
 export interface Chat {
   v: 1;
+  /** The conversation's own id, the same for everyone in it (signatures name it). */
+  id?: string;
   messages: ChatMessage[];
   read: Record<string, ReadMarker>;
 }
@@ -42,7 +48,18 @@ export type ChatSignal = { typing: boolean; name: string; by: string };
 /** Longest message, so one always fits in a live channel message. */
 export const MAX_MESSAGE_LENGTH = 8000;
 
-export const emptyChat = (): Chat => ({ v: 1, messages: [], read: {} });
+export const emptyChat = (id?: string): Chat =>
+  id ? { v: 1, id, messages: [], read: {} } : { v: 1, messages: [], read: {} };
+
+/**
+ * What a sender signs: the conversation, the message and their key, so a
+ * signed message can't be passed off in another conversation or as someone
+ * else's.
+ */
+export const signedText = (
+  chatId: string,
+  m: Pick<ChatMessage, "id" | "at" | "text" | "key">,
+) => `desk-chat-v1\n${chatId}\n${m.id}\n${m.at}\n${m.key ?? ""}\n${m.text}`;
 
 const byTime = (a: ChatMessage, b: ChatMessage) =>
   a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -55,14 +72,16 @@ function isMessage(m: unknown): m is ChatMessage {
     typeof x.by === "string" &&
     typeof x.name === "string" &&
     typeof x.text === "string" &&
-    typeof x.at === "number"
+    typeof x.at === "number" &&
+    (x.key === undefined || typeof x.key === "string") &&
+    (x.sig === undefined || typeof x.sig === "string")
   );
 }
 
 export function parseChat(text: string): Chat {
   if (!text.trim()) return emptyChat();
   const raw = JSON.parse(text) as Partial<Chat>;
-  const chat = emptyChat();
+  const chat = emptyChat(typeof raw.id === "string" ? raw.id : undefined);
   for (const m of Array.isArray(raw.messages) ? raw.messages : [])
     if (isMessage(m)) chat.messages.push(m);
   chat.messages.sort(byTime);
@@ -82,7 +101,13 @@ export function mergeChats(a: Chat, b: Chat): Chat {
   const read: Record<string, ReadMarker> = { ...a.read };
   for (const [by, r] of Object.entries(b.read))
     if (!read[by] || r.at > read[by]!.at) read[by] = r;
-  return { v: 1, messages: [...messages.values()].sort(byTime), read };
+  const merged: Chat = {
+    v: 1,
+    messages: [...messages.values()].sort(byTime),
+    read,
+  };
+  const id = a.id ?? b.id;
+  return id ? { ...merged, id } : merged;
 }
 
 /** Applies a live op; returns the same object when nothing changed. */

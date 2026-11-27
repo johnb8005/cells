@@ -31,6 +31,11 @@ import {
 } from "@desk/zk/zkLive";
 import { zkSession } from "@desk/zk/zkSession";
 import {
+  myIdentity,
+  verifySignature,
+  type DeskIdentity,
+} from "@desk/people/identity";
+import {
   CHAT_EXTENSION,
   CHAT_MIME,
   applyOp,
@@ -42,7 +47,9 @@ import {
   newMessage,
   parseChat,
   serializeChat,
+  signedText,
   type Chat,
+  type ChatMessage,
   type ChatOp,
   type ChatSignal,
 } from "./chat";
@@ -72,12 +79,19 @@ export interface Conversation {
   unsaved: number;
   /** Set when saving keeps failing. */
   error: string | null;
+  /**
+   * Messages whose signature checks out against the Desk key they carry, by
+   * id. Only these are matched to a contact.
+   */
+  verified: Record<string, boolean>;
 }
 
 export interface MessagesState {
   status: "locked" | "loading" | "ready" | "error";
   conversations: Conversation[];
   myName: string;
+  /** This vault's Desk key (public half), once it's loaded. */
+  myKey: string | null;
   error: string | null;
 }
 
@@ -99,8 +113,10 @@ class MessagesStore {
     status: "locked",
     conversations: [],
     myName: "",
+    myKey: null,
     error: null,
   };
+  private identity: DeskIdentity | null = null;
   private listeners = new Set<() => void>();
   private channels = new Map<string, DocChannel<ChatOp, ChatSignal>>();
   /** Bumped on every reload, so an older one finishing late is ignored. */
@@ -128,10 +144,36 @@ class MessagesStore {
   }
 
   private update(fileId: string, change: (c: Conversation) => Conversation) {
-    const conversations = this.state.conversations.map((c) =>
-      c.fileId === fileId ? change(c) : c,
-    );
+    let chatChanged = false;
+    const conversations = this.state.conversations.map((c) => {
+      if (c.fileId !== fileId) return c;
+      const next = change(c);
+      if (next.chat !== c.chat) chatChanged = true;
+      return next;
+    });
     this.set({ conversations: sortByActivity(conversations) });
+    if (chatChanged) void this.verify(fileId);
+  }
+
+  /** Check the signatures of messages not checked yet. */
+  private async verify(fileId: string): Promise<void> {
+    const c = this.get(fileId);
+    if (!c) return;
+    const chatId = c.chat.id ?? "";
+    const todo = c.chat.messages.filter(
+      (m): m is ChatMessage & { key: string; sig: string } =>
+        !!m.key && !!m.sig && !(m.id in c.verified),
+    );
+    if (!todo.length) return;
+    const results = await Promise.all(
+      todo.map((m) => verifySignature(m.key, m.sig, signedText(chatId, m))),
+    );
+    const found: Record<string, boolean> = {};
+    todo.forEach((m, i) => (found[m.id] = results[i]!));
+    const conversations = this.state.conversations.map((x) =>
+      x.fileId === fileId ? { ...x, verified: { ...x.verified, ...found } } : x,
+    );
+    this.set({ conversations });
   }
 
   get(fileId: string): Conversation | undefined {
@@ -164,8 +206,14 @@ class MessagesStore {
     this.loads++;
     this.vaultId = null;
     this.cachedLibrary = null;
+    this.identity = null;
     this.closeChannels();
-    this.set({ status: "locked", conversations: [], error: null });
+    this.set({
+      status: "locked",
+      conversations: [],
+      myKey: null,
+      error: null,
+    });
   }
 
   private closeChannels() {
@@ -189,11 +237,13 @@ class MessagesStore {
     if (this.state.status !== "ready") this.set({ status: "loading" });
     try {
       const library = this.library();
-      const [docs, tree, myName] = await Promise.all([
+      const [docs, tree, myName, identity] = await Promise.all([
         library.list(),
         loadTree(userKey),
         profileName(userKey).catch(() => ""),
+        myIdentity(),
       ]);
+      this.identity = identity;
       const conversations = await Promise.all(
         docs.map(async (doc): Promise<Conversation | null> => {
           const opened = await library.open(doc.id).catch(() => null);
@@ -223,6 +273,7 @@ class MessagesStore {
             typing: previous?.typing ?? {},
             unsaved: previous?.unsaved ?? 0,
             error: null,
+            verified: previous?.verified ?? {},
           };
         }),
       );
@@ -232,9 +283,11 @@ class MessagesStore {
         status: "ready",
         conversations: sortByActivity(list),
         myName: myName || this.state.myName,
+        myKey: identity?.publicKey ?? null,
         error: null,
       });
       this.syncChannels();
+      for (const c of list) void this.verify(c.fileId);
     } catch (e) {
       if (load !== this.loads) return;
       this.set({
@@ -346,11 +399,24 @@ class MessagesStore {
 
   // ---- Sending ----
 
-  send(fileId: string, text: string): void {
-    const c = this.get(fileId);
+  async send(fileId: string, text: string): Promise<void> {
+    let c = this.get(fileId);
     const body = text.trim();
     if (!c || !body || c.readOnly) return;
-    const message = newMessage(c.me, this.state.myName || "Me", body);
+    let message = newMessage(c.me, this.state.myName || "Me", body);
+    // Signed with your Desk key, so the others can tell it's you
+    const identity = this.identity;
+    if (identity) {
+      const keyed = { ...message, key: identity.publicKey };
+      try {
+        const sig = await identity.sign(signedText(c.chat.id ?? "", keyed));
+        message = { ...keyed, sig };
+      } catch (e) {
+        console.warn("Couldn't sign the message:", e);
+      }
+      c = this.get(fileId);
+      if (!c) return;
+    }
     this.update(fileId, (x) => ({
       ...x,
       chat: applyOp(
@@ -474,7 +540,9 @@ class MessagesStore {
     const doc = await library.save({
       docId: `chat_${crypto.randomUUID()}`,
       name,
-      data: new Blob([serializeChat(emptyChat())], { type: CHAT_MIME }),
+      data: new Blob([serializeChat(emptyChat(crypto.randomUUID()))], {
+        type: CHAT_MIME,
+      }),
     });
     // Shared from the start, so it has a live channel and a link
     const share = await shareDoc(
