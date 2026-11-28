@@ -72,6 +72,7 @@ import { ContextMenu, ContextMenuPosition } from "../ContextMenu";
 import { findPanel } from "../../engine/findOps";
 import { overlaps, wrapLines } from "../../engine/merges";
 import { wrapLineHeight } from "../../engine/wrapText";
+import { isBlankCell, textOverflow } from "../../engine/overflow";
 import { activeSheetFormatter } from "../../engine/conditionalFormatOps";
 import { activeSheetValidator, validationAt } from "../../engine/validationOps";
 import { isListCriteria } from "../../engine/validation";
@@ -806,7 +807,23 @@ export function CanvasGrid({
       ctx.stroke();
     };
 
-    // A cell's value, clipped to the cell
+    // Hide the grid line at the left edge of (row, col), at x, under text
+    // running across it: painted in that cell's own background
+    const coverGridLine = (
+      row: number,
+      col: number,
+      x: number,
+      cellY: number,
+      cellHeight: number,
+    ) => {
+      ctx.fillStyle = selection.isCellSelected(row, col)
+        ? themeColors.selectionBg
+        : (cellAt(row, col)?.format?.backgroundColor ?? themeColors.bgPrimary);
+      ctx.fillRect(x, cellY + 1, 1, cellHeight - 1);
+    };
+
+    // A cell's value, clipped to the cell, or run on over the empty cells
+    // next to it when it's text that doesn't fit (as in Excel)
     const drawCellText = (
       cell: Cell,
       row: number,
@@ -815,6 +832,7 @@ export function CanvasGrid({
       cellY: number,
       cellWidth: number,
       cellHeight: number,
+      canOverflow = false,
     ) => {
       const rawValue =
         cell.formula && cell.computedValue !== undefined
@@ -866,8 +884,44 @@ export function CanvasGrid({
         alignY = cellY + cellHeight / 2;
       }
 
-      // Clip text to cell
-      clipTo(cellX, cellY, cellWidth, cellHeight);
+      // Clip text to the cell, and the empty cells it runs on over
+      let clipX = cellX;
+      let clipW = cellWidth;
+      if (
+        canOverflow &&
+        typeof rawValue === "string" &&
+        !isError &&
+        !cell.format?.wrap
+      ) {
+        const span = textOverflow(
+          col,
+          cell.format?.horizontalAlign,
+          ctx.measureText(displayValue).width + 8,
+          cellWidth,
+          (c) =>
+            isBlankCell(store.getCell(row, c)) && !store.getMergeAt(row, c),
+          (c) => store.getColumnWidth(c),
+          MAX_COLS,
+        );
+        if (span.left || span.right) {
+          clipX -= span.left;
+          clipW += span.left + span.right;
+          // The grid lines the text runs across don't show through it
+          const font = ctx.font;
+          const fill = ctx.fillStyle;
+          for (let c = col - 1, x = cellX; x > clipX; c--) {
+            coverGridLine(row, c + 1, x, cellY, cellHeight);
+            x -= store.getColumnWidth(c);
+          }
+          for (let c = col + 1, x = cellX + cellWidth; x < clipX + clipW; c++) {
+            coverGridLine(row, c, x, cellY, cellHeight);
+            x += store.getColumnWidth(c);
+          }
+          ctx.font = font;
+          ctx.fillStyle = fill;
+        }
+      }
+      clipTo(clipX, cellY, clipW, cellHeight);
       if (cell.format?.wrap) {
         // Wrapped: as many lines as it takes, the block aligned as a whole
         const lines = wrapLines(
@@ -995,6 +1049,7 @@ export function CanvasGrid({
       cellY: number,
       cellWidth: number,
       cellHeight: number,
+      merged = false,
     ) => {
       // Cell background
       const cell = cellAt(row, col);
@@ -1058,7 +1113,21 @@ export function CanvasGrid({
       }
 
       if (cell) {
-        drawCellText(cell, row, col, cellX, cellY, cellWidth, cellHeight);
+        // Text goes on after every cell's background and grid lines, so
+        // text that runs on over the next cells isn't painted over
+        const text = () =>
+          drawCellText(
+            cell,
+            row,
+            col,
+            cellX,
+            cellY,
+            cellWidth,
+            cellHeight,
+            !merged,
+          );
+        if (pendingText) pendingText.push(text);
+        else text();
       }
 
       if (notes?.[`${row},${col}`]) drawNoteMark(cellX, cellY, cellWidth);
@@ -1121,6 +1190,7 @@ export function CanvasGrid({
       }
     }
 
+    let pendingText: (() => void)[] | null = null;
     // Draw cells, one pane at a time so scrolled cells never cover frozen ones
     ctx.font = `${DEFAULT_FONT_SIZE}px ${DEFAULT_FONT_FAMILY}`;
     ctx.textBaseline = "middle";
@@ -1133,6 +1203,7 @@ export function CanvasGrid({
           colPart.clipEnd - colPart.clipStart,
           rowPart.clipEnd - rowPart.clipStart,
         );
+        pendingText = [];
         for (const r of rowPart.items) {
           for (const c of colPart.items) {
             if (mergedKeys.has(cellKey(r.index, c.index))) continue;
@@ -1148,8 +1219,11 @@ export function CanvasGrid({
             screenY(m.start.row),
             spanWidth(m.start.col, m.end.col),
             spanHeight(m.start.row, m.end.row),
+            true,
           );
         }
+        for (const text of pendingText) text();
+        pendingText = null;
         ctx.restore();
       }
     }
@@ -1287,7 +1361,11 @@ export function CanvasGrid({
       const activeCellData = cellAt(activeCell.row, activeCell.col);
       clipTo(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
       // Background for active cell if it doesn't have a custom background
-      if (!activeCellData?.format?.backgroundColor) {
+      // (none on an empty cell, which may have text running over it)
+      if (
+        !activeCellData?.format?.backgroundColor &&
+        !(isBlankCell(activeCellData) && !activeMerge)
+      ) {
         ctx.fillStyle = themeColors.bgPrimary;
         ctx.fillRect(activeRect.x, activeRect.y, activeRect.w, activeRect.h);
       }

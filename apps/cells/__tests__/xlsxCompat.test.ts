@@ -9,7 +9,9 @@ import {
   numberFormatFromExcel,
   sections,
 } from "../engine/excelNumberFormat";
+import { isBlankCell, textOverflow } from "../engine/overflow";
 import {
+  addressCells,
   normalizeXlsx,
   parseDefinedNames,
   parseTable,
@@ -36,6 +38,10 @@ import { parseCellAddress } from "../engine/types";
 
 const FIXTURE = new URL(
   "../../../test/fixtures/compat/loan-schedule.xlsx",
+  import.meta.url,
+);
+const RATES = new URL(
+  "../../../test/fixtures/compat/bank-rate-sheet.xlsx",
   import.meta.url,
 );
 
@@ -244,5 +250,98 @@ describe("the loan amortization schedule", () => {
     writeWorksheet(ws, store.getActiveSheet());
     expect(ws.getCell("E5").numFmt).toBe('"$"#,##0.00');
     expect(ws.getCell("E6").numFmt).toBe("0.00%");
+  });
+});
+
+describe("rows and cells without addresses", () => {
+  test("are numbered in order, like Excel", () => {
+    expect(
+      addressCells(
+        '<sheetData><row><c t="s"><v>0</v></c><c/></row><row r="5"><c r="C5"/><c><v>1</v></c></row><row/></sheetData>',
+      ),
+    ).toBe(
+      '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"/></row><row r="5"><c r="C5"/><c r="D5"><v>1</v></c></row><row r="6"/></sheetData>',
+    );
+    // Addressed sheets are left as they are; <cols> isn't a cell
+    const sheet = '<cols><col min="1"/></cols><row r="1"><c r="A1"/></row>';
+    expect(addressCells(sheet)).toBe(sheet);
+  });
+});
+
+describe("text running on over empty cells", () => {
+  const width = () => 100;
+  const blankFrom = (first: number) => (c: number) => c >= first;
+  test("left-aligned text runs right until a cell isn't empty", () => {
+    expect(
+      textOverflow(0, undefined, 250, 100, blankFrom(1), width, 50),
+    ).toEqual({ left: 0, right: 200 });
+    expect(
+      textOverflow(0, "left", 250, 100, (c) => c === 1, width, 50),
+    ).toEqual({ left: 0, right: 100 });
+    expect(
+      textOverflow(0, undefined, 90, 100, blankFrom(1), width, 50),
+    ).toEqual({ left: 0, right: 0 });
+  });
+
+  test("right-aligned runs left, centred both ways", () => {
+    expect(textOverflow(3, "right", 250, 100, () => true, width, 50)).toEqual({
+      left: 200,
+      right: 0,
+    });
+    expect(textOverflow(3, "center", 300, 100, () => true, width, 50)).toEqual({
+      left: 100,
+      right: 100,
+    });
+    expect(textOverflow(0, "right", 250, 100, () => true, width, 50)).toEqual({
+      left: 0,
+      right: 0,
+    });
+  });
+
+  test("only over cells with no value or formula", () => {
+    expect(isBlankCell(undefined)).toBe(true);
+    expect(isBlankCell({ value: "" })).toBe(true);
+    expect(isBlankCell({ value: 0 })).toBe(false);
+    expect(isBlankCell({ value: null, formula: '=""' })).toBe(false);
+  });
+});
+
+describe("the bank's rate sheet", () => {
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    store.reset();
+    history.clear();
+    await importXlsxData(await Bun.file(RATES).arrayBuffer());
+  });
+
+  test("opens, though ExcelJS alone can't read it", async () => {
+    const bytes = await Bun.file(RATES).arrayBuffer();
+    expect(new ExcelJS.Workbook().xlsx.load(bytes)).rejects.toThrow();
+    expect(store.getWorkbook().sheets.map((s) => s.name)).toEqual([
+      "Market Rates",
+      "Deposit Rates",
+      "Fixed-Rate Advances",
+      "Amortizing Advances",
+      "Member Option Fixed-Rate Advanc",
+      "Member Option Variable-Rate Adv",
+      "Prime Rate Indexed Advances",
+      "Convertible Advances",
+      "LIBOR Indexed Advances",
+      "Capped LIBOR Indexed Advances",
+    ]);
+  });
+
+  test("every cell is where Excel puts it", () => {
+    const text = (ref: string) => {
+      const { row, col } = parseCellAddress(ref)!;
+      return cellDisplayText(row, col);
+    };
+    expect(text("A1")).toBe("Market Rates");
+    expect(text("A2")).toBe("Indications as of 01/31/2014 at 08:38 AM");
+    expect(text("B3")).toBe("Rate");
+    expect(text("A4")).toBe("Prime");
+    expect(text("B4")).toBe("0.032500");
+    expect(text("A5")).toBe("Overnight LIBOR");
+    expect(text("B2")).toBe("");
   });
 });

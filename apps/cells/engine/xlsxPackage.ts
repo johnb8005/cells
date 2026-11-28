@@ -7,6 +7,9 @@
 //   ExcelJS matches element names without looking at namespaces.
 // - Relationships with absolute targets, like Target="/xl/tables/table1.xml"
 //   (Microsoft's templates again). ExcelJS only resolves relative ones.
+// - Rows and cells without their r="…" address, as exports from business
+//   systems write them (a bank's rate sheet, say). The address is optional:
+//   Excel counts rows and cells in order. ExcelJS refused the whole file.
 //
 // Only parts that need it are rewritten; anything else is passed through.
 
@@ -82,6 +85,49 @@ export function relativeTargets(rels: string, relsPath: string): string {
   });
 }
 
+const colLetters = (n: number) => {
+  let s = "";
+  for (n += 1; n > 0; n = Math.floor((n - 1) / 26))
+    s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+};
+
+const colIndex = (letters: string) =>
+  [...letters.toUpperCase()].reduce(
+    (n, ch) => n * 26 + ch.charCodeAt(0) - 64,
+    0,
+  ) - 1;
+
+/**
+ * A worksheet with every row and cell given its address. Excel lets both
+ * be left out: a row is the one after the row before, a cell the one after
+ * the cell before (the first ones are row 1 and column A).
+ */
+export function addressCells(sheet: string): string {
+  if (!/<row(?=[\s>/])(?![^>]*\sr=)|<c(?=[\s>/])(?![^>]*\sr=)/.test(sheet))
+    return sheet;
+  let row = 0;
+  let col = -1;
+  return sheet.replace(
+    /<(row|c)(?=[\s>/])([^>]*?)(\/?)>/g,
+    (tag, name: string, attrs: string, close: string) => {
+      const r = /\sr\s*=\s*"([^"]*)"/.exec(attrs)?.[1];
+      if (name === "row") {
+        row = r ? Number(r) : row + 1;
+        col = -1;
+        return r ? tag : `<row r="${row}"${attrs}${close}>`;
+      }
+      if (r) {
+        const letters = /^\$?([A-Za-z]+)/.exec(r)?.[1];
+        if (letters) col = colIndex(letters);
+        return tag;
+      }
+      col++;
+      return `<c r="${colLetters(col)}${row}"${attrs}${close}>`;
+    },
+  );
+}
+
 /**
  * The package with the parts ExcelJS can't read fixed, or the same bytes
  * when nothing needed fixing (or the file isn't a zip at all, which
@@ -104,6 +150,7 @@ export async function normalizeXlsx(data: ArrayBuffer): Promise<ArrayBuffer> {
     const text = await entry.async("string");
     let fixed = unprefixXml(text);
     if (isRels) fixed = relativeTargets(fixed, name);
+    if (/^xl\/worksheets\/[^/]+\.xml$/.test(name)) fixed = addressCells(fixed);
     if (fixed !== text) {
       zip.file(entry.name, fixed);
       changed = true;
