@@ -13,6 +13,16 @@
 // - Table rows marked <w:tblHeader w:val="0"/> ("not a header row", which
 //   Google Docs writes on every row): mammoth took them all as header rows,
 //   so every cell of every table came out bold.
+// - House paragraph styles ("OA Title", "Company Heading" …), which
+//   mammoth reads as plain paragraphs: an offer letter lost its title and
+//   headings. A style Word treats as a heading (an outline level) or that
+//   looks like one (bigger, or bold and bigger, than body text) maps to a
+//   heading or the title.
+// - Numbered paragraphs with body text between them (1. Position … text …
+//   2. Schedule …). Mammoth starts a new list after each, so every item
+//   read "1.". Each list paragraph gets a marker with its number and style
+//   from Word's list definition, which the import turns into the list's
+//   start and marker style.
 //
 // Only document.xml is rewritten, and only when something needs it.
 
@@ -61,6 +71,9 @@ interface Style {
   size?: number;
   numId?: string;
   ilvl?: number;
+  /** Word's outline level (0 for a level 1 heading). */
+  outline?: number;
+  paragraph: boolean;
 }
 
 export interface Styles {
@@ -93,6 +106,11 @@ export function readStyles(xml: string): Styles {
       size: sizeOf(rPr),
       numId: numPr ? val(first(numPr, "numId")) : undefined,
       ilvl: numPr ? Number(val(first(numPr, "ilvl")) ?? 0) : undefined,
+      outline: (() => {
+        const v = val(first(pPr, "outlineLvl"));
+        return v === undefined ? undefined : Number(v);
+      })(),
+      paragraph: attrOf(tag, "w:type") === "paragraph",
     });
   }
   const defaults = inner(xml, "rPrDefault");
@@ -117,6 +135,55 @@ function inherited<K extends keyof Style>(
 const HEADING = /^heading [1-6]$/i;
 /** Styles Letter maps to headings and titles (mammoth drops their numbers). */
 const TITLED = /^(heading [1-9]|title|subtitle)$/i;
+
+/**
+ * What Letter makes of each house paragraph style that mammoth doesn't
+ * know: "title", or a heading level 1–6. Styles that read as body text
+ * aren't listed.
+ */
+export function houseStyles(styles: Styles): Map<string, "title" | number> {
+  const out = new Map<string, "title" | number>();
+  const normalSize =
+    inherited(styles, styles.normal, "size") ?? styles.defaultSize;
+  const looks: [string, number][] = [];
+  for (const [id, style] of styles.byId) {
+    if (!style.paragraph || id === styles.normal) continue;
+    if (
+      TITLED.test(style.name) ||
+      /list|caption|toc|footnote|header|footer|quote/i.test(style.name)
+    )
+      continue;
+    const outline = inherited(styles, id, "outline");
+    if (outline !== undefined && outline >= 0 && outline < 6) {
+      out.set(id, outline + 1);
+      continue;
+    }
+    const size = inherited(styles, id, "size") ?? normalSize;
+    const bold = inherited(styles, id, "bold") ?? false;
+    if (size >= normalSize * 2) out.set(id, "title");
+    else if (size >= normalSize * 1.25 || (bold && size > normalSize))
+      looks.push([id, size]);
+  }
+  // Headings by look: the biggest is level 1, the next size level 2 …
+  const sizes = [...new Set(looks.map(([, size]) => size))].sort(
+    (a, b) => b - a,
+  );
+  for (const [id, size] of looks)
+    out.set(id, Math.min(6, sizes.indexOf(size) + 1));
+  return out;
+}
+
+/** Mammoth style-map lines for the house styles. */
+export function houseStyleMap(styles: Styles): string[] {
+  return Array.from(houseStyles(styles), ([id, kind]) => {
+    const name = styles.byId.get(id)!.name;
+    // A name mammoth's style map can't quote stays a paragraph
+    if (/['\\]/.test(name)) return "";
+    return `p[style-name='${name}'] => ${
+      kind === "title" ? "p.doc-title" : `h${kind}`
+    }:fresh`;
+  }).filter(Boolean);
+}
 
 // ---------- numbering ----------
 
@@ -239,7 +306,14 @@ export class ListCounter {
   next(
     numId: string,
     ilvl: number,
-  ): { text: string; suffix: string; rPr: string } | null {
+  ): {
+    text: string;
+    suffix: string;
+    rPr: string;
+    value: number;
+    format: string;
+    pattern: string;
+  } | null {
     const num = this.numbering.nums.get(numId);
     const levels = num && this.numbering.abstracts.get(num.abstract);
     const level = levels?.[ilvl];
@@ -252,18 +326,34 @@ export class ListCounter {
     counts[ilvl] =
       counts[ilvl] === undefined ? startOf(ilvl) : counts[ilvl]! + 1;
     counts.length = ilvl + 1;
-    if (level.format === "bullet")
-      return { text: level.text, suffix: level.suffix, rPr: level.rPr };
+    const value = counts[ilvl]!;
+    const info = {
+      suffix: level.suffix,
+      rPr: level.rPr,
+      value,
+      format: level.format,
+      pattern: level.text,
+    };
+    if (level.format === "bullet") return { text: level.text, ...info };
     const text = level.text.replace(/%(\d)/g, (_, d: string) => {
       const l = Number(d) - 1;
       const n = counts[l] ?? startOf(l);
       return formatNumber(n, levels[l]?.format ?? "decimal");
     });
-    return { text, suffix: level.suffix, rPr: level.rPr };
+    return { text, ...info };
   }
 }
 
 // ---------- the document ----------
+
+/**
+ * Marks a list paragraph's number for the import:
+ * \uE000value;format;text\uE001, as in \uE0002;decimal;2.\uE001.
+ */
+export const LIST_MARK = /\uE000(\d+);([A-Za-z]*);([^\uE001]*)\uE001/;
+
+const listMark = (value: number, format: string, text: string) =>
+  `\uE000${value};${format};${text.replace(/[\uE000\uE001]/g, "").trim()}\uE001`;
 
 const escapeText = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -319,6 +409,7 @@ export function tidyDocumentXml(
   xml: string,
   styles: Styles,
   numbering: Numbering,
+  headings: Set<string> = new Set(),
 ): string {
   const counter = new ListCounter(numbering);
   let out = xml.replace(/<w:tblHeader\b[^>]*\/>/g, (tag) =>
@@ -339,7 +430,14 @@ export function tidyDocumentXml(
         0,
     );
     const number = numId && numId !== "0" ? counter.next(numId, ilvl) : null;
-    if (!styleId || !TITLED.test(styleName)) return p;
+    if (!styleId || !(TITLED.test(styleName) || headings.has(styleId))) {
+      // A list item: its number, for the import to number the list from
+      if (!number || number.format === "bullet") return p;
+      const run = `<w:r><w:t xml:space="preserve">${escapeText(listMark(number.value, number.format, number.text))}</w:t></w:r>`;
+      return /<\/w:pPr>/.test(p)
+        ? p.replace(/<\/w:pPr>/, `</w:pPr>${run}`)
+        : p.replace(/^<w:p(?=[\s>])[^>]*>/, (open) => open + run);
+    }
 
     let fixed = p;
     if (number) {
@@ -364,24 +462,31 @@ export function tidyDocumentXml(
   return out;
 }
 
-/** The package with document.xml tidied for mammoth, or the same bytes. */
-export async function tidyDocx(data: ArrayBuffer): Promise<ArrayBuffer> {
+/**
+ * The package with document.xml tidied for mammoth (or the same bytes),
+ * and the style-map lines for its house styles.
+ */
+export async function tidyDocx(
+  data: ArrayBuffer,
+): Promise<{ data: ArrayBuffer; styleMap: string[] }> {
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(data);
   } catch {
-    return data;
+    return { data, styleMap: [] };
   }
   const main = await zip.file("word/document.xml")?.async("string");
-  if (!main) return data;
+  if (!main) return { data, styleMap: [] };
   const styles = readStyles(
     (await zip.file("word/styles.xml")?.async("string")) ?? "",
   );
   const numbering = readNumbering(
     (await zip.file("word/numbering.xml")?.async("string")) ?? "",
   );
-  const fixed = tidyDocumentXml(main, styles, numbering);
-  if (fixed === main) return data;
+  const styleMap = houseStyleMap(styles);
+  const headings = new Set(houseStyles(styles).keys());
+  const fixed = tidyDocumentXml(main, styles, numbering, headings);
+  if (fixed === main) return { data, styleMap };
   zip.file("word/document.xml", fixed);
-  return zip.generateAsync({ type: "arraybuffer" });
+  return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };
 }
