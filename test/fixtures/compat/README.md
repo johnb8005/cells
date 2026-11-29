@@ -56,3 +56,25 @@ The file is a Google Docs export, and Letter tests it with
 - Every table row marked `<w:tblHeader w:val="0"/>`. Before the fix every
   cell of every table was bold, as a header.
 - Yellow highlighted fields to fill in, which came in unhighlighted.
+
+## employment-offer-letter.docx
+
+OpenAgreements' **Employment Offer Letter (California)** (version 0.1.0),
+the letter an office manager or HR admin sends a new hire. Copied unchanged
+from the `open-agreements` npm package (0.10.2,
+`templates/openagreements-cc-by-4.0/openagreements-employment-offer-letter-california/template.docx`),
+downloaded on 2026-11-29. Its fields are still `[placeholders]`, so it holds
+no one's details.
+
+Source: https://github.com/open-agreements/open-agreements/tree/main/templates/openagreements-employment-offer-letter-california.
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Authored
+by OpenAgreements contributors.
+
+Letter tests it with `apps/letter/__tests__/docxCompat.test.ts`. What it
+covers:
+
+- House paragraph styles (`OA Title`, `OA Section Heading`) instead of
+  Word's Title and Heading styles. Before the fix the title and headings
+  came in as plain text.
+- Numbered clause headings with a paragraph of body text after each.
+  Before the fix every clause was numbered "1.".

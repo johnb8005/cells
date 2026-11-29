@@ -62,7 +62,7 @@ import {
   readThreads,
   readWordComments,
 } from "./comments";
-import { tidyDocx } from "./docxPackage";
+import { LIST_MARK, tidyDocx } from "./docxPackage";
 import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
 import {
   isDefaultPageSetup,
@@ -1158,10 +1158,59 @@ function importHighlights(root: Element) {
   }
 }
 
+/** Word's number formats as Letter's list styles. */
+const LIST_FORMATS: Record<string, ListStyle> = {
+  decimal: "decimal",
+  decimalZero: "decimal",
+  lowerLetter: "lower-alpha",
+  upperLetter: "upper-alpha",
+  lowerRoman: "lower-roman",
+  upperRoman: "upper-roman",
+};
+
+/**
+ * Word's list numbers, marked on each list paragraph before mammoth read
+ * the file, as each list's start and marker style: a list that carries on
+ * after body text starts at 2, 3 … instead of 1 again. A mark that didn't
+ * end up at the start of a list item is written out as the number.
+ */
+function importListNumbers(root: Element) {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const marked: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode())
+    if ((n as Text).data.includes("\uE000")) marked.push(n as Text);
+  const lists = new Set<Element>();
+  for (const text of marked) {
+    const m = LIST_MARK.exec(text.data);
+    if (!m) continue;
+    const [all, value, format, shown] = m;
+    const li = text.parentElement?.closest("li");
+    const list = li?.parentElement;
+    const first = li && list?.tagName === "OL" && list.firstElementChild === li;
+    const atStart = li && (li.textContent ?? "").indexOf("\uE000") === 0;
+    if (li && atStart) {
+      text.data = text.data.replace(all, "");
+      if (first && list && !lists.has(list)) {
+        lists.add(list);
+        if (Number(value) !== 1) list.setAttribute("start", value!);
+        const style =
+          format === "decimal" && /^\d+\)$/.test(shown!)
+            ? "decimal-paren"
+            : LIST_FORMATS[format!];
+        if (style) list.setAttribute("data-style", style);
+      }
+    } else {
+      // Not a list item after all: the number as Word shows it
+      text.data = text.data.replace(all, shown ? `${shown} ` : "");
+    }
+  }
+}
+
 /** Read a .docx file into editor HTML (formatting, lists, tables, images). */
 export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
-  const tidied = await tidyDocx(arrayBuffer);
+  const { data: tidied, styleMap } = await tidyDocx(arrayBuffer);
   const result = await mammoth.convertToHtml(
     // the browser build reads arrayBuffer, the Node build (tests) buffer
     {
@@ -1175,6 +1224,7 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
         "u => u",
         "strike => s",
         "comment-reference => sup",
+        ...styleMap,
         ...Object.keys(HIGHLIGHTS).map(
           (color) => `highlight[color='${color}'] => span.docx-hl-${color}`,
         ),
@@ -1188,6 +1238,7 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   );
   importMammothFootnotes(parsed.body);
   importHighlights(parsed.body);
+  importListNumbers(parsed.body);
   importMammothComments(
     parsed.body,
     await commentInfo(arrayBuffer).catch(() => undefined),

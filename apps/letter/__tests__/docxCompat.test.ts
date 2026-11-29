@@ -5,7 +5,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { useDom } from "../../../test/dom";
 import { docxToHtml } from "../editor/docx";
+import { Packer } from "docx";
+import { htmlToDocx } from "../editor/docx";
+import { EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
 import {
+  houseStyleMap,
+  houseStyles,
   ListCounter,
   formatNumber,
   readNumbering,
@@ -14,6 +19,11 @@ import {
 } from "../editor/docxPackage";
 
 useDom();
+
+const OFFER = new URL(
+  "../../../test/fixtures/compat/employment-offer-letter.docx",
+  import.meta.url,
+);
 
 const FIXTURE = new URL(
   "../../../test/fixtures/compat/independent-contractor-agreement.docx",
@@ -178,5 +188,82 @@ describe("the independent contractor agreement", () => {
     expect(highlighted.map((s) => s.textContent)).toContain(
       "{services_description}",
     );
+  });
+});
+
+describe("house styles", () => {
+  const styles = readStyles(`<w:styles ${W}>
+    <w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>
+    <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+    <w:style w:type="paragraph" w:styleId="Big"><w:name w:val="Firm Title"/><w:rPr><w:sz w:val="52"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Sec"><w:name w:val="Firm Section"/><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Sub"><w:name w:val="Firm Sub"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Out"><w:name w:val="Firm Part"/><w:pPr><w:outlineLvl w:val="2"/></w:pPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Body"><w:name w:val="Firm Body"/><w:rPr><w:sz w:val="22"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Bold"><w:name w:val="Firm Bold"/><w:rPr><w:b/></w:rPr></w:style>
+    <w:style w:type="character" w:styleId="Ch"><w:name w:val="Big Chars"/><w:rPr><w:sz w:val="60"/></w:rPr></w:style>
+  </w:styles>`);
+
+  test("map to the title and headings by outline level or by look", () => {
+    expect(Object.fromEntries(houseStyles(styles))).toEqual({
+      Big: "title",
+      Sec: 1,
+      Sub: 2,
+      Out: 3,
+    });
+    expect(houseStyleMap(styles)).toContain(
+      "p[style-name='Firm Title'] => p.doc-title:fresh",
+    );
+    expect(houseStyleMap(styles)).toContain(
+      "p[style-name='Firm Section'] => h1:fresh",
+    );
+  });
+});
+
+describe("the employment offer letter", () => {
+  let doc: Document;
+  beforeAll(async () => {
+    const html = await docxToHtml(await Bun.file(OFFER).arrayBuffer());
+    doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  });
+
+  test("keeps its title and headings", () => {
+    expect(doc.querySelector(".doc-title")?.textContent).toBe(
+      "Employment Offer Letter",
+    );
+    expect(
+      Array.from(doc.querySelectorAll("h1"), (h) => h.textContent),
+    ).toEqual(["Cover Terms", "Standard Terms", "Signatures"]);
+  });
+
+  test("numbers its clauses 1, 2, 3 … across the text between them", () => {
+    const lists = Array.from(doc.querySelectorAll("ol"));
+    expect(lists.length).toBeGreaterThan(5);
+    expect(lists.map((ol) => Number(ol.getAttribute("start") ?? 1))).toEqual(
+      lists.map((_, i) => i + 1),
+    );
+    expect(lists[1]!.textContent).toBe("Employment Type and Work Schedule");
+    expect(doc.body.innerHTML).not.toContain("\uE000");
+  });
+
+  test("the numbering survives saving as Word", async () => {
+    const html = doc.body.innerHTML;
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(html, "Offer", EMPTY_HEADER_FOOTER),
+    );
+    const again = await docxToHtml(
+      buffer.buffer.slice(
+        buffer.byteOffset,
+        buffer.byteOffset + buffer.byteLength,
+      ) as ArrayBuffer,
+    );
+    const reopened = new DOMParser().parseFromString(
+      `<body>${again}</body>`,
+      "text/html",
+    );
+    const starts = Array.from(reopened.querySelectorAll("ol"), (ol) =>
+      Number(ol.getAttribute("start") ?? 1),
+    );
+    expect(starts.slice(0, 4)).toEqual([1, 2, 3, 4]);
   });
 });
