@@ -32,6 +32,7 @@ import {
   type ColorScale,
   type ConditionalFormatRule,
   type ConditionalStyle,
+  type DataBar,
   type FilterConditionType,
   cellAddressToString,
   colToLetter,
@@ -104,7 +105,17 @@ function sameStyle(a: ConditionalStyle, b: ConditionalStyle): boolean {
   );
 }
 
+function barCss(color: string): React.CSSProperties {
+  return {
+    background: `linear-gradient(to right, ${color}, #ffffff) no-repeat`,
+    backgroundSize: "70% 100%",
+  };
+}
+
 function RulePreview({ rule }: { rule: ConditionalFormatRule }) {
+  if (rule.type === "dataBar") {
+    return <span className="cf-preview" style={barCss(rule.bar.color)} />;
+  }
   return rule.type === "colorScale" ? (
     <span className="cf-preview" style={scaleCss(rule.scale)} />
   ) : (
@@ -263,6 +274,11 @@ function RuleEditor({
   const [scale, setScale] = useState<ColorScale>(
     rule?.type === "colorScale" ? rule.scale : SCALE_PRESETS[0].scale,
   );
+  const [bar, setBar] = useState<DataBar>(
+    rule?.type === "dataBar"
+      ? rule.bar
+      : { color: "#638ec6", min: { type: "min" }, max: { type: "max" } },
+  );
 
   const range = parseRangeText(rangeText);
   const arity = conditionArity(conditionType);
@@ -286,7 +302,9 @@ function RuleEditor({
             },
             style,
           }
-        : { type: "colorScale", range, scale };
+        : kind === "dataBar"
+          ? { type: "dataBar", range, bar }
+          : { type: "colorScale", range, scale };
     if (rule) updateRule(rule.id, next);
     else addRule(next);
     onDone();
@@ -328,6 +346,15 @@ function RuleEditor({
           onClick={() => setKind("colorScale")}
         >
           Colour scale
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={kind === "dataBar"}
+          className={kind === "dataBar" ? "on" : ""}
+          onClick={() => setKind("dataBar")}
+        >
+          Data bar
         </button>
       </div>
 
@@ -448,6 +475,20 @@ function RuleEditor({
           </div>
           <div className="cf-sample" style={styleCss(style)}>
             Sample
+          </div>
+        </>
+      ) : kind === "dataBar" ? (
+        <>
+          <div className="cf-scale-points">
+            <ColorField
+              label="Bar"
+              value={bar.color}
+              fallback="#638ec6"
+              onChange={(c) => setBar({ ...bar, color: c ?? "#638ec6" })}
+            />
+          </div>
+          <div className="cf-sample" style={barCss(bar.color)}>
+            Longer bars for bigger numbers
           </div>
         </>
       ) : (

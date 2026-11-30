@@ -74,6 +74,7 @@ import { overlaps, wrapLines } from "../../engine/merges";
 import { wrapLineHeight } from "../../engine/wrapText";
 import { isBlankCell, textOverflow } from "../../engine/overflow";
 import { activeSheetFormatter } from "../../engine/conditionalFormatOps";
+import { barWidth } from "../../engine/conditionalFormat";
 import { activeSheetValidator, validationAt } from "../../engine/validationOps";
 import { isListCriteria } from "../../engine/validation";
 import { ValidationMenu } from "../ValidationMenu";
@@ -778,9 +779,11 @@ export function CanvasGrid({
       const cell = store.getCell(row, col);
       const style = conditionalStyle?.(row, col);
       if (!style) return cell;
+      const { dataBar: _bar, ...cellStyle } = style;
+      if (Object.keys(cellStyle).length === 0) return cell;
       return {
         ...(cell ?? { value: null }),
-        format: { ...cell?.format, ...style },
+        format: { ...cell?.format, ...cellStyle },
       };
     };
 
@@ -1059,6 +1062,17 @@ export function CanvasGrid({
       if (cell?.format?.backgroundColor) {
         ctx.fillStyle = cell.format.backgroundColor;
         ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
+      }
+      // A data bar: fading to white, as Excel and LibreOffice draw them
+      const bar = conditionalStyle?.(row, col)?.dataBar;
+      if (bar) {
+        const barX = cellX + 2;
+        const barW = Math.max(1, (cellWidth - 4) * barWidth(bar.fraction));
+        const gradient = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        gradient.addColorStop(0, bar.color);
+        gradient.addColorStop(1, "#ffffff");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(barX, cellY + 2, barW, cellHeight - 3);
       }
       // Find and replace matches
       if (findPanel.isHighlighted(activeSheetId, row, col)) {

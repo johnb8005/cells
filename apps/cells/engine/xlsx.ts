@@ -9,6 +9,7 @@ import {
   DEFAULT_COLUMN_WIDTH,
   DEFAULT_ROW_HEIGHT,
   generateUUID,
+  MAX_COLS,
   parseCellAddress,
   parseCellKey,
   type CellRange,
@@ -407,7 +408,10 @@ export function importWorksheet(
 
   // Import column widths, and hidden columns
   const hiddenCols: number[] = [];
+  // Templates often style every column out to XFD (16384); the grid stops
+  // at MAX_COLS, so the rest would only fill memory and the saved copy
   worksheet.columns?.forEach((col, index) => {
+    if (index >= MAX_COLS) return;
     if (col.width && col.width > 0) {
       store.setColumnWidth(index, Math.round(col.width * 7));
     }
