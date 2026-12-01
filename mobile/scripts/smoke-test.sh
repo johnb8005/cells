@@ -12,8 +12,24 @@ status=0
 
 adb install -r "$APK" || exit 1
 adb logcat -c
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 15
+# The launcher activity, started by name: monkey's random launch sometimes
+# doesn't take on a slow emulator, and the app never comes up
+ACTIVITY=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" | tail -1 | tr -d '\r')
+launch() {
+  for _ in 1 2 3; do
+    if [[ "$ACTIVITY" == */* ]]; then
+      adb shell am start -W -n "$ACTIVITY" >/dev/null 2>&1
+    else
+      adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    fi
+    for _ in $(seq 1 10); do
+      [ -n "$(adb shell pidof "$PKG" | tr -d '\r')" ] && return 0
+      sleep 1
+    done
+  done
+  return 1
+}
+launch
 
 diagnose() {
   echo "--- top activity"; adb shell dumpsys activity top | grep -E "ACTIVITY|mResumed" | head -5
@@ -22,8 +38,13 @@ diagnose() {
   echo "--- app log"; adb logcat -d | grep -iE "ReactNative|chromium|desk|AndroidRuntime" | tail -60
 }
 
-# 1. The bundled server answers on the phone
+# 1. The bundled server answers on the phone (once the app has started it:
+# a cold first start on the emulator can take a minute)
 adb forward tcp:8735 tcp:8735
+for _ in $(seq 1 60); do
+  [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8735/)" = 200 ] && break
+  sleep 1
+done
 for route in "" apps notes calendar messages contacts mail cells wasm_bg.wasm; do
   code=$(curl -s -o "$OUT/body" -w "%{http_code}" "http://127.0.0.1:8735/$route")
   if [ "$code" = 200 ]; then
@@ -67,10 +88,16 @@ wait_for() {
   return 1
 }
 
+# Tap the element showing exactly this text, once it's on screen (the new
+# tab page's apps come in a moment after its search box)
 tap() {
   local bounds x1 y1 x2 y2
-  bounds=$(dump | tr '>' '\n' | grep "text=\"$1\"" | head -1 |
-    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
+  for _ in $(seq 1 15); do
+    bounds=$(dump | tr '>' '\n' | grep "text=\"$1\"" | head -1 |
+      sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
+    [ -n "$bounds" ] && break
+    sleep 1
+  done
   [ -n "$bounds" ] || return 1
   read -r x1 y1 x2 y2 <<< "$bounds"
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
@@ -83,8 +110,7 @@ LAUNCHER="Search apps, tabs and files"
 fresh_start() {
   adb shell am force-stop "$PKG"
   adb shell pm clear "$PKG" >/dev/null
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  wait_for "$LAUNCHER" 45
+  launch && wait_for "$LAUNCHER" 45
 }
 
 # app name on the new tab page | text the app shows once open
