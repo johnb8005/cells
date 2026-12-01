@@ -22,8 +22,13 @@ diagnose() {
   echo "--- app log"; adb logcat -d | grep -iE "ReactNative|chromium|desk|AndroidRuntime" | tail -60
 }
 
-# 1. The bundled server answers on the phone
+# 1. The bundled server answers on the phone (a cold first start on the
+# emulator can take longer than the 15 s above)
 adb forward tcp:8735 tcp:8735
+for _ in $(seq 1 60); do
+  [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8735/)" = 200 ] && break
+  sleep 1
+done
 for route in "" apps notes calendar messages contacts mail cells wasm_bg.wasm; do
   code=$(curl -s -o "$OUT/body" -w "%{http_code}" "http://127.0.0.1:8735/$route")
   if [ "$code" = 200 ]; then
@@ -92,7 +97,17 @@ fresh_start() {
     adb shell pidof "$PKG" >/dev/null 2>&1 && break
     echo "  (the app didn't start after clearing its data, launching again)"
   done
-  wait_for "$LAUNCHER" 45
+  # The process can also go away again while the shell loads (seen on CI:
+  # no crash, the home screen on top): launch again whenever it's gone
+  for _ in $(seq 1 45); do
+    if dump | grep -q "$LAUNCHER"; then return 0; fi
+    if ! adb shell pidof "$PKG" >/dev/null 2>&1; then
+      echo "  (the app went away before its shell appeared, launching again)"
+      adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    fi
+    sleep 1
+  done
+  return 1
 }
 
 # app name on the new tab page | text the app shows once open
