@@ -78,3 +78,32 @@ covers:
   came in as plain text.
 - Numbered clause headings with a paragraph of body text after each.
   Before the fix every clause was numbered "1.".
+
+## tax-illustrative-cases.docx
+
+"(V) Illustrative Cases" from Ireland's Budget 2007: worked examples of what
+the budget changes mean for a waiter, a shop assistant, a retired couple and
+families, each with a table of 2006 and 2007 figures (gross income, tax
+credits, PRSI, net cash income). An accountant or tax adviser keeps files
+like it. It's Apache POI's test file `IllustrativeCases.docx`, copied
+unchanged from:
+
+https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/IllustrativeCases.docx
+
+Licence: Apache License 2.0, as for the rest of Apache POI
+(https://www.apache.org/licenses/LICENSE-2.0). The people in it are made-up
+examples from a public government document, no one's personal details.
+Letter tests it with `apps/letter/__tests__/docxCompat.test.ts`. What it
+covers:
+
+- Figures centred in their table cells, and justified body text. Before
+  the fix Letter dropped all paragraph alignment.
+- Tables whose labels are separate paragraphs and whose figures are lines
+  of one paragraph, with no space after paragraphs (an old Word document's
+  defaults). Before the fix Letter added its own space after each label, so
+  labels and figures drifted apart row by row; it also dropped the blank
+  first line of each label column.
+- A wide label column and two narrow figure columns. Before the fix every
+  column came out the same width.
+- A Title style set to 10pt bold, used for "(V) ILLUSTRATIVE CASES".
+  Before the fix it became a 26pt title.

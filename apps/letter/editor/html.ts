@@ -50,6 +50,8 @@ const ALLOWED_STYLES = new Set([
   "text-align",
   "line-height",
   "margin-left",
+  "margin-top",
+  "margin-bottom",
   "width",
   "height",
   "vertical-align",
