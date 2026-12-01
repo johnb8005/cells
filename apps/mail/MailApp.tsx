@@ -13,7 +13,6 @@ import {
   Forward,
   Inbox,
   Loader2,
-  Lock,
   Mail,
   Menu,
   Moon,
@@ -32,7 +31,13 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import {
+  VaultButton,
+  VaultConnectScreen,
+  openVault,
+  useVaultDialogOpen,
+  useZkState,
+} from "@desk/zk/ui/VaultConnect";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
@@ -145,59 +150,6 @@ function toDataUrl(bytes: Uint8Array, type: string): string {
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return `data:${type};base64,${btoa(bin)}`;
-}
-
-/** Mail needs the vault: this shows until it's unlocked. */
-function ConnectScreen({
-  busy,
-  error,
-  onConnect,
-}: {
-  busy: boolean;
-  error: string | null;
-  onConnect: () => void;
-}) {
-  return (
-    <main className="mail-connect">
-      <div className="mail-connect-card">
-        <span className="mail-connect-icon">
-          <Mail size={32} />
-        </span>
-        <h2>Connect your vault to use Mail</h2>
-        <p>
-          Your mail is kept end-to-end encrypted in your ZK Store vault and is
-          only ever opened on your devices. Search and the spam filter run here
-          too.
-        </p>
-        <ul>
-          <li>
-            <ShieldCheck size={16} aria-hidden /> New mail is sealed to a key
-            only your vault holds
-          </li>
-          <li>
-            <ShieldCheck size={16} aria-hidden /> Every message is a standard
-            .eml file you can download
-          </li>
-        </ul>
-        <button
-          className="mail-btn is-primary mail-connect-btn"
-          onClick={onConnect}
-          disabled={busy}
-        >
-          {busy ? (
-            <>
-              <Loader2 size={18} className="mail-spin" /> Opening vault…
-            </>
-          ) : (
-            <>
-              <Lock size={18} /> Connect to ZK Store
-            </>
-          )}
-        </button>
-        {error && <p className="mail-connect-error">{error}</p>}
-      </div>
-    </main>
-  );
 }
 
 function Sidebar({
@@ -781,7 +733,7 @@ export function MailApp() {
   const [compose, setCompose] = useState<ComposeDraft | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [vaultOpen, setVaultOpen] = useState(false);
+  const vaultOpen = useVaultDialogOpen();
   const [toast, setToast] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -912,9 +864,6 @@ export function MailApp() {
       <ProductSwitcher currentProduct="mail" />
     </div>
   );
-  const vaultDialog = vaultOpen && (
-    <ZkVaultDialog appName="Mail" onClose={() => setVaultOpen(false)} />
-  );
 
   if (!unlocked)
     return (
@@ -927,17 +876,21 @@ export function MailApp() {
             <div className="mail-spacer" />
             <ThemeButton />
           </header>
-          <ConnectScreen
-            busy={zk.status === "busy"}
-            error={zk.error}
-            onConnect={() => setVaultOpen(true)}
+          <VaultConnectScreen
+            appName="Mail"
+            icon={<Mail size={32} />}
+            appId="mail"
+            description="Your mail is kept end-to-end encrypted in your ZK Store vault and is only ever opened on your devices. Search and the spam filter run here too."
+            points={[
+              "New mail is sealed to a key only your vault holds",
+              "Every message is a standard .eml file you can download",
+            ]}
           />
           <footer className="mail-status-bar">
             <span>Needs your vault</span>
             {footerRight}
           </footer>
         </div>
-        {vaultDialog}
       </>
     );
 
@@ -1028,6 +981,7 @@ export function MailApp() {
             >
               <Settings size={18} />
             </button>
+            <VaultButton appName="Mail" iconOnly />
             <ThemeButton />
           </div>
           <input
@@ -1161,11 +1115,10 @@ export function MailApp() {
           onClose={() => setSettings(false)}
           onVault={() => {
             setSettings(false);
-            setVaultOpen(true);
+            openVault("Mail");
           }}
         />
       )}
-      {vaultDialog}
     </>
   );
 }

@@ -6,10 +6,7 @@ import React, {
 } from "react";
 import {
   ArrowLeft,
-  Cloud,
-  CloudOff,
   Download,
-  Loader2,
   Moon,
   Plus,
   StickyNote,
@@ -22,7 +19,7 @@ import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
-import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import { VaultButton, useZkState } from "@desk/zk/ui/VaultConnect";
 import { notesStore, type Note } from "./notesStore";
 import { markdownFileName, markdownToPlain, noteToMarkdown } from "./markdown";
 import { NoteBody, type NoteBodyHandle } from "./NoteBody";
@@ -133,33 +130,24 @@ export function syncText(sync: NotesSyncState, unlocked: boolean): string {
   }
 }
 
-/** Connect the vault (or see it's connected): notes then sync everywhere. */
-function VaultButton({ onOpen }: { onOpen: () => void }) {
+/** The shared vault button, with how syncing is going in its tooltip. */
+function NotesVaultButton() {
   const zk = useZkState();
   const sync = useSync();
-  const unlocked = zk.status === "unlocked";
-  const label = unlocked
-    ? `Vault connected. ${syncText(sync, true)}`
-    : "Connect your vault to sync notes across devices";
   return (
-    <button
-      className={`notes-icon-btn${unlocked ? " is-on" : ""}`}
-      onClick={onOpen}
-      title={label}
-      aria-label={unlocked ? "Vault connected" : "Connect vault"}
-    >
-      {sync.status === "syncing" ? (
-        <Loader2 size={18} className="notes-spin" />
-      ) : unlocked ? (
-        <Cloud size={18} />
-      ) : (
-        <CloudOff size={18} />
-      )}
-    </button>
+    <VaultButton
+      appName="Notes"
+      iconOnly
+      title={
+        zk.status === "unlocked"
+          ? `Vault connected. ${syncText(sync, true)}`
+          : "Connect your vault to sync notes across devices"
+      }
+    />
   );
 }
 
-function NotesList({ notes, onVault }: { notes: Note[]; onVault: () => void }) {
+function NotesList({ notes }: { notes: Note[] }) {
   const create = () => go(notesStore.create().id);
   return (
     <>
@@ -168,7 +156,7 @@ function NotesList({ notes, onVault }: { notes: Note[]; onVault: () => void }) {
           <StickyNote size={20} /> Notes
         </h1>
         <div className="notes-editor-actions">
-          <VaultButton onOpen={onVault} />
+          <NotesVaultButton />
           <ThemeButton />
         </div>
       </header>
@@ -328,7 +316,6 @@ export function NotesApp() {
   const open = openId ? notesStore.get(openId) : undefined;
   const zk = useZkState();
   const sync = useSync();
-  const [vaultOpen, setVaultOpen] = useState(false);
 
   // A vault unlocked earlier on this device (or a sign-in coming back)
   useEffect(() => {
@@ -345,10 +332,7 @@ export function NotesApp() {
       {open ? (
         <NoteEditor key={open.id} note={open} />
       ) : (
-        <NotesList notes={notes} onVault={() => setVaultOpen(true)} />
-      )}
-      {vaultOpen && (
-        <ZkVaultDialog appName="Notes" onClose={() => setVaultOpen(false)} />
+        <NotesList notes={notes} />
       )}
       <footer className="notes-status-bar">
         <span

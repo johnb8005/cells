@@ -12,8 +12,6 @@ import {
   Moon,
   Plus,
   Search,
-  ShieldCheck,
-  Lock,
   Sun,
   Upload,
   X,
@@ -24,6 +22,7 @@ import { useDrawersUi } from "./drawersActions";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
+import { VaultButton } from "@desk/zk/ui/VaultConnect";
 import type { SortBy } from "./types";
 
 const SORT_OPTIONS: { id: SortBy; label: string }[] = [
@@ -272,16 +271,7 @@ export function DrawersToolbar({ onToggleSidebar }: DrawersToolbarProps) {
 
         <span className="dr-divider dr-hide-mobile" />
 
-        {inVault && (
-          <button
-            className={`dr-icon-btn ${ready ? "dr-vault-btn" : ""}`}
-            onClick={() => ui.openVault()}
-            title={ready ? "Vault unlocked" : "Vault locked"}
-            aria-label={ready ? "Vault unlocked" : "Vault locked"}
-          >
-            {ready ? <ShieldCheck size={18} /> : <Lock size={18} />}
-          </button>
-        )}
+        {inVault && <VaultButton appName="Drawers" iconOnly />}
 
         <button
           className="dr-icon-btn"

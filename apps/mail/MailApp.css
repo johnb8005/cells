@@ -714,76 +714,7 @@
   font: inherit;
 }
 
-/* Connect to the vault */
-.mail-connect {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px;
-}
-
-.mail-connect-card {
-  max-width: 440px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  text-align: center;
-}
-
-.mail-connect-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #d946ef, #a21caf);
-  color: #fff;
-  box-shadow: var(--shadow-lg);
-}
-
-.mail-connect-card h2 {
-  font-size: 22px;
-  font-weight: 600;
-}
-
-.mail-connect-card p {
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.mail-connect-card ul {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 14px;
-  color: var(--text-secondary);
-  text-align: left;
-}
-
-.mail-connect-card li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mail-connect-card li svg {
-  color: var(--mail-accent);
-  flex-shrink: 0;
-}
-
-.mail-connect-btn {
-  height: 42px;
-  padding: 0 20px;
-  font-size: 15px;
-  margin-top: 4px;
-}
-
+/* Errors in the mail settings */
 .mail-connect-error {
   font-size: 13px;
   color: #dc2626 !important;

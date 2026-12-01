@@ -14,6 +14,7 @@ import { pwaAppForRoute } from "@desk/platform/pwa/apps";
 import { applyAppHead, usePwa } from "@desk/platform/pwa/client";
 import { UpdateToast } from "@desk/platform/pwa/PwaControls";
 import { IN_SHELL } from "@desk/platform/shellHost";
+import { VaultDialogHost } from "@desk/zk/ui/VaultConnect";
 
 // The Desk shell (tabs) around the apps; each tab loads an app's route in a
 // frame, where this same router shows just that app
@@ -193,6 +194,8 @@ function AppRouter() {
       {route === "messages" && <MessagesApp />}
       {route === "contacts" && <ContactsApp />}
       {route === "mail" && <MailApp />}
+      {/* The shell shows the vault dialog; this is for a shell that can't */}
+      <VaultDialogHost />
     </Suspense>
   );
 }

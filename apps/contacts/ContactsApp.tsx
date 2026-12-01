@@ -15,7 +15,6 @@ import {
   Globe,
   KeyRound,
   Loader2,
-  Lock,
   Mail,
   MapPin,
   Moon,
@@ -23,14 +22,18 @@ import {
   Phone,
   Plus,
   Search,
-  ShieldCheck,
   StickyNote,
   Sun,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
-import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import {
+  VaultButton,
+  VaultConnectScreen,
+  useVaultDialogOpen,
+  useZkState,
+} from "@desk/zk/ui/VaultConnect";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -424,59 +427,6 @@ function syncText(status: string, message: string | null): string {
   }
 }
 
-/** Contacts needs the vault: this is what shows until it's unlocked. */
-function ConnectScreen({
-  busy,
-  error,
-  onConnect,
-}: {
-  busy: boolean;
-  error: string | null;
-  onConnect: () => void;
-}) {
-  return (
-    <main className="ct-connect">
-      <div className="ct-connect-card">
-        <span className="ct-connect-icon">
-          <BookUser size={32} />
-        </span>
-        <h2>Connect your vault to use Contacts</h2>
-        <p>
-          Your contacts and their public keys are kept end-to-end encrypted in
-          your ZK Store vault, so they're the same on every device you sign in
-          on. Only you can read them.
-        </p>
-        <ul>
-          <li>
-            <ShieldCheck size={16} aria-hidden /> Encrypted on this device
-            before it's saved
-          </li>
-          <li>
-            <ShieldCheck size={16} aria-hidden /> Kept as a standard vCard
-            (.vcf) file you can download any time
-          </li>
-        </ul>
-        <button
-          className="ct-btn is-primary ct-connect-btn"
-          onClick={onConnect}
-          disabled={busy}
-        >
-          {busy ? (
-            <>
-              <Loader2 size={18} className="ct-spin" /> Opening vault…
-            </>
-          ) : (
-            <>
-              <Lock size={18} /> Connect to ZK Store
-            </>
-          )}
-        </button>
-        {error && <p className="ct-connect-error">{error}</p>}
-      </div>
-    </main>
-  );
-}
-
 type Pane =
   | { mode: "view"; id: string }
   | { mode: "edit"; id: string }
@@ -497,7 +447,7 @@ export function ContactsApp() {
   const detailRef = useRef<HTMLElement>(null);
   const zk = useZkState();
   const unlocked = zk.status === "unlocked";
-  const [vaultOpen, setVaultOpen] = useState(false);
+  const vaultOpen = useVaultDialogOpen();
   const [loading, setLoading] = useState(false);
   const sync = useSyncExternalStore(
     (cb) => contactsSync.subscribe(cb),
@@ -658,10 +608,6 @@ export function ContactsApp() {
     </div>
   );
 
-  const vaultDialog = vaultOpen && (
-    <ZkVaultDialog appName="Contacts" onClose={() => setVaultOpen(false)} />
-  );
-
   if (!unlocked)
     return (
       <>
@@ -673,17 +619,21 @@ export function ContactsApp() {
             <div className="ct-spacer" />
             <ThemeButton />
           </header>
-          <ConnectScreen
-            busy={zk.status === "busy"}
-            error={zk.error}
-            onConnect={() => setVaultOpen(true)}
+          <VaultConnectScreen
+            appName="Contacts"
+            icon={<BookUser size={32} />}
+            appId="contacts"
+            description="Your contacts and their public keys are kept end-to-end encrypted in your ZK Store vault, so they're the same on every device you sign in on. Only you can read them."
+            points={[
+              "Encrypted on this device before it's saved",
+              "Kept as a standard vCard (.vcf) file you can download any time",
+            ]}
           />
           <footer className="ct-status-bar">
             <span>Needs your vault</span>
             {footerRight}
           </footer>
         </div>
-        {vaultDialog}
       </>
     );
 
@@ -756,14 +706,7 @@ export function ContactsApp() {
             >
               <Download size={18} />
             </button>
-            <button
-              className="ct-icon-btn"
-              onClick={() => setVaultOpen(true)}
-              title="Vault"
-              aria-label="Vault"
-            >
-              <ShieldCheck size={18} />
-            </button>
+            <VaultButton appName="Contacts" iconOnly />
             <ThemeButton />
             <button
               className="ct-btn is-primary ct-new"
@@ -955,7 +898,6 @@ export function ContactsApp() {
           {footerRight}
         </footer>
       </div>
-      {vaultDialog}
     </>
   );
 }

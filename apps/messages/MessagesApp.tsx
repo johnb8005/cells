@@ -28,7 +28,11 @@ import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
 import { ShareDialog, ShareLinkDialog } from "@desk/zk/ui/ShareDialog";
-import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import {
+  VaultButton,
+  VaultConnectScreen,
+  useZkState,
+} from "@desk/zk/ui/VaultConnect";
 import { zkSession } from "@desk/zk/zkSession";
 import { displayName, type Contact } from "@desk/people/contact";
 import { contactForKey } from "@desk/people/directory";
@@ -172,39 +176,6 @@ function Avatar({
       name={name}
       size={size}
     />
-  );
-}
-
-// ---- Connect first ----
-
-function ConnectGate({
-  busy,
-  onConnect,
-}: {
-  busy: boolean;
-  onConnect: () => void;
-}) {
-  return (
-    <main className="msg-main msg-gate">
-      <div className="msg-gate-card">
-        <span className="msg-gate-icon">
-          <MessageCircle size={30} />
-        </span>
-        <h2>Connect to ZK Store to use Messages</h2>
-        <p>
-          Messages lives in your ZK Store vault, so you can talk with other Desk
-          users. Every message is end-to-end encrypted: the server only relays
-          and stores ciphertext.
-        </p>
-        <button
-          className="msg-btn msg-btn-primary"
-          onClick={onConnect}
-          disabled={busy}
-        >
-          <ShieldCheck size={16} /> {busy ? "Connecting…" : "Connect"}
-        </button>
-      </div>
-    </main>
   );
 }
 
@@ -907,7 +878,6 @@ export function MessagesApp() {
   useContactsFromVault();
   const [creating, setCreating] = useState(false);
   // Kept up here: a new vault's recovery phrase shows after it unlocks
-  const [connecting, setConnecting] = useState(false);
   const [invite, setInvite] = useState<{
     fileId: string;
     link: string;
@@ -947,9 +917,15 @@ export function MessagesApp() {
   let body: React.ReactNode;
   if (!unlocked)
     body = (
-      <ConnectGate
-        busy={zk.status === "busy"}
-        onConnect={() => setConnecting(true)}
+      <VaultConnectScreen
+        appName="Messages"
+        icon={<MessageCircle size={32} />}
+        appId="messages"
+        description="Messages lives in your ZK Store vault, so you can talk with other Desk users. The server only relays and stores ciphertext."
+        points={[
+          "Every message is end-to-end encrypted",
+          "Only the people in a conversation can read it",
+        ]}
       />
     );
   else if (open)
@@ -988,6 +964,7 @@ export function MessagesApp() {
             <MessageCircle size={20} /> Messages
           </h1>
           <div className="msg-header-actions">
+            {unlocked && <VaultButton appName="Messages" iconOnly />}
             <ThemeButton />
           </div>
         </header>
@@ -1004,12 +981,6 @@ export function MessagesApp() {
           <ProductSwitcher currentProduct="messages" />
         </div>
       </footer>
-      {connecting && (
-        <ZkVaultDialog
-          appName="Messages"
-          onClose={() => setConnecting(false)}
-        />
-      )}
       {creating && (
         <NewConversationDialog
           myName={state.myName}

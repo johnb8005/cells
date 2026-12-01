@@ -11,7 +11,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { Check, UserPlus } from "lucide-react";
-import { useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import { useZkState } from "@desk/zk/ui/VaultConnect";
 import {
   displayName,
   initials,
