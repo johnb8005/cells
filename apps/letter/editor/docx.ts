@@ -62,7 +62,12 @@ import {
   readThreads,
   readWordComments,
 } from "./comments";
-import { LIST_MARK, tidyDocx } from "./docxPackage";
+import {
+  LIST_MARK,
+  PARAGRAPH_MARK,
+  tableColumnWidths,
+  tidyDocx,
+} from "./docxPackage";
 import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
 import {
   isDefaultPageSetup,
@@ -101,6 +106,8 @@ interface ParagraphProps {
   alignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
   indentLeft?: number; // twips
   lineSpacing?: number; // 240 = single
+  spaceBefore?: number; // twips
+  spaceAfter?: number; // twips
   bullet?: number;
   numbering?: { level: number; instance: number; reference?: string };
   quote?: boolean;
@@ -447,6 +454,25 @@ export function numberingLevels(
   });
 }
 
+/**
+ * A table's grid in twips from the percent widths on its first row's
+ * cells (Word's column widths, as imported), or undefined.
+ */
+function columnWidthsOf(tr: Element | undefined): number[] | undefined {
+  if (!tr) return undefined;
+  const widths: number[] = [];
+  for (const cell of Array.from(tr.children)) {
+    if (cell.tagName !== "TD" && cell.tagName !== "TH") continue;
+    const width = styleOf(cell, "width");
+    const pct = width?.endsWith("%") ? parseFloat(width) : NaN;
+    if (!(pct > 0)) return undefined;
+    const span = Number(cell.getAttribute("colspan")) || 1;
+    for (let i = 0; i < span; i++)
+      widths.push(Math.round((MAX_IMAGE_WIDTH * 15 * pct) / 100 / span));
+  }
+  return widths.length ? widths : undefined;
+}
+
 class Builder {
   blocks: Block[] = [];
   /** Word footnotes by number, and the number of each footnote mark */
@@ -662,6 +688,12 @@ class Builder {
     const lh = styleOf(el, "line-height");
     if (lh && /^[\d.]+$/.test(lh))
       p.lineSpacing = Math.round(parseFloat(lh) * 240);
+    const twips = (value: string) =>
+      Math.round(parseFloat(value) * (value.endsWith("px") ? 15 : 20));
+    const top = styleOf(el, "margin-top");
+    if (top && /^[\d.]+(pt|px)$/.test(top)) p.spaceBefore = twips(top);
+    const bottom = styleOf(el, "margin-bottom");
+    if (bottom && /^[\d.]+(pt|px)$/.test(bottom)) p.spaceAfter = twips(bottom);
     return p;
   }
 
@@ -674,7 +706,16 @@ class Builder {
       heading: p.heading,
       alignment: p.alignment,
       indent: p.indentLeft ? { left: p.indentLeft } : undefined,
-      spacing: p.lineSpacing ? { line: p.lineSpacing } : undefined,
+      spacing:
+        p.lineSpacing ||
+        p.spaceBefore !== undefined ||
+        p.spaceAfter !== undefined
+          ? {
+              ...(p.lineSpacing ? { line: p.lineSpacing } : {}),
+              ...(p.spaceBefore !== undefined ? { before: p.spaceBefore } : {}),
+              ...(p.spaceAfter !== undefined ? { after: p.spaceAfter } : {}),
+            }
+          : undefined,
       bullet: p.bullet !== undefined ? { level: p.bullet } : undefined,
       numbering: p.numbering
         ? {
@@ -983,6 +1024,8 @@ class Builder {
         });
         this.listInstance = inner.listInstance;
         const bg = cssColorToHex(styleOf(cell, "background-color"));
+        const width = styleOf(cell, "width");
+        const pct = width?.endsWith("%") ? parseFloat(width) : NaN;
         cells.push(
           new TableCell({
             children: inner.blocks.length
@@ -994,6 +1037,10 @@ class Builder {
               ? { type: ShadingType.CLEAR, fill: bg, color: "auto" }
               : undefined,
             margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            width:
+              pct > 0
+                ? { size: `${pct}%`, type: WidthType.PERCENTAGE }
+                : undefined,
           }),
         );
       }
@@ -1004,7 +1051,11 @@ class Builder {
     }
     if (rows.length)
       this.blocks.push(
-        new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }),
+        new Table({
+          rows,
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          columnWidths: columnWidthsOf(trs[0]),
+        }),
       );
     // Word needs a paragraph between consecutive tables, and after a last one
     const next = tableEl.nextElementSibling;
@@ -1158,6 +1209,75 @@ function importHighlights(root: Element) {
   }
 }
 
+/** Letter's own space after a paragraph (DocumentEditor.css), points. */
+const PARAGRAPH_AFTER_PT = 8;
+
+/**
+ * Each paragraph's alignment and spacing, marked on it before mammoth read
+ * the file, as inline styles: centred and right-aligned figures, justified
+ * text, and paragraphs with no space between them (tables of figures line
+ * up row by row only then). Paragraphs that were empty in Word stay as
+ * blank lines. Headings and list items keep Letter's spacing.
+ */
+function importParagraphFormats(root: Element) {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const marked: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode())
+    if ((n as Text).data.includes("\uE002")) marked.push(n as Text);
+  for (const text of marked) {
+    const m = PARAGRAPH_MARK.exec(text.data);
+    if (!m) continue;
+    const [all, align, before, after] = m;
+    text.data = text.data.replace(all, "");
+    const block = text.parentElement?.closest<HTMLElement>(
+      "p, h1, h2, h3, h4, h5, h6, li",
+    );
+    if (!block) continue;
+    if (align) block.style.textAlign = align;
+    if (block.tagName === "P") {
+      const top = Number(before);
+      const bottom = Number(after);
+      if (top > 0) block.style.marginTop = `${top}pt`;
+      if (bottom !== PARAGRAPH_AFTER_PT)
+        block.style.marginBottom = `${Math.max(0, bottom)}pt`;
+    }
+    // A paragraph that only held the mark: Word's blank line
+    if (!text.data) {
+      const parent = text.parentElement;
+      text.remove();
+      if (parent && parent !== block && !parent.textContent) parent.remove();
+    }
+    if (!block.textContent && !block.querySelector("img, br"))
+      block.appendChild(doc.createElement("br"));
+  }
+}
+
+/**
+ * Word's column widths (percent of each table, in document order) on the
+ * cells of each table's first row. Skipped when the tables don't match up.
+ */
+function importColumnWidths(root: Element, widths: number[][]) {
+  const tables = Array.from(root.querySelectorAll("table"));
+  if (tables.length !== widths.length) return;
+  tables.forEach((table, i) => {
+    const grid = widths[i]!;
+    const row = table.querySelector("tr");
+    if (!grid.length || !row || row.closest("table") !== table) return;
+    const cells = Array.from(row.children).filter(
+      (c): c is HTMLElement => c.tagName === "TD" || c.tagName === "TH",
+    );
+    const spans = cells.map((c) => Number(c.getAttribute("colspan")) || 1);
+    if (spans.reduce((a, b) => a + b, 0) !== grid.length) return;
+    let col = 0;
+    cells.forEach((cell, j) => {
+      const pct = grid.slice(col, col + spans[j]!).reduce((a, b) => a + b, 0);
+      col += spans[j]!;
+      cell.style.width = `${Math.round(pct * 10) / 10}%`;
+    });
+  });
+}
+
 /** Word's number formats as Letter's list styles. */
 const LIST_FORMATS: Record<string, ListStyle> = {
   decimal: "decimal",
@@ -1207,6 +1327,18 @@ function importListNumbers(root: Element) {
   }
 }
 
+/** Column widths of the tables in a .docx (none if it can't be read). */
+async function documentTableWidths(data: ArrayBuffer): Promise<number[][]> {
+  try {
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(data);
+    const xml = await zip.file("word/document.xml")?.async("string");
+    return xml ? tableColumnWidths(xml) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Read a .docx file into editor HTML (formatting, lists, tables, images). */
 export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
@@ -1238,6 +1370,8 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   );
   importMammothFootnotes(parsed.body);
   importHighlights(parsed.body);
+  importParagraphFormats(parsed.body);
+  importColumnWidths(parsed.body, await documentTableWidths(arrayBuffer));
   importListNumbers(parsed.body);
   importMammothComments(
     parsed.body,

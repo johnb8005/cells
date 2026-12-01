@@ -15,6 +15,7 @@ import {
   formatNumber,
   readNumbering,
   readStyles,
+  tableColumnWidths,
   tidyDocumentXml,
 } from "../editor/docxPackage";
 
@@ -22,6 +23,11 @@ useDom();
 
 const OFFER = new URL(
   "../../../test/fixtures/compat/employment-offer-letter.docx",
+  import.meta.url,
+);
+
+const TAX = new URL(
+  "../../../test/fixtures/compat/tax-illustrative-cases.docx",
   import.meta.url,
 );
 
@@ -121,7 +127,7 @@ describe("Word's headings", () => {
     const mixed =
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p>';
     expect(tidy(mixed)).toBe(
-      '<w:body><w:p><w:pPr></w:pPr><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p></w:body>',
+      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p></w:body>',
     );
   });
 
@@ -265,5 +271,102 @@ describe("the employment offer letter", () => {
       Number(ol.getAttribute("start") ?? 1),
     );
     expect(starts.slice(0, 4)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("the tax illustrative cases", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  beforeAll(async () => {
+    doc = await open(await Bun.file(TAX).arrayBuffer());
+  });
+
+  /** Patrick's table: labels, then the 2006 and 2007 figures. */
+  const patrick = () => {
+    const table = doc.querySelectorAll("table")[0]!;
+    const [labels, y2006, y2007] = Array.from(
+      table.querySelectorAll("tr")[1]!.children,
+    ) as HTMLElement[];
+    return { table, labels: labels!, y2006: y2006!, y2007: y2007! };
+  };
+
+  test("the figures are centred, as in Word", () => {
+    const { y2006, y2007, labels } = patrick();
+    for (const cell of [y2006, y2007])
+      for (const p of Array.from(cell.querySelectorAll("p")))
+        expect(p.style.textAlign).toBe("center");
+    expect(labels.querySelectorAll("p")[1]!.style.textAlign).toBe("");
+  });
+
+  test("labels line up with their figures: no space between lines, and the blank first line kept", () => {
+    const { labels, y2006 } = patrick();
+    const lines = Array.from(labels.querySelectorAll("p"));
+    // Word's first line is empty, next to the € sign
+    expect(lines[0]!.textContent).toBe("");
+    expect(lines[1]!.textContent).toBe("Gross Income");
+    expect(lines.length).toBe(11);
+    for (const p of [...lines, ...Array.from(y2006.querySelectorAll("p"))])
+      expect(p.style.marginBottom).toBe("0pt");
+    expect(y2006.textContent).toContain("17,542");
+    expect(doc.body.innerHTML).not.toContain("\uE002");
+  });
+
+  test("columns keep Word's widths", () => {
+    const cells = Array.from(
+      patrick().table.querySelector("tr")!.children,
+    ) as HTMLElement[];
+    expect(cells.map((c) => c.style.width)).toEqual([
+      "46.7%",
+      "26.7%",
+      "26.7%",
+    ]);
+  });
+
+  test("body text is justified, and the small bold title stays a bold line", () => {
+    const intro = Array.from(doc.querySelectorAll("p")).find((p) =>
+      p.textContent?.startsWith("These cases deal"),
+    )!;
+    expect(intro.style.textAlign).toBe("justify");
+    expect(doc.querySelector(".doc-title")).toBeNull();
+    const title = Array.from(doc.querySelectorAll("p")).find(
+      (p) => p.textContent === "(V) ILLUSTRATIVE CASES",
+    )!;
+    expect(title.querySelector("strong")).not.toBeNull();
+  });
+
+  test("alignment, spacing and widths survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Tax", EMPTY_HEADER_FOOTER),
+    );
+    doc = await open(
+      buffer.buffer.slice(
+        buffer.byteOffset,
+        buffer.byteOffset + buffer.byteLength,
+      ) as ArrayBuffer,
+    );
+    const { y2006, labels, table } = patrick();
+    expect(y2006.querySelector("p")!.style.textAlign).toBe("center");
+    expect(labels.querySelector("p")!.style.marginBottom).toBe("0pt");
+    const widths = Array.from(table.querySelector("tr")!.children, (c) =>
+      parseFloat((c as HTMLElement).style.width),
+    );
+    expect(widths[0]).toBeCloseTo(46.7, 0);
+    expect(widths[1]).toBeCloseTo(26.7, 0);
+  });
+});
+
+describe("table column widths", () => {
+  test("from each table's grid, a table inside a cell after its parent", () => {
+    const xml =
+      '<w:body><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="1000"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:tbl><w:tblGrid><w:gridCol w:w="500"/><w:gridCol w:w="500"/></w:tblGrid><w:tr/></w:tbl></w:tc></w:tr></w:tbl></w:body>';
+    expect(tableColumnWidths(xml)).toEqual([
+      [75, 25],
+      [50, 50],
+    ]);
   });
 });

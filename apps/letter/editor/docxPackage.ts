@@ -23,8 +23,15 @@
 //   read "1.". Each list paragraph gets a marker with its number and style
 //   from Word's list definition, which the import turns into the list's
 //   start and marker style.
+// - Paragraph alignment and spacing, which mammoth drops: centred figures,
+//   justified text, and paragraphs with no space after them (old Word
+//   documents), whose tables of figures only line up row by row then. Each
+//   paragraph gets a marker with them, which the import turns into styles.
+//   The marker also keeps empty paragraphs, the blank lines Word shows.
+// - The Title style set to small bold text, as old templates do: it stays
+//   a bold line instead of becoming a 26pt title.
 //
-// Only document.xml is rewritten, and only when something needs it.
+// Only document.xml is rewritten.
 
 import JSZip from "jszip";
 
@@ -73,6 +80,11 @@ interface Style {
   ilvl?: number;
   /** Word's outline level (0 for a level 1 heading). */
   outline?: number;
+  /** Paragraph alignment (w:jc) */
+  align?: string;
+  /** Space before and after the paragraph, twips */
+  before?: number;
+  after?: number;
   paragraph: boolean;
 }
 
@@ -82,6 +94,23 @@ export interface Styles {
   normal?: string;
   /** Document default font size, half-points. */
   defaultSize: number;
+  /** Document default space before and after paragraphs, twips. */
+  defaultBefore: number;
+  defaultAfter: number;
+}
+
+/** Space before and after a paragraph as its properties set it (twips). */
+function spacingOf(pPr: string | undefined): {
+  before?: number;
+  after?: number;
+} {
+  const spacing = pPr && first(pPr, "spacing");
+  if (!spacing) return {};
+  const twips = (name: string) => {
+    const v = attrOf(spacing, `w:${name}`);
+    return v !== undefined && /^-?\d+$/.test(v) ? Number(v) : undefined;
+  };
+  return { before: twips("before"), after: twips("after") };
 }
 
 export function readStyles(xml: string): Styles {
@@ -110,11 +139,20 @@ export function readStyles(xml: string): Styles {
         const v = val(first(pPr, "outlineLvl"));
         return v === undefined ? undefined : Number(v);
       })(),
+      align: val(first(pPr, "jc")),
+      ...spacingOf(pPr),
       paragraph: attrOf(tag, "w:type") === "paragraph",
     });
   }
   const defaults = inner(xml, "rPrDefault");
-  return { byId, normal, defaultSize: sizeOf(defaults) ?? 20 };
+  const pDefaults = spacingOf(inner(xml, "pPrDefault"));
+  return {
+    byId,
+    normal,
+    defaultSize: sizeOf(defaults) ?? 20,
+    defaultBefore: pDefaults.before ?? 0,
+    defaultAfter: pDefaults.after ?? 0,
+  };
 }
 
 /** A style property, looked up through the styles it's based on. */
@@ -402,8 +440,75 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
 }
 
 /**
+ * A paragraph's layout Word shows and mammoth drops: alignment (left,
+ * center, right, justify) and space before and after in points, marked as
+ * a run at the start of the paragraph for the import to apply.
+ */
+export const PARAGRAPH_MARK = /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)\uE003/;
+
+const ALIGNMENTS: Record<string, string> = {
+  left: "left",
+  start: "left",
+  center: "center",
+  right: "right",
+  end: "right",
+  both: "justify",
+  distribute: "justify",
+};
+
+function paragraphMark(
+  pPr: string,
+  styleId: string | undefined,
+  styles: Styles,
+): string {
+  const own = spacingOf(pPr);
+  const id = styleId ?? styles.normal;
+  const jc = val(first(pPr, "jc")) ?? inherited(styles, id, "align");
+  const align = ALIGNMENTS[jc ?? ""] ?? "";
+  const before =
+    own.before ?? inherited(styles, id, "before") ?? styles.defaultBefore;
+  const after =
+    own.after ?? inherited(styles, id, "after") ?? styles.defaultAfter;
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}\uE003`;
+}
+
+/**
+ * Whether a paragraph in the Title style is really a bold line of body
+ * text: its text no bigger than body text (old Word templates set Title to
+ * small bold capitals).
+ */
+function looksLikeBodyTitle(
+  paragraph: string,
+  styleId: string,
+  styles: Styles,
+): boolean {
+  const styleSize = inherited(styles, styleId, "size") ?? styles.defaultSize;
+  const normalSize =
+    inherited(styles, styles.normal, "size") ?? styles.defaultSize;
+  const runRe = /<w:r(?=[\s>])[^>]*>([\s\S]*?)<\/w:r>/g;
+  let any = false;
+  for (let m = runRe.exec(paragraph); m; m = runRe.exec(paragraph)) {
+    const run = m[1]!;
+    if (!/<w:t(?=[\s>])[^>]*>[^<]*\S/.test(run)) continue;
+    any = true;
+    if ((sizeOf(inner(run, "rPr")) ?? styleSize) > normalSize) return false;
+  }
+  return any;
+}
+
+/** A run with `text` put first in a paragraph, after its properties. */
+function prepend(paragraph: string, text: string): string {
+  const run = `<w:r><w:t xml:space="preserve">${escapeText(text)}</w:t></w:r>`;
+  return /<\/w:pPr>/.test(paragraph)
+    ? paragraph.replace(/<\/w:pPr>/, `</w:pPr>${run}`)
+    : paragraph.replace(/^<w:p(?=[\s>])[^>]*>/, (open) => open + run);
+}
+
+/**
  * document.xml with numbered headings' numbers written in, headings that
  * look like body text made body text, and "not a header" rows unmarked.
+ * Every paragraph is marked with its alignment and spacing (which keeps
+ * empty paragraphs, the blank lines Word shows).
  */
 export function tidyDocumentXml(
   xml: string,
@@ -419,6 +524,16 @@ export function tidyDocumentXml(
     if (p.includes("<w:txbxContent")) return p;
     const pPr = inner(p, "pPr") ?? "";
     const styleId = val(first(pPr, "pStyle"));
+    const mark = paragraphMark(pPr, styleId, styles);
+    return prepend(tidyParagraph(p, pPr, styleId), mark);
+  });
+  return out;
+
+  function tidyParagraph(
+    p: string,
+    pPr: string,
+    styleId: string | undefined,
+  ): string {
     const styleName = styleId ? (styles.byId.get(styleId)?.name ?? "") : "";
     const numPr = inner(pPr, "numPr");
     const numId =
@@ -455,11 +570,16 @@ export function tidyDocumentXml(
         ? fixed.replace(/<\/w:pPr>/, `</w:pPr>${run}`)
         : fixed.replace(/^<w:p(?=[\s>])[^>]*>/, (open) => open + run);
     }
+    const styleBold = inherited(styles, styleId, "bold") ?? false;
     if (HEADING.test(styleName) && looksLikeBodyText(p, styleId, styles))
-      fixed = asBodyText(fixed, inherited(styles, styleId, "bold") ?? false);
+      fixed = asBodyText(fixed, styleBold);
+    else if (
+      /^title$/i.test(styleName) &&
+      looksLikeBodyTitle(p, styleId, styles)
+    )
+      fixed = asBodyText(fixed, styleBold);
     return fixed;
-  });
-  return out;
+  }
 }
 
 /**
@@ -489,4 +609,32 @@ export async function tidyDocx(
   if (fixed === main) return { data, styleMap };
   zip.file("word/document.xml", fixed);
   return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };
+}
+
+// ---------- tables ----------
+
+/**
+ * Each table's column widths in percent of the table, in document order
+ * (a table inside a cell comes after the table holding it), from its grid.
+ * Mammoth drops them, so every column came out the same width.
+ */
+export function tableColumnWidths(xml: string): number[][] {
+  const out: number[][] = [];
+  const re = /<w:tbl>|<w:tbl\s[^>]*>/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const rest = xml.slice(m.index + m[0].length);
+    // The grid comes before the first row, and before any table inside
+    const head = rest.slice(0, rest.search(/<w:tr[\s>]|$/));
+    const grid = inner(head, "tblGrid") ?? "";
+    const widths = Array.from(grid.matchAll(/<w:gridCol\b[^>]*>/g), (g) =>
+      Number(attrOf(g[0], "w:w") ?? 0),
+    );
+    const total = widths.reduce((a, b) => a + b, 0);
+    out.push(
+      total > 0 && widths.every((w) => w > 0)
+        ? widths.map((w) => Math.round((w / total) * 1000) / 10)
+        : [],
+    );
+  }
+  return out;
 }
