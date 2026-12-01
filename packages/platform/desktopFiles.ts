@@ -6,6 +6,7 @@
 // The path helpers and the recent files list are plain TypeScript, so they
 // are tested without Tauri (see __tests__/desktopFiles.test.ts).
 import { ROUTE_BASE } from "./config";
+import { IN_SHELL, closeThisTab, onTabClose, openInShell } from "./shellHost";
 
 /** The apps that open files from disk. */
 export type FileApp = "cells" | "letter";
@@ -254,11 +255,14 @@ export async function askToSaveChanges(
 
 export async function setWindowTitle(title: string) {
   document.title = title;
+  // In a shell tab the title names the tab; the shell titles the window
+  if (IN_SHELL) return;
   await (await tauriWindow()).getCurrentWindow().setTitle(title);
 }
 
 /** Close this window, asking about unsaved changes first (see onCloseRequested). */
 export async function closeWindow() {
+  if (closeThisTab()) return;
   await (await tauriWindow()).getCurrentWindow().close();
 }
 
@@ -269,6 +273,8 @@ export async function closeWindow() {
 export async function onWindowClose(
   beforeClose: () => Promise<boolean>,
 ): Promise<() => void> {
+  // In a shell tab: asked when the tab closes, and when the window does
+  if (IN_SHELL) return onTabClose(beforeClose);
   return (await tauriWindow())
     .getCurrentWindow()
     .onCloseRequested(async (event) => {
@@ -278,6 +284,8 @@ export async function onWindowClose(
 
 /** Open `url` (an app address, see appUrl) in a new window. */
 export async function openWindow(url: string, title = "Desk") {
+  // In the Desk shell a new window is a new tab
+  if (openInShell(url, ROUTE_BASE)) return;
   const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const label = `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const win = new WebviewWindow(label, {

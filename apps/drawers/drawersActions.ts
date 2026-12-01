@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { IS_DESKTOP } from "@desk/platform/desktop";
+import { openInShell } from "@desk/platform/shellHost";
 import { drawersStore, type UploadItem } from "./drawersStore";
 import { openWithApp, type OpenWithApp } from "./drawersUtils";
 import type { DriveFile } from "./types";
@@ -250,7 +251,9 @@ async function saveToDisk(files: DriveFile[]): Promise<void> {
 export function openWith(file: DriveFile): void {
   const app = openWithApp(file);
   if (!app) return;
-  window.location.href = openWithUrl(file, app, drawersStore.getStorageKind());
+  const url = openWithUrl(file, app, drawersStore.getStorageKind());
+  // In the Desk shell the file opens in a new tab, next to Drawers
+  if (!openInShell(url, BASE_PATH)) window.location.href = url;
 }
 
 export function openWithUrl(

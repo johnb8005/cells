@@ -48,7 +48,7 @@ describe("manifests", () => {
   const base = "https://bramble.example/p/site-id/s3cr3t/";
 
   for (const app of PWA_APPS) {
-    test(`${app.name} manifest is installable and scoped to its app`, async () => {
+    test(`${app.name} manifest is installable and starts on its app`, async () => {
       const manifestUrl = new URL(manifestFile(app), base);
       const manifest = buildManifest(app);
       const resolve = (url: string) => new URL(url, manifestUrl).href;

@@ -13,6 +13,13 @@ import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { pwaAppForRoute } from "@desk/platform/pwa/apps";
 import { applyAppHead, usePwa } from "@desk/platform/pwa/client";
 import { UpdateToast } from "@desk/platform/pwa/PwaControls";
+import { IN_SHELL } from "@desk/platform/shellHost";
+
+// The Desk shell (tabs) around the apps; each tab loads an app's route in a
+// frame, where this same router shows just that app
+const Shell = lazy(() =>
+  import("../shell/Shell").then((m) => ({ default: m.Shell })),
+);
 
 // Lazy load the apps for better performance
 const SheetsApp = lazy(() =>
@@ -67,6 +74,7 @@ type Route =
   | "messages"
   | "contacts"
   | "mail"
+  | "apps"
   | "terms";
 
 function getRouteFromPath(path: string): Route {
@@ -83,6 +91,7 @@ function getRouteFromPath(path: string): Route {
   if (routePath.startsWith("/contacts")) return "contacts";
   if (routePath.startsWith("/mail")) return "mail";
   if (routePath.startsWith("/terms")) return "terms";
+  if (routePath === "/apps" || routePath.startsWith("/apps/")) return "apps";
   return "home";
 }
 
@@ -96,11 +105,55 @@ function LoadingSpinner() {
 }
 
 export function Router() {
+  return IN_SHELL ? <AppRouter /> : <TopRouter />;
+}
+
+/**
+ * The window itself: the landing page at the root in a browser, and the
+ * Desk shell for everything else (and for the root once Desk is installed).
+ */
+function TopRouter() {
   const [route, setRoute] = useState<Route>(() =>
     getRouteFromPath(window.location.pathname),
   );
-  // Installed (PWA window or desktop app): the home route is a plain launcher
   const { standalone } = usePwa();
+
+  useEffect(() => {
+    const handlePopState = () =>
+      setRoute(getRouteFromPath(window.location.pathname));
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (route === "home" || route === "terms") applyAppHead(pwaAppForRoute(""));
+  }, [route]);
+
+  const navigate = (path: string) => {
+    const fullPath = BASE_PATH + path;
+    window.history.pushState({}, "", fullPath);
+    setRoute(getRouteFromPath(fullPath));
+  };
+
+  return (
+    <Suspense fallback={<LoadingSpinner />}>
+      {route === "terms" ? (
+        <Terms onNavigate={navigate} />
+      ) : route === "home" && !standalone ? (
+        <Home onNavigate={navigate} />
+      ) : (
+        <Shell />
+      )}
+      <UpdateToast />
+    </Suspense>
+  );
+}
+
+/** One app, inside a shell tab. */
+function AppRouter() {
+  const [route, setRoute] = useState<Route>(() =>
+    getRouteFromPath(window.location.pathname),
+  );
 
   // Each app has its own manifest, so the browser installs the app on screen
   useLayoutEffect(() => {
@@ -127,12 +180,9 @@ export function Router() {
 
   return (
     <Suspense fallback={<LoadingSpinner />}>
-      {route === "home" &&
-        (standalone ? (
-          <Launcher onNavigate={navigate} />
-        ) : (
-          <Home onNavigate={navigate} />
-        ))}
+      {(route === "home" || route === "apps") && (
+        <Launcher onNavigate={navigate} />
+      )}
       {route === "terms" && <Terms onNavigate={navigate} />}
       {route === "cells" && <SheetsApp />}
       {route === "docs" && <DocsApp />}
@@ -143,7 +193,6 @@ export function Router() {
       {route === "messages" && <MessagesApp />}
       {route === "contacts" && <ContactsApp />}
       {route === "mail" && <MailApp />}
-      <UpdateToast />
     </Suspense>
   );
 }

@@ -89,6 +89,7 @@
         "@desk/messages": "workspace:*",
         "@desk/notes": "workspace:*",
         "@desk/platform": "workspace:*",
+        "@desk/zk": "workspace:*",
         "lucide-react": "^0.563.0",
         "react": "^19",
         "react-dom": "^19",

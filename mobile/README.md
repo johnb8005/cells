@@ -1,7 +1,7 @@
 # Desk for Android
 
-An [Expo](https://docs.expo.dev) app (SDK 58) that lists the Desk apps and opens each one
-in a WebView. The web build ships inside the APK: `scripts/bundle-web.ts` copies the
+An [Expo](https://docs.expo.dev) app (SDK 58) that opens the Desk shell in a WebView: the
+apps in tabs, with a bottom bar to switch between them. The web build ships inside the APK: `scripts/bundle-web.ts` copies the
 desktop bundle (WASM included) into `modules/desk-server`, whose small native server
 serves it on `http://127.0.0.1:8735`. The only network the apps need is the ZK Store
 server (and a mail server for Mail). Android only for now.

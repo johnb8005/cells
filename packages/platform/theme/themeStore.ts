@@ -20,6 +20,19 @@ class ThemeStore {
       this.mediaQuery.addEventListener("change", this.handleSystemThemeChange);
     }
 
+    // Another Desk page (a shell tab, another window) changed it
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", (e) => {
+        if (e.key !== "theme") return;
+        const next = e.newValue as Theme | null;
+        if (!next || !["light", "dark", "system"].includes(next)) return;
+        if (next === this.theme) return;
+        this.theme = next;
+        this.applyTheme();
+        this.notifyListeners();
+      });
+    }
+
     // Apply theme on init
     this.applyTheme();
   }

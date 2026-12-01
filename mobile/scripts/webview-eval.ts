@@ -2,7 +2,14 @@
 // DevTools protocol (forwarded to localhost:9222 by smoke-test.sh) and prints
 // the result. Only works in builds with DESK_WEBVIEW_DEBUG=1.
 //   bun mobile/scripts/webview-eval.ts '<expression>'
-const expression = process.argv[2] ?? "location.href";
+//   bun mobile/scripts/webview-eval.ts --tab '<expression>'   (in the open tab)
+const inTab = process.argv[2] === "--tab";
+const source = process.argv[inTab ? 3 : 2] ?? "location.href";
+// The Desk shell shows each app in an iframe; --tab evaluates in the one on
+// screen (same origin, so the shell page can reach it)
+const expression = inTab
+  ? `(document.querySelector(".shell-frame-active")?.contentWindow ?? window).eval(${JSON.stringify(source)})`
+  : source;
 const pages = (await (await fetch("http://127.0.0.1:9222/json")).json()) as {
   type: string;
   url: string;
