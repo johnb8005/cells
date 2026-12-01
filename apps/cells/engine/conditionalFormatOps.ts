@@ -19,7 +19,8 @@ import { createConditionalFormatter, inRange } from "./conditionalFormat";
 
 export type NewRule =
   | Omit<Extract<ConditionalFormatRule, { type: "condition" }>, "id">
-  | Omit<Extract<ConditionalFormatRule, { type: "colorScale" }>, "id">;
+  | Omit<Extract<ConditionalFormatRule, { type: "colorScale" }>, "id">
+  | Omit<Extract<ConditionalFormatRule, { type: "dataBar" }>, "id">;
 
 export function getRules(): ConditionalFormatRule[] {
   return store.getActiveSheet().conditionalFormats ?? [];

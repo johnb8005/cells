@@ -10,6 +10,10 @@
 // - Rows and cells without their r="…" address, as exports from business
 //   systems write them (a bank's rate sheet, say). The address is optional:
 //   Excel counts rows and cells in order. ExcelJS refused the whole file.
+// - Filters ExcelJS doesn't know, like a table filtered by icon
+//   (<iconFilter>), by colour or by date group (Microsoft's conditional
+//   formatting samples). The rows the filter hides stay hidden; only the
+//   filter's criteria are dropped.
 //
 // Only parts that need it are rewritten; anything else is passed through.
 
@@ -129,6 +133,25 @@ export function addressCells(sheet: string): string {
 }
 
 /**
+ * An autoFilter without the filter columns ExcelJS can't read: anything
+ * but a list of values (<filters> of <filter>) or <customFilters>.
+ */
+export function dropUnknownFilters(xml: string): string {
+  if (!xml.includes("<filterColumn")) return xml;
+  return xml.replace(
+    /<filterColumn\b[^>]*?(?:\/>|>([\s\S]*?)<\/filterColumn>)/g,
+    (column, body: string | undefined) => {
+      if (!body) return column;
+      const children = body.match(/<([\w:]+)/g) ?? [];
+      const known = children.every((tag) =>
+        /^<(filters|filter|customFilters|customFilter)$/.test(tag),
+      );
+      return known ? column : "";
+    },
+  );
+}
+
+/**
  * The package with the parts ExcelJS can't read fixed, or the same bytes
  * when nothing needed fixing (or the file isn't a zip at all, which
  * ExcelJS then reports).
@@ -151,6 +174,8 @@ export async function normalizeXlsx(data: ArrayBuffer): Promise<ArrayBuffer> {
     let fixed = unprefixXml(text);
     if (isRels) fixed = relativeTargets(fixed, name);
     if (/^xl\/worksheets\/[^/]+\.xml$/.test(name)) fixed = addressCells(fixed);
+    if (/^xl\/(worksheets|tables)\/[^/]+\.xml$/.test(name))
+      fixed = dropUnknownFilters(fixed);
     if (fixed !== text) {
       zip.file(entry.name, fixed);
       changed = true;
