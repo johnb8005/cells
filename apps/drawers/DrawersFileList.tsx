@@ -23,6 +23,7 @@ import { useDrawers } from "./useDrawers";
 import { DRAG_MIME, downloadFiles, useDrawersUi } from "./drawersActions";
 import { useFolderDrop } from "./DrawersSidebar";
 import { switchToLocal } from "./drawersBackend";
+import { VaultConnectScreen } from "@desk/zk/ui/VaultConnect";
 import { FileIcon, FileThumbnail } from "./fileIcons";
 import { formatDate, formatSize, getExtension } from "./drawersUtils";
 import type { BreadcrumbItem, DriveFile, SortBy, ViewMode } from "./types";
@@ -596,7 +597,6 @@ export function DrawersFileList() {
 
 /** What the main view shows while the vault is locked, loading or unreachable. */
 function StorageState({ status }: { status: "loading" | "locked" | "error" }) {
-  const ui = useDrawersUi();
   const stop = (fn: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation();
     fn();
@@ -635,24 +635,25 @@ function StorageState({ status }: { status: "loading" | "locked" | "error" }) {
       </div>
     );
   }
+  // The shared connect screen; clicks stay off the file list behind it
   return (
-    <div className="dr-empty">
-      <Lock size={40} strokeWidth={1.5} aria-hidden />
-      <p>Your vault is locked</p>
-      <span>
-        Files in your vault are end-to-end encrypted. Unlock it with your
-        recovery phrase to see them.
-      </span>
-      <div className="dr-empty-actions">
-        <button className="dr-primary-btn" onClick={stop(() => ui.openVault())}>
-          <Lock size={16} aria-hidden />
-          Unlock vault
-        </button>
-        <button className="dr-ghost-btn" onClick={stop(() => switchToLocal())}>
-          <HardDrive size={16} aria-hidden />
-          Use this browser
-        </button>
-      </div>
+    <div className="dr-connect" onClick={(e) => e.stopPropagation()}>
+      <VaultConnectScreen
+        as="div"
+        appName="Drawers"
+        icon={<HardDrive size={32} />}
+        appId="drawers"
+        description="Files in your vault are end-to-end encrypted in this browser before they're uploaded. Only your devices can read them."
+        secondary={
+          <button
+            className="zk-btn zk-btn-ghost"
+            onClick={() => switchToLocal()}
+          >
+            <HardDrive size={16} aria-hidden />
+            Use this browser
+          </button>
+        }
+      />
     </div>
   );
 }

@@ -123,7 +123,7 @@ the title as its heading. Notes are saved in the browser (localStorage) as you
 type and work offline, and a note left empty is dropped when you go back to the
 list.
 
-Connecting a ZK Store vault (the cloud button) is optional. Once it's unlocked,
+Connecting a ZK Store vault (the lock button) is optional. Once it's unlocked,
 every note is also kept in the vault as its own end-to-end encrypted Markdown
 file in a `Notes` folder, so every device on the same vault sees the same notes
 and Drawers and Letter open them. Edits sync a moment after typing stops, and
@@ -137,7 +137,7 @@ slot (or "New event") to add an event with a title, start and end, all day,
 location, notes and a simple repeat (daily, weekly, monthly, yearly).
 
 Unlike Cells and Letter, Calendar needs a ZK Store vault: until one is unlocked
-it shows a "Connect to ZK Store" screen. The whole calendar is one end-to-end
+it shows the shared "Connect your vault" screen. The whole calendar is one end-to-end
 encrypted file in the vault, `Calendar/Calendar.ics` (`apps/calendar/vault.ts`),
 so every device signed in to the vault sees the same events, and Drawers can
 download the file as a normal `.ics`. Changes reach the vault a moment after
@@ -236,6 +236,13 @@ bottom bar (Home, Search, New, Tabs, Me) and a tab overview.
   product switcher, the desktop app's New and Open), close their tab (Ctrl+W, after
   "Save changes?"), and sign in with ZK Store from the top of the window. The tabs
   borrow the desktop and Android apps' injected globals from the shell page.
+- **One way to connect the vault.** Every app connects through
+  `packages/zk/ui/VaultConnect.tsx`: `openVault()` shows the single vault dialog
+  (Continue with ZK Store, passkey, recovery phrase, new vault, lock), which the
+  shell draws over the whole window whichever tab asked. Apps that need the vault
+  show `VaultConnectScreen`, Cells and Letter's sidebar shows `VaultConnectPanel`,
+  and headers use `VaultButton`. Apps don't render the dialog or their own
+  sign-in screens.
 - The tab model (open, close, reopen, reorder, saving) is plain TypeScript in
   `apps/desk/shell/tabs.ts`, tested in `apps/desk/__tests__/tabs.test.ts`.
 

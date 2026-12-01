@@ -30,7 +30,7 @@ import {
   type VaultDoc,
 } from "../zkLibrary";
 import type { VaultDocSync } from "../zkDocSync";
-import { ZkVaultDialog, useZkState } from "./ZkVaultDialog";
+import { VaultConnectPanel, useZkState } from "./VaultConnect";
 import { ShareDialog } from "./ShareDialog";
 import "@desk/shell/cloud/CloudSidebar.css";
 import "@desk/shell/cloud/FileListItem.css";
@@ -95,7 +95,6 @@ export function VaultSidebar({
 }: VaultSidebarProps) {
   const zk = useZkState();
   const state = useVaultSync(sync);
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [docs, setDocs] = useState<VaultDoc[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -405,31 +404,16 @@ export function VaultSidebar({
           </div>
         </>
       ) : (
-        <div className="cloud-sidebar-login-prompt">
-          <div className="cloud-login-icon">
-            <ShieldCheck size={48} />
-          </div>
-          <h3>Sign in to sync</h3>
-          <p>
-            Save your {noun}s to your end-to-end encrypted ZK Store vault and
-            open them on any device. Only you can read them.
-          </p>
+        <VaultConnectPanel
+          appName={appName}
+          description={`Save your ${noun}s to your end-to-end encrypted ZK Store vault and open them on any device. Only you can read them.`}
+        >
           {state.status === "pending" && state.message && (
             <p className="vault-note">{state.message}</p>
           )}
-          <button
-            className="cloud-login-btn"
-            onClick={() => setDialogOpen(true)}
-            disabled={zk.status === "busy"}
-          >
-            {zk.status === "busy" ? "Opening vault…" : "Sign in to your vault"}
-          </button>
-        </div>
+        </VaultConnectPanel>
       )}
 
-      {dialogOpen && (
-        <ZkVaultDialog appName={appName} onClose={() => setDialogOpen(false)} />
-      )}
       {sharing && (
         <ShareDialog
           doc={sharing}

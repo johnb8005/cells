@@ -12,7 +12,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
-import { openInShell } from "@desk/platform/shellHost";
+import { IN_SHELL, openInShell } from "@desk/platform/shellHost";
 import "./ProductSwitcher.css";
 
 interface Product {
@@ -125,6 +125,9 @@ export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {
     }
     setShowDropdown(false);
   };
+
+  // The Desk shell's tabs and new tab page do this job there
+  if (IN_SHELL) return null;
 
   return (
     <div className="product-switcher" ref={dropdownRef}>

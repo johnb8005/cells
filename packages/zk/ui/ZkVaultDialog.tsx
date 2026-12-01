@@ -1,5 +1,6 @@
-// Unlock, create or lock the shared ZK Store vault. Used by Drawers; any app
-// that keeps files in the vault can open it.
+// The vault dialog: connect with ZK Store, unlock with a passkey or recovery
+// phrase, create a vault, or lock it. Apps never render it themselves: they
+// call openVault() from ./VaultConnect, so there is one dialog everywhere.
 import React, {
   useEffect,
   useRef,

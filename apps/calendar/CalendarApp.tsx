@@ -12,16 +12,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Loader2,
-  Lock,
   Moon,
   Plus,
   Repeat,
   Sun,
-  ShieldCheck,
   Upload,
 } from "lucide-react";
-import { ZkVaultDialog, useZkState } from "@desk/zk/ui/ZkVaultDialog";
+import {
+  VaultButton,
+  VaultConnectScreen,
+  useVaultDialogOpen,
+  useZkState,
+} from "@desk/zk/ui/VaultConnect";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -508,58 +510,6 @@ function syncText(status: string, message: string | null): string {
   }
 }
 
-/** Calendar needs the vault: this is what shows until it's unlocked. */
-function ConnectScreen({
-  busy,
-  error,
-  onConnect,
-}: {
-  busy: boolean;
-  error: string | null;
-  onConnect: () => void;
-}) {
-  return (
-    <main className="cal-connect">
-      <div className="cal-connect-card">
-        <span className="cal-connect-icon">
-          <CalendarDays size={32} />
-        </span>
-        <h2>Connect your vault to use Calendar</h2>
-        <p>
-          Your calendar is kept end-to-end encrypted in your ZK Store vault, so
-          it's the same on every device you sign in on. Only you can read it.
-        </p>
-        <ul>
-          <li>
-            <ShieldCheck size={16} aria-hidden /> Encrypted on this device
-            before it's saved
-          </li>
-          <li>
-            <ShieldCheck size={16} aria-hidden /> Kept as a standard .ics file
-            you can download any time
-          </li>
-        </ul>
-        <button
-          className="cal-btn is-primary cal-connect-btn"
-          onClick={onConnect}
-          disabled={busy}
-        >
-          {busy ? (
-            <>
-              <Loader2 size={18} className="cal-spin" /> Opening vault…
-            </>
-          ) : (
-            <>
-              <Lock size={18} /> Connect to ZK Store
-            </>
-          )}
-        </button>
-        {error && <p className="cal-connect-error">{error}</p>}
-      </div>
-    </main>
-  );
-}
-
 /** Shifts a series by how far one of its occurrences moved, on its clock. */
 function shiftSeries(series: CalendarEvent, from: number, to: number): number {
   if (series.allDay) return series.start + (to - from);
@@ -583,7 +533,7 @@ export function CalendarApp() {
   const fileRef = useRef<HTMLInputElement>(null);
   const zk = useZkState();
   const unlocked = zk.status === "unlocked";
-  const [vaultOpen, setVaultOpen] = useState(false);
+  const vaultOpen = useVaultDialogOpen();
   const [loading, setLoading] = useState(false);
   const sync = useSyncExternalStore(
     (cb) => calendarSync.subscribe(cb),
@@ -809,12 +759,6 @@ export function CalendarApp() {
     </div>
   );
 
-  // One place for the dialog, so it stays open (showing a new vault's
-  // recovery phrase) when the calendar appears behind it
-  const vaultDialog = vaultOpen && (
-    <ZkVaultDialog appName="Calendar" onClose={() => setVaultOpen(false)} />
-  );
-
   if (!unlocked)
     return (
       <>
@@ -826,17 +770,21 @@ export function CalendarApp() {
             <div className="cal-nav" />
             <ThemeButton />
           </header>
-          <ConnectScreen
-            busy={zk.status === "busy"}
-            error={zk.error}
-            onConnect={() => setVaultOpen(true)}
+          <VaultConnectScreen
+            appName="Calendar"
+            icon={<CalendarDays size={32} />}
+            appId="calendar"
+            description="Your calendar is kept end-to-end encrypted in your ZK Store vault, so it's the same on every device you sign in on. Only you can read it."
+            points={[
+              "Encrypted on this device before it's saved",
+              "Kept as a standard .ics file you can download any time",
+            ]}
           />
           <footer className="cal-status-bar">
             <span>Needs your vault</span>
             {footerRight}
           </footer>
         </div>
-        {vaultDialog}
       </>
     );
 
@@ -921,14 +869,7 @@ export function CalendarApp() {
             >
               <Download size={18} />
             </button>
-            <button
-              className="cal-icon-btn"
-              onClick={() => setVaultOpen(true)}
-              title="Vault"
-              aria-label="Vault"
-            >
-              <ShieldCheck size={18} />
-            </button>
+            <VaultButton appName="Calendar" iconOnly />
             <ThemeButton />
             <button className="cal-btn is-primary cal-new" onClick={newNow}>
               <Plus size={18} /> <span>New event</span>
@@ -1014,7 +955,6 @@ export function CalendarApp() {
           {footerRight}
         </footer>
       </div>
-      {vaultDialog}
     </>
   );
 }

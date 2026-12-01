@@ -80,3 +80,79 @@ tests it with `apps/cells/__tests__/xlsxCompat.test.ts`. What it covers:
 - Data bars (sheet "Mountains"), with their empty and full points at the
   lowest and highest numbers, at percents, at percentiles and at a number.
   Before the fix Cells dropped them.
+
+## independent-contractor-agreement.docx
+
+Common Paper's **Independent Contractor Agreement** (version 1.0), a
+standard contract a lawyer or a small company's admin is likely to have
+open. Copied unchanged from the `open-agreements` npm package (0.10.2,
+`templates/common-paper-cc-by-4.0/common-paper-independent-contractor-agreement/template.docx`),
+downloaded on 2026-11-27. The fields are still `{placeholders}`, so it holds
+no one's details.
+
+Source: https://commonpaper.com/standards/independent-contractor-agreement.
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on
+the Common Paper Independent Contractor Agreement, available at
+https://commonpaper.com. Copyright Common Paper, Inc.
+
+The file is a Google Docs export, and Letter tests it with
+`apps/letter/__tests__/docxCompat.test.ts`. What it covers:
+
+- Clauses numbered 1. / 1.1 / a. by a multilevel list on the Heading 1
+  style. Before the fix every number was lost.
+- Clauses written in Heading 1 but formatted as body text (8 pt, not bold).
+  Before the fix each one showed as a large bold heading.
+- Every table row marked `<w:tblHeader w:val="0"/>`. Before the fix every
+  cell of every table was bold, as a header.
+- Yellow highlighted fields to fill in, which came in unhighlighted.
+
+## employment-offer-letter.docx
+
+OpenAgreements' **Employment Offer Letter (California)** (version 0.1.0),
+the letter an office manager or HR admin sends a new hire. Copied unchanged
+from the `open-agreements` npm package (0.10.2,
+`templates/openagreements-cc-by-4.0/openagreements-employment-offer-letter-california/template.docx`),
+downloaded on 2026-11-29. Its fields are still `[placeholders]`, so it holds
+no one's details.
+
+Source: https://github.com/open-agreements/open-agreements/tree/main/templates/openagreements-employment-offer-letter-california.
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Authored
+by OpenAgreements contributors.
+
+Letter tests it with `apps/letter/__tests__/docxCompat.test.ts`. What it
+covers:
+
+- House paragraph styles (`OA Title`, `OA Section Heading`) instead of
+  Word's Title and Heading styles. Before the fix the title and headings
+  came in as plain text.
+- Numbered clause headings with a paragraph of body text after each.
+  Before the fix every clause was numbered "1.".
+
+## tax-illustrative-cases.docx
+
+"(V) Illustrative Cases" from Ireland's Budget 2007: worked examples of what
+the budget changes mean for a waiter, a shop assistant, a retired couple and
+families, each with a table of 2006 and 2007 figures (gross income, tax
+credits, PRSI, net cash income). An accountant or tax adviser keeps files
+like it. It's Apache POI's test file `IllustrativeCases.docx`, copied
+unchanged from:
+
+https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/IllustrativeCases.docx
+
+Licence: Apache License 2.0, as for the rest of Apache POI
+(https://www.apache.org/licenses/LICENSE-2.0). The people in it are made-up
+examples from a public government document, no one's personal details.
+Letter tests it with `apps/letter/__tests__/docxCompat.test.ts`. What it
+covers:
+
+- Figures centred in their table cells, and justified body text. Before
+  the fix Letter dropped all paragraph alignment.
+- Tables whose labels are separate paragraphs and whose figures are lines
+  of one paragraph, with no space after paragraphs (an old Word document's
+  defaults). Before the fix Letter added its own space after each label, so
+  labels and figures drifted apart row by row; it also dropped the blank
+  first line of each label column.
+- A wide label column and two narrow figure columns. Before the fix every
+  column came out the same width.
+- A Title style set to 10pt bold, used for "(V) ILLUSTRATIVE CASES".
+  Before the fix it became a 26pt title.

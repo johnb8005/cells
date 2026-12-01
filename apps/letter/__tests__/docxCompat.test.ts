@@ -1,0 +1,372 @@
+// Real Word files that Letter must open like Word does. The fixture is
+// Common Paper's Independent Contractor Agreement, a Google Docs export
+// (see test/fixtures/compat/README.md).
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import { useDom } from "../../../test/dom";
+import { docxToHtml } from "../editor/docx";
+import { Packer } from "docx";
+import { htmlToDocx } from "../editor/docx";
+import { EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
+import {
+  houseStyleMap,
+  houseStyles,
+  ListCounter,
+  formatNumber,
+  readNumbering,
+  readStyles,
+  tableColumnWidths,
+  tidyDocumentXml,
+} from "../editor/docxPackage";
+
+useDom();
+
+const OFFER = new URL(
+  "../../../test/fixtures/compat/employment-offer-letter.docx",
+  import.meta.url,
+);
+
+const TAX = new URL(
+  "../../../test/fixtures/compat/tax-illustrative-cases.docx",
+  import.meta.url,
+);
+
+const FIXTURE = new URL(
+  "../../../test/fixtures/compat/independent-contractor-agreement.docx",
+  import.meta.url,
+);
+
+const W =
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+
+const STYLES = `<w:styles ${W}>
+  <w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="normal"/></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b w:val="1"/><w:sz w:val="28"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr></w:pPr><w:rPr><w:b/></w:rPr></w:style>
+</w:styles>`;
+
+const NUMBERING = `<w:numbering ${W}>
+  <w:abstractNum w:abstractNumId="0">
+    <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+    <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2"/><w:rPr><w:b w:val="0"/></w:rPr></w:lvl>
+    <w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="(%3)"/><w:suff w:val="space"/></w:lvl>
+  </w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+  <w:num w:numId="2"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num>
+</w:numbering>`;
+
+const para = (style: string, ilvl: number | null, run: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="${style}"/>${
+    ilvl === null
+      ? ""
+      : `<w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="1"/></w:numPr>`
+  }</w:pPr><w:r>${run}</w:r></w:p>`;
+
+describe("Word numbering", () => {
+  test("numbers are formatted like Word's", () => {
+    expect(formatNumber(3, "lowerLetter")).toBe("c");
+    expect(formatNumber(28, "lowerLetter")).toBe("bb");
+    expect(formatNumber(14, "upperRoman")).toBe("XIV");
+    expect(formatNumber(7, "decimalZero")).toBe("07");
+  });
+
+  test("levels count, restart and continue like Word's", () => {
+    const counter = new ListCounter(readNumbering(NUMBERING));
+    const n = (id: string, l: number) => counter.next(id, l)?.text;
+    expect(n("1", 0)).toBe("1.");
+    expect(n("1", 1)).toBe("1.1");
+    expect(n("1", 1)).toBe("1.2");
+    expect(n("1", 2)).toBe("(a)");
+    expect(n("1", 0)).toBe("2.");
+    expect(n("1", 2)).toBe("(a)");
+    expect(n("1", 1)).toBe("2.1");
+    // A list with its own start counts on its own
+    expect(n("2", 0)).toBe("5.");
+    expect(counter.next("9", 0)).toBeNull();
+  });
+});
+
+describe("Word's headings", () => {
+  const styles = readStyles(STYLES);
+  const numbering = readNumbering(NUMBERING);
+  const tidy = (body: string) =>
+    tidyDocumentXml(`<w:body>${body}</w:body>`, styles, numbering);
+
+  test("numbered headings get their numbers written in", () => {
+    const out = tidy(
+      para("Heading1", 0, "<w:t>Services</w:t>") +
+        para("Heading1", 1, "<w:rPr><w:b/></w:rPr><w:t>Payment</w:t>"),
+    );
+    expect(out).toContain('<w:t xml:space="preserve">1. </w:t>');
+    expect(out).toContain('<w:t xml:space="preserve">1.1 </w:t>');
+    expect(out).not.toContain("<w:numPr>");
+    // Both stay headings: they look like headings
+    expect(out.match(/w:pStyle/g)).toHaveLength(2);
+  });
+
+  test("numbering from the heading style counts too", () => {
+    const out = tidy(
+      para("Heading2", null, "<w:t>A</w:t>") +
+        para("Heading2", null, "<w:t>B</w:t>"),
+    );
+    expect(out).toContain(">1.1 <");
+    expect(out).toContain(">1.2 <");
+  });
+
+  test("headings formatted as body text become body text", () => {
+    const small =
+      '<w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>The clause text.</w:t>';
+    expect(tidy(para("Heading1", null, small))).not.toContain("w:pStyle");
+    // All bold, or bigger than body text: still a heading
+    const bold = '<w:rPr><w:sz w:val="16"/></w:rPr><w:t>Terms</w:t>';
+    expect(tidy(para("Heading1", null, bold))).toContain("w:pStyle");
+    const big = '<w:rPr><w:b w:val="0"/></w:rPr><w:t>Terms</w:t>';
+    expect(tidy(para("Heading1", null, big))).toContain("w:pStyle");
+    // Partly bold: body text, and what was bold through the style stays bold
+    const mixed =
+      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p>';
+    expect(tidy(mixed)).toBe(
+      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p></w:body>',
+    );
+  });
+
+  test('"not a header" table rows lose the mark', () => {
+    expect(
+      tidy(
+        '<w:tbl><w:tr><w:trPr><w:tblHeader w:val="0"/></w:trPr></w:tr><w:tr><w:trPr><w:tblHeader/></w:trPr></w:tr></w:tbl>',
+      ),
+    ).toBe(
+      "<w:body><w:tbl><w:tr><w:trPr></w:trPr></w:tr><w:tr><w:trPr><w:tblHeader/></w:trPr></w:tr></w:tbl></w:body>",
+    );
+  });
+});
+
+describe("the independent contractor agreement", () => {
+  let doc: Document;
+  beforeAll(async () => {
+    const html = await docxToHtml(await Bun.file(FIXTURE).arrayBuffer());
+    doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  });
+  const texts = (selector: string) =>
+    Array.from(doc.querySelectorAll(selector), (el) =>
+      (el.textContent ?? "").replace(/\s+/g, " ").trim(),
+    );
+
+  test("sections are numbered headings", () => {
+    const headings = texts("h1");
+    expect(headings[0]).toBe("1. Services & Restrictions");
+    expect(headings).toContain("2. Payment & Taxes");
+    expect(headings).toContain("4. Term & Termination");
+    expect(headings).toHaveLength(10);
+  });
+
+  test("clauses are numbered paragraphs, not headings", () => {
+    const paragraphs = texts("p");
+    expect(
+      paragraphs.some((t) => t.startsWith("1.1 Performing Services.")),
+    ).toBe(true);
+    expect(paragraphs.some((t) => t.startsWith("4.2 Termination."))).toBe(true);
+    expect(paragraphs.some((t) => t.startsWith("a. Either party may"))).toBe(
+      true,
+    );
+    expect(paragraphs.some((t) => t.startsWith("10.1 “Agreement” means"))).toBe(
+      true,
+    );
+    // The liability cap stays in bold, as Word shows it
+    const cap = Array.from(doc.querySelectorAll("p")).find((p) =>
+      p.textContent?.startsWith("8.1"),
+    );
+    expect(cap?.querySelector("strong")?.textContent).toContain(
+      "Under no circumstances",
+    );
+  });
+
+  test("table cells are ordinary cells, not all headers", () => {
+    expect(doc.querySelectorAll("th")).toHaveLength(0);
+    expect(texts("td")).toContain("{services_description}");
+  });
+
+  test("fields to fill in keep their yellow highlight", () => {
+    const highlighted = Array.from(
+      doc.querySelectorAll<HTMLElement>("span[style*='background-color']"),
+    );
+    expect(highlighted.map((s) => s.textContent)).toContain(
+      "{services_description}",
+    );
+  });
+});
+
+describe("house styles", () => {
+  const styles = readStyles(`<w:styles ${W}>
+    <w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>
+    <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+    <w:style w:type="paragraph" w:styleId="Big"><w:name w:val="Firm Title"/><w:rPr><w:sz w:val="52"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Sec"><w:name w:val="Firm Section"/><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Sub"><w:name w:val="Firm Sub"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Out"><w:name w:val="Firm Part"/><w:pPr><w:outlineLvl w:val="2"/></w:pPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Body"><w:name w:val="Firm Body"/><w:rPr><w:sz w:val="22"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Bold"><w:name w:val="Firm Bold"/><w:rPr><w:b/></w:rPr></w:style>
+    <w:style w:type="character" w:styleId="Ch"><w:name w:val="Big Chars"/><w:rPr><w:sz w:val="60"/></w:rPr></w:style>
+  </w:styles>`);
+
+  test("map to the title and headings by outline level or by look", () => {
+    expect(Object.fromEntries(houseStyles(styles))).toEqual({
+      Big: "title",
+      Sec: 1,
+      Sub: 2,
+      Out: 3,
+    });
+    expect(houseStyleMap(styles)).toContain(
+      "p[style-name='Firm Title'] => p.doc-title:fresh",
+    );
+    expect(houseStyleMap(styles)).toContain(
+      "p[style-name='Firm Section'] => h1:fresh",
+    );
+  });
+});
+
+describe("the employment offer letter", () => {
+  let doc: Document;
+  beforeAll(async () => {
+    const html = await docxToHtml(await Bun.file(OFFER).arrayBuffer());
+    doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  });
+
+  test("keeps its title and headings", () => {
+    expect(doc.querySelector(".doc-title")?.textContent).toBe(
+      "Employment Offer Letter",
+    );
+    expect(
+      Array.from(doc.querySelectorAll("h1"), (h) => h.textContent),
+    ).toEqual(["Cover Terms", "Standard Terms", "Signatures"]);
+  });
+
+  test("numbers its clauses 1, 2, 3 … across the text between them", () => {
+    const lists = Array.from(doc.querySelectorAll("ol"));
+    expect(lists.length).toBeGreaterThan(5);
+    expect(lists.map((ol) => Number(ol.getAttribute("start") ?? 1))).toEqual(
+      lists.map((_, i) => i + 1),
+    );
+    expect(lists[1]!.textContent).toBe("Employment Type and Work Schedule");
+    expect(doc.body.innerHTML).not.toContain("\uE000");
+  });
+
+  test("the numbering survives saving as Word", async () => {
+    const html = doc.body.innerHTML;
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(html, "Offer", EMPTY_HEADER_FOOTER),
+    );
+    const again = await docxToHtml(
+      buffer.buffer.slice(
+        buffer.byteOffset,
+        buffer.byteOffset + buffer.byteLength,
+      ) as ArrayBuffer,
+    );
+    const reopened = new DOMParser().parseFromString(
+      `<body>${again}</body>`,
+      "text/html",
+    );
+    const starts = Array.from(reopened.querySelectorAll("ol"), (ol) =>
+      Number(ol.getAttribute("start") ?? 1),
+    );
+    expect(starts.slice(0, 4)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("the tax illustrative cases", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  beforeAll(async () => {
+    doc = await open(await Bun.file(TAX).arrayBuffer());
+  });
+
+  /** Patrick's table: labels, then the 2006 and 2007 figures. */
+  const patrick = () => {
+    const table = doc.querySelectorAll("table")[0]!;
+    const [labels, y2006, y2007] = Array.from(
+      table.querySelectorAll("tr")[1]!.children,
+    ) as HTMLElement[];
+    return { table, labels: labels!, y2006: y2006!, y2007: y2007! };
+  };
+
+  test("the figures are centred, as in Word", () => {
+    const { y2006, y2007, labels } = patrick();
+    for (const cell of [y2006, y2007])
+      for (const p of Array.from(cell.querySelectorAll("p")))
+        expect(p.style.textAlign).toBe("center");
+    expect(labels.querySelectorAll("p")[1]!.style.textAlign).toBe("");
+  });
+
+  test("labels line up with their figures: no space between lines, and the blank first line kept", () => {
+    const { labels, y2006 } = patrick();
+    const lines = Array.from(labels.querySelectorAll("p"));
+    // Word's first line is empty, next to the € sign
+    expect(lines[0]!.textContent).toBe("");
+    expect(lines[1]!.textContent).toBe("Gross Income");
+    expect(lines.length).toBe(11);
+    for (const p of [...lines, ...Array.from(y2006.querySelectorAll("p"))])
+      expect(p.style.marginBottom).toBe("0pt");
+    expect(y2006.textContent).toContain("17,542");
+    expect(doc.body.innerHTML).not.toContain("\uE002");
+  });
+
+  test("columns keep Word's widths", () => {
+    const cells = Array.from(
+      patrick().table.querySelector("tr")!.children,
+    ) as HTMLElement[];
+    expect(cells.map((c) => c.style.width)).toEqual([
+      "46.7%",
+      "26.7%",
+      "26.7%",
+    ]);
+  });
+
+  test("body text is justified, and the small bold title stays a bold line", () => {
+    const intro = Array.from(doc.querySelectorAll("p")).find((p) =>
+      p.textContent?.startsWith("These cases deal"),
+    )!;
+    expect(intro.style.textAlign).toBe("justify");
+    expect(doc.querySelector(".doc-title")).toBeNull();
+    const title = Array.from(doc.querySelectorAll("p")).find(
+      (p) => p.textContent === "(V) ILLUSTRATIVE CASES",
+    )!;
+    expect(title.querySelector("strong")).not.toBeNull();
+  });
+
+  test("alignment, spacing and widths survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Tax", EMPTY_HEADER_FOOTER),
+    );
+    doc = await open(
+      buffer.buffer.slice(
+        buffer.byteOffset,
+        buffer.byteOffset + buffer.byteLength,
+      ) as ArrayBuffer,
+    );
+    const { y2006, labels, table } = patrick();
+    expect(y2006.querySelector("p")!.style.textAlign).toBe("center");
+    expect(labels.querySelector("p")!.style.marginBottom).toBe("0pt");
+    const widths = Array.from(table.querySelector("tr")!.children, (c) =>
+      parseFloat((c as HTMLElement).style.width),
+    );
+    expect(widths[0]).toBeCloseTo(46.7, 0);
+    expect(widths[1]).toBeCloseTo(26.7, 0);
+  });
+});
+
+describe("table column widths", () => {
+  test("from each table's grid, a table inside a cell after its parent", () => {
+    const xml =
+      '<w:body><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="1000"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:tbl><w:tblGrid><w:gridCol w:w="500"/><w:gridCol w:w="500"/></w:tblGrid><w:tr/></w:tbl></w:tc></w:tr></w:tbl></w:body>';
+    expect(tableColumnWidths(xml)).toEqual([
+      [75, 25],
+      [50, 50],
+    ]);
+  });
+});

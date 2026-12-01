@@ -354,10 +354,6 @@
   background: var(--dr-border);
 }
 
-.dr-vault-btn svg {
-  color: var(--accent-success);
-}
-
 .dr-primary-btn:disabled {
   opacity: 0.5;
   cursor: default;
@@ -1036,6 +1032,13 @@
 }
 
 /* ---- Empty states ---- */
+
+/* The shared vault connect screen, in place of the file list */
+.dr-connect {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
 
 .dr-empty {
   flex: 1;
