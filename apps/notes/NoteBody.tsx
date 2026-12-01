@@ -1,6 +1,7 @@
 // The note's body: formatted text you type into, stored as Markdown. A small
-// toolbar (heading, bold, italic, bullets, numbers) and Markdown typed at the
-// start of a line ("- ", "1. ", "# ") format it; Ctrl+B and Ctrl+I work too.
+// toolbar (heading, bold, italic, code, bullets, numbers, quote, code block)
+// and Markdown typed as you go ("- ", "1. ", "# ", "> " and ``` at the start
+// of a line, `code` anywhere) format it; Ctrl+B, Ctrl+I and Ctrl+E work too.
 import React, {
   forwardRef,
   useEffect,
@@ -9,39 +10,77 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Bold, Heading, Italic, List, ListOrdered } from "lucide-react";
+import {
+  Bold,
+  Code,
+  Heading,
+  Italic,
+  List,
+  ListOrdered,
+  SquareCode,
+  TextQuote,
+} from "lucide-react";
 import { domToMarkdown, isBlankBody, markdownToHtml } from "./markdown";
+import {
+  atLineStart,
+  backtickShortcut,
+  caretIn,
+  codeOf,
+  containerOf,
+  isEmptyLine,
+  liftLine,
+  lineOf,
+  linesIn,
+  unnestLists,
+  selectLines,
+  toggleContainer,
+  toggleInlineCode,
+} from "./editing";
 
 export interface NoteBodyHandle {
   focus(): void;
 }
 
-type Format = "heading" | "bold" | "italic" | "ul" | "ol";
+type Format =
+  "heading" | "bold" | "italic" | "code" | "ul" | "ol" | "quote" | "codeBlock";
 
-interface Active {
-  heading: boolean;
-  bold: boolean;
-  italic: boolean;
-  ul: boolean;
-  ol: boolean;
-}
+type Active = Record<Format, boolean>;
 
 const NONE: Active = {
   heading: false,
   bold: false,
   italic: false,
+  code: false,
   ul: false,
   ol: false,
+  quote: false,
+  codeBlock: false,
 };
+
+/** What can't be used in a code block, where everything is plain text. */
+const NOT_IN_CODE = new Set<Format>([
+  "heading",
+  "bold",
+  "italic",
+  "code",
+  "ul",
+  "ol",
+  "quote",
+]);
 
 /** "- " at the start of a line makes a bullet, and so on. */
 const SHORTCUTS: [RegExp, Format | "h1" | "h3"][] = [
-  [/^[-*+][\s ]$/, "ul"],
-  [/^1[.)][\s ]$/, "ol"],
-  [/^#[\s ]$/, "h1"],
-  [/^##[\s ]$/, "heading"],
-  [/^###[\s ]$/, "h3"],
+  [/^[-*+][\s\u00a0]$/, "ul"],
+  [/^1[.)][\s\u00a0]$/, "ol"],
+  [/^#[\s\u00a0]$/, "h1"],
+  [/^##[\s\u00a0]$/, "heading"],
+  [/^###[\s\u00a0]$/, "h3"],
+  [/^>[\s\u00a0]$/, "quote"],
+  [/^```$/, "codeBlock"],
 ];
+
+/** Anything that isn't an empty paragraph, for the "Note" placeholder. */
+const STRUCTURE = "li,h1,h2,h3,pre,blockquote";
 
 function run(command: string, value?: string) {
   // execCommand keeps the browser's undo history, which is what people expect
@@ -61,8 +100,52 @@ function blockOf(node: Node | null, root: HTMLElement): HTMLElement | null {
   return null;
 }
 
-function apply(format: Format | "h1" | "h3", active: Active) {
+/** The quote, code block and list moves, done on the DOM. */
+function applyLines(
+  root: HTMLElement,
+  format: "quote" | "codeBlock" | "ul" | "ol",
+  active: Active,
+): boolean {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  const lines = linesIn(range, root);
+  if (!lines.length) return false;
+  let out: HTMLElement[];
+  if (format === "ul" || format === "ol") {
+    // Turning a list off: each item back to a paragraph
+    if (!active[format]) return false;
+    const tag = format.toUpperCase();
+    const items = lines.filter(
+      (l) => l.tagName === "LI" && l.parentElement?.tagName === tag,
+    );
+    if (items.length !== lines.length) return false;
+    out = items.map((l) => liftLine(l, root));
+  } else
+    out = toggleContainer(
+      lines,
+      root,
+      format === "quote" ? "BLOCKQUOTE" : "PRE",
+    );
+  if (range.collapsed)
+    caretIn(out[0]!, !isEmptyLine(out[0]!) && !atLineStart(range, lines[0]!));
+  else selectLines(out[0]!, out[out.length - 1]!);
+  return true;
+}
+
+function apply(
+  format: Format | "h1" | "h3",
+  active: Active,
+  root: HTMLElement,
+) {
   switch (format) {
+    case "quote":
+    case "codeBlock":
+      applyLines(root, format, active);
+      break;
+    case "code":
+      toggleInlineCode(root);
+      break;
     case "heading":
       run("formatBlock", active.heading ? "<p>" : "<h2>");
       break;
@@ -79,10 +162,10 @@ function apply(format: Format | "h1" | "h3", active: Active) {
       run("italic");
       break;
     case "ul":
-      run("insertUnorderedList");
+      if (!applyLines(root, "ul", active)) run("insertUnorderedList");
       break;
     case "ol":
-      run("insertOrderedList");
+      if (!applyLines(root, "ol", active)) run("insertOrderedList");
       break;
   }
 }
@@ -117,9 +200,7 @@ export const NoteBody = forwardRef<
     if (!el || body === shown.current) return;
     el.innerHTML = markdownToHtml(body);
     shown.current = body;
-    setEmpty(
-      isBlankBody(body) && el.querySelectorAll("li,h1,h2,h3").length === 0,
-    );
+    setEmpty(isBlankBody(body) && !el.querySelector(STRUCTURE));
   }, [body]);
 
   useEffect(() => {
@@ -137,8 +218,11 @@ export const NoteBody = forwardRef<
         heading: !!block && /^H[1-6]$/.test(block.tagName),
         bold: document.queryCommandState("bold"),
         italic: document.queryCommandState("italic"),
+        code: !!codeOf(sel.anchorNode, el),
         ul: list?.tagName === "UL",
         ol: list?.tagName === "OL",
+        quote: !!containerOf(block, el, "BLOCKQUOTE"),
+        codeBlock: !!containerOf(block, el, "PRE"),
       });
     };
     document.addEventListener("selectionchange", update);
@@ -152,9 +236,7 @@ export const NoteBody = forwardRef<
     if (!el.firstChild) el.innerHTML = "<p><br></p>";
     const markdown = domToMarkdown(el);
     shown.current = markdown;
-    setEmpty(
-      isBlankBody(markdown) && el.querySelectorAll("li,h1,h2,h3").length === 0,
-    );
+    setEmpty(isBlankBody(markdown) && !el.querySelector(STRUCTURE));
     onChange(markdown);
   };
 
@@ -168,7 +250,13 @@ export const NoteBody = forwardRef<
       sel.anchorNode
     ) {
       const block = blockOf(sel.anchorNode, el);
-      if (!block || block.tagName === "P" || block.tagName === "DIV") {
+      let done = false;
+      // Only plain lines, not ones already in a list, quote or code
+      if (
+        !block ||
+        ((block.tagName === "P" || block.tagName === "DIV") &&
+          block.parentNode === el)
+      ) {
         const before = document.createRange();
         before.setStart(block ?? el, 0);
         before.setEnd(sel.anchorNode, sel.anchorOffset);
@@ -178,23 +266,89 @@ export const NoteBody = forwardRef<
           sel.removeAllRanges();
           sel.addRange(before);
           run("delete");
-          apply(match[1], NONE);
+          apply(match[1], NONE, el);
+          unnestLists(el);
+          done = true;
         }
       }
+      if (!done && native.data === "`") backtickShortcut(el);
     }
     commit();
   };
 
+  /** Enter and Backspace that take a line out of a list, quote or code. */
+  const lineKeys = (e: React.KeyboardEvent<HTMLDivElement>): boolean => {
+    const el = ref.current;
+    const sel = window.getSelection();
+    if (!el || !sel?.rangeCount || !sel.isCollapsed) return false;
+    const range = sel.getRangeAt(0);
+    const line = lineOf(range.startContainer, el);
+    if (!line) return false;
+    const pre = containerOf(line, el, "PRE");
+    const quote = containerOf(line, el, "BLOCKQUOTE");
+    const item = line.tagName === "LI";
+    if (!pre && !quote && !item) return false;
+    let lift = false;
+    if (e.key === "Enter" && !e.shiftKey && isEmptyLine(line))
+      // In code one empty line is fine; a second one at the end leaves
+      lift =
+        !pre ||
+        (line === pre.lastElementChild &&
+          !!line.previousElementSibling &&
+          isEmptyLine(line.previousElementSibling as HTMLElement));
+    else if (e.key === "Backspace" && atLineStart(range, line))
+      // In code, Backspace joins lines; only the first one leaves the block
+      lift = !pre || line === pre.firstElementChild;
+    else if (e.key === "Tab" && pre && !e.shiftKey) {
+      e.preventDefault();
+      run("insertText", "  ");
+      return true;
+    }
+    if (!lift) return false;
+    e.preventDefault();
+    if (pre && e.key === "Enter") {
+      // Drop the empty line, and start a paragraph after the block
+      const p = document.createElement("p");
+      p.appendChild(document.createElement("br"));
+      pre.after(p);
+      line.previousElementSibling?.remove();
+      line.remove();
+      if (!pre.firstChild) pre.remove();
+      caretIn(p);
+    } else caretIn(liftLine(line, el));
+    commit();
+    return true;
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const mod = e.ctrlKey || e.metaKey;
+    if (!mod && !e.altKey && lineKeys(e)) return;
+    // Ctrl+E inline code (as in Docs and Slack)
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
+      e.preventDefault();
+      if (!active.codeBlock) apply("code", active, e.currentTarget);
+      commit();
+      return;
+    }
+    if (mod && active.codeBlock && (e.key === "b" || e.key === "i")) {
+      e.preventDefault();
+      return;
+    }
     if (!mod || !e.shiftKey) return;
     // Ctrl+Shift+8 bullets, Ctrl+Shift+7 numbers (as in Docs)
     if (e.code === "Digit8") {
       e.preventDefault();
-      apply("ul", active);
+      if (!active.codeBlock) apply("ul", active, e.currentTarget);
+      commit();
     } else if (e.code === "Digit7") {
       e.preventDefault();
-      apply("ol", active);
+      if (!active.codeBlock) apply("ol", active, e.currentTarget);
+      commit();
+    } else if (e.code === "Digit9") {
+      // Ctrl+Shift+9 quote
+      e.preventDefault();
+      apply("quote", active, e.currentTarget);
+      commit();
     }
   };
 
@@ -214,11 +368,15 @@ export const NoteBody = forwardRef<
     <button
       type="button"
       className={`notes-format-btn${active[format] ? " is-on" : ""}`}
+      disabled={active.codeBlock && NOT_IN_CODE.has(format)}
       // Keep the caret in the note
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
-        if (document.activeElement !== ref.current) ref.current?.focus();
-        apply(format, active);
+        const el = ref.current;
+        if (!el) return;
+        if (document.activeElement !== el) el.focus();
+        apply(format, active, el);
+        unnestLists(el);
         commit();
       }}
       title={shortcut ? `${label} (${shortcut})` : label}
@@ -240,9 +398,12 @@ export const NoteBody = forwardRef<
         {button("heading", "Heading", Heading)}
         {button("bold", "Bold", Bold, `${mod}B`)}
         {button("italic", "Italic", Italic, `${mod}I`)}
+        {button("code", "Code", Code, `${mod}E`)}
         <span className="notes-format-sep" aria-hidden />
         {button("ul", "Bulleted list", List, `${mod}Shift+8`)}
         {button("ol", "Numbered list", ListOrdered, `${mod}Shift+7`)}
+        {button("quote", "Quote", TextQuote, `${mod}Shift+9`)}
+        {button("codeBlock", "Code block", SquareCode)}
       </div>
       <div
         ref={ref}
