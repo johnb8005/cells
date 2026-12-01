@@ -389,13 +389,35 @@ export function Shell() {
             onNavigate={(path) => launch(tab.id, path)}
             onOpenUrls={(urls) => openUrls(tab.id, urls)}
             top={
-              <button
-                className="shell-launcher-search"
-                onClick={() => setSearchOpen(true)}
-              >
-                <Search size={18} />
-                <span>Search apps, tabs and files</span>
-              </button>
+              <>
+                {phone && (
+                  <div className="shell-home-head">
+                    <img
+                      src={`${ROUTE_BASE}/${faviconFile(getPwaApp("desk"))}`}
+                      alt=""
+                    />
+                    <span>Desk</span>
+                    <button
+                      className={`shell-vault ${zk.status}`}
+                      onClick={() => setVaultOpen(true)}
+                    >
+                      {zk.status === "unlocked" ? (
+                        <LockOpen size={14} />
+                      ) : (
+                        <Lock size={14} />
+                      )}
+                      <span>{vaultLabel}</span>
+                    </button>
+                  </div>
+                )}
+                <button
+                  className="shell-launcher-search"
+                  onClick={() => setSearchOpen(true)}
+                >
+                  <Search size={18} />
+                  <span>Search apps, tabs and files</span>
+                </button>
+              </>
             }
           >
             <ClosedTabs
@@ -526,8 +548,10 @@ export function Shell() {
         {overview && (
           <TabOverview
             state={state}
+            frames={frames}
             onSelect={select}
             onClose={(id) => void close(id)}
+            onNew={newTab}
             onDone={() => setOverview(false)}
           />
         )}
@@ -539,27 +563,39 @@ export function Shell() {
             className={isLauncher(active.url) && !overview ? "on" : ""}
             onClick={goHome}
           >
-            <HomeIcon size={22} />
+            <span className="shell-bar-icon">
+              <HomeIcon size={22} />
+            </span>
             <span>Home</span>
           </button>
-          <button onClick={() => setSearchOpen(true)}>
-            <Search size={22} />
+          <button
+            className={searchOpen ? "on" : ""}
+            onClick={() => setSearchOpen(true)}
+          >
+            <span className="shell-bar-icon">
+              <Search size={22} />
+            </span>
             <span>Search</span>
-          </button>
-          <button onClick={newTab}>
-            <Plus size={22} />
-            <span>New</span>
           </button>
           <button
             className={overview ? "on" : ""}
             onClick={() => setOverview((v) => !v)}
             aria-label={`${state.tabs.length} tabs`}
           >
-            <span className="shell-bar-count">{state.tabs.length}</span>
+            <span className="shell-bar-icon">
+              <span className="shell-bar-count">
+                {state.tabs.length > 99 ? ":)" : state.tabs.length}
+              </span>
+            </span>
             <span>Tabs</span>
           </button>
-          <button onClick={() => setMenuOpen(true)}>
-            <User size={22} />
+          <button
+            className={menuOpen ? "on" : ""}
+            onClick={() => setMenuOpen(true)}
+          >
+            <span className="shell-bar-icon">
+              <User size={22} />
+            </span>
             <span>Me</span>
           </button>
         </nav>
@@ -635,28 +671,93 @@ function ClosedTabs({
   );
 }
 
+/**
+ * The phone's tab switcher: a card per tab. A tab whose page is loaded shows
+ * the page itself, shrunk into its card: the frame is moved and scaled over
+ * the card (and clipped to it), so the preview is live and costs nothing.
+ */
 function TabOverview({
   state,
+  frames,
   onSelect,
   onClose,
+  onNew,
   onDone,
 }: {
   state: TabsState;
+  frames: React.RefObject<Map<string, HTMLIFrameElement>>;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
+  onNew: () => void;
   onDone: () => void;
 }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const previews = useRef(new Map<string, HTMLElement>());
+
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    const place = () => {
+      const box = host.getBoundingClientRect();
+      const view = el.getBoundingClientRect();
+      const headBottom =
+        el.querySelector(".shell-overview-head")?.getBoundingClientRect()
+          .bottom ?? view.top;
+      for (const [id, frame] of frames.current) {
+        const card = previews.current.get(id);
+        if (!card) {
+          frame.style.cssText = "";
+          continue;
+        }
+        const r = card.getBoundingClientRect();
+        const scale = r.width / box.width;
+        const top = Math.max(r.top, headBottom);
+        const bottom = Math.min(r.bottom, view.bottom);
+        if (bottom <= top) {
+          frame.style.visibility = "hidden";
+          continue;
+        }
+        const clipTop = (top - r.top) / scale;
+        const clipBottom = box.height - (bottom - r.top) / scale;
+        Object.assign(frame.style, {
+          visibility: "visible",
+          zIndex: "6",
+          pointerEvents: "none",
+          transformOrigin: "0 0",
+          transform: `translate(${r.left - box.left}px, ${r.top - box.top}px) scale(${scale})`,
+          clipPath: `inset(${clipTop}px 0 ${Math.max(0, clipBottom)}px 0)`,
+        });
+      }
+    };
+    place();
+    el.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      el.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+      for (const frame of frames.current.values()) frame.style.cssText = "";
+    };
+  }, [state.tabs, frames]);
+
   return (
-    <div className="shell-overview">
+    <div className="shell-overview" ref={scroller}>
       <div className="shell-overview-head">
         <h2>
           {state.tabs.length} {state.tabs.length === 1 ? "tab" : "tabs"}
         </h2>
-        <button onClick={onDone}>Done</button>
+        <button className="shell-overview-new" onClick={onNew}>
+          <Plus size={18} />
+          <span>New tab</span>
+        </button>
+        <button className="shell-overview-done" onClick={onDone}>
+          Done
+        </button>
       </div>
       <ul className="shell-overview-grid">
         {state.tabs.map((tab) => {
           const app = getPwaApp(appOf(tab.url) ?? "desk");
+          const live = frames.current.has(tab.id);
           return (
             <li
               key={tab.id}
@@ -669,18 +770,31 @@ function TabOverview({
                   aria-label={`Close ${tabLabel(tab)}`}
                   onClick={() => onClose(tab.id)}
                 >
-                  <X size={14} />
+                  <X size={16} />
                 </button>
               </div>
               <button
                 className="shell-card-body"
+                aria-label={`Show ${tabLabel(tab)}`}
                 onClick={() => onSelect(tab.id)}
-                style={{
-                  background: `linear-gradient(135deg, ${app.gradient[0]}, ${app.gradient[1]})`,
+                ref={(el) => {
+                  if (el && live) previews.current.set(tab.id, el);
+                  else previews.current.delete(tab.id);
                 }}
+                style={
+                  live
+                    ? undefined
+                    : {
+                        background: `linear-gradient(160deg, ${app.gradient[0]}22, ${app.gradient[1]}44)`,
+                      }
+                }
               >
-                <img src={iconUrl(tab.url)} alt="" />
-                <span>{isLauncher(tab.url) ? "New tab" : app.name}</span>
+                {!live && (
+                  <>
+                    <img src={iconUrl(tab.url)} alt="" />
+                    <span>{isLauncher(tab.url) ? "New tab" : app.name}</span>
+                  </>
+                )}
               </button>
             </li>
           );
@@ -720,13 +834,14 @@ function SettingsMenu({
     { id: "dark", label: "Dark", icon: <Moon size={16} /> },
     { id: "system", label: "System", icon: <Monitor size={16} /> },
   ] as const;
-  return (
+  const menu = (
     <div
       className={`shell-menu${phone ? " shell-menu-sheet" : ""}`}
       ref={ref}
       role="dialog"
       aria-label="Settings"
     >
+      {phone && <div className="shell-sheet-handle" aria-hidden="true" />}
       <h3>Settings</h3>
       <button className="shell-menu-row" onClick={onVault}>
         <Lock size={16} />
@@ -745,9 +860,15 @@ function SettingsMenu({
           </button>
         ))}
       </div>
+      {phone && (
+        <div className="shell-menu-install">
+          <InstallButton appId="desk" variant="header" />
+        </div>
+      )}
       <div className="shell-menu-foot">
         <RotateCcw size={12} /> Desk {APP_RELEASE} · {APP_VERSION}
       </div>
     </div>
   );
+  return phone ? <div className="shell-sheet-backdrop">{menu}</div> : menu;
 }

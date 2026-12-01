@@ -39,6 +39,7 @@ import { LINK_SHORTCUT, linkDialog } from "./CellLink";
 import { formatPainter } from "../engine/formatPainter";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
+import { openInShell } from "@desk/platform/shellHost";
 import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { DesktopFileMenu } from "./DesktopFileMenu";
@@ -354,10 +355,10 @@ export function Toolbar({
   }, []);
 
   const handleNewWorkbook = () => {
-    // Generate a new UUID and open in new window
+    // A new workbook id: a new tab in the Desk shell, else a browser tab
     const newId = crypto.randomUUID();
     const newUrl = `${window.location.pathname}?id=${newId}`;
-    window.open(newUrl, "_blank");
+    if (!openInShell(newUrl, BASE_PATH)) window.open(newUrl, "_blank");
     setFileMenuOpen(false);
   };
 

@@ -140,6 +140,13 @@ export function SearchPalette({
             placeholder="Search apps, tabs and files"
             aria-label="Search Desk"
           />
+          <button
+            type="button"
+            className="shell-palette-cancel"
+            onClick={onClose}
+          >
+            Cancel
+          </button>
         </label>
         <ul className="shell-palette-results" role="listbox">
           {results.length === 0 && (

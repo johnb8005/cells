@@ -473,24 +473,90 @@
   color: var(--text-tertiary);
 }
 
-.shell-menu-sheet {
-  top: auto;
-  bottom: 68px;
-  left: 8px;
-  right: 8px;
-  width: auto;
-}
-
 /* ---------- phone ---------- */
 
+.shell-phone {
+  background: var(--bg-primary);
+}
+
+/* Settings as a bottom sheet */
+.shell-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.35);
+  animation: shell-fade 0.15s ease-out;
+}
+
+.shell-menu-sheet {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+  border: none;
+  border-radius: 20px 20px 0 0;
+  animation: shell-rise 0.2s ease-out;
+}
+
+.shell-menu-sheet h3 {
+  margin: 4px 0 12px;
+  font-size: 18px;
+}
+
+.shell-menu-sheet .shell-menu-row {
+  min-height: 48px;
+  padding: 12px;
+  font-size: 15px;
+  background: var(--bg-secondary);
+  border-radius: 12px;
+}
+
+.shell-menu-sheet .shell-menu-themes button {
+  min-height: 56px;
+  font-size: 13px;
+  border-radius: 12px;
+}
+
+.shell-sheet-handle {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 8px;
+  border-radius: 2px;
+  background: var(--border-primary);
+}
+
+.shell-menu-install:empty {
+  display: none;
+}
+
+.shell-menu-install {
+  margin-top: 12px;
+}
+
+@keyframes shell-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes shell-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* Bottom navigation bar */
 .shell-bar {
   display: flex;
   justify-content: space-around;
   flex-shrink: 0;
-  height: 60px;
-  padding-bottom: env(safe-area-inset-bottom);
-  border-top: 1px solid var(--border-primary);
-  background: var(--shell-strip);
+  height: calc(64px + env(safe-area-inset-bottom));
+  padding: 6px 4px env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border-secondary);
+  background: var(--bg-primary);
 }
 
 .shell-bar button {
@@ -498,97 +564,141 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell-bar-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 32px;
+  border-radius: 16px;
+  transition: background 0.15s;
 }
 
 .shell-bar button.on {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.shell-bar button.on .shell-bar-icon {
+  background: var(--accent-secondary);
   color: var(--accent-primary);
 }
 
 .shell-bar-count {
   display: grid;
   place-items: center;
-  min-width: 24px;
+  min-width: 22px;
   height: 22px;
   padding: 0 3px;
   border: 2px solid currentColor;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1;
 }
 
+/* Tab switcher */
 .shell-overview {
   position: absolute;
   inset: 0;
   z-index: 5;
   overflow-y: auto;
-  background: var(--bg-primary);
+  overscroll-behavior: contain;
+  background: var(--bg-secondary);
 }
 
 .shell-overview-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px 4px;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--bg-secondary);
 }
 
 .shell-overview-head h2 {
+  flex: 1;
   margin: 0;
-  font-size: 17px;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .shell-overview-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 14px;
   border: none;
-  background: transparent;
-  color: var(--accent-primary);
+  border-radius: 18px;
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.shell-overview-new {
+  background: var(--accent-secondary);
+  color: var(--accent-primary);
+}
+
+.shell-overview-done {
+  background: transparent;
+  color: var(--accent-primary);
 }
 
 .shell-overview-grid {
   list-style: none;
   margin: 0;
-  padding: 8px 14px 16px;
+  padding: 4px 12px 24px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: 12px;
 }
 
 .shell-overview-grid li {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-primary);
-  border-radius: 14px;
+  border-radius: 16px;
   overflow: hidden;
   background: var(--surface-elevated, var(--bg-primary));
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
 .shell-overview-grid li.active {
-  outline: 3px solid var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-primary);
 }
 
 .shell-card-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 6px 8px 10px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 4px 0 12px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .shell-card-head img {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .shell-card-head span {
@@ -602,52 +712,121 @@
 .shell-card-head button {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   border: none;
   border-radius: 50%;
   background: transparent;
   color: var(--text-secondary);
+  cursor: pointer;
 }
 
+/* The page's live preview is laid over this (see TabOverview) */
 .shell-card-body {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 150px;
+  gap: 10px;
+  aspect-ratio: 3 / 4;
   border: none;
-  color: #fff;
+  border-top: 1px solid var(--border-secondary);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .shell-card-body img {
-  width: 48px;
-  height: 48px;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.2));
+  width: 44px;
+  height: 44px;
+}
+
+/* Search fills the screen */
+.shell-phone .shell-palette-backdrop {
+  padding: 0;
+  background: var(--bg-primary);
+}
+
+.shell-phone .shell-palette {
+  max-width: none;
+  max-height: none;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.shell-phone .shell-palette-input {
+  height: 60px;
+  margin: 8px 12px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 30px;
+  background: var(--bg-tertiary);
+}
+
+.shell-phone .shell-palette-results li[role="option"] {
+  min-height: 52px;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+
+.shell-phone .shell-palette-results img {
+  width: 24px;
+  height: 24px;
+}
+
+.shell-phone .shell-palette-detail {
+  display: none;
+}
+
+/* New tab page: a home screen */
+.shell-home-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.shell-home-head img {
+  width: 32px;
+  height: 32px;
+}
+
+.shell-home-head span {
+  flex: 1;
 }
 
 .shell-phone .launcher-in-shell {
-  padding-top: 8px;
+  padding-top: 0;
 }
 
 .shell-phone .launcher-in-shell .launcher-main {
-  padding-top: 12px;
+  gap: 24px;
+  padding: 16px 16px 24px;
 }
 
-/* Phone: the apps as a home screen of icons */
+.shell-phone .shell-launcher-search {
+  height: 52px;
+  border: none;
+  border-radius: 26px;
+  background: var(--bg-tertiary);
+  box-shadow: none;
+}
+
 .shell-phone .launcher-in-shell .launcher-grid {
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px 4px;
+  gap: 20px 4px;
 }
 
 .shell-phone .launcher-in-shell .launcher-tile {
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 4px 0;
   border: none;
   background: transparent;
@@ -660,7 +839,10 @@
 }
 
 .shell-phone .launcher-in-shell .launcher-tile-icon {
+  width: 56px;
+  height: 56px;
   margin: 0;
+  border-radius: 16px;
 }
 
 .shell-phone .launcher-in-shell .launcher-tile-name {
@@ -671,4 +853,18 @@
 .shell-phone .launcher-in-shell .launcher-tile-desc,
 .shell-phone .launcher-in-shell .launcher-footer {
   display: none;
+}
+
+.shell-phone .launcher-in-shell .launcher-recent-file {
+  min-height: 48px;
+}
+
+.shell-palette-cancel {
+  border: none;
+  background: transparent;
+  color: var(--accent-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
