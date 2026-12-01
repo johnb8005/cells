@@ -325,6 +325,46 @@
   font-style: italic;
 }
 
+.notes-body code,
+.notes-body pre {
+  font-family:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.notes-body code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--bg-hover);
+}
+
+.notes-body pre {
+  margin: 0.4em 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.notes-body pre div {
+  min-height: 1.5em;
+  line-height: 1.5;
+}
+
+.notes-body blockquote {
+  margin: 0.3em 0;
+  padding: 0 0 0 12px;
+  border-left: 3px solid var(--notes-accent);
+  color: var(--text-secondary);
+}
+
+.notes-format-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
 .notes-item-preview {
   font-size: 14px;
   color: var(--text-secondary);

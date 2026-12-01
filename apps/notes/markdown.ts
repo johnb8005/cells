@@ -1,28 +1,38 @@
 // A note is Markdown, and only a small part of it: one line per block, where a
-// block is a paragraph, a heading ("# ", "## "), a bullet ("- ") or a numbered
-// item ("1. "), and text in it can be **bold** or *italic*. The editor shows it
+// block is a paragraph, a heading ("# ", "## "), a bullet ("- "), a numbered
+// item ("1. ") or a quote ("> "), plus code blocks fenced by ``` lines; text
+// in a line can be **bold**, *italic* or `code`. The editor shows it
 // formatted (markdownToHtml) and writes what's on screen back as Markdown
 // (domToMarkdown), so what's stored, synced and exported is plain Markdown.
 
-export type BlockType = "p" | "h1" | "h2" | "h3" | "ul" | "ol";
+export type BlockType =
+  "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "quote" | "code";
 
 export interface Block {
   type: BlockType;
-  /** The block's text, still in Markdown (bold and italic markers). */
+  /**
+   * The block's text, still in Markdown (bold and italic markers); for a code
+   * block its lines as they are, joined by "\n".
+   */
   text: string;
+  /** A code block's language, from its opening fence ("```js"). */
+  lang?: string;
 }
 
 export interface Run {
   text: string;
   bold: boolean;
   italic: boolean;
+  code?: boolean;
 }
 
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d{1,9}[.)]\s+(.*)$/;
+const QUOTE = /^\s*>\s?(.*)$/;
+const FENCE = /^\s*(`{3,})\s*([^`\s]*)[^`]*$/;
 /** What would make a paragraph line read as another kind of block. */
-const BLOCK_START = /^(\s*)([-*+]\s|#{1,6}\s|\d{1,9}[.)]\s)/;
+const BLOCK_START = /^(\s*)([-*+]\s|#{1,6}\s|\d{1,9}[.)]\s|>)/;
 const PUNCT = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
@@ -30,26 +40,45 @@ const SPACE = /\s/;
 // ---- Reading Markdown ----
 
 export function parseBlocks(markdown: string): Block[] {
-  return markdown
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line): Block => {
-      let m = line.match(HEADING);
-      if (m)
-        return {
-          type: `h${Math.min(m[1]!.length, 3)}` as BlockType,
-          text: m[2]!,
-        };
-      m = line.match(BULLET);
-      if (m) return { type: "ul", text: m[1]! };
-      m = line.match(NUMBERED);
-      if (m) return { type: "ol", text: m[1]! };
-      return { type: "p", text: line };
-    });
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: Block[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const fence = lines[i]!.match(FENCE);
+    if (fence) {
+      // Up to a closing fence at least as long, or the end of the note
+      const close = new RegExp(`^\\s*\`{${fence[1]!.length},}\\s*$`);
+      const code: string[] = [];
+      for (i++; i < lines.length && !close.test(lines[i]!); i++)
+        code.push(lines[i]!);
+      blocks.push({
+        type: "code",
+        text: code.join("\n"),
+        ...(fence[2] ? { lang: fence[2] } : {}),
+      });
+      continue;
+    }
+    blocks.push(parseLine(lines[i]!));
+  }
+  return blocks;
+}
+
+function parseLine(line: string): Block {
+  let m = line.match(HEADING);
+  if (m)
+    return { type: `h${Math.min(m[1]!.length, 3)}` as BlockType, text: m[2]! };
+  m = line.match(BULLET);
+  if (m) return { type: "ul", text: m[1]! };
+  m = line.match(NUMBERED);
+  if (m) return { type: "ol", text: m[1]! };
+  m = line.match(QUOTE);
+  if (m) return { type: "quote", text: m[1]! };
+  return { type: "p", text: line };
 }
 
 /**
- * Bold and italic in a line of Markdown. `**` toggles bold, `*` italic and
+ * Bold, italic and code in a line of Markdown. A run of backticks opens code
+ * that the next run of as many backticks closes; inside it nothing is
+ * formatting. `**` toggles bold, `*` italic and
  * `***` both (`_` and `__` too, at word edges); a marker that is never
  * closed, or that doesn't touch text, is just a character.
  */
@@ -71,6 +100,23 @@ export function parseInline(src: string): Run[] {
       if (c === "\\" && k + 1 < src.length && PUNCT.test(src[k + 1]!)) {
         buf += src[k + 1];
         k += 2;
+        continue;
+      }
+      if (c === "`") {
+        let n = 1;
+        while (src[k + n] === "`") n++;
+        const end = codeSpanEnd(src, k + n, n);
+        if (end < 0) {
+          buf += src.slice(k, k + n);
+          k += n;
+          continue;
+        }
+        let code = src.slice(k + n, end);
+        // One space each side is padding: "`` `x` ``"
+        if (/^ .* $/s.test(code) && code.trim()) code = code.slice(1, -1);
+        push();
+        if (code) runs.push({ text: code, bold, italic, code: true });
+        k = end + n;
         continue;
       }
       if (c !== "*" && c !== "_") {
@@ -118,13 +164,38 @@ export function parseInline(src: string): Run[] {
   }
 }
 
+/** Where a code span opened by `n` backticks closes, or -1. */
+function codeSpanEnd(src: string, from: number, n: number): number {
+  for (let k = from; k < src.length;) {
+    if (src[k] !== "`") {
+      k++;
+      continue;
+    }
+    let m = 1;
+    while (src[k + m] === "`") m++;
+    if (m === n) return k;
+    k += m;
+  }
+  return -1;
+}
+
 function mergeRuns(runs: Run[]): Run[] {
   const out: Run[] = [];
   for (const run of runs) {
     const last = out[out.length - 1];
-    if (last && last.bold === run.bold && last.italic === run.italic)
+    if (
+      last &&
+      last.bold === run.bold &&
+      last.italic === run.italic &&
+      !!last.code === !!run.code
+    )
       last.text += run.text;
-    else if (run.text) out.push({ ...run });
+    else if (run.text)
+      out.push(
+        run.code
+          ? { text: run.text, bold: run.bold, italic: run.italic, code: true }
+          : { text: run.text, bold: run.bold, italic: run.italic },
+      );
   }
   return out;
 }
@@ -136,6 +207,7 @@ function inlineHtml(text: string): string {
   return parseInline(text)
     .map((r) => {
       let html = escapeHtml(r.text);
+      if (r.code) html = `<code>${html}</code>`;
       if (r.italic) html = `<em>${html}</em>`;
       if (r.bold) html = `<strong>${html}</strong>`;
       return html;
@@ -150,7 +222,20 @@ export function markdownToHtml(markdown: string): string {
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]!;
     const content = inlineHtml(block.text) || "<br>";
-    if (block.type === "ul" || block.type === "ol") {
+    if (block.type === "code") {
+      // One <div> per line, so Enter and Backspace work as in paragraphs
+      const lang = block.lang ? ` data-lang="${escapeHtml(block.lang)}"` : "";
+      html += `<pre${lang}>`;
+      for (const line of block.text.split("\n"))
+        html += `<div>${escapeHtml(line) || "<br>"}</div>`;
+      html += "</pre>";
+    } else if (block.type === "quote") {
+      html += "<blockquote>";
+      for (; i < blocks.length && blocks[i]!.type === "quote"; i++)
+        html += `<p>${inlineHtml(blocks[i]!.text) || "<br>"}</p>`;
+      i--;
+      html += "</blockquote>";
+    } else if (block.type === "ul" || block.type === "ol") {
       html += `<${block.type}>`;
       for (; i < blocks.length && blocks[i]!.type === block.type; i++)
         html += `<li>${inlineHtml(blocks[i]!.text) || "<br>"}</li>`;
@@ -165,10 +250,12 @@ export function markdownToHtml(markdown: string): string {
 export function markdownToPlain(markdown: string): string {
   return parseBlocks(markdown)
     .map((b) =>
-      parseInline(b.text)
-        .map((r) => r.text)
-        .join("")
-        .trim(),
+      b.type === "code"
+        ? b.text.trim()
+        : parseInline(b.text)
+            .map((r) => r.text)
+            .join("")
+            .trim(),
     )
     .filter(Boolean)
     .join("\n");
@@ -183,12 +270,28 @@ function escapeText(text: string): string {
     const next = text[k + 1] ?? "";
     // Also at the end, where a closing marker may follow
     if (c === "\\" && (!next || PUNCT.test(next))) out += "\\\\";
-    else if (c === "*") out += "\\*";
+    else if (c === "*" || c === "`") out += `\\${c}`;
     else if (c === "_" && !(WORD.test(text[k - 1] ?? "") && WORD.test(next)))
       out += "\\_";
     else out += c;
   }
   return out;
+}
+
+/** Code as a Markdown span, fenced by more backticks than it holds. */
+function codeSpan(text: string): string {
+  const longest = Math.max(
+    0,
+    ...(text.match(/`+/g) ?? []).map((m) => m.length),
+  );
+  const ticks = "`".repeat(longest + 1);
+  const pad =
+    text.startsWith("`") ||
+    text.endsWith("`") ||
+    (/^ .* $/s.test(text) && text.trim() !== "")
+      ? " "
+      : "";
+  return ticks + pad + text + pad + ticks;
 }
 
 /** Runs back to Markdown, with markers that parseInline reads back the same. */
@@ -206,6 +309,17 @@ export function runsToMarkdown(input: Run[]): string {
     italic = italic && i;
   };
   for (const run of runs) {
+    if (run.code) {
+      close(run.bold, run.italic);
+      out += pendingSpace;
+      pendingSpace = "";
+      if (run.bold && !bold) out += "**";
+      if (run.italic && !italic) out += "*";
+      bold = run.bold;
+      italic = run.italic;
+      out += codeSpan(run.text);
+      continue;
+    }
     // Split into spaces and the text between them: markers hug the text
     for (const part of run.text.split(/(\s+)/)) {
       if (!part) continue;
@@ -239,6 +353,8 @@ function blockLine(type: BlockType, inline: string, index: number): string {
       return `- ${inline}`;
     case "ol":
       return `${index}. ${inline}`;
+    case "quote":
+      return inline ? `> ${inline}` : ">";
     default: {
       // "- not a bullet" typed in a paragraph stays a paragraph
       const m = inline.match(BLOCK_START);
@@ -272,13 +388,62 @@ function isBlock(node: Node): node is HTMLElement {
   return node.nodeType === 1 && BLOCK_TAGS.has((node as Element).tagName);
 }
 
+/** Text as typed: no-break spaces are spaces, caret placeholders go. */
+const clean = (text: string) =>
+  text.replace(/\u00a0/g, " ").replace(/\u200b/g, "");
+
+/** A code block's lines: one per <div>/<p> or <br>, or per "\n". */
+function codeLines(pre: Node): string[] {
+  const lines: string[] = [""];
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      const parts = clean(node.textContent ?? "").split("\n");
+      lines[lines.length - 1] += parts[0];
+      for (const part of parts.slice(1)) lines.push(part);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as HTMLElement;
+    if (el.tagName === "BR") {
+      lines.push("");
+      return;
+    }
+    const block = BLOCK_TAGS.has(el.tagName);
+    // A line of its own: start one unless we're at the start of one
+    if (block && lines[lines.length - 1] !== "") lines.push("");
+    const before = lines.length;
+    el.childNodes.forEach(walk);
+    // "<div>a<br></div>": the <br> only keeps the line open
+    if (block && lines.length > before && lines[lines.length - 1] === "")
+      lines.pop();
+    if (block) lines.push("");
+  };
+  pre.childNodes.forEach(walk);
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+/** A code block as Markdown, fenced by more backticks than it holds. */
+function fencedCode(lines: string[], lang: string): string[] {
+  let longest = 2;
+  for (const line of lines) {
+    const m = line.match(/^\s*(`+)/);
+    if (m) longest = Math.max(longest, m[1]!.length);
+  }
+  const fence = "`".repeat(longest + 1);
+  return [fence + lang, ...lines, fence];
+}
+
 /** Inline content split at <br> into lines of runs. */
 function inlineLines(nodes: Node[]): Run[][] {
   const lines: Run[][] = [[]];
-  const walk = (node: Node, bold: boolean, italic: boolean) => {
+  const walk = (node: Node, bold: boolean, italic: boolean, code: boolean) => {
     if (node.nodeType === 3) {
-      const text = (node.textContent ?? "").replace(/ /g, " ");
-      if (text) lines[lines.length - 1]!.push({ text, bold, italic });
+      const text = clean(node.textContent ?? "");
+      if (text)
+        lines[lines.length - 1]!.push(
+          code ? { text, bold, italic, code } : { text, bold, italic },
+        );
       return;
     }
     if (node.nodeType !== 1) return;
@@ -295,9 +460,10 @@ function inlineLines(nodes: Node[]): Run[][] {
     else if (weight === "normal" || weight === "400") b = false;
     if (el.style?.fontStyle === "italic") i = true;
     else if (el.style?.fontStyle === "normal") i = false;
-    el.childNodes.forEach((child) => walk(child, b, i));
+    const c = code || tag === "CODE" || tag === "KBD" || tag === "SAMP";
+    el.childNodes.forEach((child) => walk(child, b, i, c));
   };
-  nodes.forEach((n) => walk(n, false, false));
+  nodes.forEach((n) => walk(n, false, false, false));
   // A <br> that ends a block only keeps it open
   if (lines.length > 1 && lines[lines.length - 1]!.length === 0) lines.pop();
   return lines;
@@ -326,7 +492,15 @@ export function domToMarkdown(root: Node): string {
       }
       flush();
       const tag = child.tagName;
-      if (tag === "UL" || tag === "OL") {
+      if (tag === "PRE") {
+        const lang = (child.dataset?.lang ?? "").replace(/[`\s]/g, "");
+        lines.push(...fencedCode(codeLines(child), lang));
+      } else if (tag === "BLOCKQUOTE") {
+        walkBlocks(child, "quote");
+      } else if (type === "quote" && (tag === "UL" || tag === "OL")) {
+        // Lists inside a quote stay quote lines
+        walkBlocks(child, "quote");
+      } else if (tag === "UL" || tag === "OL") {
         const listType: BlockType = tag === "UL" ? "ul" : "ol";
         const items = { n: 0 };
         child.childNodes.forEach((li) => {
@@ -339,7 +513,7 @@ export function domToMarkdown(root: Node): string {
             else walkBlocks(li, listType);
           } else if ((li.textContent ?? "").trim()) emit(listType, [li], items);
         });
-      } else if (/^H[1-6]$/.test(tag)) {
+      } else if (/^H[1-6]$/.test(tag) && type !== "quote") {
         const level = Math.min(Number(tag[1]), 3);
         emit(`h${level}` as BlockType, [...child.childNodes]);
       } else if ([...child.childNodes].some(isBlock)) {
