@@ -22,6 +22,7 @@ export interface TableBox {
   headerRow: boolean;
   totalsRow: boolean;
   columns: string[];
+  style?: RawTable["style"];
 }
 
 export function tableBox(table: RawTable): TableBox | null {
@@ -38,6 +39,7 @@ export function tableBox(table: RawTable): TableBox | null {
     headerRow: table.headerRow,
     totalsRow: table.totalsRow,
     columns: table.columns,
+    ...(table.style ? { style: table.style } : {}),
   };
 }
 

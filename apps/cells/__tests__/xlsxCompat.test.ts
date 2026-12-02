@@ -30,7 +30,19 @@ import {
   tableBox,
   type TableBox,
 } from "../engine/xlsxFormulas";
-import { importXlsxData, writeWorksheet } from "../engine/xlsx";
+import {
+  alignmentFromExcel,
+  importXlsxData,
+  writeWorksheet,
+} from "../engine/xlsx";
+import { cellAlign } from "../engine/align";
+import {
+  OFFICE_THEME,
+  parseThemeColors,
+  tableCellFormats,
+  tableLook,
+  tint,
+} from "../engine/xlsxTableStyle";
 import { formulaEngine } from "../engine/formulas";
 import { store } from "../engine/store";
 import { history } from "../engine/history";
@@ -60,6 +72,11 @@ const RATES = new URL(
 );
 const SAMPLES = new URL(
   "../../../test/fixtures/compat/conditional-formatting-samples.xlsx",
+  import.meta.url,
+);
+
+const CITIES = new URL(
+  "../../../test/fixtures/compat/city-population-table.xlsx",
   import.meta.url,
 );
 
@@ -514,5 +531,113 @@ describe("data bars", () => {
     const excel = toExcelConditionalFormats([rule], () => null);
     const back = fromExcelConditionalFormats(excel, () => "a");
     expect(back).toEqual([rule]);
+  });
+});
+
+describe("the city population report (Excel tables)", () => {
+  const sheet = (name: string) =>
+    store.getWorkbook().sheets.find((s) => s.name === name)!;
+  const format = (name: string, address: string) => {
+    const { row, col } = parseCellAddress(address)!;
+    return sheet(name).cells.get(`${row},${col}`)?.format;
+  };
+
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    store.reset();
+    history.clear();
+    await importXlsxData(await Bun.file(CITIES).arrayBuffer());
+  });
+
+  test("reads each table's style, the theme and the default font", async () => {
+    const info = await readPackageInfo(await Bun.file(CITIES).arrayBuffer());
+    const style = { name: "TableStyleMedium2", rowStripes: false };
+    expect(info.tables.map((t) => [t.name, t.style]).sort()).toEqual([
+      ["BigCity", style],
+      ["SmallCity", style],
+    ]);
+    expect(info.theme.accents[0]).toBe("#5B9BD5");
+    expect(info.defaultFont).toEqual({ name: "Calibri", size: 11 });
+  });
+
+  test("table headers are filled and bold, totals bold over a line", () => {
+    expect(format("Table", "C2")).toMatchObject({
+      bold: true,
+      textColor: "#FFFFFF",
+      backgroundColor: "#5B9BD5",
+    });
+    expect(format("Table", "F15")).toMatchObject({
+      bold: true,
+      borderTop: "#5B9BD5",
+    });
+    // No banded rows in this file, and the cell's own format stays
+    expect(format("Table", "D3")?.backgroundColor).toBeUndefined();
+    expect(format("Table", "D3")?.numberFormat).toBeDefined();
+  });
+
+  test("cells in the workbook's own font take Cells' default size", () => {
+    expect(format("Table", "D3")?.fontSize).toBeUndefined();
+    expect(format("Table", "D3")?.fontFamily).toBeUndefined();
+  });
+
+  test("structured references compute the totals", () => {
+    store.setActiveSheet(sheet("Formula").id);
+    expect(cellDisplayText(4, 3).trim()).toBe("198,905,700");
+    expect(cellDisplayText(2, 3)).toBe(
+      "Total city proper population in world's 12 largest cities",
+    );
+  });
+});
+
+describe("table styles", () => {
+  test("each family's colour comes from the theme", () => {
+    expect(tableLook("TableStyleMedium2", OFFICE_THEME)?.header).toEqual({
+      bold: true,
+      textColor: "#FFFFFF",
+      backgroundColor: "#4472C4",
+    });
+    expect(tableLook("TableStyleLight1", OFFICE_THEME)?.stripe).toEqual({
+      backgroundColor: "#CCCCCC",
+    });
+    expect(tableLook("TableStyleMedium99", OFFICE_THEME)).toBeNull();
+    expect(tableLook("MyCustomStyle", OFFICE_THEME)).toBeNull();
+  });
+
+  test("the first data row is the first band", () => {
+    const formats = tableCellFormats(
+      { top: 0, left: 0, bottom: 3, right: 0 },
+      true,
+      false,
+      { name: "TableStyleMedium2", rowStripes: true },
+      OFFICE_THEME,
+    );
+    expect(formats.get("1,0")?.backgroundColor).toBe(tint("#4472C4", 0.8));
+    expect(formats.has("2,0")).toBe(false);
+    expect(formats.get("3,0")?.backgroundColor).toBe(tint("#4472C4", 0.8));
+  });
+
+  test("theme colours are read from the theme part", () => {
+    const xml =
+      '<a:clrScheme><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>' +
+      '<a:accent2><a:srgbClr val="ed7d31"/></a:accent2></a:clrScheme>';
+    const theme = parseThemeColors(xml);
+    expect(theme.dk1).toBe("#000000");
+    expect(theme.accents[1]).toBe("#ED7D31");
+    expect(theme.accents[0]).toBe(OFFICE_THEME.accents[0]);
+  });
+});
+
+describe("General alignment", () => {
+  test("numbers right, errors centred, text left, as in Excel", () => {
+    expect(cellAlign(undefined, 12)).toBe("right");
+    expect(cellAlign(undefined, "#DIV/0!", true)).toBe("center");
+    expect(cellAlign(undefined, "Total")).toBe("left");
+    expect(cellAlign({ horizontalAlign: "left" }, 12)).toBe("left");
+  });
+
+  test("Excel's other alignments map onto Cells' three", () => {
+    expect(alignmentFromExcel("centerContinuous")).toBe("center");
+    expect(alignmentFromExcel("justify")).toBe("left");
+    expect(alignmentFromExcel("general")).toBeUndefined();
   });
 });

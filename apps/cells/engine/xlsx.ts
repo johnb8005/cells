@@ -10,8 +10,10 @@ import {
   DEFAULT_ROW_HEIGHT,
   generateUUID,
   MAX_COLS,
+  MAX_ROWS,
   parseCellAddress,
   parseCellKey,
+  type CellFormat,
   type CellRange,
   type Sheet,
 } from "./types";
@@ -38,8 +40,14 @@ import { normalizeLink } from "./links";
 import {
   normalizeXlsx,
   readPackageInfo,
+  type DefaultFont,
   type RawDefinedName,
 } from "./xlsxPackage";
+import {
+  OFFICE_THEME,
+  tableCellFormats,
+  type ThemeColors,
+} from "./xlsxTableStyle";
 import {
   importFormula,
   sortDefinedNames,
@@ -336,6 +344,30 @@ function noteText(note: string | ExcelJS.Comment | undefined): string {
 export interface ImportContext {
   names: NameContext;
   tables: TableBox[];
+  /** The theme's colours, for the tables' styles. */
+  theme?: ThemeColors;
+  /** The workbook's own default font: cells in it show in Cells' default. */
+  defaultFont?: DefaultFont;
+}
+
+/** Excel's horizontal alignments, as the three Cells has (general: none). */
+export function alignmentFromExcel(
+  horizontal: string | undefined,
+): CellFormat["horizontalAlign"] | undefined {
+  switch (horizontal) {
+    case "left":
+    case "right":
+    case "center":
+      return horizontal;
+    case "centerContinuous":
+      return "center";
+    case "justify":
+    case "distributed":
+    case "fill":
+      return "left";
+    default:
+      return undefined;
+  }
 }
 
 export function importWorksheet(
@@ -522,8 +554,12 @@ export function importWorksheet(
         if (cell.font.bold) format.bold = true;
         if (cell.font.italic) format.italic = true;
         if (cell.font.underline) format.underline = true;
-        if (cell.font.size) format.fontSize = cell.font.size;
-        if (cell.font.name) format.fontFamily = cell.font.name + ", sans-serif";
+        // Cells in the workbook's own default font show in Cells' default
+        const normal = context?.defaultFont;
+        if (cell.font.size && cell.font.size !== normal?.size)
+          format.fontSize = cell.font.size;
+        if (cell.font.name && cell.font.name !== normal?.name)
+          format.fontFamily = cell.font.name + ", sans-serif";
         if (cell.font.color?.argb) {
           format.textColor = "#" + cell.font.color.argb.substring(2);
         }
@@ -539,8 +575,8 @@ export function importWorksheet(
 
       // Alignment
       if (cell.alignment) {
-        if (cell.alignment.horizontal)
-          format.horizontalAlign = cell.alignment.horizontal;
+        const horizontal = alignmentFromExcel(cell.alignment.horizontal);
+        if (horizontal) format.horizontalAlign = horizontal;
         if (cell.alignment.vertical)
           format.verticalAlign = cell.alignment.vertical;
         if (cell.alignment.wrapText) format.wrap = true;
@@ -559,6 +595,25 @@ export function importWorksheet(
       }
     });
   });
+
+  // Excel tables paint their header, bands and totals from a named style;
+  // the cells' own formats win, as in Excel
+  for (const table of context?.tables ?? []) {
+    if (table.sheet !== worksheet.name || !table.style) continue;
+    const formats = tableCellFormats(
+      table,
+      table.headerRow,
+      table.totalsRow,
+      table.style,
+      context?.theme ?? OFFICE_THEME,
+    );
+    for (const [key, format] of formats) {
+      const [r, c] = key.split(",").map(Number) as [number, number];
+      if (r >= MAX_ROWS || c >= MAX_COLS) continue;
+      const own = store.getCell(r, c)?.format;
+      store.setCellFormat(r, c, { ...format, ...own });
+    }
+  }
 }
 
 /**
@@ -573,6 +628,8 @@ export async function importXlsxData(buffer: ArrayBuffer): Promise<number> {
   const context: ImportContext = {
     names: sortDefinedNames(info.definedNames),
     tables: info.tables.map(tableBox).filter((t): t is TableBox => !!t),
+    theme: info.theme,
+    defaultFont: info.defaultFont,
   };
 
   // Every visible worksheet becomes a tab; the first one replaces the

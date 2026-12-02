@@ -81,6 +81,14 @@ describe("print html", () => {
     expect(html).not.toContain("SUM(");
   });
 
+  test("numbers print on the right and text on the left, as on screen", () => {
+    load();
+    const html = buildPrintHtml(opts())!;
+    expect(html).toContain('<td style="text-align:right">1,200</td>');
+    expect(html).toContain('<td style="text-align:right">1,500</td>');
+    expect(html).toContain("<td>Rent</td>");
+  });
+
   test("keeps the cells' look and escapes their text", () => {
     store.setCell(0, 0, "<b>a & b</b>");
     store.setCellFormat(0, 0, {
