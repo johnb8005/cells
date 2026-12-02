@@ -9,7 +9,10 @@ import {
   numberFormatFromExcel,
   sections,
 } from "../engine/excelNumberFormat";
+import { isBlankCell, textOverflow } from "../engine/overflow";
 import {
+  addressCells,
+  dropUnknownFilters,
   normalizeXlsx,
   parseDefinedNames,
   parseTable,
@@ -32,10 +35,31 @@ import { formulaEngine } from "../engine/formulas";
 import { store } from "../engine/store";
 import { history } from "../engine/history";
 import { cellDisplayText } from "../engine/dataOps";
-import { parseCellAddress } from "../engine/types";
+import {
+  type ConditionalFormatRule,
+  MAX_COLS,
+  parseCellAddress,
+} from "../engine/types";
+import {
+  barFraction,
+  barWidth,
+  createConditionalFormatter,
+} from "../engine/conditionalFormat";
+import {
+  fromExcelConditionalFormats,
+  toExcelConditionalFormats,
+} from "../engine/xlsxConditional";
 
 const FIXTURE = new URL(
   "../../../test/fixtures/compat/loan-schedule.xlsx",
+  import.meta.url,
+);
+const RATES = new URL(
+  "../../../test/fixtures/compat/bank-rate-sheet.xlsx",
+  import.meta.url,
+);
+const SAMPLES = new URL(
+  "../../../test/fixtures/compat/conditional-formatting-samples.xlsx",
   import.meta.url,
 );
 
@@ -244,5 +268,251 @@ describe("the loan amortization schedule", () => {
     writeWorksheet(ws, store.getActiveSheet());
     expect(ws.getCell("E5").numFmt).toBe('"$"#,##0.00');
     expect(ws.getCell("E6").numFmt).toBe("0.00%");
+  });
+});
+
+describe("rows and cells without addresses", () => {
+  test("are numbered in order, like Excel", () => {
+    expect(
+      addressCells(
+        '<sheetData><row><c t="s"><v>0</v></c><c/></row><row r="5"><c r="C5"/><c><v>1</v></c></row><row/></sheetData>',
+      ),
+    ).toBe(
+      '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"/></row><row r="5"><c r="C5"/><c r="D5"><v>1</v></c></row><row r="6"/></sheetData>',
+    );
+    // Addressed sheets are left as they are; <cols> isn't a cell
+    const sheet = '<cols><col min="1"/></cols><row r="1"><c r="A1"/></row>';
+    expect(addressCells(sheet)).toBe(sheet);
+  });
+});
+
+describe("text running on over empty cells", () => {
+  const width = () => 100;
+  const blankFrom = (first: number) => (c: number) => c >= first;
+  test("left-aligned text runs right until a cell isn't empty", () => {
+    expect(
+      textOverflow(0, undefined, 250, 100, blankFrom(1), width, 50),
+    ).toEqual({ left: 0, right: 200 });
+    expect(
+      textOverflow(0, "left", 250, 100, (c) => c === 1, width, 50),
+    ).toEqual({ left: 0, right: 100 });
+    expect(
+      textOverflow(0, undefined, 90, 100, blankFrom(1), width, 50),
+    ).toEqual({ left: 0, right: 0 });
+  });
+
+  test("right-aligned runs left, centred both ways", () => {
+    expect(textOverflow(3, "right", 250, 100, () => true, width, 50)).toEqual({
+      left: 200,
+      right: 0,
+    });
+    expect(textOverflow(3, "center", 300, 100, () => true, width, 50)).toEqual({
+      left: 100,
+      right: 100,
+    });
+    expect(textOverflow(0, "right", 250, 100, () => true, width, 50)).toEqual({
+      left: 0,
+      right: 0,
+    });
+  });
+
+  test("only over cells with no value or formula", () => {
+    expect(isBlankCell(undefined)).toBe(true);
+    expect(isBlankCell({ value: "" })).toBe(true);
+    expect(isBlankCell({ value: 0 })).toBe(false);
+    expect(isBlankCell({ value: null, formula: '=""' })).toBe(false);
+  });
+});
+
+describe("the bank's rate sheet", () => {
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    store.reset();
+    history.clear();
+    await importXlsxData(await Bun.file(RATES).arrayBuffer());
+  });
+
+  test("opens, though ExcelJS alone can't read it", async () => {
+    const bytes = await Bun.file(RATES).arrayBuffer();
+    expect(new ExcelJS.Workbook().xlsx.load(bytes)).rejects.toThrow();
+    expect(store.getWorkbook().sheets.map((s) => s.name)).toEqual([
+      "Market Rates",
+      "Deposit Rates",
+      "Fixed-Rate Advances",
+      "Amortizing Advances",
+      "Member Option Fixed-Rate Advanc",
+      "Member Option Variable-Rate Adv",
+      "Prime Rate Indexed Advances",
+      "Convertible Advances",
+      "LIBOR Indexed Advances",
+      "Capped LIBOR Indexed Advances",
+    ]);
+  });
+
+  test("every cell is where Excel puts it", () => {
+    const text = (ref: string) => {
+      const { row, col } = parseCellAddress(ref)!;
+      return cellDisplayText(row, col);
+    };
+    expect(text("A1")).toBe("Market Rates");
+    expect(text("A2")).toBe("Indications as of 01/31/2014 at 08:38 AM");
+    expect(text("B3")).toBe("Rate");
+    expect(text("A4")).toBe("Prime");
+    expect(text("B4")).toBe("0.032500");
+    expect(text("A5")).toBe("Overnight LIBOR");
+    expect(text("B2")).toBe("");
+  });
+});
+
+describe("Excel's conditional formatting samples", () => {
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    store.reset();
+    history.clear();
+    await importXlsxData(await Bun.file(SAMPLES).arrayBuffer());
+  });
+
+  const sheet = (name: string) =>
+    store.getWorkbook().sheets.find((s) => s.name === name)!;
+
+  test("the file opens, every sheet of it", () => {
+    expect(store.getWorkbook().sheets.map((s) => s.name)).toEqual([
+      "Home",
+      "Products1",
+      "Products2",
+      "Book tour",
+      "Grades",
+      "Customers1",
+      "Quarters",
+      "Bike rating",
+      "FY months",
+      "Regional sales",
+      "Regional sales2",
+      "Regional sales3",
+      "Mountains",
+      "Category sales",
+      "Banded rows",
+      "Compare to totals",
+      "Products3",
+      "Customers2",
+    ]);
+  });
+
+  test("an icon filter Cells can't read is dropped, not fatal", () => {
+    const xml =
+      '<autoFilter ref="A1:C9"><filterColumn colId="0"><filters><filter val="x"/></filters></filterColumn>' +
+      '<filterColumn colId="2"><iconFilter iconSet="3Arrows" iconId="0"/></filterColumn></autoFilter>';
+    expect(dropUnknownFilters(xml)).toBe(
+      '<autoFilter ref="A1:C9"><filterColumn colId="0"><filters><filter val="x"/></filters></filterColumn></autoFilter>',
+    );
+  });
+
+  test("columns styled out to XFD stop at the grid's last column", () => {
+    for (const s of store.getWorkbook().sheets) {
+      expect(Math.max(-1, ...s.columnWidths.keys())).toBeLessThan(MAX_COLS);
+    }
+    // The widths the sheet sets still apply: Excel's 22.14 for H on
+    expect(sheet("Customers1").columnWidths.get(7)).toBe(155);
+  });
+
+  test("data bars come in with their colours and end points", () => {
+    const bars = (sheet("Mountains").conditionalFormats ?? []).filter(
+      (r) => r.type === "dataBar",
+    );
+    expect(
+      bars.map((r) => [r.range.start.col, r.type === "dataBar" && r.bar]),
+    ).toEqual([
+      // Highest priority first: I, G, F, E, D
+      [
+        8,
+        {
+          color: "#c00000",
+          min: { type: "num", value: 0 },
+          max: { type: "max" },
+        },
+      ],
+      [
+        6,
+        {
+          color: "#638ec6",
+          min: { type: "percentile", value: 10 },
+          max: { type: "percentile", value: 90 },
+        },
+      ],
+      [
+        5,
+        {
+          color: "#00b0f0",
+          min: { type: "percentile", value: 20 },
+          max: { type: "percentile", value: 80 },
+        },
+      ],
+      [
+        4,
+        {
+          color: "#ffff00",
+          min: { type: "percent", value: 0 },
+          max: { type: "percent", value: 100 },
+        },
+      ],
+      [3, { color: "#63c384", min: { type: "min" }, max: { type: "max" } }],
+    ]);
+  });
+
+  test("the tallest mountain gets the longest bar, the lowest the shortest", () => {
+    const rules = sheet("Mountains").conditionalFormats!;
+    const heights = Array.from({ length: 22 }, (_, i) =>
+      Number(sheet("Mountains").cells.get(`${i + 2},2`)?.value),
+    );
+    const format = createConditionalFormatter(rules, {
+      cell: (row) => ({ value: heights[row - 2], display: "" }),
+      numbersIn: () => [...heights],
+    });
+    const everest = heights.indexOf(Math.max(...heights)) + 2;
+    const cook = heights.indexOf(Math.min(...heights)) + 2;
+    // D: lowest to highest
+    expect(format(everest, 3)?.dataBar?.fraction).toBe(1);
+    expect(format(cook, 3)?.dataBar?.fraction).toBe(0);
+    // I: from 0, so the lowest mountain still gets a bar of its height
+    expect(format(cook, 8)?.dataBar?.fraction).toBeCloseTo(3764 / 8848, 2);
+    // Data bars don't colour the cell itself
+    expect(format(everest, 3)?.backgroundColor).toBeUndefined();
+  });
+});
+
+describe("data bars", () => {
+  const sorted = [10, 20, 30, 40, 50];
+
+  test("percentiles and percents set where the bar is empty and full", () => {
+    const bar = {
+      color: "#000000",
+      min: { type: "percentile" as const, value: 25 },
+      max: { type: "percent" as const, value: 50 },
+    };
+    // 25th percentile is 20, 50% of the way from 10 to 50 is 30
+    expect(barFraction(15, sorted, bar)).toBe(0);
+    expect(barFraction(25, sorted, bar)).toBe(0.5);
+    expect(barFraction(45, sorted, bar)).toBe(1);
+  });
+
+  test("bars run from 10% to 90% of the cell, as Excel draws them", () => {
+    expect(barWidth(0)).toBeCloseTo(0.1);
+    expect(barWidth(1)).toBeCloseTo(0.9);
+  });
+
+  test("they save back to Excel and read in again unchanged", () => {
+    const rule: ConditionalFormatRule = {
+      id: "a",
+      range: { start: { row: 2, col: 3 }, end: { row: 23, col: 3 } },
+      type: "dataBar",
+      bar: {
+        color: "#00b0f0",
+        min: { type: "percentile", value: 20 },
+        max: { type: "max" },
+      },
+    };
+    const excel = toExcelConditionalFormats([rule], () => null);
+    const back = fromExcelConditionalFormats(excel, () => "a");
+    expect(back).toEqual([rule]);
   });
 });

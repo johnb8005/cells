@@ -4,9 +4,11 @@
 // conditionalFormatOps.ts wires them to the sheet.
 
 import type {
+  BarPoint,
   CellRange,
   ColorScale,
   ConditionalFormatRule,
+  DataBar,
   ConditionalStyle,
   FilterConditionType,
 } from "./types";
@@ -144,6 +146,56 @@ export function scaleColor(
     : mixColors(scale.mid, scale.max, (value - mid) / (max - mid));
 }
 
+/** The number at a percentile (0 to 100) of sorted numbers, as in Excel. */
+function percentile(sorted: number[], p: number): number {
+  const pos = ((sorted.length - 1) * Math.max(0, Math.min(100, p))) / 100;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+/** The number a data bar point stands for, given the range's numbers. */
+export function barPointValue(point: BarPoint, sorted: number[]): number {
+  const min = sorted[0];
+  const max = sorted[sorted.length - 1];
+  const v = point.value ?? 0;
+  switch (point.type) {
+    case "min":
+      return min;
+    case "max":
+      return max;
+    case "num":
+      return v;
+    case "percent":
+      return min + ((max - min) * v) / 100;
+    case "percentile":
+      return percentile(sorted, v);
+  }
+}
+
+/**
+ * How full a cell's data bar is (0 to 1): numbers at or below the empty
+ * point get the shortest bar, those at or above the full point the longest.
+ */
+export function barFraction(
+  value: number,
+  sorted: number[],
+  bar: DataBar,
+): number {
+  const lo = barPointValue(bar.min, sorted);
+  const hi = barPointValue(bar.max, sorted);
+  if (hi <= lo) return value >= hi ? 1 : 0;
+  return Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
+}
+
+/**
+ * A bar's share of the cell width. Excel (2007 style bars) and LibreOffice
+ * draw the shortest bar at 10% of the cell and the longest at 90%.
+ */
+export function barWidth(fraction: number): number {
+  return 0.1 + 0.8 * fraction;
+}
+
 /** How the formatter reads the sheet. */
 export interface FormatterSource {
   cell: (row: number, col: number) => FilterCell;
@@ -162,6 +214,7 @@ export function createConditionalFormatter(
   source: FormatterSource,
 ): (row: number, col: number) => ConditionalStyle | undefined {
   const stats = new Map<string, ScaleStats | null>();
+  const sortedNumbers = new Map<string, number[]>();
   return (row, col) => {
     let result: ConditionalStyle | undefined;
     for (const rule of rules) {
@@ -172,6 +225,21 @@ export function createConditionalFormatter(
         if (matchesCondition(cell, rule.condition, source.parseNumber)) {
           style = rule.style;
         }
+      } else if (rule.type === "dataBar") {
+        const { value } = source.cell(row, col);
+        if (typeof value !== "number") continue;
+        let sorted = sortedNumbers.get(rule.id);
+        if (!sorted) {
+          sorted = source.numbersIn(rule.range).sort((a, b) => a - b);
+          sortedNumbers.set(rule.id, sorted);
+        }
+        if (sorted.length === 0) continue;
+        style = {
+          dataBar: {
+            color: rule.bar.color,
+            fraction: barFraction(value, sorted, rule.bar),
+          },
+        };
       } else {
         const { value } = source.cell(row, col);
         if (typeof value !== "number") continue;
@@ -233,6 +301,7 @@ export function shiftRules<T extends { range: CellRange }>(
 /** A one-line summary of a rule, for the rule list. */
 export function describeRule(rule: ConditionalFormatRule): string {
   if (rule.type === "colorScale") return "Colour scale";
+  if (rule.type === "dataBar") return "Data bar";
   const { condition } = rule;
   const label =
     RULE_CONDITIONS.find((c) => c.type === condition.type)?.label ??

@@ -172,6 +172,9 @@ class StorageEngine {
     if (!workbook) return false;
 
     try {
+      // One transaction: committing each row on its own makes saving a
+      // large workbook take minutes and freezes the page meanwhile
+      this.db.run("BEGIN");
       // Save/update workbook
       this.db.run("INSERT OR REPLACE INTO workbooks (id, name) VALUES (?, ?)", [
         workbook.id,
@@ -249,10 +252,17 @@ class StorageEngine {
         }
       }
 
+      this.db.run("COMMIT");
+
       // Persist to IndexedDB
       await this.saveToIndexedDB();
       return true;
     } catch (error) {
+      try {
+        this.db.run("ROLLBACK");
+      } catch {
+        // No transaction was open
+      }
       console.error("Error saving to SQLite:", error);
       return false;
     }

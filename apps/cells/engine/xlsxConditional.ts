@@ -3,9 +3,11 @@
 
 import type ExcelJS from "exceljs";
 import {
+  type BarPoint,
   type CellRange,
   type ConditionalFormatRule,
   type ConditionalStyle,
+  type DataBar,
   type FilterCondition,
   cellAddressToString,
   parseCellAddress,
@@ -85,6 +87,18 @@ function excelRule(
   priority: number,
   parseNumber: (text: string) => number | null,
 ): ExcelRule | null {
+  if (rule.type === "dataBar") {
+    const point = (p: BarPoint) =>
+      p.value === undefined
+        ? { type: p.type }
+        : { type: p.type, value: p.value };
+    return {
+      type: "dataBar",
+      priority,
+      cfvo: [point(rule.bar.min), point(rule.bar.max)],
+      color: { argb: argb(rule.bar.color) },
+    } as ExcelRule;
+  }
   if (rule.type === "colorScale") {
     const { min, mid, max } = rule.scale;
     return {
@@ -224,6 +238,31 @@ function conditionFromExcel(rule: ExcelRule): FilterCondition | null {
   return null;
 }
 
+const BAR_POINTS = ["min", "max", "num", "percent", "percentile"] as const;
+
+/** Excel's default data bar colour, for theme colours Cells can't resolve */
+const DEFAULT_BAR_COLOR = "#638ec6";
+
+function barPointFromExcel(
+  cfvo: { type?: string; value?: unknown } | undefined,
+  fallback: "min" | "max",
+): BarPoint {
+  const type = BAR_POINTS.find((t) => t === cfvo?.type);
+  const value = Number(cfvo?.value);
+  if (!type) return { type: fallback };
+  if (type === "min" || type === "max") return { type };
+  return Number.isFinite(value) ? { type, value } : { type: fallback };
+}
+
+function barFromExcel(rule: ExcelJS.DataBarRuleType): DataBar {
+  const color = (rule as { color?: { argb?: string } }).color;
+  return {
+    color: fromArgb(color?.argb) ?? DEFAULT_BAR_COLOR,
+    min: barPointFromExcel(rule.cfvo?.[0], "min"),
+    max: barPointFromExcel(rule.cfvo?.[1], "max"),
+  };
+}
+
 function rangesOf(ref: string): CellRange[] {
   const ranges: CellRange[] = [];
   for (const part of ref.split(/\s+/)) {
@@ -237,8 +276,7 @@ function rangesOf(ref: string): CellRange[] {
 
 /**
  * Rules read from an Excel sheet, highest priority first. Kinds Cells has
- * no equivalent for (data bars, icon sets, top 10, custom formulas) are
- * skipped.
+ * no equivalent for (icon sets, top 10, custom formulas) are skipped.
  */
 export function fromExcelConditionalFormats(
   formattings: ExcelJS.ConditionalFormattingOptions[],
@@ -263,6 +301,18 @@ export function fromExcelConditionalFormats(
               scale: mid
                 ? { min: min!, mid, max: max! }
                 : { min: min!, max: max! },
+            },
+          });
+          continue;
+        }
+        if (rule.type === "dataBar") {
+          found.push({
+            priority,
+            rule: {
+              id: makeId(),
+              range,
+              type: "dataBar",
+              bar: barFromExcel(rule),
             },
           });
           continue;

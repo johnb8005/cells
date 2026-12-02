@@ -95,6 +95,8 @@ export interface ConditionalStyle {
   italic?: boolean;
   textColor?: string;
   backgroundColor?: string;
+  /** A data bar: its colour and how full it is (0 to 1) */
+  dataBar?: { color: string; fraction: number };
 }
 
 /** Colours of a colour scale, from the lowest number to the highest. */
@@ -123,7 +125,30 @@ export type ConditionalFormatRule =
       range: CellRange;
       type: "colorScale";
       scale: ColorScale;
+    }
+  | {
+      id: string;
+      range: CellRange;
+      type: "dataBar";
+      bar: DataBar;
     };
+
+/**
+ * Where a data bar is empty (min) and full (max), as in Excel: the lowest
+ * or highest number, a number, a percent of the way between them, or a
+ * percentile.
+ */
+export interface BarPoint {
+  type: "min" | "max" | "num" | "percent" | "percentile";
+  value?: number;
+}
+
+/** A bar in each cell, as long as its number is big (Excel's data bars). */
+export interface DataBar {
+  color: string;
+  min: BarPoint;
+  max: BarPoint;
+}
 
 export type FilterConditionType =
   | "empty"
@@ -175,6 +200,10 @@ export function generateUUID(): string {
 }
 
 export const DEFAULT_COLUMN_WIDTH = 100;
+
+/** The grid's size: rows and columns past these are never shown. */
+export const MAX_ROWS = 10000;
+export const MAX_COLS = 1000;
 export const DEFAULT_ROW_HEIGHT = 24;
 export const DEFAULT_FONT_SIZE = 13;
 export const DEFAULT_FONT_FAMILY =

@@ -2,12 +2,13 @@
 // frozen panes from the sheet, sizes from the store (filtered-out rows are 0).
 
 import { store } from "../../engine/store";
+import { MAX_COLS, MAX_ROWS } from "../../engine/types";
 import { Axis, screenStart } from "../../engine/viewport";
+
+export { MAX_COLS, MAX_ROWS };
 
 export const HEADER_HEIGHT = 24;
 export const HEADER_WIDTH = 50;
-export const MAX_ROWS = 10000;
-export const MAX_COLS = 1000;
 
 export function colAxis(scroll: number): Axis {
   return {

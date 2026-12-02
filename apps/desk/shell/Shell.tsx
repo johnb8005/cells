@@ -9,6 +9,7 @@ import React, {
 import {
   Home as HomeIcon,
   Lock,
+  LockOpen,
   Monitor,
   Moon,
   Plus,
@@ -399,14 +400,14 @@ export function Shell() {
                     <span>Desk</span>
                     <button
                       className={`shell-vault ${zk.status}`}
-                      onClick={() => setVaultOpen(true)}
+                      onClick={() => openVault("Desk")}
                     >
                       {zk.status === "unlocked" ? (
                         <LockOpen size={14} />
                       ) : (
                         <Lock size={14} />
                       )}
-                      <span>{vaultLabel}</span>
+                      <span>{vaultLabel(zk)}</span>
                     </button>
                   </div>
                 )}
