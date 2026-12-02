@@ -3,6 +3,7 @@ import { store } from "../../engine/store";
 import { selection } from "../../engine/selection";
 import { presence } from "../../live/presence";
 import { formulaEngine } from "../../engine/formulas";
+import { cellAlign } from "../../engine/align";
 import { clipboard, type PasteSpecial } from "../../engine/clipboard";
 import { formatPainter } from "../../engine/formatPainter";
 import {
@@ -863,13 +864,13 @@ export function CanvasGrid({
       const fontFamily = cell.format?.fontFamily || DEFAULT_FONT_FAMILY;
       ctx.font = `${fontStyle}${fontSize}px ${fontFamily}`;
 
-      ctx.textAlign =
-        (cell.format?.horizontalAlign as CanvasTextAlign) || "left";
+      const align = cellAlign(cell.format, rawValue, isError);
+      ctx.textAlign = align;
 
       const alignX =
-        cell.format?.horizontalAlign === "center"
+        align === "center"
           ? cellX + cellWidth / 2
-          : cell.format?.horizontalAlign === "right"
+          : align === "right"
             ? cellX + cellWidth - 4
             : cellX + 4;
 
@@ -898,7 +899,7 @@ export function CanvasGrid({
       ) {
         const span = textOverflow(
           col,
-          cell.format?.horizontalAlign,
+          align,
           ctx.measureText(displayValue).width + 8,
           cellWidth,
           (c) =>

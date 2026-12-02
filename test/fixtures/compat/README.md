@@ -156,3 +156,31 @@ covers:
   column came out the same width.
 - A Title style set to 10pt bold, used for "(V) ILLUSTRATIVE CASES".
   Before the fix it became a 26pt title.
+
+## city-population-table.xlsx
+
+A report an office administrator keeps: two Excel tables (Insert > Table)
+of the world's largest cities and some smaller ones, with latitude,
+longitude and population, a totals row under each, formulas that read the
+tables by name (`=BigCity[[#Totals],[Population]]`), a pivot table and a
+scatter chart. It's Apache POI's test file `DataTableCities.xlsx`, copied
+unchanged from:
+
+https://raw.githubusercontent.com/apache/poi/trunk/test-data/spreadsheet/DataTableCities.xlsx
+
+Licence: Apache License 2.0, as for the rest of Apache POI
+(https://www.apache.org/licenses/LICENSE-2.0). The figures are public
+Wikipedia data about cities, no one's personal details. Cells tests it
+with `apps/cells/__tests__/xlsxCompat.test.ts`. What it covers:
+
+- Tables styled TableStyleMedium2: a header row filled in the theme's
+  first accent colour with white bold text, and a bold totals row under a
+  line. Before the fix Cells showed both tables as plain cells.
+- Numbers with no alignment of their own ("General"). Before the fix
+  Cells put every number on the left of its cell; Excel puts them on the
+  right.
+- Cells in the workbook's default font (Calibri 11). Before the fix every
+  formatted number came out in 11px Calibri, smaller than the text beside
+  it.
+- Not yet: the scatter chart, and the pivot table's own style and number
+  formats (its cached values show, as plain numbers).

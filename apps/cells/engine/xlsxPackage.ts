@@ -18,6 +18,12 @@
 // Only parts that need it are rewritten; anything else is passed through.
 
 import JSZip from "jszip";
+import {
+  OFFICE_THEME,
+  parseThemeColors,
+  type TableStyleInfo,
+  type ThemeColors,
+} from "./xlsxTableStyle";
 
 const SPREADSHEET_NS =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -205,6 +211,22 @@ export interface RawTable {
   headerRow: boolean;
   totalsRow: boolean;
   columns: string[];
+  /** Its built-in or custom style, when it has one. */
+  style?: TableStyleInfo;
+}
+
+/** The workbook's default font: the one its plain cells are in. */
+export interface DefaultFont {
+  name?: string;
+  size?: number;
+}
+
+/** Everything readPackageInfo finds. */
+export interface PackageInfo {
+  definedNames: RawDefinedName[];
+  tables: RawTable[];
+  theme: ThemeColors;
+  defaultFont: DefaultFont;
 }
 
 const unescapeXml = (s: string) =>
@@ -257,6 +279,8 @@ export function parseTable(xml: string, sheet: string): RawTable | null {
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     columns.push(attr(m[0], "name") ?? "");
   }
+  const styleTag = /<tableStyleInfo\b[^>]*>/.exec(xml)?.[0];
+  const styleName = styleTag && attr(styleTag, "name");
   return {
     name,
     sheet,
@@ -264,6 +288,29 @@ export function parseTable(xml: string, sheet: string): RawTable | null {
     headerRow: attr(tag, "headerRowCount") !== "0",
     totalsRow: Number(attr(tag, "totalsRowCount") ?? 0) > 0,
     columns,
+    ...(styleName
+      ? {
+          style: {
+            name: styleName,
+            rowStripes: !["0", "false"].includes(
+              attr(styleTag!, "showRowStripes") ?? "0",
+            ),
+          },
+        }
+      : {}),
+  };
+}
+
+/** The first font of xl/styles.xml, which plain cells use. */
+export function parseDefaultFont(stylesXml: string): DefaultFont {
+  const fonts = /<fonts\b[^>]*>([\s\S]*?)<\/fonts>/.exec(stylesXml)?.[1];
+  const font = fonts && /<font\b[^>]*>([\s\S]*?)<\/font>/.exec(fonts)?.[1];
+  if (!font) return {};
+  const size = Number(/<sz\b[^>]*\bval="([^"]+)"/.exec(font)?.[1]);
+  const name = /<name\b[^>]*\bval="([^"]+)"/.exec(font)?.[1];
+  return {
+    ...(name ? { name: unescapeXml(name) } : {}),
+    ...(size > 0 ? { size } : {}),
   };
 }
 
@@ -293,10 +340,13 @@ function relsTargets(xml: string): Map<string, string> {
  * The workbook's defined names and tables, read from the package itself:
  * ExcelJS loses names that are formulas and most of a table's columns.
  */
-export async function readPackageInfo(
-  data: ArrayBuffer,
-): Promise<{ definedNames: RawDefinedName[]; tables: RawTable[] }> {
-  const none = { definedNames: [], tables: [] };
+export async function readPackageInfo(data: ArrayBuffer): Promise<PackageInfo> {
+  const none: PackageInfo = {
+    definedNames: [],
+    tables: [],
+    theme: OFFICE_THEME,
+    defaultFont: {},
+  };
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(data);
@@ -332,5 +382,16 @@ export async function readPackageInfo(
       if (table) tables.push(table);
     }
   }
-  return { definedNames, tables };
+  const themeTarget = [...workbookRels.values()].find((t) =>
+    /theme\/[^/]+\.xml$/.test(t),
+  );
+  const themeXml =
+    themeTarget && (await read(resolveTarget("xl", themeTarget)));
+  const stylesXml = await read("xl/styles.xml");
+  return {
+    definedNames,
+    tables,
+    theme: themeXml ? parseThemeColors(themeXml) : OFFICE_THEME,
+    defaultFont: stylesXml ? parseDefaultFont(stylesXml) : {},
+  };
 }

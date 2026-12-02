@@ -18,6 +18,7 @@ import { cellDisplayText, cellSortValue } from "./dataOps";
 import { activeSheetFormatter } from "./conditionalFormatOps";
 import { formulaEngine } from "./formulas";
 import { LINK_COLOR } from "./links";
+import { cellAlign } from "./align";
 
 export type PrintArea = "sheet" | "selection";
 export type PaperSize = "a4" | "letter";
@@ -111,7 +112,11 @@ const escapeHtml = (s: string) =>
 /** Only plain CSS colours and font names go into the page. */
 const safeCss = (value: string) => value.replace(/[;{}<>"\\]/g, "");
 
-function cellStyle(format: CellFormat | undefined, error: boolean): string {
+function cellStyle(
+  format: CellFormat | undefined,
+  error: boolean,
+  value: string | number | null | undefined,
+): string {
   const f = format ?? {};
   const css: string[] = [];
   if (f.bold) css.push("font-weight:bold");
@@ -120,7 +125,8 @@ function cellStyle(format: CellFormat | undefined, error: boolean): string {
   const color = error ? "#d93025" : f.textColor || (f.link ? LINK_COLOR : "");
   if (color) css.push(`color:${safeCss(color)}`);
   if (f.backgroundColor) css.push(`background:${safeCss(f.backgroundColor)}`);
-  if (f.horizontalAlign) css.push(`text-align:${f.horizontalAlign}`);
+  const align = cellAlign(f, value, error);
+  if (align !== "left") css.push(`text-align:${align}`);
   if (f.verticalAlign) css.push(`vertical-align:${f.verticalAlign}`);
   if (f.fontSize && f.fontSize !== DEFAULT_FONT_SIZE)
     css.push(`font-size:${f.fontSize}px`);
@@ -182,14 +188,15 @@ export function buildPrintHtml(options: PrintOptions): string | null {
       const cell = store.getCell(r, c);
       const style = conditional?.(r, c);
       const format = style ? { ...cell?.format, ...style } : cell?.format;
-      const error = formulaEngine.isErrorValue(cellSortValue(r, c));
+      const value = cellSortValue(r, c);
+      const error = formulaEngine.isErrorValue(value);
       const text = cell ? cellDisplayText(r, c) : "";
       const span = spans.get(key);
       const attrs = [
         span && span.rows > 1 ? ` rowspan="${span.rows}"` : "",
         span && span.cols > 1 ? ` colspan="${span.cols}"` : "",
       ].join("");
-      const css = cellStyle(format, error);
+      const css = cellStyle(format, error, value);
       cells.push(
         `<td${attrs}${css ? ` style="${escapeHtml(css)}"` : ""}>${escapeHtml(text)}</td>`,
       );
