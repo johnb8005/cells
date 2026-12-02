@@ -64,11 +64,16 @@
         "role": "Editor",
         "mimeType": "text/markdown"
       }
-    ]
+    ],
+    "createUpdaterArtifacts": true
   },
   "plugins": {
     "fs": {
       "requireLiteralLeadingDot": false
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc5NzhCMTNGQkU0QjE3REYKUldUZkYwdStQN0Y0ZVY5amxMaWdNdlJGTnl5YTg5OE0xcDgvV2NSc2plL3ZZRy9VVXNKNWRzcjgK",
+      "endpoints": ["https://desk.nexys.io/desktop/latest.json"]
     }
   }
 }

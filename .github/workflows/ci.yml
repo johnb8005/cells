@@ -239,6 +239,16 @@ jobs:
   # Desktop app (Tauri, src-tauri/) for Ubuntu: a .deb. Every run uploads it as
   # a workflow artifact; a release also attaches it to the GitHub Release for
   # its tag. Built on Ubuntu 22.04 so the package installs on 22.04 and later.
+  #
+  # In-app updates: the app checks https://desk.nexys.io/desktop/latest.json on
+  # launch (plugins.updater in src-tauri/tauri.conf.json). A release signs the
+  # .deb with the updater key and publishes it with latest.json to R2, next to
+  # the web app, since the GitHub release of a private repo can't be downloaded
+  # without signing in.
+  #
+  # Secrets: TAURI_SIGNING_PRIVATE_KEY (the private half of the public key in
+  #   tauri.conf.json), TAURI_SIGNING_PRIVATE_KEY_PASSWORD (empty if none),
+  #   and the deploy job's R2 secrets and variables.
   desktop-linux:
     name: Desktop (Linux)
     runs-on: ubuntu-22.04
@@ -253,6 +263,8 @@ jobs:
       contents: write
     env:
       RELEASE_TAG: ${{ needs.release.outputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -291,14 +303,27 @@ jobs:
           # The desktop app takes its version from package.json (src-tauri/tauri.conf.json)
           VERSION="${RELEASE_TAG#v}" bun -e 'const f = Bun.file("package.json"); const p = await f.json(); p.version = process.env.VERSION; await Bun.write(f, JSON.stringify(p, null, 2) + "\n");'
 
-      # Runs bun run build:desktop first (beforeBuildCommand), then bundles
+      # Runs bun run build:desktop first (beforeBuildCommand), then bundles.
+      # With the updater key it also signs the .deb (Desk_X_amd64.deb.sig).
+      # Without it (pull requests from forks, or before the secret is set) the
+      # .deb is built unsigned and no update is published.
       - name: Build desktop app
-        run: bun run tauri build
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            bun run tauri build
+          else
+            if [ -n "$RELEASE_TAG" ]; then
+              echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set, so $RELEASE_TAG won't be offered as an in-app update"
+            fi
+            bun run tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: desk-linux
-          path: src-tauri/target/release/bundle/deb/*.deb
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/deb/*.deb.sig
           if-no-files-found: error
 
       - name: Attach to GitHub Release
@@ -309,3 +334,50 @@ jobs:
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || \
             gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes --verify-tag
           gh release upload "$RELEASE_TAG" --clobber src-tauri/target/release/bundle/deb/*.deb
+
+      # Publishes the signed .deb and latest.json to desk.nexys.io/desktop/,
+      # the .deb first so the manifest never points at a missing file. The
+      # installed app reads latest.json on launch and offers the update when
+      # its version is newer than its own.
+      - name: Publish in-app update
+        if: env.RELEASE_TAG != '' && env.TAURI_SIGNING_PRIVATE_KEY != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_PREFIX: ${{ vars.R2_PREFIX }}
+        run: |
+          missing=""
+          for v in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing for publishing the update:$missing (see the deploy job)"
+            exit 1
+          fi
+          VERSION="${RELEASE_TAG#v}"
+          DEB="src-tauri/target/release/bundle/deb/Desk_${VERSION}_amd64.deb"
+          [ -f "$DEB" ] && [ -f "$DEB.sig" ] || { echo "::error::$DEB or its .sig is missing"; ls src-tauri/target/release/bundle/deb; exit 1; }
+          NAME=$(basename "$DEB")
+          URL="https://desk.nexys.io/desktop/$NAME"
+          VERSION="$VERSION" URL="$URL" SIG="$(cat "$DEB.sig")" bun -e '
+            const { VERSION, URL, SIG, RELEASE_TAG } = process.env;
+            const manifest = {
+              version: VERSION,
+              notes: `Desk ${RELEASE_TAG}: https://github.com/johnb8005/cells/releases/tag/${RELEASE_TAG}`,
+              pub_date: new Date().toISOString(),
+              platforms: { "linux-x86_64-deb": { signature: SIG, url: URL } },
+            };
+            await Bun.write("latest.json", JSON.stringify(manifest, null, 2) + "\n");'
+          cat latest.json
+          PREFIX="${R2_PREFIX#/}"
+          [ -z "$PREFIX" ] || PREFIX="${PREFIX%/}/"
+          DEST="s3://$R2_BUCKET/${PREFIX}desktop"
+          S3="aws s3 --endpoint-url https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com --only-show-errors"
+          $S3 cp "$DEB" "$DEST/$NAME" --content-type application/vnd.debian.binary-package
+          $S3 cp latest.json "$DEST/latest.json" --content-type application/json --cache-control no-cache
+          curl -fsS https://desk.nexys.io/desktop/latest.json | grep -q "\"version\": \"$VERSION\"" \
+            && echo "desk.nexys.io/desktop/latest.json offers $VERSION" \
+            || { echo "::error::desk.nexys.io/desktop/latest.json doesn't offer $VERSION"; exit 1; }
