@@ -184,3 +184,41 @@ with `apps/cells/__tests__/xlsxCompat.test.ts`. What it covers:
   it.
 - Not yet: the scatter chart, and the pivot table's own style and number
   formats (its cached values show, as plain numbers).
+
+## referral-letter.docx
+
+A GP's referral letter to a cardiologist, the kind a doctor's practice
+sends every day: a letterhead (practice name in colour, address on the
+right) in a header shown on the first page only, a "continued" header for
+later pages, a patient reference table with shaded labels, a results
+table with a dark header row in white bold text, a medication list and a
+page number in the footer.
+
+No real medical letter was reachable in the public corpora the daily job
+can download from (Apache POI, LibreOffice, docx4j, python-docx), so it's
+built by `make_referral_letter.py` in this folder with python-docx, the
+way a practice's Word template is laid out. Licence: written for this
+repository (same licence as the code). The practice, doctors and patient
+are made up; the NHS number is in the 999 range kept for testing.
+
+Letter tests it with `apps/letter/__tests__/docxCompat.test.ts`. What it
+covers:
+
+- The first-page letterhead. Before the fix Letter dropped it and showed
+  the "continued" header on page 1 instead; it now opens the letter, and
+  the header band is hidden on page 1 as Word does with "Different first
+  page".
+- A table without lines (the letterhead). Before the fix every table got
+  grid lines; Word's borderless tables now show faint guides on screen,
+  print without lines and save back without borders.
+- Cell shading. Before the fix every fill was dropped, leaving the white
+  header text of the results table unreadable.
+- Run colours and sizes (the 16pt navy practice name, white header text).
+  Before the fix all text came out black at body size.
+- Paragraph spacing from the table style ("Table Grid" has none). Before
+  the fix each cell had 10pt below its text, doubling the rows' height.
+- Empty paragraphs written as `<w:p/>`. Before the fix these blank lines
+  were dropped.
+- Not yet: the letterhead stays body text when saved back (Letter's header
+  holds one line of plain text), heading colours set by the style, the
+  page number in a first-page footer, and Calibri (Letter shows Arial).

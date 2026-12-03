@@ -86,6 +86,8 @@ interface Style {
   before?: number;
   after?: number;
   paragraph: boolean;
+  /** A table style's borders: drawn (true), all off (false), or not set. */
+  borders?: boolean;
 }
 
 export interface Styles {
@@ -97,6 +99,21 @@ export interface Styles {
   /** Document default space before and after paragraphs, twips. */
   defaultBefore: number;
   defaultAfter: number;
+  /** The table style tables without one use ("TableNormal"). */
+  defaultTable?: string;
+}
+
+const BORDER_SIDES = /^(top|left|bottom|right|start|end|insideH|insideV)$/;
+
+/** Whether tblBorders (or tcBorders) draw a line: undefined when absent. */
+export function bordersOf(tblPr: string | undefined): boolean | undefined {
+  const borders = tblPr && inner(tblPr, "tblBorders");
+  if (borders === undefined) return undefined;
+  for (const m of borders.matchAll(/<w:(\w+)\b[^>]*>/g)) {
+    if (!BORDER_SIDES.test(m[1]!)) continue;
+    if (!/^(nil|none)$/.test(val(m[0]) ?? "none")) return true;
+  }
+  return false;
 }
 
 /** Space before and after a paragraph as its properties set it (twips). */
@@ -116,6 +133,7 @@ function spacingOf(pPr: string | undefined): {
 export function readStyles(xml: string): Styles {
   const byId = new Map<string, Style>();
   let normal: string | undefined;
+  let defaultTable: string | undefined;
   const re = /<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g;
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     const tag = m[1]!;
@@ -125,6 +143,8 @@ export function readStyles(xml: string): Styles {
     const isDefault = attrOf(tag, "w:default");
     if (attrOf(tag, "w:type") === "paragraph" && isDefault && ON(isDefault))
       normal = id;
+    if (attrOf(tag, "w:type") === "table" && isDefault && ON(isDefault))
+      defaultTable = id;
     const rPr = inner(body, "rPr");
     const pPr = inner(body, "pPr") ?? "";
     const numPr = inner(pPr, "numPr");
@@ -142,6 +162,7 @@ export function readStyles(xml: string): Styles {
       align: val(first(pPr, "jc")),
       ...spacingOf(pPr),
       paragraph: attrOf(tag, "w:type") === "paragraph",
+      borders: bordersOf(inner(body, "tblPr")),
     });
   }
   const defaults = inner(xml, "rPrDefault");
@@ -152,6 +173,7 @@ export function readStyles(xml: string): Styles {
     defaultSize: sizeOf(defaults) ?? 20,
     defaultBefore: pDefaults.before ?? 0,
     defaultAfter: pDefaults.after ?? 0,
+    defaultTable,
   };
 }
 
@@ -460,15 +482,22 @@ function paragraphMark(
   pPr: string,
   styleId: string | undefined,
   styles: Styles,
+  tableStyle?: string,
 ): string {
   const own = spacingOf(pPr);
   const id = styleId ?? styles.normal;
   const jc = val(first(pPr, "jc")) ?? inherited(styles, id, "align");
   const align = ALIGNMENTS[jc ?? ""] ?? "";
-  const before =
-    own.before ?? inherited(styles, id, "before") ?? styles.defaultBefore;
-  const after =
-    own.after ?? inherited(styles, id, "after") ?? styles.defaultAfter;
+  // In a table, the table style's spacing comes before Normal's and the
+  // document's defaults (Word's "Table Grid" has no space after)
+  const spacing = (key: "before" | "after") =>
+    own[key] ??
+    (id !== styles.normal ? inherited(styles, id, key) : undefined) ??
+    (tableStyle ? inherited(styles, tableStyle, key) : undefined) ??
+    inherited(styles, styles.normal, key) ??
+    (key === "before" ? styles.defaultBefore : styles.defaultAfter);
+  const before = spacing("before");
+  const after = spacing("after");
   return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}\uE003`;
 }
 
@@ -517,16 +546,34 @@ export function tidyDocumentXml(
   headings: Set<string> = new Set(),
 ): string {
   const counter = new ListCounter(numbering);
-  let out = xml.replace(/<w:tblHeader\b[^>]*\/>/g, (tag) =>
-    ON(val(tag)) ? tag : "",
+  let out = xml
+    .replace(/<w:tblHeader\b[^>]*\/>/g, (tag) => (ON(val(tag)) ? tag : ""))
+    // An empty paragraph written <w:p/> is still a blank line
+    .replace(/<w:p(\s[^>]*)?\/>/g, (_, attrs = "") => `<w:p${attrs}></w:p>`);
+  const layout = tableLayout(out, styles);
+  out = out.replace(
+    /<w:p(?=[\s>])[^>]*>[\s\S]*?<\/w:p>/g,
+    (p, offset: number) => {
+      if (p.includes("<w:txbxContent")) return p;
+      const pPr = inner(p, "pPr") ?? "";
+      const styleId = val(first(pPr, "pStyle"));
+      const table = layout.tableAt(offset);
+      const mark = paragraphMark(pPr, styleId, styles, table?.style);
+      let fixed = prepend(
+        markRunFormats(tidyParagraph(p, pPr, styleId), styles),
+        mark,
+      );
+      // The first paragraph of a cell carries the cell's fill, and of a
+      // table's first cell whether the table has borders
+      const cell = layout.cellAt(offset);
+      if (cell?.firstParagraph === offset) {
+        if (cell.fill) fixed = prepend(fixed, cellMark("fill", cell.fill));
+        if (cell.first && table && !table.borders)
+          fixed = prepend(fixed, cellMark("borders", "none"));
+      }
+      return fixed;
+    },
   );
-  out = out.replace(/<w:p(?=[\s>])[^>]*>[\s\S]*?<\/w:p>/g, (p) => {
-    if (p.includes("<w:txbxContent")) return p;
-    const pPr = inner(p, "pPr") ?? "";
-    const styleId = val(first(pPr, "pStyle"));
-    const mark = paragraphMark(pPr, styleId, styles);
-    return prepend(tidyParagraph(p, pPr, styleId), mark);
-  });
   return out;
 
   function tidyParagraph(
@@ -583,6 +630,206 @@ export function tidyDocumentXml(
 }
 
 /**
+ * Run colours and sizes, which mammoth drops, around each run's text:
+ * \uE006color;size\uE007 text \uE008 (color RRGGBB or empty, size in
+ * points or empty). Only runs that set their own colour, or a size other
+ * than body text's, are marked.
+ */
+export const RUN_START = /\uE006([0-9A-F]{6})?;([\d.]*)\uE007/;
+export const RUN_END = "\uE008";
+
+function markRunFormats(paragraph: string, styles: Styles): string {
+  const normalSize =
+    inherited(styles, styles.normal, "size") ?? styles.defaultSize;
+  return paragraph.replace(/<w:r(?=[\s>])[^>]*>[\s\S]*?<\/w:r>/g, (run) => {
+    const rPr = inner(run, "rPr") ?? "";
+    const colorVal = val(first(rPr, "color"));
+    const color =
+      colorVal && /^[0-9A-Fa-f]{6}$/.test(colorVal)
+        ? colorVal.toUpperCase()
+        : "";
+    const sz = sizeOf(rPr);
+    const size = sz && sz !== normalSize ? String(sz / 2) : "";
+    if (!color && !size) return run;
+    const texts = Array.from(run.matchAll(/<w:t(?=[\s>])[^>]*>/g));
+    if (!texts.length) return run;
+    const open = texts[0]!;
+    const lastOpen = texts[texts.length - 1]!;
+    const close = run.indexOf("</w:t>", lastOpen.index!);
+    if (close < 0) return run;
+    const at = open.index! + open[0].length;
+    return (
+      run.slice(0, at) +
+      `\uE006${color};${size}\uE007` +
+      run.slice(at, close) +
+      RUN_END +
+      run.slice(close)
+    );
+  });
+}
+
+/** A mark mammoth carries through as text: \uE004kind:value\uE005. */
+export const CELL_MARK = /\uE004(\w+):([\w-]*)\uE005/g;
+const cellMark = (kind: string, value: string) =>
+  `\uE004${kind}:${value}\uE005`;
+
+interface TableInfo {
+  start: number;
+  end: number;
+  style?: string;
+  borders: boolean;
+}
+
+interface CellInfo {
+  start: number;
+  end: number;
+  fill?: string;
+  /** The first cell of its table. */
+  first: boolean;
+  /** Where its first paragraph starts. */
+  firstParagraph?: number;
+}
+
+/**
+ * Where document.xml's tables and cells are, with each table's style and
+ * whether it draws borders, and each cell's fill (w:shd), so paragraphs can
+ * be marked with them.
+ */
+function tableLayout(xml: string, styles: Styles) {
+  const tables: TableInfo[] = [];
+  const cells: CellInfo[] = [];
+  const tableStack: TableInfo[] = [];
+  const cellStack: CellInfo[] = [];
+  const cellsSeen = new Map<TableInfo, number>();
+  const re = /<(\/?)w:(tbl|tc|p)(?=[\s>])[^>]*>/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const [tag, close, name] = m;
+    if (name === "p") {
+      const cell = cellStack[cellStack.length - 1];
+      if (!close && cell && cell.firstParagraph === undefined)
+        cell.firstParagraph = m.index;
+      continue;
+    }
+    if (close) {
+      const open = name === "tbl" ? tableStack.pop() : cellStack.pop();
+      if (open) open.end = m.index;
+      continue;
+    }
+    const rest = xml.slice(m.index + tag!.length);
+    if (name === "tbl") {
+      const tblPr = inner(rest.slice(0, rest.search(/<w:tr[\s>]|$/)), "tblPr");
+      const style = val(first(tblPr ?? "", "tblStyle")) ?? styles.defaultTable;
+      const borders =
+        bordersOf(tblPr) ?? inherited(styles, style, "borders") ?? false;
+      const table: TableInfo = {
+        start: m.index,
+        end: xml.length,
+        style,
+        borders,
+      };
+      tables.push(table);
+      tableStack.push(table);
+    } else {
+      const table = tableStack[tableStack.length - 1];
+      const tcPr = /^\s*<w:tcPr>([\s\S]*?)<\/w:tcPr>/.exec(rest)?.[1] ?? "";
+      const fill = attrOf(first(tcPr, "shd") ?? "", "w:fill");
+      const n = table ? (cellsSeen.get(table) ?? 0) : 0;
+      if (table) cellsSeen.set(table, n + 1);
+      const cell: CellInfo = {
+        start: m.index,
+        end: xml.length,
+        first: n === 0,
+        ...(fill &&
+        /^[0-9A-Fa-f]{6}$/.test(fill) &&
+        !/^(auto|FFFFFF)$/i.test(fill)
+          ? { fill: fill.toUpperCase() }
+          : {}),
+      };
+      cells.push(cell);
+      cellStack.push(cell);
+    }
+  }
+  const innermost = <T extends { start: number; end: number }>(
+    list: T[],
+    at: number,
+  ): T | undefined => {
+    let found: T | undefined;
+    for (const item of list) if (item.start < at && at < item.end) found = item;
+    return found;
+  };
+  return {
+    tableAt: (at: number) => innermost(tables, at),
+    cellAt: (at: number) => innermost(cells, at),
+  };
+}
+
+/**
+ * The first page's own header (a practice's or firm's letterhead, set with
+ * "Different first page") as the top of the body: Letter has one plain
+ * text header, and the letterhead is what page 1 of the letter shows.
+ * Pictures in it keep working: their relationships are copied over.
+ */
+export function withFirstPageHeader(
+  documentXml: string,
+  documentRels: string,
+  headerXml: string,
+  headerRels: string,
+): { documentXml: string; documentRels: string } | null {
+  const body = /<w:hdr\b[^>]*>([\s\S]*)<\/w:hdr>/.exec(headerXml)?.[1];
+  if (
+    !body ||
+    !/<w:t(?=[\s>])[^>]*>[^<]*\S|<w:drawing\b|<v:imagedata\b/.test(body)
+  )
+    return null;
+  const targets = new Map<string, string>();
+  for (const m of headerRels.matchAll(/<Relationship\b[^>]*\/?>/g)) {
+    const id = attrOf(m[0], "Id");
+    if (id) targets.set(id, m[0]);
+  }
+  let rels = documentRels;
+  const renamed = body.replace(
+    /\b(r:(?:embed|id|link))="([^"]+)"/g,
+    (all, name: string, id: string) => {
+      const rel = targets.get(id);
+      if (!rel) return all;
+      const fresh = `rIdLetterhead${id.replace(/\W/g, "")}`;
+      if (!rels.includes(`Id="${fresh}"`))
+        rels = rels.replace(
+          /<\/Relationships>/,
+          rel.replace(/\sId="[^"]*"/, ` Id="${fresh}"`) + "</Relationships>",
+        );
+      return `${name}="${fresh}"`;
+    },
+  );
+  const doc = documentXml.replace(/<w:body>/, (open) => open + renamed);
+  return doc === documentXml ? null : { documentXml: doc, documentRels: rels };
+}
+
+/** The header part a section uses on its first page, when it has one. */
+function firstPageHeaderPath(
+  documentXml: string,
+  documentRels: string,
+): string | undefined {
+  const sections = documentXml.match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g);
+  const section = sections?.[sections.length - 1];
+  if (!section) return undefined;
+  const titlePg = first(section, "titlePg");
+  if (!titlePg || !ON(val(titlePg))) return undefined;
+  const ref = Array.from(
+    section.matchAll(/<w:headerReference\b[^>]*>/g),
+    (m) => m[0],
+  ).find((tag) => attrOf(tag, "w:type") === "first");
+  const id = ref && attrOf(ref, "r:id");
+  if (!id) return undefined;
+  const rel = Array.from(
+    documentRels.matchAll(/<Relationship\b[^>]*>/g),
+    (m) => m[0],
+  ).find((tag) => attrOf(tag, "Id") === id);
+  const target = rel && attrOf(rel, "Target");
+  return target ? "word/" + target.replace(/^\/?(word\/)?/, "") : undefined;
+}
+
+/**
  * The package with document.xml tidied for mammoth (or the same bytes),
  * and the style-map lines for its house styles.
  */
@@ -595,8 +842,25 @@ export async function tidyDocx(
   } catch {
     return { data, styleMap: [] };
   }
-  const main = await zip.file("word/document.xml")?.async("string");
+  let main = await zip.file("word/document.xml")?.async("string");
   if (!main) return { data, styleMap: [] };
+  let changed = false;
+  const relsPath = "word/_rels/document.xml.rels";
+  const rels = (await zip.file(relsPath)?.async("string")) ?? "";
+  const headerPath = firstPageHeaderPath(main, rels);
+  const header = headerPath && (await zip.file(headerPath)?.async("string"));
+  if (headerPath && header) {
+    const headerRels =
+      (await zip
+        .file(headerPath.replace(/([^/]+)$/, "_rels/$1.rels"))
+        ?.async("string")) ?? "";
+    const spliced = withFirstPageHeader(main, rels, header, headerRels);
+    if (spliced) {
+      main = spliced.documentXml;
+      zip.file(relsPath, spliced.documentRels);
+      changed = true;
+    }
+  }
   const styles = readStyles(
     (await zip.file("word/styles.xml")?.async("string")) ?? "",
   );
@@ -606,7 +870,7 @@ export async function tidyDocx(
   const styleMap = houseStyleMap(styles);
   const headings = new Set(houseStyles(styles).keys());
   const fixed = tidyDocumentXml(main, styles, numbering, headings);
-  if (fixed === main) return { data, styleMap };
+  if (fixed === main && !changed) return { data, styleMap };
   zip.file("word/document.xml", fixed);
   return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };
 }
