@@ -312,6 +312,10 @@ function cleanAttributes(el: Element) {
       case "start":
         keep = tag === "OL";
         break;
+      case "data-borders":
+        // A table without lines (Word's letterheads and signature blocks)
+        keep = tag === "TABLE" && value === "none";
+        break;
       case "data-style":
         keep = isListStyle(tag, value);
         break;

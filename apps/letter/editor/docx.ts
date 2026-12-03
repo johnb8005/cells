@@ -63,7 +63,10 @@ import {
   readWordComments,
 } from "./comments";
 import {
+  CELL_MARK,
   LIST_MARK,
+  RUN_END,
+  RUN_START,
   PARAGRAPH_MARK,
   tableColumnWidths,
   tidyDocx,
@@ -1055,6 +1058,9 @@ class Builder {
           rows,
           width: { size: 100, type: WidthType.PERCENTAGE },
           columnWidths: columnWidthsOf(trs[0]),
+          ...(tableEl.getAttribute("data-borders") === "none" && {
+            borders: NO_BORDERS,
+          }),
         }),
       );
     // Word needs a paragraph between consecutive tables, and after a last one
@@ -1208,6 +1214,104 @@ function importHighlights(root: Element) {
     if (color) span.style.backgroundColor = color;
   }
 }
+
+/**
+ * Cell fills and borderless tables, marked on each cell's first paragraph
+ * before mammoth read the file (it drops both): the fill becomes the
+ * cell's background, and a table with no borders in Word gets none.
+ */
+function importCellMarks(root: Element) {
+  const walker = root.ownerDocument.createTreeWalker(root, 4);
+  const marked: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode())
+    if ((n as Text).data.includes("\uE004")) marked.push(n as Text);
+  for (const text of marked) {
+    for (const [, kind, value] of text.data.matchAll(CELL_MARK)) {
+      const cell = text.parentElement?.closest<HTMLElement>("td, th");
+      if (kind === "fill" && cell) cell.style.backgroundColor = `#${value}`;
+      if (kind === "borders" && value === "none")
+        cell?.closest("table")?.setAttribute("data-borders", "none");
+    }
+    text.data = text.data.replace(CELL_MARK, "");
+    if (!text.data) {
+      const parent = text.parentElement;
+      text.remove();
+      // An emptied run (<strong>, <span>) that held only the mark
+      if (
+        parent &&
+        !parent.matches("p, li, td, th, h1, h2, h3, h4, h5, h6") &&
+        !parent.textContent &&
+        !parent.querySelector("img, br")
+      )
+        parent.remove();
+    }
+  }
+}
+
+/**
+ * Run colours and sizes, marked around each run's text before mammoth read
+ * the file, as styled spans. A run's text can be cut into several text
+ * nodes (line breaks, tabs), so the style carries on until its end mark.
+ */
+function importRunFormats(root: Element) {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, 4);
+  const texts: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode())
+    texts.push(n as Text);
+  if (!texts.some((t) => t.data.includes("\uE006"))) return;
+  let style: { color: string; size: string } | null = null;
+  const wrap = (node: Text, s: { color: string; size: string }) => {
+    if (!node.data) return;
+    const span = doc.createElement("span");
+    if (s.color && s.color !== "000000") span.style.color = `#${s.color}`;
+    if (s.size) span.style.fontSize = `${s.size}pt`;
+    if (!span.getAttribute("style")) return;
+    node.parentNode?.insertBefore(span, node);
+    span.appendChild(node);
+  };
+  for (const text of texts) {
+    let rest: Text | null = text;
+    while (rest) {
+      const node: Text = rest;
+      rest = null;
+      if (style) {
+        const end = node.data.indexOf(RUN_END);
+        if (end < 0) {
+          wrap(node, style);
+          break;
+        }
+        const after = node.splitText(end);
+        after.data = after.data.slice(RUN_END.length);
+        wrap(node, style);
+        style = null;
+        rest = after;
+        continue;
+      }
+      const m = RUN_START.exec(node.data);
+      if (!m) break;
+      const inside = node.splitText(m.index);
+      inside.data = inside.data.slice(m[0].length);
+      style = { color: m[1] ?? "", size: m[2] ?? "" };
+      rest = inside;
+    }
+  }
+  // Anything left over from marks mammoth split up
+  for (const t of texts)
+    if (/[\uE006-\uE008]/.test(t.data))
+      t.data = t.data.replace(/\uE006[^\uE007]*\uE007|\uE008/g, "");
+}
+
+/** A Word table with no lines (letterheads, signature blocks). */
+const NO_LINE = { style: BorderStyle.NONE, size: 0, color: "auto" };
+const NO_BORDERS = {
+  top: NO_LINE,
+  bottom: NO_LINE,
+  left: NO_LINE,
+  right: NO_LINE,
+  insideHorizontal: NO_LINE,
+  insideVertical: NO_LINE,
+};
 
 /** Letter's own space after a paragraph (DocumentEditor.css), points. */
 const PARAGRAPH_AFTER_PT = 8;
@@ -1370,6 +1474,8 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   );
   importMammothFootnotes(parsed.body);
   importHighlights(parsed.body);
+  importCellMarks(parsed.body);
+  importRunFormats(parsed.body);
   importParagraphFormats(parsed.body);
   importColumnWidths(parsed.body, await documentTableWidths(arrayBuffer));
   importListNumbers(parsed.body);

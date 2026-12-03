@@ -432,6 +432,19 @@
   min-width: 24px;
 }
 
+/* A table without lines in Word: faint guides on screen, none in print */
+.wysiwyg-editor table[data-borders="none"] th,
+.wysiwyg-editor table[data-borders="none"] td {
+  border: 1px dashed #e8eaed;
+}
+
+@media print {
+  .wysiwyg-editor table[data-borders="none"] th,
+  .wysiwyg-editor table[data-borders="none"] td {
+    border-color: transparent;
+  }
+}
+
 .wysiwyg-editor th {
   font-weight: 700;
   background: #f8f9fa;
