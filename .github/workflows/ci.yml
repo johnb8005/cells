@@ -177,6 +177,26 @@ jobs:
       - name: Build
         run: bun run build
 
+      # https://desk.nexys.io/health.json says which release the site runs: the
+      # semver tag, the commit and the deploy time. The desktop app reads it on
+      # launch and offers the download when that release is newer than itself.
+      - name: Write health.json
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is not semver (vX.Y.Z)"
+            exit 1
+          fi
+          SHA=$(git rev-parse HEAD) bun -e '
+            const { RELEASE_TAG, SHA } = process.env;
+            const health = {
+              tag: RELEASE_TAG,
+              version: RELEASE_TAG.slice(1),
+              sha: SHA,
+              deployedAt: new Date().toISOString(),
+            };
+            await Bun.write("dist/health.json", JSON.stringify(health, null, 2) + "\n");'
+          cat dist/health.json
+
       # desk.nexys.io is a Cloudflare Worker that serves the site straight from an
       # R2 bucket (desk-domain/desk-r2-worker.js in the project files): it reads
       # PREFIX + path, falls back to index.html for app routes like /cells, and sets
@@ -212,7 +232,7 @@ jobs:
           DEST="s3://$R2_BUCKET/$PREFIX"
           S3="aws s3 --endpoint-url https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com --only-show-errors"
           echo "Uploading $(find dist -type f | wc -l) files to $DEST"
-          $S3 sync dist "$DEST" --exclude index.html --exclude sw.js \
+          $S3 sync dist "$DEST" --exclude index.html --exclude sw.js --exclude health.json \
             --exclude '*.webmanifest' --exclude '*.manifest.json'
           # Types the S3 client might guess wrong or leave generic
           for f in $(cd dist && find . -name '*.manifest.json' -o -name '*.webmanifest'); do
@@ -220,6 +240,8 @@ jobs:
           done
           $S3 cp dist/sw.js "${DEST}sw.js" --content-type "text/javascript; charset=utf-8"
           $S3 cp dist/index.html "${DEST}index.html" --content-type "text/html; charset=utf-8"
+          # Last, so it only announces a release once the site serves it
+          $S3 cp dist/health.json "${DEST}health.json" --content-type application/json --cache-control no-cache
 
       # Fails the job when the live site doesn't serve this build's index.html
       - name: Check the live site
@@ -228,6 +250,9 @@ jobs:
             if curl -fsS https://desk.nexys.io/ -o live.html && cmp -s live.html dist/index.html; then
               echo "desk.nexys.io serves $RELEASE_TAG"
               curl -fsS -o /dev/null -w "/cells answers HTTP %{http_code}\n" https://desk.nexys.io/cells
+              curl -fsS https://desk.nexys.io/health.json | grep -q "\"tag\": \"$RELEASE_TAG\"" \
+                || { echo "::error::desk.nexys.io/health.json doesn't say $RELEASE_TAG"; exit 1; }
+              echo "health.json says $RELEASE_TAG"
               exit 0
             fi
             sleep 10

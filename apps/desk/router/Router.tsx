@@ -13,6 +13,7 @@ import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { pwaAppForRoute } from "@desk/platform/pwa/apps";
 import { applyAppHead, usePwa } from "@desk/platform/pwa/client";
 import { UpdateToast } from "@desk/platform/pwa/PwaControls";
+import { DesktopUpdateToast } from "@desk/platform/DesktopUpdateToast";
 import { IN_SHELL } from "@desk/platform/shellHost";
 import { VaultDialogHost } from "@desk/zk/ui/VaultConnect";
 
@@ -146,6 +147,7 @@ function TopRouter() {
         <Shell />
       )}
       <UpdateToast />
+      <DesktopUpdateToast />
     </Suspense>
   );
 }

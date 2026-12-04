@@ -5,6 +5,10 @@
 // Files: the dialog plugin shows the system Open and Save dialogs, the fs
 // plugin reads and writes the files the user picks (see
 // packages/platform/desktopFiles.ts and capabilities/default.json).
+//
+// Updates: the http plugin lets the app read https://desk.nexys.io/health.json
+// (the release the site runs, written by ci.yml) without CORS. When that
+// release is newer, packages/platform/desktopUpdate.ts offers the download.
 mod connect;
 
 use std::path::PathBuf;
@@ -43,6 +47,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_http::init())
         .manage(LaunchFiles(Mutex::new(launch_files())))
         .manage(connect::ConnectAnswer::default())
         .invoke_handler(tauri::generate_handler![
