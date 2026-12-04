@@ -1,4 +1,5 @@
 import React, {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -6,23 +7,32 @@ import React, {
 } from "react";
 import {
   ArrowLeft,
-  Download,
+  FolderOpen,
   Moon,
+  Save,
   Plus,
   StickyNote,
   Sun,
   Trash2,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
-import { IS_DESKTOP } from "@desk/platform/desktop";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
 import { VaultButton, useZkState } from "@desk/zk/ui/VaultConnect";
 import { notesStore, type Note } from "./notesStore";
-import { markdownFileName, markdownToPlain, noteToMarkdown } from "./markdown";
+import { isMarkdownFile, markdownToPlain } from "./markdown";
 import { NoteBody, type NoteBodyHandle } from "./NoteBody";
+import {
+  fileOf,
+  linkFile,
+  needsFileInput,
+  onFilesChange,
+  pickMarkdownFiles,
+  saveNote,
+  type OpenedFile,
+} from "./noteFiles";
 import { notesSync, reconnect, type NotesSyncState } from "./vault";
 import "./NotesApp.css";
 
@@ -68,30 +78,6 @@ export function formatCreated(at: number, now = Date.now()): string {
     year: sameYear ? undefined : "numeric",
   });
   return `${day}, ${time}`;
-}
-
-async function exportNote(note: Note) {
-  const text = noteToMarkdown(note.title, note.body);
-  const name = markdownFileName(note.title);
-  if (IS_DESKTOP) {
-    const { pickSavePath, writeFileBytes } =
-      await import("@desk/platform/desktopFiles");
-    const path = await pickSavePath(
-      name,
-      [{ name: "Markdown", extensions: ["md"] }],
-      "Export note",
-    );
-    if (path) await writeFileBytes(path, text);
-    return;
-  }
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "text/markdown;charset=utf-8" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function ThemeButton() {
@@ -147,7 +133,13 @@ function NotesVaultButton() {
   );
 }
 
-function NotesList({ notes }: { notes: Note[] }) {
+function NotesList({
+  notes,
+  onOpenFiles,
+}: {
+  notes: Note[];
+  onOpenFiles: () => void;
+}) {
   const create = () => go(notesStore.create().id);
   return (
     <>
@@ -156,6 +148,14 @@ function NotesList({ notes }: { notes: Note[] }) {
           <StickyNote size={20} /> Notes
         </h1>
         <div className="notes-editor-actions">
+          <button
+            className="notes-icon-btn"
+            onClick={onOpenFiles}
+            title="Open .md file"
+            aria-label="Open .md file"
+          >
+            <FolderOpen size={18} />
+          </button>
           <NotesVaultButton />
           <ThemeButton />
         </div>
@@ -165,7 +165,10 @@ function NotesList({ notes }: { notes: Note[] }) {
           <div className="notes-empty">
             <StickyNote size={40} />
             <p>No notes yet</p>
-            <span>Tap + to write one.</span>
+            <span>Tap + to write one, or open a Markdown file.</span>
+            <button className="notes-empty-btn" onClick={onOpenFiles}>
+              <FolderOpen size={16} /> Open .md file
+            </button>
           </div>
         ) : (
           <ul className="notes-list">
@@ -215,8 +218,42 @@ function NotesList({ notes }: { notes: Note[] }) {
   );
 }
 
-function NoteEditor({ note }: { note: Note }) {
+function useLinkedFile(noteId: string): string | undefined {
+  const [, force] = useState(0);
+  useEffect(() => onFilesChange(() => force((n) => n + 1)), []);
+  return fileOf(noteId)?.name;
+}
+
+function NoteEditor({
+  note,
+  onOpenFiles,
+  onSave,
+}: {
+  note: Note;
+  onOpenFiles: () => void;
+  onSave: (note: Note, saveAs: boolean) => void;
+}) {
   const bodyRef = useRef<NoteBodyHandle>(null);
+  const fileName = useLinkedFile(note.id);
+
+  // Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+O opens
+  const latest = useRef(note);
+  latest.current = note;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "s") {
+        e.preventDefault();
+        onSave(latest.current, e.shiftKey);
+      } else if (key === "o" && !e.shiftKey) {
+        e.preventDefault();
+        onOpenFiles();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onSave, onOpenFiles]);
   const titleRef = useRef<HTMLInputElement>(null);
 
   // A new note starts in the title
@@ -261,11 +298,23 @@ function NoteEditor({ note }: { note: Note }) {
         <div className="notes-editor-actions">
           <button
             className="notes-icon-btn"
-            onClick={() => void exportNote(note)}
-            title="Export as Markdown (.md)"
-            aria-label="Export as Markdown"
+            onClick={onOpenFiles}
+            title="Open .md file"
+            aria-label="Open .md file"
           >
-            <Download size={18} />
+            <FolderOpen size={18} />
+          </button>
+          <button
+            className="notes-icon-btn"
+            onClick={(e) => onSave(note, e.shiftKey)}
+            title={
+              fileName
+                ? `Save to ${fileName} (Shift-click to save as)`
+                : "Save as .md file"
+            }
+            aria-label="Save as .md file"
+          >
+            <Save size={18} />
           </button>
           <button
             className="notes-icon-btn"
@@ -299,6 +348,7 @@ function NoteEditor({ note }: { note: Note }) {
           dateTime={new Date(note.createdAt).toISOString()}
         >
           Created {formatCreated(note.createdAt)}
+          {fileName && <span className="notes-file-name"> · {fileName}</span>}
         </time>
         <NoteBody
           ref={bodyRef}
@@ -316,6 +366,71 @@ export function NotesApp() {
   const open = openId ? notesStore.get(openId) : undefined;
   const zk = useZkState();
   const sync = useSync();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const openFiles = (files: OpenedFile[]) => {
+    const opened = notesStore.addFiles(files);
+    opened.forEach((note, i) => {
+      const { path, handle } = files[i]!;
+      if (path || handle) linkFile(note.id, { path, handle });
+    });
+    if (opened.length === 1) go(opened[0]!.id);
+    else if (opened.length) setToast(`Opened ${opened.length} files as notes`);
+  };
+
+  const readPicked = async (list: FileList | File[]) => {
+    const files = [...list].filter((f) => isMarkdownFile(f.name, f.type));
+    if (!files.length) {
+      setToast("Choose a Markdown (.md) file.");
+      return;
+    }
+    try {
+      openFiles(
+        await Promise.all(
+          files.map(async (f) => ({ name: f.name, text: await f.text() })),
+        ),
+      );
+    } catch (e) {
+      console.error("Couldn't read the file:", e);
+      setToast("Couldn't read that file.");
+    }
+  };
+
+  const pickFiles = useCallback(async () => {
+    if (needsFileInput()) {
+      fileRef.current?.click();
+      return;
+    }
+    try {
+      openFiles(await pickMarkdownFiles());
+    } catch (e) {
+      console.error("Couldn't open the file:", e);
+      setToast("Couldn't open that file.");
+    }
+  }, []);
+
+  const save = useCallback(async (note: Note, saveAs: boolean) => {
+    try {
+      const name = await saveNote(note, saveAs);
+      if (name) setToast(`Saved to ${name}`);
+    } catch (e) {
+      console.error("Couldn't save the note:", e);
+      setToast("Couldn't save the file.");
+    }
+  }, []);
+  const openPicked = useCallback(() => void pickFiles(), [pickFiles]);
+  const savePicked = useCallback(
+    (note: Note, saveAs: boolean) => void save(note, saveAs),
+    [save],
+  );
 
   // A vault unlocked earlier on this device (or a sign-in coming back)
   useEffect(() => {
@@ -328,11 +443,50 @@ export function NotesApp() {
   }, [openId, open]);
 
   return (
-    <div className="notes-app">
+    <div
+      className={`notes-app${dragging ? " is-dragging" : ""}`}
+      onDragOver={(e) => {
+        if ([...e.dataTransfer.types].includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setDragging(false);
+        void readPicked(e.dataTransfer.files);
+      }}
+    >
       {open ? (
-        <NoteEditor key={open.id} note={open} />
+        <NoteEditor
+          key={open.id}
+          note={open}
+          onOpenFiles={openPicked}
+          onSave={savePicked}
+        />
       ) : (
-        <NotesList notes={notes} />
+        <NotesList notes={notes} onOpenFiles={openPicked} />
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".md,.markdown,.txt,text/markdown,text/plain"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) void readPicked(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      {toast && (
+        <div className="notes-toast" role="status">
+          {toast}
+        </div>
       )}
       <footer className="notes-status-bar">
         <span

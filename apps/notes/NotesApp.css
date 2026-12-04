@@ -405,3 +405,96 @@
   align-items: center;
   gap: 16px;
 }
+
+/* The Markdown toggle: a quiet icon at the end of the formatting bar */
+.notes-md-toggle {
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+.notes-md-toggle:hover,
+.notes-md-toggle.is-on {
+  opacity: 1;
+}
+
+/* The note as raw Markdown */
+.notes-raw {
+  flex: 1;
+  min-height: 240px;
+  width: 100%;
+  margin-bottom: 48px;
+  padding: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text-primary);
+  font-family:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notes-raw::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* Dropping .md files on the list */
+.notes-app.is-dragging::after {
+  content: "Drop .md files to open them as notes";
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--notes-accent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+  color: var(--notes-accent);
+  font-size: 16px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.notes-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  font-size: 14px;
+  box-shadow: var(--shadow-lg);
+  z-index: 11;
+}
+
+.notes-empty-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-primary);
+  border-radius: 10px;
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.notes-empty-btn:hover {
+  background: var(--bg-secondary);
+}
+
+.notes-file-name {
+  color: var(--text-secondary);
+}

@@ -2,6 +2,9 @@
 // toolbar (heading, bold, italic, code, bullets, numbers, quote, code block)
 // and Markdown typed as you go ("- ", "1. ", "# ", "> " and ``` at the start
 // of a line, `code` anywhere) format it; Ctrl+B, Ctrl+I and Ctrl+E work too.
+// The Markdown button at the end of the toolbar shows the note as its raw
+// Markdown instead, to paste in a .md file's contents or edit the source; back
+// in the formatted view, that Markdown is drawn formatted.
 import React, {
   forwardRef,
   useEffect,
@@ -13,6 +16,7 @@ import React, {
 import {
   Bold,
   Code,
+  FileCode,
   Heading,
   Italic,
   List,
@@ -78,6 +82,26 @@ const SHORTCUTS: [RegExp, Format | "h1" | "h3"][] = [
   [/^>[\s\u00a0]$/, "quote"],
   [/^```$/, "codeBlock"],
 ];
+
+/** Whether the note shows its raw Markdown; kept for the next note. */
+const RAW_KEY = "desk-notes-markdown-mode";
+
+function loadRaw(): boolean {
+  try {
+    return localStorage.getItem(RAW_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveRaw(raw: boolean) {
+  try {
+    if (raw) localStorage.setItem(RAW_KEY, "1");
+    else localStorage.removeItem(RAW_KEY);
+  } catch {
+    // Private mode: it lasts until the page closes
+  }
+}
 
 /** Anything that isn't an empty paragraph, for the "Note" placeholder. */
 const STRUCTURE = "li,h1,h2,h3,pre,blockquote";
@@ -175,6 +199,8 @@ export const NoteBody = forwardRef<
   { body: string; onChange: (body: string) => void }
 >(function NoteBody({ body, onChange }, handle) {
   const ref = useRef<HTMLDivElement>(null);
+  const rawRef = useRef<HTMLTextAreaElement>(null);
+  const [raw, setRaw] = useState(loadRaw);
   /** The Markdown on screen, so our own edits don't redraw it. */
   const shown = useRef<string | null>(null);
   const [active, setActive] = useState<Active>(NONE);
@@ -182,6 +208,11 @@ export const NoteBody = forwardRef<
 
   useImperativeHandle(handle, () => ({
     focus() {
+      if (rawRef.current) {
+        rawRef.current.focus();
+        rawRef.current.setSelectionRange(0, 0);
+        return;
+      }
       const el = ref.current;
       if (!el) return;
       el.focus();
@@ -201,7 +232,28 @@ export const NoteBody = forwardRef<
     el.innerHTML = markdownToHtml(body);
     shown.current = body;
     setEmpty(isBlankBody(body) && !el.querySelector(STRUCTURE));
-  }, [body]);
+  }, [body, raw]);
+
+  // The Markdown box grows with its text, so the page scrolls as one
+  useLayoutEffect(() => {
+    const box = rawRef.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [body, raw]);
+
+  const toggleRaw = () => {
+    const next = !raw;
+    // The formatted view is drawn again from the Markdown when it comes back
+    if (!next) shown.current = null;
+    setRaw(next);
+    saveRaw(next);
+    setActive(NONE);
+    requestAnimationFrame(() => {
+      if (next) rawRef.current?.focus();
+      else ref.current?.focus();
+    });
+  };
 
   useEffect(() => {
     run("defaultParagraphSeparator", "p");
@@ -368,7 +420,7 @@ export const NoteBody = forwardRef<
     <button
       type="button"
       className={`notes-format-btn${active[format] ? " is-on" : ""}`}
-      disabled={active.codeBlock && NOT_IN_CODE.has(format)}
+      disabled={raw || (active.codeBlock && NOT_IN_CODE.has(format))}
       // Keep the caret in the note
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
@@ -404,21 +456,52 @@ export const NoteBody = forwardRef<
         {button("ol", "Numbered list", ListOrdered, `${mod}Shift+7`)}
         {button("quote", "Quote", TextQuote, `${mod}Shift+9`)}
         {button("codeBlock", "Code block", SquareCode)}
+        <button
+          type="button"
+          className={`notes-format-btn notes-md-toggle${raw ? " is-on" : ""}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={toggleRaw}
+          title={raw ? "Show formatted" : "Show as Markdown"}
+          aria-label="Markdown"
+          aria-pressed={raw}
+        >
+          <FileCode size={18} />
+        </button>
       </div>
-      <div
-        ref={ref}
-        className={`notes-body${empty ? " is-empty" : ""}`}
-        contentEditable
-        suppressContentEditableWarning
-        role="textbox"
-        aria-multiline
-        aria-label="Note"
-        data-placeholder="Note"
-        spellCheck
-        onInput={onInput}
-        onKeyDown={onKeyDown}
-        onPaste={onPaste}
-      />
+      {raw ? (
+        <textarea
+          ref={rawRef}
+          className="notes-raw"
+          value={body}
+          aria-label="Note as Markdown"
+          placeholder={
+            "Write or paste Markdown\n\n# Heading\n- bullet\n**bold** *italic* `code`"
+          }
+          spellCheck={false}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Tab" || e.shiftKey) return;
+            // Tab indents, as in a code editor
+            e.preventDefault();
+            document.execCommand("insertText", false, "  ");
+          }}
+        />
+      ) : (
+        <div
+          ref={ref}
+          className={`notes-body${empty ? " is-empty" : ""}`}
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline
+          aria-label="Note"
+          data-placeholder="Note"
+          spellCheck
+          onInput={onInput}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+        />
+      )}
     </>
   );
 });
