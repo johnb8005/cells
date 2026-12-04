@@ -7,6 +7,7 @@ import React, {
 import {
   ArrowLeft,
   Download,
+  FileUp,
   Moon,
   Plus,
   StickyNote,
@@ -20,8 +21,14 @@ import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
 import { VaultButton, useZkState } from "@desk/zk/ui/VaultConnect";
-import { notesStore, type Note } from "./notesStore";
-import { markdownFileName, markdownToPlain, noteToMarkdown } from "./markdown";
+import { notesStore, type MarkdownFile, type Note } from "./notesStore";
+import {
+  MARKDOWN_EXTENSIONS,
+  isMarkdownFile,
+  markdownFileName,
+  markdownToPlain,
+  noteToMarkdown,
+} from "./markdown";
 import { NoteBody, type NoteBodyHandle } from "./NoteBody";
 import { notesSync, reconnect, type NotesSyncState } from "./vault";
 import "./NotesApp.css";
@@ -94,6 +101,23 @@ async function exportNote(note: Note) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** The desktop app's own Open dialog; null when cancelled. */
+async function pickDesktopFiles(): Promise<MarkdownFile[]> {
+  const { pickFilesToOpen, readFileBytes, fileNameOf } =
+    await import("@desk/platform/desktopFiles");
+  const paths = await pickFilesToOpen(
+    [{ name: "Markdown", extensions: MARKDOWN_EXTENSIONS }],
+    "Open Markdown",
+  );
+  const decoder = new TextDecoder();
+  return Promise.all(
+    paths.map(async (path) => ({
+      name: fileNameOf(path),
+      text: decoder.decode(await readFileBytes(path)),
+    })),
+  );
+}
+
 function ThemeButton() {
   const { resolvedTheme } = useTheme();
   return (
@@ -147,7 +171,13 @@ function NotesVaultButton() {
   );
 }
 
-function NotesList({ notes }: { notes: Note[] }) {
+function NotesList({
+  notes,
+  onOpenFiles,
+}: {
+  notes: Note[];
+  onOpenFiles: () => void;
+}) {
   const create = () => go(notesStore.create().id);
   return (
     <>
@@ -156,6 +186,14 @@ function NotesList({ notes }: { notes: Note[] }) {
           <StickyNote size={20} /> Notes
         </h1>
         <div className="notes-editor-actions">
+          <button
+            className="notes-icon-btn"
+            onClick={onOpenFiles}
+            title="Open a Markdown file (.md)"
+            aria-label="Open a Markdown file"
+          >
+            <FileUp size={18} />
+          </button>
           <NotesVaultButton />
           <ThemeButton />
         </div>
@@ -165,7 +203,10 @@ function NotesList({ notes }: { notes: Note[] }) {
           <div className="notes-empty">
             <StickyNote size={40} />
             <p>No notes yet</p>
-            <span>Tap + to write one.</span>
+            <span>Tap + to write one, or open a Markdown file.</span>
+            <button className="notes-empty-btn" onClick={onOpenFiles}>
+              <FileUp size={16} /> Open .md file
+            </button>
           </div>
         ) : (
           <ul className="notes-list">
@@ -316,6 +357,52 @@ export function NotesApp() {
   const open = openId ? notesStore.get(openId) : undefined;
   const zk = useZkState();
   const sync = useSync();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const openFiles = (files: MarkdownFile[]) => {
+    const opened = notesStore.addFiles(files);
+    if (opened.length === 1) go(opened[0]!.id);
+    else if (opened.length) setToast(`Opened ${opened.length} files as notes`);
+  };
+
+  const readPicked = async (list: FileList | File[]) => {
+    const files = [...list].filter((f) => isMarkdownFile(f.name, f.type));
+    if (!files.length) {
+      setToast("Choose a Markdown (.md) file.");
+      return;
+    }
+    try {
+      openFiles(
+        await Promise.all(
+          files.map(async (f) => ({ name: f.name, text: await f.text() })),
+        ),
+      );
+    } catch (e) {
+      console.error("Couldn't read the file:", e);
+      setToast("Couldn't read that file.");
+    }
+  };
+
+  const pickFiles = async () => {
+    if (!IS_DESKTOP) {
+      fileRef.current?.click();
+      return;
+    }
+    try {
+      openFiles(await pickDesktopFiles());
+    } catch (e) {
+      console.error("Couldn't open the file:", e);
+      setToast("Couldn't open that file.");
+    }
+  };
 
   // A vault unlocked earlier on this device (or a sign-in coming back)
   useEffect(() => {
@@ -328,11 +415,45 @@ export function NotesApp() {
   }, [openId, open]);
 
   return (
-    <div className="notes-app">
+    <div
+      className={`notes-app${dragging ? " is-dragging" : ""}`}
+      onDragOver={(e) => {
+        if ([...e.dataTransfer.types].includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setDragging(false);
+        void readPicked(e.dataTransfer.files);
+      }}
+    >
       {open ? (
         <NoteEditor key={open.id} note={open} />
       ) : (
-        <NotesList notes={notes} />
+        <NotesList notes={notes} onOpenFiles={() => void pickFiles()} />
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".md,.markdown,.txt,text/markdown,text/plain"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) void readPicked(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      {toast && (
+        <div className="notes-toast" role="status">
+          {toast}
+        </div>
       )}
       <footer className="notes-status-bar">
         <span

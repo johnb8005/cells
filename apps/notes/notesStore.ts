@@ -1,7 +1,7 @@
 // Notes live in the browser (localStorage), like the other Desk apps' local
 // documents: no account needed and they work offline. Connecting a vault
 // (vault.ts) keeps them there too, so every device sees the same notes.
-import { isBlankBody } from "./markdown";
+import { isBlankBody, markdownFileToNote } from "./markdown";
 
 export const STORAGE_KEY = "desk-notes";
 
@@ -12,6 +12,12 @@ export interface Note {
   body: string;
   createdAt: number;
   updatedAt: number;
+}
+
+/** A file opened as a note: its name and its text. */
+export interface MarkdownFile {
+  name: string;
+  text: string;
 }
 
 /** Who changed the notes: someone typing here, or the vault's copy coming in. */
@@ -96,6 +102,25 @@ export class NotesStore {
     this.notes.push(note);
     this.save();
     return note;
+  }
+
+  /** A note with something in it already, such as an opened .md file. */
+  add(fields: Pick<Note, "title" | "body">, now = Date.now()): Note {
+    const note: Note = {
+      id: newId(),
+      title: fields.title,
+      body: fields.body,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.notes.push(note);
+    this.save();
+    return note;
+  }
+
+  /** Each opened .md file as a new note, in the order given. */
+  addFiles(files: MarkdownFile[], now = Date.now()): Note[] {
+    return files.map((f) => this.add(markdownFileToNote(f.name, f.text), now));
   }
 
   update(
