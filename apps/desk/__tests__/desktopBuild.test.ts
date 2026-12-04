@@ -29,6 +29,11 @@ test("the desktop bundle loads its scripts from the root", async () => {
   );
   expect(assets.length).toBeGreaterThan(0);
   for (const url of assets) expect(url).toStartWith("/");
+  // ...and every one of them is in the bundle: 0.14.22 shipped an index.html
+  // whose stylesheet the build had deleted, and the app came up unstyled
+  const files = new Set(await readdir(outdir));
+  expect(assets.some((url) => url.endsWith(".css"))).toBe(true);
+  for (const url of assets) expect(files.has(url.slice(1))).toBe(true);
 
   // Chunks that import other chunks do it by absolute URL too
   for (const file of await readdir(outdir)) {

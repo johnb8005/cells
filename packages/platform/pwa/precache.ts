@@ -34,10 +34,14 @@ export function shouldPrecache(file: string): boolean {
   return !file.endsWith(".map") && file !== "sw.js" && !file.startsWith(".");
 }
 
-// Relative file references ("./chunk-abc.js") in a built HTML, JS or CSS file
+// File references in a built HTML, JS or CSS file: relative ("./chunk-abc.js",
+// the web build) or from the root ("/chunk-abc.js", the desktop build, which
+// sets publicPath "/"). A root reference must open a quoted string or url(),
+// so the path end of a full URL ("https://host/x.js") isn't taken for one.
 export function referencedFiles(source: string): string[] {
   const found = new Set<string>();
-  for (const match of source.matchAll(/\.\/([\w.-]+\.[a-z0-9]+)\b/g)) {
+  const refs = /(?:\.\/|(?<=["'`(])\/)([\w.-]+\.[a-z0-9]+)\b/g;
+  for (const match of source.matchAll(refs)) {
     found.add(match[1]!);
   }
   return [...found];
