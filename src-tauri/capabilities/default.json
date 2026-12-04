@@ -14,6 +14,10 @@
     "dialog:allow-save",
     "dialog:allow-message",
     {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://desk.nexys.io/health.json" }]
+    },
+    {
       "identifier": "fs:allow-read-file",
       "allow": [{ "path": "**" }]
     },

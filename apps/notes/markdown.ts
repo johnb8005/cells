@@ -554,6 +554,33 @@ export function markdownToNote(file: string): { title: string; body: string } {
   return { title: m[1]!.trim(), body: rest.join("\n").trimEnd() };
 }
 
+/** The files Notes opens: Markdown, and plain text (which is Markdown too). */
+export const MARKDOWN_EXTENSIONS = ["md", "markdown", "txt"];
+
+/** True for a file Notes can open, by its name or type. */
+export function isMarkdownFile(name: string, type = ""): boolean {
+  return (
+    /\.(md|markdown|mdown|mkd|txt)$/i.test(name) ||
+    type === "text/markdown" ||
+    type === "text/x-markdown" ||
+    type === "text/plain"
+  );
+}
+
+/**
+ * An opened .md file as a note: a first "# " line is the title, and without
+ * one the file's name is ("Shopping list.md" is "Shopping list").
+ */
+export function markdownFileToNote(
+  fileName: string,
+  text: string,
+): { title: string; body: string } {
+  const note = markdownToNote(text.replace(/^\uFEFF/, ""));
+  if (note.title) return note;
+  const stem = (fileName.split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "");
+  return { title: stem.trim(), body: note.body };
+}
+
 /** A file name for the exported note ("Shopping list.md"). */
 export function markdownFileName(title: string): string {
   const name = title

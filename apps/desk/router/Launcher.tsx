@@ -63,7 +63,7 @@ export async function openFiles(
   const unknown = paths.filter((p) => !fileUrl(p));
   if (unknown.length)
     await showError(
-      `Desk can't open ${unknown.map((p) => `“${fileNameOf(p)}”`).join(", ")}. It opens spreadsheets (.xlsx, .csv) in Cells, documents (.docx, .md, .txt) in Letter, calendars (.ics) in Calendar and contacts (.vcf) in Contacts.`,
+      `Desk can't open ${unknown.map((p) => `“${fileNameOf(p)}”`).join(", ")}. It opens spreadsheets (.xlsx, .csv) in Cells, documents (.docx, .txt) in Letter, Markdown (.md) in Notes, calendars (.ics) in Calendar and contacts (.vcf) in Contacts.`,
     );
   const urls = paths.map(fileUrl).filter((u): u is string => !!u);
   // In the shell every file gets a tab

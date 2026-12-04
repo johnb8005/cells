@@ -56,10 +56,13 @@ describe("paths", () => {
       "/cells?file=%2Fhome%2Fann%2FBudget.xlsx",
     );
     expect(fileUrl("/home/ann/a.png")).toBeNull();
-    expect(fileUrl("/home/ann/Notes.MD")).toBe(
-      "/docs?file=%2Fhome%2Fann%2FNotes.MD",
+    // Markdown opens as a note; calendars and contacts are imported
+    expect(fileUrl("/home/ann/Plan.MD")).toBe(
+      "/notes?file=%2Fhome%2Fann%2FPlan.MD",
     );
-    // Calendars and contacts are imported, not opened and saved
+    expect(fileUrl("/home/ann/Plan.txt")).toBe(
+      "/docs?file=%2Fhome%2Fann%2FPlan.txt",
+    );
     expect(fileUrl("/home/ann/Trip.ics")).toBe(
       "/calendar?file=%2Fhome%2Fann%2FTrip.ics",
     );

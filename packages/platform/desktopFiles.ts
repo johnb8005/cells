@@ -34,14 +34,17 @@ export const FILE_APPS: Record<
 };
 
 /**
- * Files other apps take in rather than open and save: double-clicking one
- * imports it (an .ics into Calendar, a .vcf into Contacts). They come in on
- * the same `?file=` address; see takeFileFromAddress.
+ * Files other apps take in from the system (a double-click in the file
+ * manager), on the same `?file=` address; see takeFileFromAddress. Checked
+ * before FILE_APPS: a Markdown file opens as a note (Notes reads it and saves
+ * back to it), and the Open dialog in Letter still opens .md too. An .ics is
+ * imported into Calendar, a .vcf into Contacts.
  */
-export const IMPORT_APPS: Record<
-  "calendar" | "contacts",
+export const SYSTEM_OPEN_APPS: Record<
+  "notes" | "calendar" | "contacts",
   { name: string; route: string; extensions: string[] }
 > = {
+  notes: { name: "Notes", route: "/notes", extensions: ["md", "markdown"] },
   calendar: {
     name: "Calendar",
     route: "/calendar",
@@ -97,13 +100,12 @@ export function appForFile(path: string): FileApp | null {
 
 /** The address that opens `path` in its app (null when no app opens it). */
 export function fileUrl(path: string): string | null {
-  const app = appForFile(path);
-  if (app) return appUrl(app, { file: path });
   const ext = extensionOf(path);
-  for (const importer of Object.values(IMPORT_APPS))
-    if (importer.extensions.includes(ext))
-      return `${ROUTE_BASE}${importer.route}?${new URLSearchParams({ file: path })}`;
-  return null;
+  for (const other of Object.values(SYSTEM_OPEN_APPS))
+    if (other.extensions.includes(ext))
+      return `${ROUTE_BASE}${other.route}?${new URLSearchParams({ file: path })}`;
+  const app = appForFile(path);
+  return app && appUrl(app, { file: path });
 }
 
 /** The address of an app, with query parameters. */
@@ -371,7 +373,7 @@ export async function onLaunchFiles(
 /**
  * The file this page's address names (`?file=/path`), read from disk, and
  * taken off the address so a reload doesn't bring it in twice. For apps that
- * import files (IMPORT_APPS); null when there's none.
+ * take files in this way (SYSTEM_OPEN_APPS); null when there's none.
  */
 export async function takeFileFromAddress(): Promise<File | null> {
   const url = new URL(window.location.href);
