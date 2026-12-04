@@ -52,6 +52,8 @@ export interface MailMessage {
   updatedAt: number;
   /** Deleted for good: kept as a marker so other devices drop it too. */
   deleted?: boolean;
+  /** OpenPGP: it came (or went) encrypted, or signed in the clear. */
+  pgp?: "encrypted" | "signed";
 }
 
 export interface Mailbox {
@@ -123,6 +125,7 @@ export interface NewMessage {
   folder: Folder;
   receivedAt?: number;
   isRead?: boolean;
+  pgp?: MailMessage["pgp"];
 }
 
 /** Adds a message (a no-op when its id is already here). */
@@ -159,6 +162,7 @@ export function addMessage(
     spamScore: null,
     trained: null,
     updatedAt: now,
+    ...(input.pgp ? { pgp: input.pgp } : {}),
   };
   if (input.folder === "inbox" && stats(model).active) {
     message.spamScore = score(model, tokenize(features(message)));
@@ -184,6 +188,28 @@ function updateMany(
     messages[id] = { ...m, ...change(m), updatedAt: now };
   }
   return { ...box, messages };
+}
+
+/** What the index knows of a message, refreshed from its decrypted content. */
+export function reindex(
+  box: Mailbox,
+  id: string,
+  mail: ParsedMail,
+  now = Date.now(),
+): Mailbox {
+  const text = plainText(mail);
+  return updateMany(
+    box,
+    [id],
+    () => ({
+      subject: mail.subject,
+      snippet: snippetOf(text),
+      text: text.slice(0, SEARCH_TEXT_LIMIT),
+      htmlOnly: !mail.text && !!mail.html,
+      hasAttachments: mail.attachments.some((a) => !a.inline || !a.contentId),
+    }),
+    now,
+  );
 }
 
 export function setFlags(

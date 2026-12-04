@@ -354,3 +354,37 @@ running with `ZK_VAULT_KEY` (what Postbox does today) already feeds it.
   message; splitting attachments out into their own vault files is possible later.
 - **Search beyond the index.** Search covers the first 4,000 characters of each message.
   Full-text over whole bodies would need an encrypted inverted index in the vault.
+
+## 10. OpenPGP between people (client only)
+
+The sealed inbox protects mail while it waits on ZK Store. OpenPGP protects it the whole
+way from sender to recipient. It's all in the client (`apps/mail/pgp.ts`,
+`apps/mail/secureMail.ts`); the server work above doesn't change, with two rules for the
+relay and the receiver:
+
+- **Pass messages through byte for byte.** No footers, no re-encoding, no rewrapping of
+  `multipart/signed` or `multipart/encrypted` bodies: a changed byte breaks a signature.
+- **Keep every header,** in particular `Autocrypt:`. It carries the sender's public key and
+  is how people learn each other's keys without doing anything.
+
+**Your Desk key is your OpenPGP key.** The Desk key (`packages/people/identity.ts`) is an
+ECDSA P-256 pair, which OpenPGP supports natively. Mail wraps it as an OpenPGP v4 key:
+
+| OpenPGP key          | What it is                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| primary, ECDSA P-256 | the Desk key itself (certify, sign)                                                                 |
+| subkey, ECDH P-256   | derived: `t = SHA-256("Desk OpenPGP encryption subkey v1" ‖ Q) mod n`, `d' = d + t`, `Q' = Q + t·G` |
+
+Both carry a fixed creation time (2025-01-01), so the fingerprint is a pure function of the
+Desk public key. Because `Q'` needs only the public key, anyone with your Desk key in
+Contacts can encrypt to you with no key exchange. Nothing new is stored in the vault.
+
+**Sending.** With a key for every recipient (their OpenPGP key from Contacts, else their
+Desk key), mail is signed and encrypted as RFC 3156 PGP/MIME, to the recipients and to
+yourself (so Sent stays readable). The real Subject goes inside (RFC 9788 protected
+headers); the outside says `...`. Bcc recipients get anonymous key IDs. Every message,
+encrypted or not, carries `Autocrypt: addr=…; prefer-encrypt=mutual; keydata=…`.
+
+**Reading.** PGP/MIME encrypted and signed, and inline `BEGIN PGP MESSAGE` / `BEGIN PGP
+SIGNED MESSAGE`. A sender's Autocrypt key is saved on their contact the first time
+(trust on first use); a different OpenPGP key later is never swapped in without asking.

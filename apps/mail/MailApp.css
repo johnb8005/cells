@@ -1005,3 +1005,127 @@
 .mail-field .people-suggestions {
   font-size: 14px;
 }
+
+/* OpenPGP: lock in compose, chips in the reader, your key in settings */
+.mail-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-secondary);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-lock.is-on {
+  border-color: color-mix(in srgb, #15803d 40%, transparent);
+  background: color-mix(in srgb, #15803d 10%, transparent);
+  color: #15803d;
+  font-weight: 600;
+}
+
+.mail-lock:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+[data-theme="dark"] .mail-lock.is-on,
+[data-theme="dark"] .mail-chip.is-good {
+  color: #86efac;
+}
+
+.mail-row-lock {
+  color: #15803d;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .mail-row-lock {
+  color: #86efac;
+}
+
+.mail-security {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 16px;
+  font-size: 12px;
+}
+
+.mail-security svg {
+  vertical-align: -2px;
+}
+
+.mail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-secondary, rgba(127, 127, 127, 0.1));
+  color: var(--text-secondary);
+}
+
+.mail-chip.is-good {
+  background: color-mix(in srgb, #15803d 10%, transparent);
+  color: #15803d;
+  font-weight: 600;
+}
+
+.mail-chip.is-bad {
+  background: color-mix(in srgb, #b91c1c 12%, transparent);
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.mail-chip.is-warn {
+  background: color-mix(in srgb, #b45309 12%, transparent);
+  color: #b45309;
+}
+
+.mail-undecryptable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--bg-secondary, rgba(127, 127, 127, 0.1));
+  color: var(--text-secondary);
+}
+
+.mail-fingerprint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mail-fingerprint code {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.mail-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mail-export {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, #b45309 40%, transparent);
+  border-radius: 8px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}

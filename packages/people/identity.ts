@@ -35,6 +35,11 @@ export interface DeskIdentity {
   /** The public key as a contact key value (a data: URI holding the JWK). */
   publicKey: string;
   sign(text: string): Promise<string>;
+  /**
+   * The key pair itself, for apps that use it in another format (Mail uses
+   * it as your OpenPGP key: apps/mail/pgp.ts). Never leaves this device.
+   */
+  keys: { privateJwk: JsonWebKey; publicJwk: JsonWebKey };
 }
 
 interface StoredIdentity {
@@ -96,6 +101,7 @@ export async function identityFromJwk(
   );
   return {
     publicKey: publicKeyValue(stored.publicJwk),
+    keys: { privateJwk: stored.privateJwk, publicJwk: stored.publicJwk },
     async sign(text) {
       const sig = await crypto.subtle.sign(
         SIGNING,
