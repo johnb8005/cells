@@ -82,3 +82,19 @@ describe("opening .md files as notes", () => {
     expect(domToMarkdown(div)).toBe(md);
   });
 });
+
+describe("the file a note saves to", () => {
+  test("a desktop path is remembered", async () => {
+    const { baseName, fileOf, linkFile } = await import("../noteFiles");
+    expect(baseName("C:\\notes\\trip.md")).toBe("trip.md");
+    linkFile("n1", { path: "/home/ann/trip.md" });
+    expect(fileOf("n1")).toEqual({
+      name: "trip.md",
+      path: "/home/ann/trip.md",
+    });
+    expect(JSON.parse(localStorage.getItem("desk-notes-files")!)).toEqual({
+      n1: "/home/ann/trip.md",
+    });
+    expect(fileOf("other")).toBeUndefined();
+  });
+});

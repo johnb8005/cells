@@ -461,12 +461,11 @@ export const NoteBody = forwardRef<
           className={`notes-format-btn notes-md-toggle${raw ? " is-on" : ""}`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={toggleRaw}
-          title={raw ? "Show formatted" : "Edit as Markdown"}
+          title={raw ? "Show formatted" : "Show as Markdown"}
           aria-label="Markdown"
           aria-pressed={raw}
         >
           <FileCode size={18} />
-          <span>Markdown</span>
         </button>
       </div>
       {raw ? (

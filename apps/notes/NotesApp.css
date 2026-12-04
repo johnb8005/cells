@@ -406,25 +406,15 @@
   gap: 16px;
 }
 
-/* The Markdown toggle sits at the end of the formatting bar */
+/* The Markdown toggle: a quiet icon at the end of the formatting bar */
 .notes-md-toggle {
-  width: auto;
-  gap: 6px;
   margin-left: auto;
-  padding: 0 10px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  opacity: 0.6;
 }
 
-@media (max-width: 480px) {
-  .notes-md-toggle span {
-    display: none;
-  }
-  .notes-md-toggle {
-    width: 36px;
-    padding: 0;
-  }
+.notes-md-toggle:hover,
+.notes-md-toggle.is-on {
+  opacity: 1;
 }
 
 /* The note as raw Markdown */
@@ -503,4 +493,8 @@
 
 .notes-empty-btn:hover {
   background: var(--bg-secondary);
+}
+
+.notes-file-name {
+  color: var(--text-secondary);
 }
