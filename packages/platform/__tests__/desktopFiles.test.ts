@@ -7,6 +7,7 @@ import {
   appUrl,
   extensionOf,
   fileNameOf,
+  bytesOf,
   fileUrl,
   folderOf,
   joinPath,
@@ -55,6 +56,16 @@ describe("paths", () => {
       "/cells?file=%2Fhome%2Fann%2FBudget.xlsx",
     );
     expect(fileUrl("/home/ann/a.png")).toBeNull();
+    expect(fileUrl("/home/ann/Notes.MD")).toBe(
+      "/docs?file=%2Fhome%2Fann%2FNotes.MD",
+    );
+    // Calendars and contacts are imported, not opened and saved
+    expect(fileUrl("/home/ann/Trip.ics")).toBe(
+      "/calendar?file=%2Fhome%2Fann%2FTrip.ics",
+    );
+    expect(fileUrl("/home/ann/Sam.vcf")).toBe(
+      "/contacts?file=%2Fhome%2Fann%2FSam.vcf",
+    );
     expect(appUrl("letter")).toBe("/docs");
   });
 
@@ -127,5 +138,17 @@ describe("file shortcuts", () => {
     expect(fileShortcut(key("b"), true)).toBeNull();
     expect(fileShortcut(key("N", true), true)).toBeNull();
     expect(fileShortcut(key("s", false, true), true)).toBeNull();
+  });
+
+  test("reads file bytes from any frame's ArrayBuffer", async () => {
+    const { runInNewContext } = await import("node:vm");
+    // An ArrayBuffer from another realm, like the shell page's in a tab
+    const foreign = runInNewContext(
+      "new Uint8Array([104, 105]).buffer",
+    ) as ArrayBuffer;
+    expect(foreign instanceof ArrayBuffer).toBe(false);
+    expect([...bytesOf(foreign)]).toEqual([104, 105]);
+    expect([...bytesOf([1, 2, 3])]).toEqual([1, 2, 3]);
+    expect([...bytesOf(new Uint8Array([7, 8, 9]).subarray(1))]).toEqual([8, 9]);
   });
 });

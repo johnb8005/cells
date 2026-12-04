@@ -33,6 +33,27 @@ export const FILE_APPS: Record<
   },
 };
 
+/**
+ * Files other apps take in rather than open and save: double-clicking one
+ * imports it (an .ics into Calendar, a .vcf into Contacts). They come in on
+ * the same `?file=` address; see takeFileFromAddress.
+ */
+export const IMPORT_APPS: Record<
+  "calendar" | "contacts",
+  { name: string; route: string; extensions: string[] }
+> = {
+  calendar: {
+    name: "Calendar",
+    route: "/calendar",
+    extensions: ["ics", "ical", "icalendar"],
+  },
+  contacts: {
+    name: "Contacts",
+    route: "/contacts",
+    extensions: ["vcf", "vcard"],
+  },
+};
+
 // ---------- paths ----------
 
 /** "Budget.xlsx" for "/home/ann/Budget.xlsx" (or a Windows path). */
@@ -77,7 +98,12 @@ export function appForFile(path: string): FileApp | null {
 /** The address that opens `path` in its app (null when no app opens it). */
 export function fileUrl(path: string): string | null {
   const app = appForFile(path);
-  return app && appUrl(app, { file: path });
+  if (app) return appUrl(app, { file: path });
+  const ext = extensionOf(path);
+  for (const importer of Object.values(IMPORT_APPS))
+    if (importer.extensions.includes(ext))
+      return `${ROUTE_BASE}${importer.route}?${new URLSearchParams({ file: path })}`;
+  return null;
 }
 
 /** The address of an app, with query parameters. */
@@ -198,7 +224,20 @@ export function joinPath(folder: string, name: string): string {
 }
 
 export async function readFileBytes(path: string): Promise<Uint8Array> {
-  return (await fs()).readFile(path);
+  // Not the fs plugin's readFile: in a shell tab, Tauri's answer is an
+  // ArrayBuffer made by the shell page, which `instanceof ArrayBuffer` in
+  // this frame doesn't recognise, so readFile turned every file into zero
+  // bytes (opened files came up blank). Same call, without that check.
+  const { invoke } = await import("@tauri-apps/api/core");
+  return bytesOf(await invoke<unknown>("plugin:fs|read_file", { path }));
+}
+
+/** The bytes of an IPC answer: an ArrayBuffer (from any frame) or numbers. */
+export function bytesOf(data: unknown): Uint8Array {
+  if (Array.isArray(data)) return Uint8Array.from(data as number[]);
+  if (ArrayBuffer.isView(data))
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  return new Uint8Array(data as ArrayBuffer);
 }
 
 export async function writeFileBytes(
@@ -299,8 +338,47 @@ export async function openWindow(url: string, title = "Desk") {
   win.once("tauri://error", (e) => console.error("New window failed:", e));
 }
 
-/** The files Desk was started with ("Open with Desk"); each is handed out once. */
+/**
+ * The files Desk was asked to open from the system ("Open with Desk", a
+ * double-click in the file manager); each is handed out once.
+ */
 export async function takeLaunchFiles(): Promise<string[]> {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<string[]>("take_launch_files");
+}
+
+/**
+ * Run `onFiles` with each batch of files the system asks Desk to open: the
+ * ones it started with, then each one double-clicked while it runs (the
+ * second launch hands them over, see src-tauri/src/lib.rs). Returns a
+ * function that stops listening.
+ */
+export async function onLaunchFiles(
+  onFiles: (paths: string[]) => void,
+): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  const take = () =>
+    takeLaunchFiles().then(
+      (paths) => paths.length && onFiles(paths),
+      (e) => console.error("Couldn't read the files Desk was opened with:", e),
+    );
+  // Listen first, so a file that comes in meanwhile isn't missed
+  const unlisten = await listen("desk://open-files", () => void take());
+  void take();
+  return unlisten;
+}
+
+/**
+ * The file this page's address names (`?file=/path`), read from disk, and
+ * taken off the address so a reload doesn't bring it in twice. For apps that
+ * import files (IMPORT_APPS); null when there's none.
+ */
+export async function takeFileFromAddress(): Promise<File | null> {
+  const url = new URL(window.location.href);
+  const path = url.searchParams.get("file");
+  if (!path) return null;
+  url.searchParams.delete("file");
+  history.replaceState(history.state, "", url);
+  const bytes = await readFileBytes(path);
+  return new File([bytes as BlobPart], fileNameOf(path));
 }
