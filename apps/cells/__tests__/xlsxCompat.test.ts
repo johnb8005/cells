@@ -30,8 +30,10 @@ import {
   tableBox,
   type TableBox,
 } from "../engine/xlsxFormulas";
+import { buildPrintHtml, DEFAULT_PRINT_OPTIONS } from "../engine/print";
 import {
   alignmentFromExcel,
+  borderColorFromExcel,
   importXlsxData,
   writeWorksheet,
 } from "../engine/xlsx";
@@ -72,6 +74,11 @@ const RATES = new URL(
 );
 const SAMPLES = new URL(
   "../../../test/fixtures/compat/conditional-formatting-samples.xlsx",
+  import.meta.url,
+);
+
+const INVOICE = new URL(
+  "../../../test/fixtures/compat/invoice-template.xlsx",
   import.meta.url,
 );
 
@@ -639,5 +646,80 @@ describe("General alignment", () => {
     expect(alignmentFromExcel("centerContinuous")).toBe("center");
     expect(alignmentFromExcel("justify")).toBe("left");
     expect(alignmentFromExcel("general")).toBeUndefined();
+  });
+});
+
+describe("the invoice template", () => {
+  const format = (address: string) => {
+    const { row, col } = parseCellAddress(address)!;
+    return store.getCell(row, col)?.format;
+  };
+
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    store.reset();
+    history.clear();
+    await importXlsxData(await Bun.file(INVOICE).arrayBuffer());
+  });
+
+  test("the line items keep their borders, empty cells too", () => {
+    for (const address of ["A10", "B10", "C14", "D19", "E19"])
+      expect(format(address)).toMatchObject({
+        borderTop: "#CBD5E1",
+        borderRight: "#CBD5E1",
+        borderBottom: "#CBD5E1",
+        borderLeft: "#CBD5E1",
+      });
+    // Cells with no border in the file get none
+    expect(format("B5")?.borderTop).toBeUndefined();
+    expect(format("C22")?.backgroundColor).toBe("#FEF3C7");
+  });
+
+  test("the totals compute", () => {
+    expect(cellDisplayText(20, 4)).toBe("0.00");
+    expect(cellDisplayText(22, 4)).toBe("0.00");
+  });
+
+  test("borders save back to Excel", () => {
+    const ws = new ExcelJS.Workbook().addWorksheet("Invoice");
+    writeWorksheet(ws, store.getActiveSheet());
+    expect(ws.getCell("B10").border).toEqual({
+      top: { style: "thin", color: { argb: "FFCBD5E1" } },
+      right: { style: "thin", color: { argb: "FFCBD5E1" } },
+      bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+      left: { style: "thin", color: { argb: "FFCBD5E1" } },
+    });
+  });
+
+  test("printed, the lines show and the company name runs on", () => {
+    const html = buildPrintHtml(DEFAULT_PRINT_OPTIONS)!;
+    expect(html).toContain("border-top:1px solid #CBD5E1");
+    // "Your Company Name" in a narrow column A runs over B to D
+    expect(html).toMatch(
+      /<td style="[^"]*overflow:visible"><div style="width:\d+px;overflow:hidden">Your Company Name<\/div><\/td>/,
+    );
+    // A number never runs on
+    expect(html).not.toMatch(/<div[^>]*>1<\/div>/);
+  });
+});
+
+describe("Excel border colours", () => {
+  test("rgb, theme and automatic colours", () => {
+    expect(
+      borderColorFromExcel(
+        { style: "thin", color: { argb: "FF1F3A5F" } },
+        OFFICE_THEME,
+      ),
+    ).toBe("#1F3A5F");
+    expect(
+      borderColorFromExcel(
+        { style: "thin", color: { theme: 4 } as never },
+        OFFICE_THEME,
+      ),
+    ).toBe("#4472C4");
+    expect(borderColorFromExcel({ style: "thin" }, OFFICE_THEME)).toBe(
+      "#000000",
+    );
+    expect(borderColorFromExcel({}, OFFICE_THEME)).toBeUndefined();
   });
 });

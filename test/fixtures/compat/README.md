@@ -184,3 +184,69 @@ with `apps/cells/__tests__/xlsxCompat.test.ts`. What it covers:
   it.
 - Not yet: the scatter chart, and the pivot table's own style and number
   formats (its cached values show, as plain numbers).
+
+## referral-letter.docx
+
+A GP's referral letter to a cardiologist, the kind a doctor's practice
+sends every day: a letterhead (practice name in colour, address on the
+right) in a header shown on the first page only, a "continued" header for
+later pages, a patient reference table with shaded labels, a results
+table with a dark header row in white bold text, a medication list and a
+page number in the footer.
+
+No real medical letter was reachable in the public corpora the daily job
+can download from (Apache POI, LibreOffice, docx4j, python-docx), so it's
+built by `make_referral_letter.py` in this folder with python-docx, the
+way a practice's Word template is laid out. Licence: written for this
+repository (same licence as the code). The practice, doctors and patient
+are made up; the NHS number is in the 999 range kept for testing.
+
+Letter tests it with `apps/letter/__tests__/docxCompat.test.ts`. What it
+covers:
+
+- The first-page letterhead. Before the fix Letter dropped it and showed
+  the "continued" header on page 1 instead; it now opens the letter, and
+  the header band is hidden on page 1 as Word does with "Different first
+  page".
+- A table without lines (the letterhead). Before the fix every table got
+  grid lines; Word's borderless tables now show faint guides on screen,
+  print without lines and save back without borders.
+- Cell shading. Before the fix every fill was dropped, leaving the white
+  header text of the results table unreadable.
+- Run colours and sizes (the 16pt navy practice name, white header text).
+  Before the fix all text came out black at body size.
+- Paragraph spacing from the table style ("Table Grid" has none). Before
+  the fix each cell had 10pt below its text, doubling the rows' height.
+- Empty paragraphs written as `<w:p/>`. Before the fix these blank lines
+  were dropped.
+- Not yet: the letterhead stays body text when saved back (Letter's header
+  holds one line of plain text), heading colours set by the style, the
+  page number in a first-page footer, and Calibri (Letter shows Arial).
+
+## invoice-template.xlsx
+
+A blank sales invoice of the kind a bookkeeper or small business keeps
+and fills in each month: company block, bill-to and invoice number, ten
+bordered line-item rows with a dark header, formulas for each amount, the
+subtotal, tax and total, a yellow input cell for the tax rate, and payment
+details. It's `free-invoice-template.xlsx` from the ub3248/free-invoice-templates
+repository, copied unchanged from:
+
+https://raw.githubusercontent.com/ub3248/free-invoice-templates/main/templates/free-invoice-template.xlsx
+
+Licence: CC0 1.0 (public domain dedication), as the repository's LICENSE
+says. It holds placeholders only ("Your Company Name", "Customer name"),
+no one's details. Cells tests it with
+`apps/cells/__tests__/xlsxCompat.test.ts`. What it covers:
+
+- Cell borders. Before the fix Cells read no borders from .xlsx files at
+  all (nor wrote them), so the printed invoice had no table lines. They
+  now show as 1px lines in the file's colours, print, and save back.
+- Empty cells that only have a style (the blank Description, Qty and Rate
+  cells of each line). Before the fix they were skipped, losing their
+  borders and fills.
+- Printing text that runs over empty cells ("Your Company Name" in a
+  narrow column A). Before the fix the printed page cut it at the cell
+  edge ("Your C").
+- Not yet: border styles (dashed, double, thick all show as a thin line),
+  fonts without a name in the file, and the print area / page setup.

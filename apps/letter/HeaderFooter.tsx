@@ -43,6 +43,8 @@ export function HeaderFooterBand({
 }) {
   const hf = useHeaderFooter();
   if (!hf || isEmptyHeaderFooter(hf)) return null;
+  // The band at the top is page 1's, which has none with "Different first page"
+  if (band === "header" && hf.differentFirstPage) return null;
   const slots = bandSlots(hf, band);
   const label = band === "header" ? "Header" : "Footer";
   return (

@@ -17,6 +17,7 @@ import {
   readStyles,
   tableColumnWidths,
   tidyDocumentXml,
+  withFirstPageHeader,
 } from "../editor/docxPackage";
 
 useDom();
@@ -28,6 +29,11 @@ const OFFER = new URL(
 
 const TAX = new URL(
   "../../../test/fixtures/compat/tax-illustrative-cases.docx",
+  import.meta.url,
+);
+
+const REFERRAL = new URL(
+  "../../../test/fixtures/compat/referral-letter.docx",
   import.meta.url,
 );
 
@@ -124,10 +130,11 @@ describe("Word's headings", () => {
     const big = '<w:rPr><w:b w:val="0"/></w:rPr><w:t>Terms</w:t>';
     expect(tidy(para("Heading1", null, big))).toContain("w:pStyle");
     // Partly bold: body text, and what was bold through the style stays bold
+    // (its 8pt size marked for the import)
     const mixed =
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p>';
     expect(tidy(mixed)).toBe(
-      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p></w:body>',
+      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007Cap.\uE008</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007No liability.\uE008</w:t></w:r></w:p></w:body>',
     );
   });
 
@@ -368,5 +375,124 @@ describe("table column widths", () => {
       [75, 25],
       [50, 50],
     ]);
+  });
+});
+
+describe("the GP referral letter", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const cellOf = (text: string) =>
+    Array.from(doc.querySelectorAll<HTMLElement>("td")).find(
+      (td) => td.textContent?.trim() === text,
+    )!;
+  beforeAll(async () => {
+    doc = await open(await Bun.file(REFERRAL).arrayBuffer());
+  });
+
+  test("the first page's letterhead opens the letter, in a table without lines", () => {
+    // The header's empty first line, then its table, then the letter
+    const letterhead = doc.querySelector("table")!;
+    expect(letterhead.previousElementSibling?.textContent).toBe("");
+    expect(letterhead.nextElementSibling?.textContent).toBe("14 March 2026");
+    expect(letterhead.getAttribute("data-borders")).toBe("none");
+    expect(letterhead.textContent).toContain("Riverside Family Practice");
+    expect(letterhead.textContent).toContain("reception@riverside.example");
+    // The tables in the letter itself keep their lines
+    expect(doc.querySelectorAll("table")[1]!.hasAttribute("data-borders")).toBe(
+      false,
+    );
+  });
+
+  test("the practice name keeps its colour and size", () => {
+    const name = Array.from(doc.querySelectorAll<HTMLElement>("span")).find(
+      (s) => s.textContent === "Riverside Family Practice",
+    )!;
+    expect(name.style.color).toBe("#1F3A5F");
+    expect(name.style.fontSize).toBe("16pt");
+    expect(doc.body.innerHTML).not.toMatch(/[\uE004-\uE008]/);
+  });
+
+  test("shaded cells keep their fill, and white text on the dark header", () => {
+    expect(cellOf("Patient").style.backgroundColor).toBe("#DCE6F1");
+    expect(
+      cellOf("Mr Thomas Example (date of birth 02/07/1958)").style
+        .backgroundColor,
+    ).toBe("");
+    const test = cellOf("Test");
+    expect(test.style.backgroundColor).toBe("#1F3A5F");
+    expect(test.querySelector<HTMLElement>("span")!.style.color).toBe(
+      "#FFFFFF",
+    );
+  });
+
+  test("Table Grid's paragraphs have no space after; blank lines stay", () => {
+    expect(cellOf("Patient").querySelector("p")!.style.marginBottom).toBe(
+      "0pt",
+    );
+    // Body text keeps the template's 10pt after
+    const dear = Array.from(doc.querySelectorAll<HTMLElement>("p")).find(
+      (p) => p.textContent === "Dear Dr Okafor,",
+    )!;
+    expect(dear.style.marginBottom).toBe("10pt");
+    // The empty paragraph after the reference table, a blank line in Word
+    const after = doc.querySelectorAll("table")[1]!.nextElementSibling!;
+    expect(after.tagName).toBe("P");
+    expect(after.textContent).toBe("");
+  });
+
+  test("fills, colours and the borderless letterhead survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Referral", EMPTY_HEADER_FOOTER),
+    );
+    doc = await open(bytes(buffer));
+    expect(doc.querySelector("table")!.getAttribute("data-borders")).toBe(
+      "none",
+    );
+    expect(cellOf("Patient").style.backgroundColor).toBe("#DCE6F1");
+    expect(cellOf("Test").querySelector<HTMLElement>("span")!.style.color).toBe(
+      "#FFFFFF",
+    );
+  });
+});
+
+describe("first page headers", () => {
+  const hdr = (body: string) => `<w:hdr ${W}>${body}</w:hdr>`;
+  const rels = (inside: string) =>
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${inside}</Relationships>`;
+
+  test("pictures in the letterhead keep their relationship", () => {
+    const out = withFirstPageHeader(
+      "<w:document><w:body><w:p/></w:body></w:document>",
+      rels('<Relationship Id="rId1" Target="styles.xml"/>'),
+      hdr(
+        '<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
+      ),
+      rels('<Relationship Id="rId1" Type="image" Target="media/logo.png"/>'),
+    )!;
+    expect(out.documentXml).toContain('r:embed="rIdLetterheadrId1"');
+    expect(out.documentRels).toContain(
+      '<Relationship Id="rIdLetterheadrId1" Type="image" Target="media/logo.png"/>',
+    );
+    expect(out.documentRels).toContain('Id="rId1" Target="styles.xml"');
+  });
+
+  test("an empty first page header adds nothing", () => {
+    expect(
+      withFirstPageHeader(
+        "<w:document><w:body></w:body></w:document>",
+        rels(""),
+        hdr("<w:p><w:pPr/></w:p>"),
+        "",
+      ),
+    ).toBeNull();
   });
 });
