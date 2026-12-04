@@ -21,7 +21,11 @@ import { WASM_CDN } from "../packages/platform/config";
 
 const root = new URL("..", import.meta.url).pathname;
 const desktop = process.argv.includes("--desktop");
-const outdir = join(root, desktop ? "dist-desktop" : "dist");
+// --outdir=<dir> builds elsewhere (the tests build into a temporary folder)
+const outArg = process.argv.find((a) => a.startsWith("--outdir="));
+const outdir = outArg
+  ? outArg.slice("--outdir=".length)
+  : join(root, desktop ? "dist-desktop" : "dist");
 
 // The WASM binaries the app loads through assetPath(); the web build fetches
 // them from the CDN, the desktop build ships them next to index.html
@@ -57,6 +61,12 @@ const app = await Bun.build({
   // chunk, loaded by the router's dynamic import() when the app opens
   splitting: true,
   minify: true,
+  // The desktop app always serves the bundle from its root, and a tab can
+  // load on a nested route (/notes/<id> after a reload, or restored at
+  // start): absolute URLs, or "./chunk-….js" resolves to /notes/chunk-….js
+  // and the page stays blank. The web build keeps relative URLs, since its
+  // base varies (/desk/, /p/<id>/<secret>/).
+  ...(desktop ? { publicPath: "/" } : {}),
   // Off by default: the static host only takes web file types
   sourcemap: process.argv.includes("--sourcemap") ? "linked" : "none",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
