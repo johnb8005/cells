@@ -25,9 +25,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "deb"
-    ],
+    "targets": ["deb"],
     "category": "Productivity",
     "shortDescription": "Spreadsheets, letters, files, boards, notes, calendar, messages, contacts and mail",
     "icon": [
@@ -39,115 +37,78 @@
     ],
     "fileAssociations": [
       {
-        "ext": [
-          "xlsx"
-        ],
+        "ext": ["xlsx"],
         "name": "Excel workbook",
         "description": "Spreadsheet",
         "role": "Editor",
         "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "contentTypes": [
-          "org.openxmlformats.spreadsheetml.sheet"
-        ]
+        "contentTypes": ["org.openxmlformats.spreadsheetml.sheet"]
       },
       {
-        "ext": [
-          "xls"
-        ],
+        "ext": ["xls"],
         "name": "Excel 97-2003 workbook",
         "description": "Spreadsheet",
         "role": "Editor",
         "mimeType": "application/vnd.ms-excel",
-        "contentTypes": [
-          "com.microsoft.excel.xls"
-        ]
+        "contentTypes": ["com.microsoft.excel.xls"]
       },
       {
-        "ext": [
-          "csv"
-        ],
+        "ext": ["csv"],
         "name": "CSV file",
         "description": "Comma-separated values",
         "role": "Editor",
         "mimeType": "text/csv",
-        "contentTypes": [
-          "public.comma-separated-values-text"
-        ]
+        "contentTypes": ["public.comma-separated-values-text"]
       },
       {
-        "ext": [
-          "tsv"
-        ],
+        "ext": ["tsv"],
         "name": "TSV file",
         "description": "Tab-separated values",
         "role": "Editor",
         "mimeType": "text/tab-separated-values",
-        "contentTypes": [
-          "public.tab-separated-values-text"
-        ]
+        "contentTypes": ["public.tab-separated-values-text"]
       },
       {
-        "ext": [
-          "docx"
-        ],
+        "ext": ["docx"],
         "name": "Word document",
         "description": "Document",
         "role": "Editor",
         "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "contentTypes": [
-          "org.openxmlformats.wordprocessingml.document"
-        ]
+        "contentTypes": ["org.openxmlformats.wordprocessingml.document"]
       },
       {
-        "ext": [
-          "md",
-          "markdown"
-        ],
+        "ext": ["md", "markdown"],
         "name": "Markdown document",
         "description": "Document",
         "role": "Editor",
         "mimeType": "text/markdown",
-        "contentTypes": [
-          "net.daringfireball.markdown"
-        ]
+        "contentTypes": ["net.daringfireball.markdown"]
       },
       {
-        "ext": [
-          "txt"
-        ],
+        "ext": ["txt"],
         "name": "Text document",
         "description": "Plain text",
         "role": "Editor",
         "mimeType": "text/plain",
-        "contentTypes": [
-          "public.plain-text"
-        ],
+        "contentTypes": ["public.plain-text"],
         "rank": "Alternate"
       },
       {
-        "ext": [
-          "ics"
-        ],
+        "ext": ["ics"],
         "name": "iCalendar file",
         "description": "Calendar events",
         "role": "Editor",
         "mimeType": "text/calendar",
-        "contentTypes": [
-          "com.apple.ical.ics"
-        ],
+        "contentTypes": ["com.apple.ical.ics"],
         "rank": "Alternate"
       },
       {
-        "ext": [
-          "vcf"
-        ],
+        "ext": ["vcf"],
         "name": "vCard file",
         "description": "Contacts",
         "role": "Editor",
         "mimeType": "text/vcard",
-        "contentTypes": [
-          "public.vcard"
-        ],
+        "contentTypes": ["public.vcard"],
         "rank": "Alternate"
       }
     ],
