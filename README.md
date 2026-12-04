@@ -55,8 +55,13 @@ In the desktop app, Cells and Letters work on real files, like any desktop app:
 - The window title shows the file name, with a `*` while there are unsaved
   changes, and closing a window with unsaved changes asks to save them.
 - Each new or opened file gets its own tab; the new tab page lists recent files.
-- The .deb registers Desk for `.xlsx`, `.csv`, `.docx` and `.md`, so files open
-  from the file manager ("Open with Desk").
+- The .deb registers Desk for `.xlsx`, `.xls`, `.csv`, `.tsv`, `.docx`, `.md`,
+  `.txt`, `.ics` and `.vcf`, so double-clicking one in the file manager (or
+  "Open with Desk") opens it: spreadsheets in Cells, documents in Letter,
+  Markdown as a note in Notes, and calendars and contacts are imported into
+  Calendar and Contacts. With Desk already open, the file opens as a new tab in the running window. The same
+  types are declared for the Mac build (`CFBundleDocumentTypes`), where Finder
+  hands files over as an open event rather than on the command line.
 
 The browser keeps its own behaviour (workbooks and letters saved in the browser,
 import and download). The desktop code is in `packages/platform/desktopFiles.ts`,

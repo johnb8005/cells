@@ -535,6 +535,8 @@ export function CalendarApp() {
   const unlocked = zk.status === "unlocked";
   const vaultOpen = useVaultDialogOpen();
   const [loading, setLoading] = useState(false);
+  // The vault copy has been read in (an import before that would be lost)
+  const [vaultRead, setVaultRead] = useState(false);
   const sync = useSyncExternalStore(
     (cb) => calendarSync.subscribe(cb),
     () => calendarSync.getState(),
@@ -556,7 +558,9 @@ export function CalendarApp() {
         if (!cancelled) setToast("Couldn't read your calendar from the vault.");
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        setLoading(false);
+        setVaultRead(true);
       });
     return () => {
       cancelled = true;
@@ -717,6 +721,23 @@ export function CalendarApp() {
       if (upcoming !== undefined) setAnchor(upcoming);
     }
   };
+
+  // Desktop: an .ics double-clicked in the file manager arrives as ?file=.
+  // It's imported once the vault is open and read, so it lands in the vault.
+  const importFilesRef = useRef(importFiles);
+  importFilesRef.current = importFiles;
+  useEffect(() => {
+    if (!IS_DESKTOP || !vaultRead) return;
+    import("@desk/platform/desktopFiles")
+      .then(({ takeFileFromAddress }) => takeFileFromAddress())
+      .then(
+        (file) => file && void importFilesRef.current([file]),
+        (e) => {
+          console.error("Couldn't open the calendar file:", e);
+          setToast("Couldn't read that file.");
+        },
+      );
+  }, [vaultRead]);
 
   // Keyboard: T today, M/W/D views, arrows move
   useEffect(() => {

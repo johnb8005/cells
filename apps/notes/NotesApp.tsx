@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
+import { IS_DESKTOP } from "@desk/platform/desktop";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
@@ -403,6 +404,29 @@ export function NotesApp() {
       setToast("Couldn't read that file.");
     }
   };
+
+  // Desktop: a .md double-clicked in the file manager arrives as ?file=.
+  // It opens as a note linked to the file, so saving writes back to it.
+  const openFilesRef = useRef(openFiles);
+  openFilesRef.current = openFiles;
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    const path = new URLSearchParams(window.location.search).get("file");
+    import("@desk/platform/desktopFiles")
+      .then(({ takeFileFromAddress }) => takeFileFromAddress())
+      .then(
+        async (file) =>
+          file &&
+          path &&
+          openFilesRef.current([
+            { name: file.name, text: await file.text(), path },
+          ]),
+      )
+      .catch((e) => {
+        console.error("Couldn't open the Markdown file:", e);
+        setToast("Couldn't open that file.");
+      });
+  }, []);
 
   const pickFiles = useCallback(async () => {
     if (needsFileInput()) {

@@ -23,9 +23,9 @@ import {
 import { ROUTE_BASE } from "@desk/platform/config";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import {
+  onLaunchFiles,
   onWindowClose,
   setWindowTitle,
-  takeLaunchFiles,
 } from "@desk/platform/desktopFiles";
 import { faviconFile, getPwaApp } from "@desk/platform/pwa/apps";
 import { applyAppHead, usePwa } from "@desk/platform/pwa/client";
@@ -262,17 +262,25 @@ export function Shell() {
     if (zkSession.hasSignInAnswer()) void zkSession.restore();
   }, []);
 
-  // Desktop app started with files ("Open with Desk"): a tab each
+  // Files from the system ("Open with Desk", a double-click in the file
+  // manager), at start and while Desk runs: a tab each
   useEffect(() => {
     if (!IS_DESKTOP) return;
-    takeLaunchFiles().then(
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    onLaunchFiles(
       (paths) =>
-        paths.length &&
         void openFiles(paths, (urls) =>
           urls.forEach((u) => open(routeOf(u, ROUTE_BASE))),
         ),
-      (e) => console.error("Couldn't read the files Desk was opened with:", e),
+    ).then(
+      (unlisten) => (cancelled ? unlisten() : (stop = unlisten)),
+      (e) => console.error("Couldn't watch for files to open:", e),
     );
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, [open]);
 
   // Desktop app: closing the window asks every tab about unsaved work
