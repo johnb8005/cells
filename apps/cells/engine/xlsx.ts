@@ -174,6 +174,18 @@ export function writeWorksheet(
         };
       }
 
+      // Borders
+      const border: Partial<ExcelJS.Borders> = {};
+      for (const [side, key] of BORDER_SIDES) {
+        const color = cell.format[key];
+        if (color)
+          border[side] = {
+            style: "thin",
+            color: { argb: "FF" + color.replace("#", "").toUpperCase() },
+          };
+      }
+      if (Object.keys(border).length) wsCell.border = border;
+
       // Alignment
       const alignProps: any = {};
       if (cell.format.horizontalAlign)
@@ -350,6 +362,36 @@ export interface ImportContext {
   defaultFont?: DefaultFont;
 }
 
+const BORDER_SIDES = [
+  ["top", "borderTop"],
+  ["right", "borderRight"],
+  ["bottom", "borderBottom"],
+  ["left", "borderLeft"],
+] as const;
+
+/**
+ * The colour of one side of an Excel border, or undefined when that side
+ * has none. Theme colours come from the file's theme; automatic is black.
+ */
+export function borderColorFromExcel(
+  border: Partial<ExcelJS.Border> | undefined,
+  theme: ThemeColors,
+): string | undefined {
+  if (!border?.style) return undefined;
+  const color = border.color as
+    { argb?: string; theme?: number; indexed?: number } | undefined;
+  if (color?.argb && /^[0-9A-Fa-f]{8}$/.test(color.argb))
+    return "#" + color.argb.slice(2).toUpperCase();
+  if (color?.theme !== undefined) {
+    // Theme order: lt1, dk1, lt2, dk2, accent1…6
+    const t = color.theme;
+    if (t === 0 || t === 2) return theme.lt1;
+    if (t === 1 || t === 3) return theme.dk1;
+    return theme.accents[t - 4] ?? "#000000";
+  }
+  return "#000000";
+}
+
 /** Excel's horizontal alignments, as the three Cells has (general: none). */
 export function alignmentFromExcel(
   horizontal: string | undefined,
@@ -469,8 +511,11 @@ export function importWorksheet(
       store.setRowHeight(r, Math.round(row.height / 0.75));
     }
 
-    row.eachCell((cell, colNumber) => {
+    // Empty cells too: an invoice's empty lines still have their borders
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
       const c = colNumber - 1;
+      // Past the grid's last column (templates style rows out to XFD)
+      if (c >= MAX_COLS) return;
       // The other cells of a merge repeat its top-left value: skip them
       if (cell.isMerged && cell.master.address !== cell.address) return;
 
@@ -571,6 +616,13 @@ export function importWorksheet(
         if (fill.fgColor?.argb) {
           format.backgroundColor = "#" + fill.fgColor.argb.substring(2);
         }
+      }
+
+      // Borders (Cells draws each as a thin line in its colour)
+      const theme = context?.theme ?? OFFICE_THEME;
+      for (const [side, key] of BORDER_SIDES) {
+        const color = borderColorFromExcel(cell.border?.[side], theme);
+        if (color) format[key] = color;
       }
 
       // Alignment

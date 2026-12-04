@@ -1091,39 +1091,28 @@ export function CanvasGrid({
       ctx.lineWidth = 1;
       ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth, cellHeight);
 
-      // Custom cell borders (user-defined)
+      // Cell borders, 1px on the grid line like Excel's thin borders. Each
+      // cell draws its top and left edges (the cells after it paint over
+      // its right and bottom ones), taking the border of the cell above
+      // or to the left where it has none of its own
       const fmt = cell?.format;
-      if (
-        fmt &&
-        (fmt.borderTop || fmt.borderBottom || fmt.borderLeft || fmt.borderRight)
-      ) {
-        ctx.lineWidth = 2;
-        const line = (
-          color: string,
-          x1: number,
-          y1: number,
-          x2: number,
-          y2: number,
-        ) => {
-          ctx.strokeStyle = color;
+      const top = fmt?.borderTop ?? cellAt(row - 1, col)?.format?.borderBottom;
+      const left = fmt?.borderLeft ?? cellAt(row, col - 1)?.format?.borderRight;
+      if (top || left) {
+        ctx.lineWidth = 1;
+        if (top) {
+          ctx.strokeStyle = top;
           ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
+          ctx.moveTo(cellX, cellY + 0.5);
+          ctx.lineTo(cellX + cellWidth + 1, cellY + 0.5);
           ctx.stroke();
-        };
-        if (fmt.borderTop) {
-          line(fmt.borderTop, cellX, cellY + 1, cellX + cellWidth, cellY + 1);
         }
-        if (fmt.borderBottom) {
-          const y = cellY + cellHeight - 1;
-          line(fmt.borderBottom, cellX, y, cellX + cellWidth, y);
-        }
-        if (fmt.borderLeft) {
-          line(fmt.borderLeft, cellX + 1, cellY, cellX + 1, cellY + cellHeight);
-        }
-        if (fmt.borderRight) {
-          const x = cellX + cellWidth - 1;
-          line(fmt.borderRight, x, cellY, x, cellY + cellHeight);
+        if (left) {
+          ctx.strokeStyle = left;
+          ctx.beginPath();
+          ctx.moveTo(cellX + 0.5, cellY);
+          ctx.lineTo(cellX + 0.5, cellY + cellHeight + 1);
+          ctx.stroke();
         }
       }
 
