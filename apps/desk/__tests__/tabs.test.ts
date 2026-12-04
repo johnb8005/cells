@@ -7,12 +7,14 @@ import {
   closeTab,
   cycle,
   emptyState,
+  frameStart,
   isLauncher,
   moveTab,
   navigateTab,
   openFromAddress,
   openTab,
   parseSaved,
+  pruneFrameStarts,
   reopenClosed,
   serialize,
   tabBadge,
@@ -230,5 +232,41 @@ describe("only Desk pages load in a tab", () => {
         LAUNCHER_ROUTE,
       ]);
     }
+  });
+});
+
+describe("a tab's frame stays on the page it loaded", () => {
+  // Notes moves to /notes/<id> when a note (or an opened file) opens. The
+  // shell follows the address, but the frame must not be sent there again:
+  // that reloaded the page, and in the desktop app it came up blank.
+  test("the app moving doesn't change where the frame started", () => {
+    const starts = new Map<string, string>();
+    let s = withTabs("/notes");
+    const id = s.active;
+    expect(frameStart(starts, activeTab(s))).toBe("/notes");
+    s = updateTab(s, id, { url: "/notes/abc" });
+    expect(activeTab(s).url).toBe("/notes/abc");
+    pruneFrameStarts(starts, s.tabs);
+    expect(frameStart(starts, activeTab(s))).toBe("/notes");
+  });
+
+  test("a tab sent back to the launcher starts over with its next app", () => {
+    const starts = new Map<string, string>();
+    let s = withTabs("/notes");
+    const id = s.active;
+    frameStart(starts, activeTab(s));
+    s = navigateTab(s, id, LAUNCHER_ROUTE);
+    pruneFrameStarts(starts, s.tabs);
+    s = navigateTab(s, id, "/cells?id=1");
+    expect(frameStart(starts, activeTab(s))).toBe("/cells?id=1");
+  });
+
+  test("closed tabs are forgotten", () => {
+    const starts = new Map<string, string>();
+    let s = withTabs("/notes", "/mail");
+    for (const tab of s.tabs) frameStart(starts, tab);
+    s = closeTab(s, s.tabs[0]!.id);
+    pruneFrameStarts(starts, s.tabs);
+    expect([...starts.values()]).toEqual(["/mail"]);
   });
 });

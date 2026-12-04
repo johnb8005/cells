@@ -249,6 +249,34 @@ export function updateTab(
   };
 }
 
+/**
+ * The address a tab's frame loads: the one it started on, kept in `starts`
+ * (by tab id) until the tab shows the launcher again. The app moves on its
+ * own after that (pushState; the shell follows it with updateTab), so the
+ * frame's src must not follow `tab.url`: a new src reloads the page, which
+ * threw away what was being typed and, in the desktop app, could load the
+ * page on a nested route (/notes/<id>) where it came up blank.
+ */
+export function frameStart(starts: Map<string, string>, tab: Tab): string {
+  let url = starts.get(tab.id);
+  if (url === undefined) {
+    url = tab.url;
+    starts.set(tab.id, url);
+  }
+  return url;
+}
+
+/** Forget the start of tabs that are gone or back on the launcher. */
+export function pruneFrameStarts(
+  starts: Map<string, string>,
+  tabs: Tab[],
+): void {
+  const framed = new Set(
+    tabs.filter((t) => !isLauncher(t.url)).map((t) => t.id),
+  );
+  for (const id of starts.keys()) if (!framed.has(id)) starts.delete(id);
+}
+
 // ---------- saved between visits ----------
 
 export const STORAGE_KEY = "desk-shell-tabs";

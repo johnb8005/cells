@@ -60,7 +60,9 @@ import {
   cycle,
   isLauncher,
   moveTab,
+  frameStart,
   navigateTab,
+  pruneFrameStarts,
   openFromAddress,
   openTab,
   parseSaved,
@@ -389,6 +391,10 @@ export function Shell() {
 
   const zk = useZkState();
 
+  // Where each tab's frame started; its src stays there as the app moves
+  const starts = useRef(new Map<string, string>()).current;
+  pruneFrameStarts(starts, state.tabs);
+
   const tabFrames = state.tabs.map((tab) => {
     const shown = tab.id === state.active && !overview;
     if (isLauncher(tab.url)) {
@@ -447,7 +453,7 @@ export function Shell() {
         }}
         className={`shell-frame${shown ? " shell-frame-active" : ""}`}
         // The address it starts on; after that the app moves on its own
-        src={ROUTE_BASE + tab.url}
+        src={ROUTE_BASE + frameStart(starts, tab)}
         title={tabLabel(tab)}
         allow="clipboard-read; clipboard-write; fullscreen; publickey-credentials-get *; publickey-credentials-create *"
         onLoad={(e) => frameLoaded(e.currentTarget)}
