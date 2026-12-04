@@ -13,8 +13,10 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-message",
-    "updater:default",
-    "process:allow-restart",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://desk.nexys.io/health.json" }]
+    },
     {
       "identifier": "fs:allow-read-file",
       "allow": [{ "path": "**" }]

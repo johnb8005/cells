@@ -6,10 +6,9 @@
 // plugin reads and writes the files the user picks (see
 // packages/platform/desktopFiles.ts and capabilities/default.json).
 //
-// Updates: on launch the app asks the updater plugin whether a newer signed
-// build is published (the endpoint and public key are in tauri.conf.json, and
-// ci.yml publishes latest.json with each release). The prompt and the relaunch
-// after installing live in packages/platform/desktopUpdate.ts.
+// Updates: the http plugin lets the app read https://desk.nexys.io/health.json
+// (the release the site runs, written by ci.yml) without CORS. When that
+// release is newer, packages/platform/desktopUpdate.ts offers the download.
 mod connect;
 
 use std::path::PathBuf;
@@ -48,8 +47,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_http::init())
         .manage(LaunchFiles(Mutex::new(launch_files())))
         .manage(connect::ConnectAnswer::default())
         .invoke_handler(tauri::generate_handler![

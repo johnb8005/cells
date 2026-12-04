@@ -1,160 +1,129 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
-  type DownloadEvent,
-  type PendingUpdate,
-  type Updater,
+  type Health,
+  type UpdateSource,
   checkForDesktopUpdate,
+  debUrl,
   dismissDesktopUpdate,
+  downloadDesktopUpdate,
   getDesktopUpdateState,
-  installDesktopUpdate,
+  isNewerVersion,
+  parseSemver,
   resetDesktopUpdateForTests,
 } from "../desktopUpdate";
 
-function fakeUpdate(
-  install: (onEvent: (e: DownloadEvent) => void) => Promise<void> = async (
-    on,
-  ) => {
-    on({ event: "Started", data: { contentLength: 100 } });
-    on({ event: "Progress", data: { chunkLength: 40 } });
-    on({ event: "Progress", data: { chunkLength: 60 } });
-    on({ event: "Finished" });
-  },
-): PendingUpdate {
-  return {
-    version: "0.15.0",
-    currentVersion: "0.14.13",
-    downloadAndInstall: (on) => install(on ?? (() => {})),
-  };
-}
+const health = (tag: string): Health => ({
+  tag,
+  version: tag.replace(/^v/, ""),
+  sha: "61c0ed4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  deployedAt: "2026-12-04T14:00:00.000Z",
+});
 
-function fakeUpdater(
-  update: PendingUpdate | null | Error,
-  relaunch: () => Promise<void> = async () => {},
-) {
-  const calls = { check: 0, relaunch: 0 };
-  const updater: Updater = {
-    async check() {
-      calls.check++;
-      if (update instanceof Error) throw update;
-      return update;
+function fakeSource(current: string, deployed: Health | Error) {
+  const opened: string[] = [];
+  let fetches = 0;
+  const source: UpdateSource = {
+    async currentVersion() {
+      return current;
     },
-    async relaunch() {
-      calls.relaunch++;
-      await relaunch();
+    async fetchHealth() {
+      fetches++;
+      if (deployed instanceof Error) throw deployed;
+      return deployed;
+    },
+    async openInBrowser(url) {
+      opened.push(url);
     },
   };
-  return { updater, calls };
+  return { source, opened, fetches: () => fetches };
 }
 
 beforeEach(() => resetDesktopUpdateForTests());
 
-describe("desktop update check", () => {
-  test("no update: nothing to show", async () => {
-    const { updater } = fakeUpdater(null);
-    await checkForDesktopUpdate(updater);
-    expect(getDesktopUpdateState().phase).toBe("idle");
+describe("semver", () => {
+  test("parses with or without the v", () => {
+    expect(parseSemver("v0.14.20")).toEqual([0, 14, 20]);
+    expect(parseSemver("1.2.3")).toEqual([1, 2, 3]);
+    expect(parseSemver("dev")).toBeNull();
+    expect(parseSemver("1.2")).toBeNull();
+    expect(parseSemver("1.2.3-beta")).toBeNull();
   });
 
-  test("offline or no manifest: nothing to show", async () => {
-    const { updater } = fakeUpdater(new Error("404"));
-    const warn = console.warn;
-    console.warn = () => {};
-    await checkForDesktopUpdate(updater);
-    console.warn = warn;
-    expect(getDesktopUpdateState().phase).toBe("idle");
+  test("newer compares numerically, part by part", () => {
+    expect(isNewerVersion("v0.14.20", "0.14.13")).toBe(true);
+    expect(isNewerVersion("v0.15.0", "0.14.99")).toBe(true);
+    expect(isNewerVersion("v1.0.0", "0.99.99")).toBe(true);
+    expect(isNewerVersion("v0.14.10", "0.14.9")).toBe(true);
+    expect(isNewerVersion("v0.14.13", "0.14.13")).toBe(false);
+    expect(isNewerVersion("v0.14.12", "0.14.13")).toBe(false);
+    expect(isNewerVersion("dev", "0.14.13")).toBe(false);
   });
 
-  test("checks only once per launch", async () => {
-    const { updater, calls } = fakeUpdater(null);
-    await Promise.all([
-      checkForDesktopUpdate(updater),
-      checkForDesktopUpdate(updater),
-    ]);
-    await checkForDesktopUpdate(updater);
-    expect(calls.check).toBe(1);
-  });
-
-  test("a new version is offered", async () => {
-    const { updater } = fakeUpdater(fakeUpdate());
-    await checkForDesktopUpdate(updater);
-    expect(getDesktopUpdateState()).toMatchObject({
-      phase: "available",
-      version: "0.15.0",
-      currentVersion: "0.14.13",
-    });
-  });
-
-  test("Later hides the offer", async () => {
-    await checkForDesktopUpdate(fakeUpdater(fakeUpdate()).updater);
-    dismissDesktopUpdate();
-    expect(getDesktopUpdateState().phase).toBe("idle");
+  test("the .deb of a release", () => {
+    expect(debUrl("v0.14.20")).toBe(
+      "https://github.com/johnb8005/cells/releases/download/v0.14.20/Desk_0.14.20_amd64.deb",
+    );
   });
 });
 
-describe("installing", () => {
-  test("downloads with progress, installs, then restarts", async () => {
-    const seen: (number | null)[] = [];
-    const { updater, calls } = fakeUpdater(
-      fakeUpdate(async (on) => {
-        on({ event: "Started", data: { contentLength: 100 } });
-        seen.push(getDesktopUpdateState().progress);
-        on({ event: "Progress", data: { chunkLength: 40 } });
-        seen.push(getDesktopUpdateState().progress);
-        expect(getDesktopUpdateState().phase).toBe("downloading");
-        on({ event: "Progress", data: { chunkLength: 60 } });
-        on({ event: "Finished" });
-        seen.push(getDesktopUpdateState().progress);
-      }),
-    );
-    await checkForDesktopUpdate(updater);
-    await installDesktopUpdate();
-    expect(seen).toEqual([null, 0.4, 1]);
-    expect(calls.relaunch).toBe(1);
-    expect(getDesktopUpdateState().phase).toBe("restarting");
+describe("desktop update check", () => {
+  test("a newer release is offered with its .deb", async () => {
+    const { source } = fakeSource("0.14.13", health("v0.14.20"));
+    await checkForDesktopUpdate(source);
+    expect(getDesktopUpdateState()).toEqual({
+      currentVersion: "0.14.13",
+      available: {
+        version: "0.14.20",
+        tag: "v0.14.20",
+        downloadUrl: debUrl("v0.14.20"),
+      },
+    });
   });
 
-  test("a failed install can be tried again", async () => {
-    let attempts = 0;
-    const { updater, calls } = fakeUpdater(
-      fakeUpdate(async () => {
-        if (++attempts === 1) throw new Error("Authentication cancelled");
-      }),
+  test("the same or an older release: nothing to show", async () => {
+    await checkForDesktopUpdate(
+      fakeSource("0.14.13", health("v0.14.13")).source,
     );
-    await checkForDesktopUpdate(updater);
-    await installDesktopUpdate();
-    expect(getDesktopUpdateState()).toMatchObject({
-      phase: "failed",
-      error: "Authentication cancelled",
-    });
-    expect(calls.relaunch).toBe(0);
-
-    await installDesktopUpdate();
-    expect(attempts).toBe(2);
-    expect(calls.relaunch).toBe(1);
+    expect(getDesktopUpdateState().available).toBeNull();
+    resetDesktopUpdateForTests();
+    await checkForDesktopUpdate(
+      fakeSource("0.14.13", health("v0.14.2")).source,
+    );
+    expect(getDesktopUpdateState().available).toBeNull();
   });
 
-  test("installed but the restart failed: asks to reopen Desk", async () => {
-    const { updater } = fakeUpdater(fakeUpdate(), async () => {
-      throw new Error("no restart");
-    });
-    await checkForDesktopUpdate(updater);
+  test("offline: nothing to show", async () => {
     const warn = console.warn;
     console.warn = () => {};
-    await installDesktopUpdate();
+    await checkForDesktopUpdate(
+      fakeSource("0.14.13", new Error("offline")).source,
+    );
     console.warn = warn;
-    expect(getDesktopUpdateState().phase).toBe("installed");
+    expect(getDesktopUpdateState().available).toBeNull();
   });
 
-  test("Later can't interrupt a download", async () => {
-    let finish = () => {};
-    const { updater } = fakeUpdater(
-      fakeUpdate(() => new Promise<void>((r) => (finish = r))),
+  test("checks only once per launch", async () => {
+    const fake = fakeSource("0.14.13", health("v0.14.13"));
+    await Promise.all([
+      checkForDesktopUpdate(fake.source),
+      checkForDesktopUpdate(fake.source),
+    ]);
+    await checkForDesktopUpdate(fake.source);
+    expect(fake.fetches()).toBe(1);
+  });
+
+  test("Download opens the .deb in the browser", async () => {
+    const fake = fakeSource("0.14.13", health("v0.14.20"));
+    await checkForDesktopUpdate(fake.source);
+    await downloadDesktopUpdate();
+    expect(fake.opened).toEqual([debUrl("v0.14.20")]);
+  });
+
+  test("Later hides the offer", async () => {
+    await checkForDesktopUpdate(
+      fakeSource("0.14.13", health("v0.14.20")).source,
     );
-    await checkForDesktopUpdate(updater);
-    const installing = installDesktopUpdate();
     dismissDesktopUpdate();
-    expect(getDesktopUpdateState().phase).toBe("downloading");
-    finish();
-    await installing;
+    expect(getDesktopUpdateState().available).toBeNull();
   });
 });

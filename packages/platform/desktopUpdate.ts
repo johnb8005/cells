@@ -1,64 +1,76 @@
-// Updates for the desktop app (Tauri): on launch Desk asks the updater plugin
-// whether a newer build is published, and if so offers to install it and
-// restart. The plugin reads the endpoint and public key from
-// src-tauri/tauri.conf.json; ci.yml publishes latest.json and the signed .deb
-// with every release. The Tauri modules are loaded on first use, so the web
-// build never downloads them.
+// Updates for the desktop app (Tauri). Every deploy publishes
+// https://desk.nexys.io/health.json (see ci.yml): the semver tag of the
+// release the site runs, its git sha and the deploy time. On launch the app
+// reads it and, when that release is newer than itself, offers to download
+// the new .deb. Installing it stays with the user (double-click or apt), then
+// Desk restarts on the new version.
 //
-// The state lives in a small store that DesktopUpdateToast renders. The
-// updater is passed in, so the flow is tested without Tauri (see
-// __tests__/desktopUpdate.test.ts).
+// The fetch goes through Tauri's http plugin, since the site doesn't send
+// CORS headers to the app's own origin. The Tauri modules are loaded on first
+// use, so the web build never downloads them. The flow takes its I/O as a
+// parameter, so it's tested without Tauri (see __tests__/desktopUpdate.test.ts).
 import { useSyncExternalStore } from "react";
 
-export type DesktopUpdatePhase =
-  | "idle"
-  | "available"
-  | "downloading"
-  | "restarting"
-  /** Installed, but Desk couldn't restart itself */
-  | "installed"
-  | "failed";
+export const HEALTH_URL = "https://desk.nexys.io/health.json";
+const RELEASES_URL = "https://github.com/johnb8005/cells/releases";
+
+/** What health.json holds. */
+export interface Health {
+  /** Release tag, "v0.14.20" */
+  tag: string;
+  /** The same without the v, "0.14.20" */
+  version: string;
+  /** Full git sha of the deployed commit */
+  sha: string;
+  /** ISO time of the deploy */
+  deployedAt: string;
+}
 
 export interface DesktopUpdateState {
-  phase: DesktopUpdatePhase;
-  /** The new version, e.g. "0.15.0" */
-  version: string | null;
+  /** The newer release on offer, or null when there is nothing to show */
+  available: { version: string; tag: string; downloadUrl: string } | null;
   /** The version running now */
   currentVersion: string | null;
-  /** Download progress from 0 to 1; null while the size is unknown */
-  progress: number | null;
-  /** Why the last install failed */
-  error: string | null;
 }
 
-/** What the store needs from an update (the plugin's Update class fits). */
-export interface PendingUpdate {
-  version: string;
-  currentVersion: string;
-  downloadAndInstall(onEvent?: (event: DownloadEvent) => void): Promise<void>;
+export interface UpdateSource {
+  /** The running app's version, "0.14.13" */
+  currentVersion(): Promise<string>;
+  fetchHealth(): Promise<Health>;
+  openInBrowser(url: string): Promise<void>;
 }
 
-export type DownloadEvent =
-  | { event: "Started"; data: { contentLength?: number } }
-  | { event: "Progress"; data: { chunkLength: number } }
-  | { event: "Finished" };
+// ---------- semver ----------
 
-export interface Updater {
-  check(): Promise<PendingUpdate | null>;
-  relaunch(): Promise<void>;
+/** [major, minor, patch] for "1.2.3" or "v1.2.3"; null for anything else. */
+export function parseSemver(v: string): [number, number, number] | null {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-const IDLE: DesktopUpdateState = {
-  phase: "idle",
-  version: null,
-  currentVersion: null,
-  progress: null,
-  error: null,
-};
+/** True when `candidate` is a newer semver than `current`. */
+export function isNewerVersion(candidate: string, current: string): boolean {
+  const a = parseSemver(candidate);
+  const b = parseSemver(current);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) {
+    if (a[i]! !== b[i]!) return a[i]! > b[i]!;
+  }
+  return false;
+}
 
-let state = IDLE;
-let pending: PendingUpdate | null = null;
+/** The Linux .deb of a release, as ci.yml attaches it to the GitHub release. */
+export function debUrl(tag: string): string {
+  return `${RELEASES_URL}/download/${tag}/Desk_${tag.replace(/^v/, "")}_amd64.deb`;
+}
+
+// ---------- store ----------
+
+const NOTHING: DesktopUpdateState = { available: null, currentVersion: null };
+
+let state = NOTHING;
 let checking: Promise<void> | null = null;
+let source: UpdateSource | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: Partial<DesktopUpdateState>) {
@@ -83,35 +95,48 @@ export function useDesktopUpdate(): DesktopUpdateState {
   );
 }
 
-/** The real updater: Tauri's updater and process plugins. */
-export const tauriUpdater: Updater = {
-  async check() {
-    const { check } = await import("@tauri-apps/plugin-updater");
-    return check();
+/** The real source: the app's version, health.json, the default browser. */
+export const tauriSource: UpdateSource = {
+  async currentVersion() {
+    const { getVersion } = await import("@tauri-apps/api/app");
+    return getVersion();
   },
-  async relaunch() {
-    const { relaunch } = await import("@tauri-apps/plugin-process");
-    await relaunch();
+  async fetchHealth() {
+    const { fetch } = await import("@tauri-apps/plugin-http");
+    const res = await fetch(HEALTH_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error(`health.json answered HTTP ${res.status}`);
+    return (await res.json()) as Health;
+  },
+  async openInBrowser(url) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_in_browser", { url });
   },
 };
 
-let updater: Updater = tauriUpdater;
-
 /**
- * Asks once per launch whether a newer version is published. Being offline,
- * or a release that hasn't published its update yet, just means no prompt.
+ * Asks once per launch whether a newer release is deployed. Being offline,
+ * or an answer that isn't semver, just means no prompt.
  */
-export function checkForDesktopUpdate(using: Updater = updater): Promise<void> {
-  updater = using;
+export function checkForDesktopUpdate(
+  using: UpdateSource = tauriSource,
+): Promise<void> {
+  source = using;
   checking ??= (async () => {
     try {
-      const update = await using.check();
-      if (!update) return;
-      pending = update;
+      const [current, health] = await Promise.all([
+        using.currentVersion(),
+        using.fetchHealth(),
+      ]);
+      set({ currentVersion: current });
+      if (!parseSemver(health.tag) || !isNewerVersion(health.tag, current))
+        return;
+      const tag = health.tag.startsWith("v") ? health.tag : `v${health.tag}`;
       set({
-        phase: "available",
-        version: update.version,
-        currentVersion: update.currentVersion,
+        available: {
+          version: tag.slice(1),
+          tag,
+          downloadUrl: debUrl(tag),
+        },
       });
     } catch (e) {
       console.warn("Desk: could not check for updates", e);
@@ -120,55 +145,22 @@ export function checkForDesktopUpdate(using: Updater = updater): Promise<void> {
   return checking;
 }
 
-/** Downloads and installs the update, then restarts Desk on it. */
-export async function installDesktopUpdate(): Promise<void> {
-  const update = pending;
-  if (!update || state.phase === "downloading") return;
-  set({ phase: "downloading", progress: null, error: null });
-  let total = 0;
-  let received = 0;
-  try {
-    await update.downloadAndInstall((e) => {
-      if (e.event === "Started") {
-        total = e.data.contentLength ?? 0;
-      } else if (e.event === "Progress") {
-        received += e.data.chunkLength;
-        if (total > 0) set({ progress: Math.min(1, received / total) });
-      } else {
-        set({ progress: 1 });
-      }
-    });
-  } catch (e) {
-    set({ phase: "failed", error: errorText(e) });
-    return;
-  }
-  set({ phase: "restarting" });
-  try {
-    await updater.relaunch();
-  } catch (e) {
-    // Installed, but the restart didn't happen: the new version starts next time
-    console.warn("Desk: could not restart after the update", e);
-    set({ phase: "installed" });
-  }
+/** Opens the new .deb in the browser, which downloads it. */
+export async function downloadDesktopUpdate(): Promise<void> {
+  const offer = state.available;
+  if (!offer || !source) return;
+  await source.openInBrowser(offer.downloadUrl);
 }
 
-/** "Later": hides the prompt until the next launch. */
+/** "Later": hides the offer until the next launch. */
 export function dismissDesktopUpdate(): void {
-  if (state.phase === "downloading" || state.phase === "restarting") return;
-  if (state.phase === "installed") return set({ phase: "idle" });
-  set({ phase: "idle" });
-}
-
-function errorText(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  return typeof e === "string" ? e : "Unknown error";
+  set({ available: null });
 }
 
 /** Tests only: back to a fresh launch. */
 export function resetDesktopUpdateForTests(): void {
-  state = IDLE;
-  pending = null;
+  state = NOTHING;
   checking = null;
-  updater = tauriUpdater;
+  source = null;
   listeners.clear();
 }
