@@ -12,6 +12,7 @@ import { DrawersFileList } from "./DrawersFileList";
 import { DrawersContextMenu } from "./DrawersContextMenu";
 import { ConfirmDeleteDialog, MoveDialog } from "./DrawersDialogs";
 import { DrawersPreview } from "./DrawersPreview";
+import { ScanDialog } from "./scan/ScanDialog";
 import { DrawersStatusBar, DrawersToasts } from "./DrawersStatusBar";
 import { drawersStore } from "./drawersStore";
 import {
@@ -42,6 +43,7 @@ export function DrawersApp() {
     fileId: string | null;
   } | null>(null);
   const [dropActive, setDropActive] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const vaultOpen = useVaultDialogOpen();
   const vaultError = useZkState().error;
 
@@ -78,6 +80,7 @@ export function DrawersApp() {
       pickFolderUpload: () =>
         drawersStore.isReady() && folderInputRef.current?.click(),
       openVault: () => openVault("Drawers"),
+      openScanner: () => drawersStore.canEdit() && setScanOpen(true),
     }),
     [],
   );
@@ -97,7 +100,13 @@ export function DrawersApp() {
     };
   }, [menu]);
 
-  const modalOpen = !!(previewId || deleteIds || moveIds || vaultOpen);
+  const modalOpen = !!(
+    previewId ||
+    deleteIds ||
+    moveIds ||
+    vaultOpen ||
+    scanOpen
+  );
 
   // Keyboard shortcuts for the file view
   useEffect(() => {
@@ -274,6 +283,7 @@ export function DrawersApp() {
             onClose={() => setPreviewId(null)}
           />
         )}
+        {scanOpen && <ScanDialog onClose={() => setScanOpen(false)} />}
         <DrawersToasts />
       </div>
     </DrawersUiContext.Provider>

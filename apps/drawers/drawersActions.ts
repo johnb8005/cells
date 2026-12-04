@@ -20,6 +20,8 @@ export interface DrawersUi {
   pickFolderUpload(): void;
   /** Open the vault dialog (unlock, create, lock). */
   openVault(): void;
+  /** Scan paper with the camera into a PDF in the current folder. */
+  openScanner(): void;
 }
 
 export const DrawersUiContext = createContext<DrawersUi | null>(null);
