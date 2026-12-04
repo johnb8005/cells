@@ -19,6 +19,7 @@ import { activeSheetFormatter } from "./conditionalFormatOps";
 import { formulaEngine } from "./formulas";
 import { LINK_COLOR } from "./links";
 import { cellAlign } from "./align";
+import { isBlankCell } from "./overflow";
 
 export type PrintArea = "sheet" | "selection";
 export type PaperSize = "a4" | "letter";
@@ -144,6 +145,36 @@ function cellStyle(
  * The print-ready HTML document for the active sheet, or null when there
  * is nothing to print.
  */
+/**
+ * How wide a left-aligned text cell's text may run, in pixels (padding
+ * taken off), over the blank cells to its right within the printed
+ * columns; 0 when it can't run on (numbers, wrapped text, merged cells, a
+ * filled cell next to it, or nothing blank there).
+ */
+function runOnWidth(
+  r: number,
+  c: number,
+  cols: number[],
+  value: string | number | null | undefined,
+  error: boolean,
+  format: CellFormat | undefined,
+  merged: boolean,
+): number {
+  if (typeof value !== "string" || !value || error || merged) return 0;
+  if (format?.wrap || cellAlign(format, value) !== "left") return 0;
+  let width = store.getColumnWidth(c);
+  let ran = false;
+  for (let i = cols.indexOf(c) + 1; i < cols.length; i++) {
+    const next = cols[i]!;
+    const cell = store.getCell(r, next);
+    if (!isBlankCell(cell) || store.getMergeAt(r, next)) break;
+    if (cell?.format?.backgroundColor) break;
+    width += store.getColumnWidth(next);
+    ran = true;
+  }
+  return ran ? width - 8 : 0;
+}
+
 export function buildPrintHtml(options: PrintOptions): string | null {
   const range = printRange(options.area);
   if (!range) return null;
@@ -196,9 +227,17 @@ export function buildPrintHtml(options: PrintOptions): string | null {
         span && span.rows > 1 ? ` rowspan="${span.rows}"` : "",
         span && span.cols > 1 ? ` colspan="${span.cols}"` : "",
       ].join("");
-      const css = cellStyle(format, error, value);
+      let css = cellStyle(format, error, value);
+      let content = escapeHtml(text);
+      // Text runs on over the empty cells to its right, as on screen (a
+      // company name in A1), stopping at the next cell with a value
+      const room = runOnWidth(r, c, cols, value, error, format, !!span);
+      if (room) {
+        css = `${css ? css + ";" : ""}overflow:visible`;
+        content = `<div style="width:${room}px;overflow:hidden">${content}</div>`;
+      }
       cells.push(
-        `<td${attrs}${css ? ` style="${escapeHtml(css)}"` : ""}>${escapeHtml(text)}</td>`,
+        `<td${attrs}${css ? ` style="${escapeHtml(css)}"` : ""}>${content}</td>`,
       );
     }
     const height = store.getRowHeight(r);

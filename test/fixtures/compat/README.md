@@ -222,3 +222,31 @@ covers:
 - Not yet: the letterhead stays body text when saved back (Letter's header
   holds one line of plain text), heading colours set by the style, the
   page number in a first-page footer, and Calibri (Letter shows Arial).
+
+## invoice-template.xlsx
+
+A blank sales invoice of the kind a bookkeeper or small business keeps
+and fills in each month: company block, bill-to and invoice number, ten
+bordered line-item rows with a dark header, formulas for each amount, the
+subtotal, tax and total, a yellow input cell for the tax rate, and payment
+details. It's `free-invoice-template.xlsx` from the ub3248/free-invoice-templates
+repository, copied unchanged from:
+
+https://raw.githubusercontent.com/ub3248/free-invoice-templates/main/templates/free-invoice-template.xlsx
+
+Licence: CC0 1.0 (public domain dedication), as the repository's LICENSE
+says. It holds placeholders only ("Your Company Name", "Customer name"),
+no one's details. Cells tests it with
+`apps/cells/__tests__/xlsxCompat.test.ts`. What it covers:
+
+- Cell borders. Before the fix Cells read no borders from .xlsx files at
+  all (nor wrote them), so the printed invoice had no table lines. They
+  now show as 1px lines in the file's colours, print, and save back.
+- Empty cells that only have a style (the blank Description, Qty and Rate
+  cells of each line). Before the fix they were skipped, losing their
+  borders and fills.
+- Printing text that runs over empty cells ("Your Company Name" in a
+  narrow column A). Before the fix the printed page cut it at the cell
+  edge ("Your C").
+- Not yet: border styles (dashed, double, thick all show as a thin line),
+  fonts without a name in the file, and the print area / page setup.
