@@ -130,6 +130,38 @@ describe("service worker caching rules", () => {
     ).toEqual(["chunk-c.css", "chunk-e.js"]);
   });
 
+  test("finds references from the root (the desktop build)", () => {
+    expect(
+      referencedFiles(
+        '<link rel="stylesheet" crossorigin href="/chunk-c.css"><script type="module" src="/chunk-e.js">',
+      ).sort(),
+    ).toEqual(["chunk-c.css", "chunk-e.js"]);
+    expect(
+      referencedFiles('import("/chunk-f.js");url(/font.woff2)').sort(),
+    ).toEqual(["chunk-f.js", "font.woff2"]);
+    // The end of a full URL isn't a file of the build
+    expect(referencedFiles('"https://cdn.example.com/npm/x/lib.js"')).toEqual(
+      [],
+    );
+  });
+
+  test("keeps the entry stylesheet of a desktop build", () => {
+    const files: Record<string, string> = {
+      "index.html": '<link href="/main.css"><script src="/entry.js">',
+      "main.css": "body{}",
+      "entry.js": 'import("/cells.js")',
+      "cells.js": "",
+      "lazy-orphan.css": "body{}",
+    };
+    const reachable = reachableFiles("index.html", (f) => files[f]);
+    expect([...reachable].sort()).toEqual([
+      "cells.js",
+      "entry.js",
+      "index.html",
+      "main.css",
+    ]);
+  });
+
   test("walks from index.html to every loadable chunk", () => {
     const files: Record<string, string> = {
       "index.html": '<link href="./main.css"><script src="./entry.js">',
