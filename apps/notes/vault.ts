@@ -171,6 +171,13 @@ export class NotesVaultSync {
       );
   }
 
+  /** The note kept in this vault file, if it is one of the notes here. */
+  noteForFile(fileId: string): string | null {
+    for (const [id, link] of Object.entries(this.saved.links))
+      if (link.fileId === fileId && this.store.get(id)) return id;
+    return null;
+  }
+
   /** Whether this note is in the vault. */
   isInVault(id: string): boolean {
     return !!this.saved.links[id];

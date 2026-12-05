@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sniffFormat } from "@desk/platform/storage/fileSniff";
-import { openWithApp } from "../drawersUtils";
+import { openWithApp, opensInApp } from "../drawersUtils";
 import { openWithUrl } from "../drawersActions";
 import type { DriveFile } from "../types";
 
@@ -21,8 +21,17 @@ describe("openWithApp", () => {
       expect(openWithApp(file(name))).toBe("cells");
   });
   test("documents open in Letter", () => {
-    for (const name of ["a.md", "b.DOC", "c.docx", "d.markdown"])
+    for (const name of ["b.DOC", "c.docx"])
       expect(openWithApp(file(name))).toBe("letter");
+  });
+  test("Markdown opens in Notes, straight away", () => {
+    for (const name of ["a.md", "d.MARKDOWN"]) {
+      expect(openWithApp(file(name))).toBe("notes");
+      expect(opensInApp(file(name))).toBe(true);
+    }
+    for (const name of ["a.docx", "b.xlsx", "c.png", "d.txt"])
+      expect(opensInApp(file(name))).toBe(false);
+    expect(opensInApp(file("x.md", "folder"))).toBe(false);
   });
   test("other files and folders open in neither", () => {
     expect(openWithApp(file("a.png"))).toBeNull();
@@ -36,13 +45,19 @@ describe("openWithUrl", () => {
     expect(openWithUrl(file("a.xlsx"), "cells", "zk")).toBe(
       "/cells?vaultFile=f1",
     );
-    expect(openWithUrl(file("a.md"), "letter", "zk")).toBe(
+    expect(openWithUrl(file("a.docx"), "letter", "zk")).toBe(
       "/docs?vaultFile=f1",
+    );
+    expect(openWithUrl(file("a.md"), "notes", "zk")).toBe(
+      "/notes?vaultFile=f1",
     );
   });
   test("files in this browser are imported from Drawers", () => {
     expect(openWithUrl(file("a.docx"), "letter", "local")).toBe(
       "/docs?drawersFile=f1",
+    );
+    expect(openWithUrl(file("a.md"), "notes", "local")).toBe(
+      "/notes?drawersFile=f1",
     );
     const cells = new URL(
       openWithUrl(file("a.csv"), "cells", "local"),

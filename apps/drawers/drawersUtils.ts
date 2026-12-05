@@ -109,22 +109,34 @@ export function getFileKind(
 }
 
 /** The Desk app that opens a file, by extension. */
-export type OpenWithApp = "cells" | "letter";
+export type OpenWithApp = "cells" | "letter" | "notes";
 
 const OPEN_WITH: Record<string, OpenWithApp> = {
   xls: "cells",
   xlsx: "cells",
   csv: "cells",
-  md: "letter",
-  markdown: "letter",
+  md: "notes",
+  markdown: "notes",
   doc: "letter",
   docx: "letter",
 };
 
-/** Which app can open this file (spreadsheets in Cells, documents in Letter). */
+/**
+ * Which app can open this file: spreadsheets in Cells, Word documents in
+ * Letter, Markdown in Notes.
+ */
 export function openWithApp(file: DriveFile): OpenWithApp | null {
   if (file.type !== "file") return null;
   return OPEN_WITH[getExtension(file.name)] ?? null;
+}
+
+/**
+ * Whether opening this file (double-click, Enter, a tap) goes straight to its
+ * app instead of the preview: Markdown opens in Notes. Other files preview
+ * first, with "Open with …" there.
+ */
+export function opensInApp(file: DriveFile): boolean {
+  return openWithApp(file) === "notes";
 }
 
 export function formatSize(bytes?: number): string {

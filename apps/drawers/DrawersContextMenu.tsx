@@ -15,6 +15,7 @@ import {
 import { drawersStore } from "./drawersStore";
 import { downloadFiles, useDrawersUi } from "./drawersActions";
 import { OpenWithButton } from "./OpenWithButton";
+import { opensInApp } from "./drawersUtils";
 
 interface DrawersContextMenuProps {
   x: number;
@@ -107,7 +108,7 @@ export function DrawersContextMenu({
       ) : drawersStore.isTrashView() ? (
         <>
           {!multiple && file.type === "file" && (
-            <button role="menuitem" onClick={run(() => ui.openFile(file))}>
+            <button role="menuitem" onClick={run(() => ui.previewFile(file))}>
               <Eye size={16} aria-hidden />
               Preview
             </button>
@@ -135,14 +136,21 @@ export function DrawersContextMenu({
       ) : (
         <>
           {!multiple && (
-            <button role="menuitem" onClick={run(() => ui.openFile(file))}>
+            <button
+              role="menuitem"
+              onClick={run(() =>
+                file.type === "folder"
+                  ? ui.openFile(file)
+                  : ui.previewFile(file),
+              )}
+            >
               {file.type === "folder" ? (
                 <FolderOpen size={16} aria-hidden />
               ) : (
                 <Eye size={16} aria-hidden />
               )}
               {file.type === "folder" ? "Open" : "Preview"}
-              <kbd>Enter</kbd>
+              {!opensInApp(file) && <kbd>Enter</kbd>}
             </button>
           )}
           {!multiple && (
@@ -150,6 +158,7 @@ export function DrawersContextMenu({
               role="menuitem"
               file={file}
               onBeforeOpen={onClose}
+              shortcut={opensInApp(file) ? "Enter" : undefined}
             />
           )}
           <button role="menuitem" onClick={run(() => downloadFiles(targets))}>
