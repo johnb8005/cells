@@ -78,7 +78,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/desk`         | `@desk/desk`     | Home page, router, dev server; the one build entry (`index.html`)                           |
 | `apps/cells`        | `@desk/cells`    | Spreadsheet: grid, formula engine, charts, templates                                        |
 | `apps/letter`       | `@desk/letter`   | Letters, the document editor (`/docs`)                                                      |
-| `apps/drawers`      | `@desk/drawers`  | File manager                                                                                |
+| `apps/drawers`      | `@desk/drawers`  | File manager, with a scanner that turns phone photos of paper into PDFs                     |
 | `apps/boards`       | `@desk/boards`   | Whiteboard                                                                                  |
 | `apps/notes`        | `@desk/notes`    | Notes: quick Markdown notes, optionally synced through the vault (`/notes`)                 |
 | `apps/calendar`     | `@desk/calendar` | Calendar in the ZK vault: month, week and day views, `.ics` import/export                   |

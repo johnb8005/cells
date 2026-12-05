@@ -11,6 +11,7 @@ import {
   Menu,
   Moon,
   Plus,
+  ScanLine,
   Search,
   Sun,
   Upload,
@@ -153,6 +154,16 @@ export function DrawersToolbar({ onToggleSidebar }: DrawersToolbarProps) {
             >
               <FolderUp size={16} aria-hidden />
               Upload folder
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setNewMenuOpen(false);
+                ui.openScanner();
+              }}
+            >
+              <ScanLine size={16} aria-hidden />
+              Scan document
             </button>
           </div>
         )}

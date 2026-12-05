@@ -11,6 +11,7 @@ import {
   Lock,
   MoreVertical,
   RotateCcw,
+  ScanLine,
   RotateCw,
   WifiOff,
   SearchX,
@@ -538,6 +539,16 @@ export function DrawersFileList() {
               >
                 <FolderPlus size={16} aria-hidden />
                 New folder
+              </button>
+              <button
+                className="dr-ghost-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  ui.openScanner();
+                }}
+              >
+                <ScanLine size={16} aria-hidden />
+                Scan document
               </button>
             </div>
           </div>
