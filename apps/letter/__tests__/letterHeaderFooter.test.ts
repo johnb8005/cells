@@ -131,11 +131,19 @@ describe("Word export and import", () => {
       readBand(
         `<w:ftr ${W}><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:fldSimple w:instr=" PAGE   \\* MERGEFORMAT "><w:r><w:t>4</w:t></w:r></w:fldSimple></w:p></w:ftr>`,
       ),
-    ).toEqual({ text: "", pageNumber: { align: "center", ofTotal: false } });
+    ).toEqual({
+      text: "",
+      textAlign: "left",
+      pageNumber: { align: "center", ofTotal: false },
+    });
     expect(
       readBand(
         `<w:hdr ${W}><w:p><w:r><w:t xml:space="preserve">Jane Doe </w:t></w:r><w:r><w:t>– CV</w:t></w:r></w:p></w:hdr>`,
       ),
-    ).toEqual({ text: "Jane Doe – CV", pageNumber: undefined });
+    ).toEqual({
+      text: "Jane Doe – CV",
+      textAlign: "left",
+      pageNumber: undefined,
+    });
   });
 });

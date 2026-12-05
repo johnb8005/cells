@@ -35,14 +35,16 @@ export function isEmptyHeaderFooter(hf: HeaderFooter | undefined): boolean {
 }
 
 /**
- * What a header or footer line holds, by position: the text on the left,
- * the page number where it was asked for (after the text when both are on
- * the left).
+ * What a header or footer line holds, by position: the text where it sits
+ * (left unless the Word file put it elsewhere), the page number where it
+ * was asked for (after the text when both share a position).
  */
 export function bandSlots(hf: HeaderFooter, band: Band): Slots {
   const slots: Slots = {};
   const text = (band === "header" ? hf.header : hf.footer).trim();
-  if (text) slots.left = [{ text }];
+  const textAlign =
+    (band === "header" ? hf.headerAlign : hf.footerAlign) ?? "left";
+  if (text) slots[textAlign] = [{ text }];
   if (hf.pageNumbers === band) {
     const align = hf.pageNumberAlign;
     slots[align] = [

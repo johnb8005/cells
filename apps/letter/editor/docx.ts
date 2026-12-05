@@ -1559,6 +1559,8 @@ function docxHeaderFooter(
 /** What one header or footer part holds: its text and its page number. */
 interface BandContent {
   text: string;
+  /** Where the text sits: its tab stop, or its paragraph's alignment */
+  textAlign: PageNumberAlign;
   pageNumber?: { align: PageNumberAlign; ofTotal: boolean };
 }
 
@@ -1583,6 +1585,7 @@ export function readBand(xml: string): BandContent {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   const texts: string[] = [];
   let pageNumber: BandContent["pageNumber"];
+  let textAlign: PageNumberAlign = "left";
   for (const p of Array.from(elements(doc, "p"))) {
     // Pieces between tabs; a piece with a PAGE field is the page number
     const pieces: { text: string; page: boolean; total: boolean }[] = [
@@ -1627,23 +1630,30 @@ export function readBand(xml: string): BandContent {
     visit(p);
     const jcEl = elements(p, "jc")[0];
     const jc = jcEl && wAttr(jcEl, "val");
+    // A frame (Word's page number box) floats to its own side
+    const frame = elements(p, "framePr")[0];
+    const xAlign = frame && wAttr(frame, "xAlign");
+    const side = xAlign === "outside" ? "right" : (xAlign ?? jc);
+    const paragraphAlign: PageNumberAlign =
+      side === "center"
+        ? "center"
+        : side === "right" || side === "end"
+          ? "right"
+          : "left";
     const tabbed = pieces.length > 1;
     pieces.forEach((piece, i) => {
+      const align: PageNumberAlign = tabbed
+        ? (["left", "center", "right"] as const)[Math.min(i, 2)]
+        : paragraphAlign;
       if (piece.page) {
-        const align: PageNumberAlign = tabbed
-          ? (["left", "center", "right"] as const)[Math.min(i, 2)]
-          : jc === "center"
-            ? "center"
-            : jc === "right" || jc === "end"
-              ? "right"
-              : "left";
         pageNumber = { align, ofTotal: piece.total };
       } else if (piece.text.trim()) {
+        if (!texts.length) textAlign = align;
         texts.push(piece.text.trim());
       }
     });
   }
-  return { text: texts.join(" "), pageNumber };
+  return { text: texts.join(" "), textAlign, pageNumber };
 }
 
 /**
@@ -1691,6 +1701,10 @@ export async function readDocxHeaderFooter(
     ...EMPTY_HEADER_FOOTER,
     header: header?.text ?? "",
     footer: footer?.text ?? "",
+    ...(header?.text &&
+      header.textAlign !== "left" && { headerAlign: header.textAlign }),
+    ...(footer?.text &&
+      footer.textAlign !== "left" && { footerAlign: footer.textAlign }),
     pageNumbers: number?.where ?? "none",
     pageNumberAlign: number?.align ?? "right",
     pageNumberFormat: number?.ofTotal ? "pageOfTotal" : "number",

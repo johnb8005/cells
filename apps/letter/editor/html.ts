@@ -552,7 +552,7 @@ export function htmlDocument(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; max-width: ${Number(textWidth(setup).toFixed(2))}cm; margin: ${m.top}cm auto ${m.bottom}cm; padding: 0 16px; line-height: 1.5; color: #202124; white-space: pre-wrap; tab-size: 4; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; max-width: ${Number(textWidth(setup).toFixed(2))}cm; margin: ${m.top}cm auto ${m.bottom}cm; padding: 0 16px; line-height: 1.5; color: #202124; white-space: pre-wrap; tab-size: 1.27cm; }
   h1, h2, h3, h4 { line-height: 1.25; }
   .doc-title { font-size: 26pt; margin: 0 0 4pt; }
   .doc-subtitle { font-size: 15pt; color: #5f6368; margin: 0 0 12pt; }

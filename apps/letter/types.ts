@@ -35,10 +35,14 @@ export type PageNumberAlign = "left" | "center" | "right";
 export type PageNumberFormat = "number" | "pageOfTotal";
 
 export interface HeaderFooter {
-  /** Plain text at the top of each page (left) */
+  /** Plain text at the top of each page */
   header: string;
-  /** Plain text at the bottom of each page (left) */
+  /** Plain text at the bottom of each page */
   footer: string;
+  /** Where the header text sits (left when absent), as Word's file had it */
+  headerAlign?: PageNumberAlign;
+  /** Where the footer text sits (left when absent), as Word's file had it */
+  footerAlign?: PageNumberAlign;
   pageNumbers: PageNumberPosition;
   pageNumberAlign: PageNumberAlign;
   pageNumberFormat: PageNumberFormat;
