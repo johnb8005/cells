@@ -24,7 +24,7 @@ import {
   Reply,
   ReplyAll,
   Send,
-  Settings,
+  SlidersHorizontal,
   ShieldAlert,
   ShieldCheck,
   Star,
@@ -207,7 +207,7 @@ function Sidebar({
           {spam.spamTrained}/{spam.hamTrained}
         </div>
         <button className="mail-link" onClick={onSettings}>
-          <Settings size={12} />{" "}
+          <SlidersHorizontal size={12} />{" "}
           {s.server === "ready"
             ? s.status?.addresses.length
               ? s.status.addresses[0]!.address
@@ -1227,7 +1227,7 @@ export function MailApp() {
               title="Mail settings"
               aria-label="Mail settings"
             >
-              <Settings size={18} />
+              <SlidersHorizontal size={18} />
             </button>
             <VaultButton appName="Mail" iconOnly />
             <ThemeButton />
