@@ -57,6 +57,13 @@ export interface SendResult {
   messageId: string;
 }
 
+export interface MailToken {
+  tokenId: string;
+  token: string;
+  /** Unix seconds. */
+  expiresAt: number;
+}
+
 export class MailServerError extends Error {
   constructor(
     message: string,
@@ -157,6 +164,47 @@ export class MailServer {
   /** Give an address up: its mail on the server goes, and anyone can claim it. */
   async release(address: string): Promise<void> {
     await this.call("DELETE", `/vault/mailbox/${at(address)}`);
+  }
+
+  /** Where ZK Store is, as an absolute address (no trailing slash). */
+  serverUrl(): string {
+    return new URL(this.baseUrl() || "/", location.href).href.replace(
+      /\/+$/,
+      "",
+    );
+  }
+
+  /**
+   * A mail token for some of the vault's addresses: it lists and reads their
+   * sealed mail and, unless `send` or `delete` say so, nothing more.
+   */
+  async createToken(options: {
+    addresses: string[];
+    ttlSeconds: number;
+    label: string;
+    send?: boolean;
+    delete?: boolean;
+  }): Promise<MailToken> {
+    const res = await this.call("POST", "/vault/mail-token", {
+      addresses: options.addresses,
+      ttlSeconds: options.ttlSeconds,
+      label: options.label,
+      send: options.send ?? false,
+      delete: options.delete ?? false,
+    });
+    return (await res.json()) as MailToken;
+  }
+
+  async revokeToken(tokenId: string): Promise<void> {
+    try {
+      await this.call(
+        "DELETE",
+        `/vault/mail-token/${encodeURIComponent(tokenId)}`,
+      );
+    } catch (e) {
+      // Already gone: fine
+      if (!(e instanceof MailServerError && e.status === 404)) throw e;
+    }
   }
 
   /** A mailbox's messages, newest first (headers not opened: Desk reads the whole message). */

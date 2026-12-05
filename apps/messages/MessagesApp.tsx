@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
+import { followMessages } from "./phoneNotify";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
@@ -899,6 +900,9 @@ export function MessagesApp() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  // On the Android app: ring for messages that arrive while Messages isn't on screen
+  useEffect(() => followMessages(messagesStore), []);
 
   // An address for a conversation that's gone goes back to the list
   useEffect(() => {

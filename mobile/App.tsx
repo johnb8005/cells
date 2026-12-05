@@ -12,9 +12,14 @@ import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
+import {
+  clearLastNotificationResponse,
+  useLastNotificationResponse,
+} from "expo-notifications";
 
 import { shellUrl } from "./apps";
 import { startDeskServer } from "./modules/desk-server";
+import { handleNotificationMessage, pathOf } from "./notifications/bridge";
 
 // Development fallback for Expo Go, which has no bundled server
 const DEV_DESK_URL: string = Constants.expoConfig?.extra?.deskUrl ?? "";
@@ -48,6 +53,27 @@ export default function App() {
   const dark = useColorScheme() === "dark";
   const colors = dark ? DARK : LIGHT;
 
+  // Answers to the page's requests (notifications) arrive as a "desk-app" event
+  const reply = (answer: Record<string, unknown>) =>
+    webview.current?.injectJavaScript(
+      `window.dispatchEvent(new CustomEvent("desk-app", { detail: ${JSON.stringify(answer)} })); true;`,
+    );
+
+  // A tapped notification opens its app in a tab (switching to one already
+  // showing it), once the shell is up
+  const tapped = useLastNotificationResponse();
+  const [pageLoaded, setPageLoaded] = useState(false);
+  useEffect(() => {
+    const path = pathOf(tapped ?? null);
+    if (!path || !pageLoaded) return;
+    webview.current?.injectJavaScript(`(function open(tries) {
+      var shell = window.__deskShell;
+      if (shell) shell.open(${JSON.stringify(path)}, { focusApp: true });
+      else if (tries > 0) setTimeout(function () { open(tries - 1); }, 250);
+    })(40); true;`);
+    clearLastNotificationResponse();
+  }, [tapped, pageLoaded]);
+
   // Android back goes back in the open tab before leaving the app
   useEffect(() => {
     if (!canGoBack) return;
@@ -75,9 +101,13 @@ export default function App() {
             // Desk asks to open a page in the phone's browser (ZK Store sign-in)
             onMessage={(event) => {
               try {
+                // Only Desk's own pages talk to the app
+                if (!event.nativeEvent.url.startsWith(DESK_URL)) return;
                 const msg = JSON.parse(event.nativeEvent.data);
                 if (msg?.type === "open-url" && /^https?:\/\//.test(msg.url))
                   Linking.openURL(msg.url).catch(() => {});
+                else if (msg && typeof msg === "object")
+                  handleNotificationMessage(msg, reply);
               } catch {
                 // Not for us
               }
@@ -91,6 +121,7 @@ export default function App() {
               return false;
             }}
             onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
+            onLoadEnd={() => setPageLoaded(true)}
             style={styles.web}
             webviewDebuggingEnabled={WEBVIEW_DEBUG}
             domStorageEnabled

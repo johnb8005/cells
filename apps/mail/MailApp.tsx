@@ -9,6 +9,7 @@ import React, {
 import {
   Archive,
   ArrowLeft,
+  BellRing,
   Download,
   Forward,
   Inbox,
@@ -64,6 +65,21 @@ import { mailStore, reconnect, type KeyLearned, type Trust } from "./mailStore";
 import type { Address, ParsedMail } from "./mime";
 import type { Security } from "./secureMail";
 import { stats } from "./spam";
+import {
+  followMail,
+  keepPhoneMailFresh,
+  mailOnScreen,
+  notificationPrefs,
+  phoneNotificationsAvailable,
+  setNotificationPrefs,
+  startPhoneMail,
+  stopPhoneMail,
+} from "./phoneNotify";
+import {
+  askNotificationPermission,
+  notificationStatus,
+  type AppNotificationStatus,
+} from "@desk/platform/appNotifications";
 import "./MailApp.css";
 
 const FOLDER_ITEMS: { id: Folder; label: string; icon: typeof Inbox }[] = [
@@ -732,6 +748,167 @@ const groupFingerprint = (fp: string) =>
   fp.toUpperCase().match(/.{4}/g)!.join(" ");
 
 /** Your OpenPGP key (your Desk key), to share or take to another mail app. */
+const BLOCKED =
+  "Android blocks Desk's notifications: allow them in Settings › Apps › Desk › Notifications, then try again.";
+
+/** Turn notifications on: Android's permission, then the background check. */
+async function turnOnPhoneNotifications(): Promise<AppNotificationStatus> {
+  const allowed = await askNotificationPermission();
+  if (allowed.permission !== "granted") throw new Error(BLOCKED);
+  const prefs = setNotificationPrefs({
+    mail: true,
+    messages: true,
+    offered: true,
+  });
+  return startPhoneMail(mailStore, { previews: prefs.previews }, allowed);
+}
+
+/** Notifications on this phone (the Android app only). */
+function PhoneSection() {
+  const s = useMail();
+  const [prefs, setPrefs] = useState(notificationPrefs);
+  const [status, setStatus] = useState<AppNotificationStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    notificationStatus()
+      .then(setStatus)
+      .catch(() => {});
+  }, []);
+  const hasAddress = !!s.status?.addresses.some((a) => a.open);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPrefs(notificationPrefs());
+      setStatus(await notificationStatus().catch(() => null));
+      setBusy(false);
+    }
+  };
+
+  const mailOn = prefs.mail && !!status?.mail;
+  return (
+    <>
+      <h3>Notifications on this phone</h3>
+      <label className="mail-check">
+        <input
+          type="checkbox"
+          checked={mailOn}
+          disabled={busy || (!mailOn && !hasAddress)}
+          onChange={(e) =>
+            run(async () => {
+              if (e.target.checked) await turnOnPhoneNotifications();
+              else {
+                setNotificationPrefs({ mail: false, offered: true });
+                await stopPhoneMail(mailStore);
+              }
+            })
+          }
+        />
+        New mail, even when Desk is closed
+      </label>
+      <label className="mail-check">
+        <input
+          type="checkbox"
+          checked={prefs.previews}
+          disabled={busy}
+          onChange={(e) =>
+            run(async () => {
+              setNotificationPrefs({ previews: e.target.checked });
+              if (mailOn) await keepPhoneMailFresh(mailStore);
+            })
+          }
+        />
+        Show the sender and subject
+      </label>
+      <label className="mail-check">
+        <input
+          type="checkbox"
+          checked={prefs.messages}
+          disabled={busy}
+          onChange={(e) =>
+            run(async () => {
+              if (e.target.checked) {
+                const allowed = await askNotificationPermission();
+                if (allowed.permission !== "granted") throw new Error(BLOCKED);
+              }
+              setNotificationPrefs({ messages: e.target.checked });
+            })
+          }
+        />
+        New messages, while Desk is open
+      </label>
+      {status?.mail?.paused && (
+        <p className="mail-connect-error">
+          ZK Store stopped taking this phone's mail token (it ran out, or your
+          vault key changed). Turn notifications off and on to renew it.
+        </p>
+      )}
+      {status?.permission === "denied" && (
+        <p className="mail-warn">{BLOCKED}</p>
+      )}
+      {error && <p className="mail-connect-error">{error}</p>}
+      <p className="mail-dim">
+        The phone checks for mail about every 15 minutes with a read-only token
+        for your addresses
+        {prefs.previews
+          ? ", and opens the sender and subject itself with your addresses' keys, kept in the phone's keystore"
+          : ""}
+        . Notifications are made on the phone: no push service sees them.
+      </p>
+    </>
+  );
+}
+
+/** A one-time offer to turn notifications on, in the Android app. */
+function PhoneOffer() {
+  const s = useMail();
+  const [prefs, setPrefs] = useState(notificationPrefs);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (
+    !phoneNotificationsAvailable() ||
+    prefs.offered ||
+    s.server !== "ready" ||
+    !s.status?.addresses.some((a) => a.open)
+  )
+    return null;
+  return (
+    <div className="mail-offer" role="note">
+      <BellRing size={16} />
+      <span>{error ?? "Get notified on this phone about new mail?"}</span>
+      <button
+        className="mail-btn"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await turnOnPhoneNotifications();
+            setPrefs(notificationPrefs());
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Turn on
+      </button>
+      <button
+        className="mail-link"
+        onClick={() => setPrefs(setNotificationPrefs({ offered: true }))}
+      >
+        Not now
+      </button>
+    </div>
+  );
+}
+
 function KeySection() {
   const s = useMail();
   const [fingerprint, setFingerprint] = useState<string | null>(null);
@@ -990,6 +1167,9 @@ function SettingsDialog({
               </p>
             </>
           )}
+          {phoneNotificationsAvailable() && s.server === "ready" && (
+            <PhoneSection />
+          )}
           <KeySection />
           {error && <p className="mail-connect-error">{error}</p>}
           <button className="mail-link" onClick={onVault}>
@@ -1053,10 +1233,21 @@ export function MailApp() {
     });
   }, [unlocked, zk.vaultId]);
 
+  // On the Android app: ring for new mail while Mail isn't on screen, and
+  // keep the phone's background check's token and addresses current
+  useEffect(() => followMail(mailStore), []);
+  useEffect(() => {
+    if (!unlocked || s.server !== "ready") return;
+    keepPhoneMailFresh(mailStore).catch((e) =>
+      console.warn("Couldn't renew mail notifications:", e),
+    );
+  }, [unlocked, s.server, s.status]);
+
   // Look for new mail now and then, and when the tab comes back
   useEffect(() => {
     if (!unlocked) return;
     const check = () => {
+      mailOnScreen(mailStore);
       if (document.visibilityState === "visible") void mailStore.checkMail();
     };
     const t = setInterval(check, CHECK_EVERY);
@@ -1297,6 +1488,7 @@ export function MailApp() {
             </div>
           )}
           <section className="mail-list" aria-label="Messages">
+            <PhoneOffer />
             <div className="mail-list-head">
               {query.trim()
                 ? `Results for “${query.trim()}”`

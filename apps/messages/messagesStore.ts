@@ -59,6 +59,14 @@ export const MESSAGES_LIBRARY: LibraryOptions = {
   extensions: [CHAT_EXTENSION],
 };
 
+/** A message someone else just sent, live. */
+export interface IncomingMessage {
+  fileId: string;
+  conversation: string;
+  name: string;
+  text: string;
+}
+
 export interface Conversation {
   fileId: string;
   docId: string;
@@ -108,7 +116,7 @@ const sortByActivity = (list: Conversation[]) =>
     (a, b) => (lastMessage(b.chat)?.at ?? 0) - (lastMessage(a.chat)?.at ?? 0),
   );
 
-class MessagesStore {
+export class MessagesStore {
   private state: MessagesState = {
     status: "locked",
     conversations: [],
@@ -129,6 +137,7 @@ class MessagesStore {
   private readTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private started = false;
+  private incoming = new Set<(message: IncomingMessage) => void>();
   private vaultId: string | null = null;
 
   getState = (): MessagesState => this.state;
@@ -174,6 +183,12 @@ class MessagesStore {
       x.fileId === fileId ? { ...x, verified: { ...x.verified, ...found } } : x,
     );
     this.set({ conversations });
+  }
+
+  /** Called for each message someone else sends, as it arrives live. */
+  onIncoming(listener: (message: IncomingMessage) => void): () => void {
+    this.incoming.add(listener);
+    return () => this.incoming.delete(listener);
   }
 
   get(fileId: string): Conversation | undefined {
@@ -330,6 +345,15 @@ class MessagesStore {
               ? without(current.typing, op.message.by)
               : current.typing;
           this.update(fileId, (x) => ({ ...x, chat, typing }));
+          if (op.t === "msg" && op.message.by !== current.me) {
+            const message: IncomingMessage = {
+              fileId,
+              conversation: current.title,
+              name: op.message.name,
+              text: op.message.text,
+            };
+            this.incoming.forEach((l) => l(message));
+          }
         },
         onSignal: (signal) => {
           if (epoch !== this.epoch) return;

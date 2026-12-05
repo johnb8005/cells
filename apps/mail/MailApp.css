@@ -1158,3 +1158,27 @@
   gap: 8px;
   align-items: flex-start;
 }
+
+/* Notifications on the Android app */
+.mail-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.mail-offer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: 13px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.mail-offer span {
+  flex: 1;
+  min-width: 12em;
+}

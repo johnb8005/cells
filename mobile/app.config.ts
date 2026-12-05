@@ -28,8 +28,18 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
   },
-  // The apps are served from the APK on http://127.0.0.1 (modules/desk-server)
-  plugins: ["./plugins/withLocalhostCleartext"],
+  plugins: [
+    // The apps are served from the APK on http://127.0.0.1 (modules/desk-server)
+    "./plugins/withLocalhostCleartext",
+    // Local notifications only (notifications/): no push service, so no
+    // google-services.json. The icon is the white Desk mark Android tints.
+    [
+      "expo-notifications",
+      { icon: "./assets/android-icon-monochrome.png", color: "#0A6CDF" },
+    ],
+    // The background mail check (notifications/background.ts)
+    "expo-background-task",
+  ],
   extra: {
     // Development only: in Expo Go, which can't run the bundled server, open the
     // Desk web apps from this address instead (such as a local `bun run dev`).
