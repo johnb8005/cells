@@ -66,8 +66,7 @@ export function DrawersApp() {
           // Markdown opens in Notes; a file in the Trash only previews
           if (opensInApp(file) && !drawersStore.isTrashView()) openWith(file);
           else setPreviewId(file.id);
-        }
-        else if (drawersStore.isTrashView())
+        } else if (drawersStore.isTrashView())
           drawersStore.showNotice("error", `Restore “${file.name}” to open it`);
         else drawersStore.setCurrentFolder(file.id);
       },

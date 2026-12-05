@@ -501,7 +501,9 @@ export function NotesApp() {
       if (id) go(id, true);
       else {
         go(null, true);
-        setToast("Couldn't open this file. Check your connection and try again.");
+        setToast(
+          "Couldn't open this file. Check your connection and try again.",
+        );
       }
       return true;
     };

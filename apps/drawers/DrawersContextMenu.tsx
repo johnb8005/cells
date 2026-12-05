@@ -139,7 +139,9 @@ export function DrawersContextMenu({
             <button
               role="menuitem"
               onClick={run(() =>
-                file.type === "folder" ? ui.openFile(file) : ui.previewFile(file),
+                file.type === "folder"
+                  ? ui.openFile(file)
+                  : ui.previewFile(file),
               )}
             >
               {file.type === "folder" ? (
