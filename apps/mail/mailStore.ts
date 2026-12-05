@@ -120,6 +120,17 @@ export interface MailKeys {
   save: (person: NewPerson) => void;
 }
 
+/** A message that just came in from ZK Store. */
+export interface IncomingMail {
+  address: string;
+  /** ZK Store's id (mail_…). */
+  remoteId: string;
+  /** ms since epoch. */
+  at: number;
+  from: string;
+  subject: string;
+}
+
 export interface MailStoreOptions {
   library?: (options: LibraryOptions) => ZkLibrary | null;
   server?: MailServer;
@@ -202,6 +213,7 @@ export class MailStore {
   private pgpKeyCache: { tag: string; key: Promise<PrivateKey | null> } | null =
     null;
   private fetchRun: Promise<number> | null = null;
+  private incoming = new Set<(mail: IncomingMail[]) => void>();
   readonly sync: VaultDocSync;
   private library: (options: LibraryOptions) => ZkLibrary | null;
   readonly server: MailServer;
@@ -444,6 +456,22 @@ export class MailStore {
     return this.fetchRun;
   }
 
+  /** Called with the messages each check brings in from ZK Store. */
+  onIncoming(listener: (mail: IncomingMail[]) => void): () => void {
+    this.incoming.add(listener);
+    return () => this.incoming.delete(listener);
+  }
+
+  /** Per address: the newest message taken in from ZK Store (ms). */
+  seenTimes(): Record<string, number> {
+    return Object.fromEntries(this.seen);
+  }
+
+  /** The private keys of the addresses this vault opens, while it's open. */
+  mailboxSecrets(): { address: string; secret: Uint8Array }[] {
+    return [...this.secrets].map(([address, secret]) => ({ address, secret }));
+  }
+
   private async runFetch(): Promise<number> {
     const raw = this.library(RAW_LIBRARY);
     if (
@@ -455,6 +483,7 @@ export class MailStore {
       return 0;
     this.set({ fetching: true });
     let added = 0;
+    const came: IncomingMail[] = [];
     try {
       for (const [address, secret] of this.secrets) {
         const since = this.seen.get(address);
@@ -488,6 +517,15 @@ export class MailStore {
             });
             this.change(r.box);
             if (r.added) added++;
+            // What the spam filter kept out doesn't ring
+            if (r.added && r.box.messages[id]?.folder === "inbox")
+              came.push({
+                address,
+                remoteId: item.id,
+                at: item.at,
+                from: mail.from?.name || mail.from?.address || "",
+                subject: mail.subject ?? "",
+              });
           }
           this.seen.set(address, Math.max(since ?? 0, item.at));
         }
@@ -498,6 +536,14 @@ export class MailStore {
       if (!isNetworkError(e)) this.set({ error: message(e) });
     } finally {
       this.set({ fetching: false });
+      if (came.length)
+        this.incoming.forEach((l) => {
+          try {
+            l(came);
+          } catch (e) {
+            console.error(e);
+          }
+        });
     }
     return added;
   }

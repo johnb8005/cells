@@ -1,3 +1,5 @@
+// Defines the background mail check, which has to exist before anything runs
+import "./notifications/background";
 import { registerRootComponent } from "expo";
 
 import App from "./App";

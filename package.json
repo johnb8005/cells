@@ -30,6 +30,9 @@
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",
     "@nexys/zk-store": "0.1.26",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
     "@tauri-apps/cli": "^2",
     "@types/bun": "latest",
     "@types/html2canvas": "^1.0.0",
