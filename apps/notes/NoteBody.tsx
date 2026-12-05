@@ -4,7 +4,8 @@
 // of a line, `code` anywhere) format it; Ctrl+B, Ctrl+I and Ctrl+E work too.
 // The Markdown button at the end of the toolbar shows the note as its raw
 // Markdown instead, to paste in a .md file's contents or edit the source; back
-// in the formatted view, that Markdown is drawn formatted.
+// in the formatted view, that Markdown is drawn formatted. Tables in the
+// Markdown show as tables: Tab and Enter move between cells and add rows.
 import React, {
   forwardRef,
   useEffect,
@@ -29,12 +30,16 @@ import {
   atLineStart,
   backtickShortcut,
   caretIn,
+  cellBelow,
+  cellOf,
   codeOf,
   containerOf,
   isEmptyLine,
   liftLine,
   lineOf,
   linesIn,
+  nextCell,
+  paragraphAfter,
   unnestLists,
   selectLines,
   toggleContainer,
@@ -46,7 +51,15 @@ export interface NoteBodyHandle {
 }
 
 type Format =
-  "heading" | "bold" | "italic" | "code" | "ul" | "ol" | "quote" | "codeBlock";
+  | "heading"
+  | "bold"
+  | "italic"
+  | "code"
+  | "ul"
+  | "ol"
+  | "quote"
+  | "codeBlock"
+  | "table";
 
 type Active = Record<Format, boolean>;
 
@@ -59,6 +72,7 @@ const NONE: Active = {
   ol: false,
   quote: false,
   codeBlock: false,
+  table: false,
 };
 
 /** What can't be used in a code block, where everything is plain text. */
@@ -70,6 +84,15 @@ const NOT_IN_CODE = new Set<Format>([
   "ul",
   "ol",
   "quote",
+]);
+
+/** What can't be used in a table cell, which holds one line of text. */
+const NOT_IN_TABLE = new Set<Format>([
+  "heading",
+  "ul",
+  "ol",
+  "quote",
+  "codeBlock",
 ]);
 
 /** "- " at the start of a line makes a bullet, and so on. */
@@ -104,7 +127,7 @@ function saveRaw(raw: boolean) {
 }
 
 /** Anything that isn't an empty paragraph, for the "Note" placeholder. */
-const STRUCTURE = "li,h1,h2,h3,pre,blockquote";
+const STRUCTURE = "li,h1,h2,h3,pre,blockquote,table";
 
 function run(command: string, value?: string) {
   // execCommand keeps the browser's undo history, which is what people expect
@@ -116,7 +139,7 @@ function blockOf(node: Node | null, root: HTMLElement): HTMLElement | null {
   while (el && el !== root) {
     if (
       el.nodeType === 1 &&
-      /^(P|DIV|H[1-6]|LI)$/.test((el as Element).tagName)
+      /^(P|DIV|H[1-6]|LI|TD|TH)$/.test((el as Element).tagName)
     )
       return el as HTMLElement;
     el = el.parentNode;
@@ -275,6 +298,7 @@ export const NoteBody = forwardRef<
         ol: list?.tagName === "OL",
         quote: !!containerOf(block, el, "BLOCKQUOTE"),
         codeBlock: !!containerOf(block, el, "PRE"),
+        table: !!cellOf(sel.anchorNode, el),
       });
     };
     document.addEventListener("selectionchange", update);
@@ -372,8 +396,81 @@ export const NoteBody = forwardRef<
     return true;
   };
 
+  /** Tab, Enter and Backspace in and around a table. */
+  const tableKeys = (e: React.KeyboardEvent<HTMLDivElement>): boolean => {
+    const el = ref.current;
+    const sel = window.getSelection();
+    if (!el || !sel?.rangeCount) return false;
+    const range = sel.getRangeAt(0);
+    const cell = cellOf(range.startContainer, el);
+    if (!cell) {
+      // Backspace at the start of the line after a table: into its last cell
+      if (e.key !== "Backspace" || !range.collapsed) return false;
+      const line = lineOf(range.startContainer, el);
+      const table = line?.previousElementSibling;
+      if (!line || table?.tagName !== "TABLE" || line.parentNode !== el)
+        return false;
+      if (!atLineStart(range, line)) return false;
+      e.preventDefault();
+      const last = [...table.querySelectorAll("td,th")].pop();
+      if (isEmptyLine(line)) line.remove();
+      if (last) caretIn(last, true);
+      commit();
+      return true;
+    }
+    const table = cell.closest("table")!;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const to = nextCell(cell, e.shiftKey ? -1 : 1);
+      if (to) {
+        const select = document.createRange();
+        select.selectNodeContents(to);
+        sel.removeAllRanges();
+        sel.addRange(select);
+      }
+      commit();
+      return true;
+    }
+    if (e.key === "Enter") {
+      // A cell is one line: Enter goes down, as in a spreadsheet
+      e.preventDefault();
+      if (!e.shiftKey) caretIn(cellBelow(cell), true);
+      commit();
+      return true;
+    }
+    if (e.key === "ArrowDown" && !table.nextElementSibling) {
+      // Nothing after the table yet: make a line to go on writing
+      const row = cell.parentElement as HTMLTableRowElement;
+      if (
+        row === table.querySelector("tr:last-child") &&
+        row.closest("tbody")
+      ) {
+        e.preventDefault();
+        caretIn(paragraphAfter(table));
+        commit();
+        return true;
+      }
+    }
+    // Backspace and Delete don't join cells
+    if (range.collapsed && e.key === "Backspace" && atLineStart(range, cell)) {
+      e.preventDefault();
+      return true;
+    }
+    if (range.collapsed && e.key === "Delete") {
+      const after = document.createRange();
+      after.selectNodeContents(cell);
+      after.setStart(range.startContainer, range.startOffset);
+      if (!after.toString().replace(/\u200b/g, "")) {
+        e.preventDefault();
+        return true;
+      }
+    }
+    return false;
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const mod = e.ctrlKey || e.metaKey;
+    if (!mod && !e.altKey && tableKeys(e)) return;
     if (!mod && !e.altKey && lineKeys(e)) return;
     // Ctrl+E inline code (as in Docs and Slack)
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
@@ -390,16 +487,18 @@ export const NoteBody = forwardRef<
     // Ctrl+Shift+8 bullets, Ctrl+Shift+7 numbers (as in Docs)
     if (e.code === "Digit8") {
       e.preventDefault();
-      if (!active.codeBlock) apply("ul", active, e.currentTarget);
+      if (!active.codeBlock && !active.table)
+        apply("ul", active, e.currentTarget);
       commit();
     } else if (e.code === "Digit7") {
       e.preventDefault();
-      if (!active.codeBlock) apply("ol", active, e.currentTarget);
+      if (!active.codeBlock && !active.table)
+        apply("ol", active, e.currentTarget);
       commit();
     } else if (e.code === "Digit9") {
       // Ctrl+Shift+9 quote
       e.preventDefault();
-      apply("quote", active, e.currentTarget);
+      if (!active.table) apply("quote", active, e.currentTarget);
       commit();
     }
   };
@@ -408,7 +507,9 @@ export const NoteBody = forwardRef<
   const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     const text = e.clipboardData.getData("text/plain");
     e.preventDefault();
-    if (text) run("insertText", text);
+    // In a table cell, all on one line
+    if (text)
+      run("insertText", active.table ? text.replace(/\s*\n\s*/g, " ") : text);
   };
 
   const button = (
@@ -420,7 +521,11 @@ export const NoteBody = forwardRef<
     <button
       type="button"
       className={`notes-format-btn${active[format] ? " is-on" : ""}`}
-      disabled={raw || (active.codeBlock && NOT_IN_CODE.has(format))}
+      disabled={
+        raw ||
+        (active.codeBlock && NOT_IN_CODE.has(format)) ||
+        (active.table && NOT_IN_TABLE.has(format))
+      }
       // Keep the caret in the note
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
@@ -475,7 +580,7 @@ export const NoteBody = forwardRef<
           value={body}
           aria-label="Note as Markdown"
           placeholder={
-            "Write or paste Markdown\n\n# Heading\n- bullet\n**bold** *italic* `code`"
+            "Write or paste Markdown\n\n# Heading\n- bullet\n**bold** *italic* `code`\n\n| Column | Column |\n| ------ | ------ |\n| cell   | cell   |"
           }
           spellCheck={false}
           onChange={(e) => onChange(e.target.value)}

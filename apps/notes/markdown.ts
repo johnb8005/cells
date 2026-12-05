@@ -1,12 +1,15 @@
 // A note is Markdown, and only a small part of it: one line per block, where a
 // block is a paragraph, a heading ("# ", "## "), a bullet ("- "), a numbered
-// item ("1. ") or a quote ("> "), plus code blocks fenced by ``` lines; text
+// item ("1. ") or a quote ("> "), plus code blocks fenced by ``` lines and
+// tables (GitHub's pipe tables: a header row, a "| --- |" line, rows); text
 // in a line can be **bold**, *italic* or `code`. The editor shows it
 // formatted (markdownToHtml) and writes what's on screen back as Markdown
 // (domToMarkdown), so what's stored, synced and exported is plain Markdown.
 
 export type BlockType =
-  "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "quote" | "code";
+  "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "quote" | "code" | "table";
+
+export type Align = "left" | "center" | "right" | null;
 
 export interface Block {
   type: BlockType;
@@ -17,6 +20,10 @@ export interface Block {
   text: string;
   /** A code block's language, from its opening fence ("```js"). */
   lang?: string;
+  /** A table's cells, header row first, each still in Markdown. */
+  rows?: string[][];
+  /** A table's column alignments, from its "| :-- | --: |" line. */
+  align?: Align[];
 }
 
 export interface Run {
@@ -57,9 +64,108 @@ export function parseBlocks(markdown: string): Block[] {
       });
       continue;
     }
+    const table = parseTable(lines, i);
+    if (table) {
+      blocks.push(table.block);
+      i = table.end - 1;
+      continue;
+    }
     blocks.push(parseLine(lines[i]!));
   }
   return blocks;
+}
+
+// ---- Tables ----
+
+const DELIMITER_CELL = /^:?-+:?$/;
+
+/** A table row's cells: split at pipes that aren't escaped ("\|"). */
+export function splitRow(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  const cells: string[] = [];
+  let cell = "";
+  for (let k = 0; k < row.length; k++) {
+    const c = row[k]!;
+    if (c === "\\" && row[k + 1] === "|") {
+      // An escaped pipe is a pipe in the cell, even inside `code`
+      cell += "|";
+      k++;
+    } else if (c === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else cell += c;
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+/** A table starting at line `start`: a header row, then "| --- |". */
+function parseTable(
+  lines: string[],
+  start: number,
+): { block: Block; end: number } | null {
+  const head = lines[start]!;
+  const delim = lines[start + 1];
+  if (!head.includes("|") || !delim?.includes("|")) return null;
+  const marks = splitRow(delim);
+  if (!marks.every((m) => DELIMITER_CELL.test(m))) return null;
+  const header = splitRow(head);
+  if (header.length !== marks.length) return null;
+  const align: Align[] = marks.map((m) =>
+    m.startsWith(":") && m.endsWith(":")
+      ? "center"
+      : m.endsWith(":")
+        ? "right"
+        : m.startsWith(":")
+          ? "left"
+          : null,
+  );
+  const rows = [header];
+  let end = start + 2;
+  // Rows go on to a blank line, or a line without a pipe
+  for (; end < lines.length; end++) {
+    const line = lines[end]!;
+    if (!line.trim() || !line.includes("|")) break;
+    const cells = splitRow(line).slice(0, header.length);
+    while (cells.length < header.length) cells.push("");
+    rows.push(cells);
+  }
+  return { block: { type: "table", text: "", rows, align }, end };
+}
+
+/** A table as Markdown, its columns padded to line up. */
+export function tableToMarkdown(rows: string[][], align: Align[]): string[] {
+  const cols = Math.max(1, ...rows.map((r) => r.length));
+  const cell = (row: string[], c: number) =>
+    (row[c] ?? "").replace(/\|/g, "\\|");
+  const width = Array.from({ length: cols }, (_, c) =>
+    Math.max(3, ...rows.map((r) => cell(r, c).length)),
+  );
+  const pad = (text: string, c: number) => {
+    const gap = width[c]! - text.length;
+    if (align[c] === "right") return " ".repeat(gap) + text;
+    if (align[c] === "center") {
+      const left = Math.floor(gap / 2);
+      return " ".repeat(left) + text + " ".repeat(gap - left);
+    }
+    return text + " ".repeat(gap);
+  };
+  const line = (row: string[]) =>
+    `| ${Array.from({ length: cols }, (_, c) => pad(cell(row, c), c)).join(" | ")} |`;
+  const marks = width.map((w, c) => {
+    const a = align[c];
+    if (a === "center") return `:${"-".repeat(w - 2)}:`;
+    if (a === "right") return `${"-".repeat(w - 1)}:`;
+    if (a === "left") return `:${"-".repeat(w - 1)}`;
+    return "-".repeat(w);
+  });
+  return [
+    line(rows[0] ?? []),
+    `| ${marks.join(" | ")} |`,
+    ...rows.slice(1).map(line),
+  ];
 }
 
 function parseLine(line: string): Block {
@@ -222,7 +328,24 @@ export function markdownToHtml(markdown: string): string {
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]!;
     const content = inlineHtml(block.text) || "<br>";
-    if (block.type === "code") {
+    if (block.type === "table") {
+      const rows = block.rows ?? [];
+      const style = (c: number) => {
+        const a = block.align?.[c];
+        return a ? ` style="text-align: ${a}"` : "";
+      };
+      const row = (cells: string[], tag: "th" | "td") =>
+        "<tr>" +
+        cells
+          .map(
+            (c, k) => `<${tag}${style(k)}>${inlineHtml(c) || "<br>"}</${tag}>`,
+          )
+          .join("") +
+        "</tr>";
+      html += "<table><thead>" + row(rows[0] ?? [], "th") + "</thead><tbody>";
+      for (const cells of rows.slice(1)) html += row(cells, "td");
+      html += "</tbody></table>";
+    } else if (block.type === "code") {
       // One <div> per line, so Enter and Backspace work as in paragraphs
       const lang = block.lang ? ` data-lang="${escapeHtml(block.lang)}"` : "";
       html += `<pre${lang}>`;
@@ -246,16 +369,23 @@ export function markdownToHtml(markdown: string): string {
   return html || "<p><br></p>";
 }
 
+const plainInline = (text: string) =>
+  parseInline(text)
+    .map((r) => r.text)
+    .join("")
+    .trim();
+
 /** The note's text without Markdown, for the list ("milk, eggs"). */
 export function markdownToPlain(markdown: string): string {
   return parseBlocks(markdown)
     .map((b) =>
       b.type === "code"
         ? b.text.trim()
-        : parseInline(b.text)
-            .map((r) => r.text)
-            .join("")
-            .trim(),
+        : b.type === "table"
+          ? (b.rows ?? [])
+              .map((row) => row.map(plainInline).filter(Boolean).join("  "))
+              .join("\n")
+          : plainInline(b.text),
     )
     .filter(Boolean)
     .join("\n");
@@ -382,6 +512,7 @@ const BLOCK_TAGS = new Set([
   "LI",
   "BLOCKQUOTE",
   "PRE",
+  "TABLE",
 ]);
 
 function isBlock(node: Node): node is HTMLElement {
@@ -469,6 +600,53 @@ function inlineLines(nodes: Node[]): Run[][] {
   return lines;
 }
 
+/** A cell's Markdown: its lines joined, as a table row is one line. */
+function cellMarkdown(cell: Element): string {
+  const parts: string[] = [];
+  const walk = (parent: Node) => {
+    let inline: Node[] = [];
+    const flush = () => {
+      for (const runs of inlineLines(inline)) parts.push(runsToMarkdown(runs));
+      inline = [];
+    };
+    parent.childNodes.forEach((child) => {
+      if (isBlock(child)) {
+        flush();
+        walk(child);
+      } else inline.push(child);
+    });
+    flush();
+  };
+  walk(cell);
+  return parts
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** A <table> in the editor as Markdown lines. */
+function tableLines(table: HTMLElement): string[] {
+  const rows: string[][] = [];
+  let align: Align[] = [];
+  table.querySelectorAll("tr").forEach((tr) => {
+    // Only this table's rows, not those of a table pasted into a cell
+    if (tr.closest("table") !== table) return;
+    const cells = [...tr.children].filter(
+      (c) => c.tagName === "TD" || c.tagName === "TH",
+    ) as HTMLElement[];
+    if (!rows.length)
+      align = cells.map((c) => {
+        const a = c.style?.textAlign || c.getAttribute("align") || "";
+        return a === "left" || a === "center" || a === "right" ? a : null;
+      });
+    rows.push(cells.map(cellMarkdown));
+  });
+  if (!rows.length) return [];
+  const cols = Math.max(...rows.map((r) => r.length));
+  for (const row of rows) while (row.length < cols) row.push("");
+  return tableToMarkdown(rows, align);
+}
+
 /** What the editor shows, as the note's Markdown. */
 export function domToMarkdown(root: Node): string {
   const lines: string[] = [];
@@ -492,7 +670,9 @@ export function domToMarkdown(root: Node): string {
       }
       flush();
       const tag = child.tagName;
-      if (tag === "PRE") {
+      if (tag === "TABLE") {
+        lines.push(...tableLines(child));
+      } else if (tag === "PRE") {
         const lang = (child.dataset?.lang ?? "").replace(/[`\s]/g, "");
         lines.push(...fencedCode(codeLines(child), lang));
       } else if (tag === "BLOCKQUOTE") {

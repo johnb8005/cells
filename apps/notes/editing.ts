@@ -303,3 +303,93 @@ export function unnestLists(root: HTMLElement) {
     sel.addRange(range);
   }
 }
+
+// ---- Tables ----
+
+/** The table cell (<td> or <th>) a node is in, within the editor. */
+export function cellOf(
+  node: Node | null,
+  root: HTMLElement,
+): HTMLTableCellElement | null {
+  for (let n: Node | null = node; n && n !== root; n = n.parentNode)
+    if (n.nodeType === 1 && /^(TD|TH)$/.test((n as Element).tagName))
+      return n as HTMLTableCellElement;
+  return null;
+}
+
+/** A table's rows in order, header first. */
+function rowsOf(table: HTMLTableElement): HTMLTableRowElement[] {
+  return [...table.querySelectorAll("tr")].filter(
+    (tr) => tr.closest("table") === table,
+  ) as HTMLTableRowElement[];
+}
+
+/** A new empty body row after `row`, as wide as it, aligned as the header. */
+export function addRow(row: HTMLTableRowElement): HTMLTableRowElement {
+  const doc = row.ownerDocument;
+  const table = row.closest("table") as HTMLTableElement;
+  const header = rowsOf(table)[0]!;
+  const tr = doc.createElement("tr");
+  for (let c = 0; c < row.cells.length; c++) {
+    const td = doc.createElement("td");
+    const align = (header.cells[c] as HTMLElement | undefined)?.style
+      ?.textAlign;
+    if (align) td.style.textAlign = align;
+    td.appendChild(doc.createElement("br"));
+    tr.appendChild(td);
+  }
+  if (row.parentElement?.tagName === "THEAD") {
+    // After the header: at the top of the body
+    let body = table.tBodies[0];
+    if (!body) body = table.appendChild(doc.createElement("tbody"));
+    body.insertBefore(tr, body.firstChild);
+  } else row.after(tr);
+  return tr;
+}
+
+/**
+ * The cell `step` cells on from `cell`, reading left to right and down; past
+ * the last cell a new row is added. Null before the first cell.
+ */
+export function nextCell(
+  cell: HTMLTableCellElement,
+  step: 1 | -1,
+): HTMLTableCellElement | null {
+  const table = cell.closest("table") as HTMLTableElement;
+  const cells = rowsOf(table).flatMap((r) => [...r.cells]);
+  const at = cells.indexOf(cell) + step;
+  if (at < 0) return null;
+  if (at < cells.length) return cells[at]!;
+  return addRow(cell.parentElement as HTMLTableRowElement).cells[0] ?? null;
+}
+
+/**
+ * Enter in a cell: to the cell below, adding a row at the end. Enter in an
+ * empty last row takes it away and leaves the table for a paragraph after it,
+ * as Enter on an empty list item leaves the list. Returns where the caret goes.
+ */
+export function cellBelow(cell: HTMLTableCellElement): HTMLElement {
+  const row = cell.parentElement as HTMLTableRowElement;
+  const table = row.closest("table") as HTMLTableElement;
+  const rows = rowsOf(table);
+  const at = rows.indexOf(row);
+  const column = cell.cellIndex;
+  if (at < rows.length - 1) {
+    const below = rows[at + 1]!;
+    return (below.cells[column] ?? below.cells[below.cells.length - 1])!;
+  }
+  const empty = [...row.cells].every((c) => !(c.textContent ?? "").trim());
+  if (empty && at > 1) row.remove();
+  if (empty && at > 0) return paragraphAfter(table);
+  return addRow(row).cells[column]!;
+}
+
+/** The paragraph right after a table, made if there's none. */
+export function paragraphAfter(table: HTMLElement): HTMLElement {
+  const next = table.nextElementSibling as HTMLElement | null;
+  if (next && /^(P|DIV)$/.test(next.tagName) && isEmptyLine(next)) return next;
+  const p = table.ownerDocument.createElement("p");
+  p.appendChild(table.ownerDocument.createElement("br"));
+  table.after(p);
+  return p;
+}
