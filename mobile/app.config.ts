@@ -37,8 +37,10 @@ const config: ExpoConfig = {
       "expo-notifications",
       { icon: "./assets/android-icon-monochrome.png", color: "#0A6CDF" },
     ],
-    // The background mail check (notifications/background.ts)
+    // The background mail check (notifications/background.ts), and the R8
+    // rules WorkManager needs in release builds
     "expo-background-task",
+    "./plugins/withWorkManagerKeepRules",
   ],
   extra: {
     // Development only: in Expo Go, which can't run the bundled server, open the
