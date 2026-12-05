@@ -4,10 +4,10 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { useDom } from "../../../test/dom";
-import { docxToHtml } from "../editor/docx";
+import { docxToHtml, readBand, readDocxHeaderFooter } from "../editor/docx";
 import { Packer } from "docx";
 import { htmlToDocx } from "../editor/docx";
-import { EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
+import { bandSlots, EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
 import {
   houseStyleMap,
   houseStyles,
@@ -34,6 +34,11 @@ const TAX = new URL(
 
 const REFERRAL = new URL(
   "../../../test/fixtures/compat/referral-letter.docx",
+  import.meta.url,
+);
+
+const STATUTES = new URL(
+  "../../../test/fixtures/compat/association-statutes.docx",
   import.meta.url,
 );
 
@@ -494,5 +499,68 @@ describe("first page headers", () => {
         "",
       ),
     ).toBeNull();
+  });
+});
+
+describe("the association statutes", () => {
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+
+  test("the footer keeps its centred title and its page number on the right", async () => {
+    const hf = await readDocxHeaderFooter(
+      await Bun.file(STATUTES).arrayBuffer(),
+    );
+    expect(hf).toMatchObject({
+      footer: "Estatutos do Conselho Nacional da Indústria do Golfe",
+      footerAlign: "center",
+      pageNumbers: "footer",
+      // The number sits in a frame floated right, not in a right-aligned paragraph
+      pageNumberAlign: "right",
+      differentFirstPage: true,
+    });
+    expect(bandSlots(hf!, "footer")).toEqual({
+      center: [
+        { text: "Estatutos do Conselho Nacional da Indústria do Golfe" },
+      ],
+      right: [{ pageNumber: true }],
+    });
+  });
+
+  test("the footer survives a round trip through Word", async () => {
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(STATUTES).arrayBuffer(),
+    ))!;
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx("<p>Artigo Primeiro</p>", "Estatutos", hf),
+    );
+    expect(await readDocxHeaderFooter(bytes(buffer))).toMatchObject({
+      footer: hf.footer,
+      footerAlign: "center",
+      pageNumbers: "footer",
+      pageNumberAlign: "right",
+    });
+  });
+
+  test("lettered items keep the tab after a), b) and c)", async () => {
+    const html = await docxToHtml(await Bun.file(STATUTES).arrayBuffer());
+    expect(html).toContain("a)\tMembros ordinários");
+    expect(html).toContain("b)\tMembros associados");
+    expect(html).toContain("c)\tMembros honorários");
+  });
+
+  test("a left-aligned footer stays left", () => {
+    expect(
+      readBand(
+        `<w:ftr ${W}><w:p><w:r><w:t>Confidential</w:t></w:r></w:p></w:ftr>`,
+      ).textAlign,
+    ).toBe("left");
+    expect(
+      readBand(
+        `<w:ftr ${W}><w:p><w:r><w:tab/><w:t>Draft</w:t></w:r></w:p></w:ftr>`,
+      ).textAlign,
+    ).toBe("center");
   });
 });

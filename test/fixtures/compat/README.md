@@ -250,3 +250,28 @@ no one's details. Cells tests it with
   edge ("Your C").
 - Not yet: border styles (dashed, double, thick all show as a thin line),
   fonts without a name in the file, and the print area / page setup.
+
+## association-statutes.docx
+
+The statutes (estatutos) of a Portuguese trade association, the Conselho
+Nacional da Indústria do Golfe: the kind of document a lawyer drafts and
+files for a client. Chapters and numbered articles, lettered items
+("a)", tab, text), a logo in the header and a footer with the title in the
+centre and the page number on the right, with nothing on the first page.
+It names an organisation only, no people.
+
+- Source: Apache POI test data,
+  https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/Bug51170.docx
+- Licence: Apache License 2.0 (Apache POI).
+
+What it checks:
+
+- The footer's alignment. Before the fix Letter put all header and footer
+  text on the left, so the centred title sat on the left (cut short) and
+  the page number, which Word floats right in a frame, was lost behind it.
+  Now the text keeps its position (left, centre or right) and the frame's
+  side gives the page number's; both save back to Word.
+- Tabs. The lettered items use a tab after "a)". Letter kept the tab but
+  drew it four spaces wide; it now uses Word's default tab stops, every
+  1.27cm, on screen and in HTML exports.
+- Not yet: the logo in the header (Letter's header is text only).

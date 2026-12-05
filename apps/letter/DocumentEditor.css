@@ -76,7 +76,8 @@
   color: #202124;
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  tab-size: 4;
+  /* Word's default tab stops, every 1.27cm (half an inch) */
+  tab-size: 1.27cm;
   caret-color: #202124;
 }
 
