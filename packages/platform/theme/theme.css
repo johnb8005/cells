@@ -1,5 +1,9 @@
 /* Theme CSS Variables */
 :root {
+  /* Native controls (select popups, date pickers, scrollbars) follow the
+     app theme, not the OS one */
+  color-scheme: light;
+
   /* Background colors */
   --bg-primary: #ffffff;
   --bg-secondary: #f8f9fa;
@@ -64,6 +68,8 @@
 
 /* Dark theme */
 [data-theme="dark"] {
+  color-scheme: dark;
+
   /* Background colors */
   --bg-primary: #1e1e1e;
   --bg-secondary: #252526;

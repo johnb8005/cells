@@ -1,3 +1,5 @@
+import { IS_DESKTOP } from "../desktop";
+
 type Theme = "light" | "dark" | "system";
 
 type ThemeListener = (theme: Theme, resolvedTheme: "light" | "dark") => void;
@@ -47,6 +49,17 @@ class ThemeStore {
   private applyTheme() {
     const resolved = this.getResolvedTheme();
     document.documentElement.setAttribute("data-theme", resolved);
+    // On desktop, native popups (a <select>'s option list) are drawn by the
+    // OS with the window's appearance, which follows the system theme unless
+    // told otherwise. Pin it to the app's choice; null hands it back to the OS.
+    if (IS_DESKTOP) {
+      const windowTheme = this.theme === "system" ? null : resolved;
+      import("@tauri-apps/api/window")
+        .then(({ getCurrentWindow }) =>
+          getCurrentWindow().setTheme(windowTheme),
+        )
+        .catch(() => {});
+    }
   }
 
   getTheme(): Theme {
