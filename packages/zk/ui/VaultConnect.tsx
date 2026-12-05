@@ -13,7 +13,7 @@
 import React, { useSyncExternalStore } from "react";
 import { Loader2, Lock, LockOpen, ShieldCheck } from "lucide-react";
 import { getPwaApp, type PwaAppId } from "@desk/platform/pwa/apps";
-import { shellApi } from "@desk/platform/shellHost";
+import { IN_SHELL, shellApi } from "@desk/platform/shellHost";
 import type { ZkState } from "../zkSession";
 import { ZkVaultDialog, useZkState } from "./ZkVaultDialog";
 import "./ZkVaultDialog.css";
@@ -127,6 +127,9 @@ export function VaultButton({
 }) {
   const zk = useZkState();
   const label = vaultLabel(zk);
+  // Inside a Desk tab the shell's own vault button sits right above, at the
+  // top right of the window: a second one in the app would only repeat it.
+  if (IN_SHELL) return null;
   return (
     <button
       type="button"
