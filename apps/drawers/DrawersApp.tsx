@@ -19,10 +19,12 @@ import {
   DrawersUiContext,
   downloadFiles,
   hasExternalFiles,
+  openWith,
   pickedFolderItems,
   readDroppedItems,
   type DrawersUi,
 } from "./drawersActions";
+import { opensInApp } from "./drawersUtils";
 import type { DriveFile } from "./types";
 import { startDrawersBackend } from "./drawersBackend";
 import {
@@ -60,11 +62,16 @@ export function DrawersApp() {
   const ui: DrawersUi = useMemo(
     () => ({
       openFile(file: DriveFile) {
-        if (file.type !== "folder") setPreviewId(file.id);
+        if (file.type !== "folder") {
+          // Markdown opens in Notes; a file in the Trash only previews
+          if (opensInApp(file) && !drawersStore.isTrashView()) openWith(file);
+          else setPreviewId(file.id);
+        }
         else if (drawersStore.isTrashView())
           drawersStore.showNotice("error", `Restore “${file.name}” to open it`);
         else drawersStore.setCurrentFolder(file.id);
       },
+      previewFile: (file: DriveFile) => setPreviewId(file.id),
       // From the Trash it's for good, so ask first; elsewhere it can be undone
       requestDelete(ids) {
         if (!ids.length) return;

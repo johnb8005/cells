@@ -1,5 +1,5 @@
 import React from "react";
-import { FileSpreadsheet, FileText } from "lucide-react";
+import { FileSpreadsheet, FileText, StickyNote } from "lucide-react";
 import { openWith } from "./drawersActions";
 import { openWithApp } from "./drawersUtils";
 import type { DriveFile } from "./types";
@@ -7,21 +7,25 @@ import type { DriveFile } from "./types";
 const APPS = {
   cells: { label: "Open with Cells", Icon: FileSpreadsheet },
   letter: { label: "Open with Letter", Icon: FileText },
+  notes: { label: "Open with Notes", Icon: StickyNote },
 } as const;
 
-/** "Open with Cells" / "Open with Letter", or nothing for other files. */
+/** "Open with Cells" / "Letter" / "Notes", or nothing for other files. */
 export function OpenWithButton({
   file,
   className,
   role,
   hideLabelOnMobile,
   onBeforeOpen,
+  shortcut,
 }: {
   file: DriveFile;
   className?: string;
   role?: string;
   hideLabelOnMobile?: boolean;
   onBeforeOpen?: () => void;
+  /** The key that does the same, shown in menus. */
+  shortcut?: string;
 }) {
   const app = openWithApp(file);
   if (!app) return null;
@@ -41,6 +45,7 @@ export function OpenWithButton({
       ) : (
         label
       )}
+      {shortcut && <kbd>{shortcut}</kbd>}
     </button>
   );
 }

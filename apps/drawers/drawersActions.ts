@@ -8,7 +8,10 @@ import type { DriveFile } from "./types";
 
 /** UI-level actions shared by the file list, sidebar, context menu and preview. */
 export interface DrawersUi {
+  /** Folders open; Markdown opens in Notes; other files preview. */
   openFile(file: DriveFile): void;
+  /** Show the file in the preview, whatever app opens it. */
+  previewFile(file: DriveFile): void;
   requestDelete(ids: string[]): void;
   requestMove(ids: string[]): void;
   openContextMenu(
@@ -246,7 +249,7 @@ async function saveToDisk(files: DriveFile[]): Promise<void> {
 
 /**
  * Open a file in the app that edits it: spreadsheets in Cells, documents in
- * Letter. The app reads the file itself on load. From the vault, the app
+ * Letter, Markdown in Notes. The app reads the file itself on load. From the vault, the app
  * opens the vault entry and saves back to it; from this browser, it imports
  * a copy.
  */
@@ -258,12 +261,18 @@ export function openWith(file: DriveFile): void {
   if (!openInShell(url, BASE_PATH)) window.location.href = url;
 }
 
+const APP_PATHS: Record<OpenWithApp, string> = {
+  cells: "cells",
+  letter: "docs",
+  notes: "notes",
+};
+
 export function openWithUrl(
   file: DriveFile,
   app: OpenWithApp,
   storage: "local" | "zk",
 ): string {
-  const path = `${BASE_PATH}/${app === "cells" ? "cells" : "docs"}`;
+  const path = `${BASE_PATH}/${APP_PATHS[app]}`;
   if (storage === "zk")
     return `${path}?${new URLSearchParams({ vaultFile: file.id })}`;
   const params = new URLSearchParams({ drawersFile: file.id });

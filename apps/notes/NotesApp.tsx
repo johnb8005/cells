@@ -21,7 +21,8 @@ import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
-import { VaultButton, useZkState } from "@desk/zk/ui/VaultConnect";
+import { VaultButton, openVault, useZkState } from "@desk/zk/ui/VaultConnect";
+import { zkSession } from "@desk/zk/zkSession";
 import { notesStore, type Note } from "./notesStore";
 import { isMarkdownFile, markdownToPlain } from "./markdown";
 import { NoteBody, type NoteBodyHandle } from "./NoteBody";
@@ -35,6 +36,11 @@ import {
   type OpenedFile,
 } from "./noteFiles";
 import { notesSync, reconnect, type NotesSyncState } from "./vault";
+import {
+  OpenFileError,
+  openDrawersFile,
+  openVaultFile,
+} from "./openFromDrawers";
 import "./NotesApp.css";
 
 // The note open in the editor comes from the address: /notes/<id>
@@ -459,6 +465,53 @@ export function NotesApp() {
   // A vault unlocked earlier on this device (or a sign-in coming back)
   useEffect(() => {
     void reconnect();
+  }, []);
+
+  // "Open with Notes" in Drawers: /notes?drawersFile=<id> for a file kept in
+  // this browser, /notes?vaultFile=<id> for one in the vault. Locked: ask to
+  // unlock, and open it once the vault is.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const drawersFile = params.get("drawersFile");
+    const vaultFile = params.get("vaultFile");
+    if (drawersFile) {
+      openDrawersFile(drawersFile).then(
+        (id) => go(id, true),
+        (e) => {
+          console.error("Couldn't open the file from Drawers:", e);
+          go(null, true);
+          setToast(
+            e instanceof OpenFileError
+              ? e.message
+              : "Couldn't open this file from Drawers.",
+          );
+        },
+      );
+      return;
+    }
+    if (!vaultFile) return;
+    let done = false;
+    const tryOpen = async () => {
+      if (done || !(await zkSession.restore())) return false;
+      done = true;
+      const id = await openVaultFile(vaultFile).catch((e) => {
+        console.error("Couldn't open the vault file:", e);
+        return null;
+      });
+      if (id) go(id, true);
+      else {
+        go(null, true);
+        setToast("Couldn't open this file. Check your connection and try again.");
+      }
+      return true;
+    };
+    const stop = zkSession.subscribe(() => {
+      if (zkSession.getState().status === "unlocked") void tryOpen();
+    });
+    void tryOpen().then((opened) => {
+      if (!opened && !done) openVault("Notes");
+    });
+    return stop;
   }, []);
 
   // An address for a note that no longer exists goes back to the list

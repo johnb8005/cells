@@ -86,6 +86,18 @@ describe("Notes in the vault", () => {
     expect(shopping.createdAt).toBe(1000);
   });
 
+  test("a note's vault file leads back to the note (opening it from Drawers)", async () => {
+    const phone = bed.device();
+    const notes = notesOn(phone);
+    const id = notes.write("Trip", "pack light");
+    await phone.create();
+    await notes.sync.syncNow();
+    const tree = await loadTree(phone.getUserKey()!);
+    const [fileId] = Object.keys(tree.files);
+    expect(notes.sync.noteForFile(fileId!)).toBe(id);
+    expect(notes.sync.noteForFile("someone-else")).toBeNull();
+  });
+
   test("edits and deletions reach the other device; notes from both are kept", async () => {
     const phone = bed.device();
     const phrase = await phone.create();
