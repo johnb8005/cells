@@ -73,8 +73,7 @@ describe("markdown tables", () => {
 
   test("escaped pipes stay in their cell", () => {
     expect(splitRow("| a \\| b | `x\\|y` |")).toEqual(["a | b", "`x|y`"]);
-    const md =
-      "| Expr     | Note |\n| -------- | ---- |\n| `a \\| b` | or   |";
+    const md = "| Expr     | Note |\n| -------- | ---- |\n| `a \\| b` | or   |";
     const div = editor(md);
     expect(div.querySelector("td code")!.textContent).toBe("a | b");
     expect(roundTrip(md)).toBe(md);
