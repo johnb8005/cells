@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.deskmailwatch'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.deskmailwatch"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // The periodic background check
+  implementation 'androidx.work:work-runtime-ktx:2.10.5'
+  // NotificationCompat
+  implementation 'androidx.core:core-ktx:1.13.1'
+}

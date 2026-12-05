@@ -37,9 +37,8 @@ const config: ExpoConfig = {
       "expo-notifications",
       { icon: "./assets/android-icon-monochrome.png", color: "#0A6CDF" },
     ],
-    // The background mail check (notifications/background.ts), and the R8
-    // rules WorkManager needs in release builds
-    "expo-background-task",
+    // The R8 rules WorkManager needs in release builds (the background mail
+    // check, modules/desk-mail-watch)
     "./plugins/withWorkManagerKeepRules",
   ],
   extra: {

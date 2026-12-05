@@ -1,7 +1,7 @@
 // Release builds shrink the code with R8, which dropped the constructor
 // WorkManager's Room database is created through by reflection
 // (NoSuchMethodException: WorkDatabase_Impl.<init> at startup). WorkManager
-// runs the background mail check (expo-background-task), so keep it.
+// runs the background mail check (modules/desk-mail-watch), so keep it.
 const { withDangerousMod } = require("expo/config-plugins");
 const fs = require("fs");
 const path = require("path");

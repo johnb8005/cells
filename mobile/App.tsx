@@ -60,17 +60,30 @@ export default function App() {
     );
 
   // A tapped notification opens its app in a tab (switching to one already
-  // showing it), once the shell is up
+  // showing it), once the shell is up. The ones Desk shows while open come
+  // through expo-notifications; the background mail check's open
+  // desk://open?path=/mail
   const tapped = useLastNotificationResponse();
+  const [linked, setLinked] = useState<string | null>(null);
+  useEffect(() => {
+    const take = (url: string | null | undefined) => {
+      const path = url && pathFromLink(url);
+      if (path) setLinked(path);
+    };
+    Linking.getInitialURL().then(take, () => {});
+    const sub = Linking.addEventListener("url", (e) => take(e.url));
+    return () => sub.remove();
+  }, []);
   const [pageLoaded, setPageLoaded] = useState(false);
+  useEffect(() => {
+    if (!linked || !pageLoaded) return;
+    webview.current?.injectJavaScript(openInShell(linked));
+    setLinked(null);
+  }, [linked, pageLoaded]);
   useEffect(() => {
     const path = pathOf(tapped ?? null);
     if (!path || !pageLoaded) return;
-    webview.current?.injectJavaScript(`(function open(tries) {
-      var shell = window.__deskShell;
-      if (shell) shell.open(${JSON.stringify(path)}, { focusApp: true });
-      else if (tries > 0) setTimeout(function () { open(tries - 1); }, 250);
-    })(40); true;`);
+    webview.current?.injectJavaScript(openInShell(path));
     clearLastNotificationResponse();
   }, [tapped, pageLoaded]);
 
@@ -141,6 +154,23 @@ export default function App() {
       </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+/** The Desk route of a desk://open?path=… link, if it has one. */
+function pathFromLink(url: string): string | null {
+  const m = /^desk:\/\/open\?(?:.*&)?path=([^&#]+)/.exec(url);
+  if (!m) return null;
+  const path = decodeURIComponent(m[1]!);
+  return path.startsWith("/") && !path.startsWith("//") ? path : null;
+}
+
+/** Script that opens `path` in a shell tab (switching to one showing that app), once the shell is up. */
+function openInShell(path: string): string {
+  return `(function open(tries) {
+    var shell = window.__deskShell;
+    if (shell) shell.open(${JSON.stringify(path)}, { focusApp: true });
+    else if (tries > 0) setTimeout(function () { open(tries - 1); }, 250);
+  })(40); true;`;
 }
 
 const LIGHT = {

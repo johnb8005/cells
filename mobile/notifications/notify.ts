@@ -2,7 +2,7 @@
 // on the phone. No push service is involved, so nothing passes through
 // Google or anyone else.
 import * as Notifications from "expo-notifications";
-import type { NewMail } from "./mailCheck";
+import { dismissTagged } from "../modules/desk-mail-watch";
 
 export type Channel = "mail" | "messages";
 
@@ -10,9 +10,6 @@ const CHANNELS: Record<Channel, string> = {
   mail: "Mail",
   messages: "Messages",
 };
-
-/** Most notifications one check posts: more than that become one summary. */
-const MAX_SHOWN = 5;
 
 let ready: Promise<void> | null = null;
 
@@ -78,32 +75,16 @@ export async function show(note: Note): Promise<void> {
   });
 }
 
-/** New mail, newest first: one notification each, a summary past a handful. */
-export async function showMail(mail: NewMail[]): Promise<void> {
-  for (const m of mail.slice(0, MAX_SHOWN).reverse())
-    await show({
-      id: `mail:${m.id}`,
-      channel: "mail",
-      title: m.title,
-      body: m.body,
-      path: "/mail",
-    });
-  if (mail.length > MAX_SHOWN)
-    await show({
-      id: "mail:more",
-      channel: "mail",
-      title: "New email",
-      body: `${mail.length - MAX_SHOWN} more new emails`,
-      path: "/mail",
-    });
-}
-
-/** Clears the notifications of one channel (Mail was opened, say). */
+/**
+ * Clears the notifications of one channel (Mail was opened, say): the ones
+ * shown here and the ones the background check posted (same "mail:" tags).
+ */
 export async function dismiss(channel: Channel): Promise<void> {
   const shown = await Notifications.getPresentedNotificationsAsync();
   for (const n of shown)
     if (n.request.identifier.startsWith(`${channel}:`))
       await Notifications.dismissNotificationAsync(n.request.identifier);
+  await dismissTagged(`${channel}:`).catch(() => {});
 }
 
 /** The Desk route of a tapped notification, if it carries one. */
