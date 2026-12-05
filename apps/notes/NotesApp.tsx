@@ -15,7 +15,6 @@ import {
   Sun,
   Trash2,
 } from "lucide-react";
-import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
@@ -41,21 +40,8 @@ import {
   openDrawersFile,
   openVaultFile,
 } from "./openFromDrawers";
+import { backToList, go, noteIdFromPath } from "./notesNav";
 import "./NotesApp.css";
-
-// The note open in the editor comes from the address: /notes/<id>
-function noteIdFromPath(): string | null {
-  const path = window.location.pathname.slice(BASE_PATH.length);
-  const match = path.match(/^\/notes\/([^/?#]+)/);
-  return match ? decodeURIComponent(match[1]!) : null;
-}
-
-function go(id: string | null, replace = false) {
-  const url = `${BASE_PATH}/notes${id ? `/${encodeURIComponent(id)}` : ""}`;
-  if (replace) window.history.replaceState({}, "", url);
-  else window.history.pushState({}, "", url);
-  window.dispatchEvent(new PopStateEvent("popstate"));
-}
 
 function useNotes(): Note[] {
   const [, force] = useState(0);
@@ -280,12 +266,6 @@ function NoteEditor({
     };
   }, [note.id]);
 
-  const back = () => {
-    if (window.history.length > 1 && window.history.state)
-      window.history.back();
-    else go(null, true);
-  };
-
   const remove = () => {
     notesStore.delete(note.id);
     go(null, true);
@@ -296,7 +276,7 @@ function NoteEditor({
       <header className="notes-header notes-editor-header">
         <button
           className="notes-icon-btn"
-          onClick={back}
+          onClick={() => backToList()}
           title="Back to notes"
           aria-label="Back to notes"
         >
