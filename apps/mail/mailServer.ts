@@ -1,55 +1,60 @@
-// Client for ZK Store's mail endpoints. docs/MAIL_ZK_STORE.md is the contract;
-// keep the two in step. Every call uses the open vault session's token.
+// Client for ZK Store's mail endpoints (zk-store
+// packages/backend-rs/src/routes/mail.rs; docs/MAIL_ZK_STORE.md says how
+// Desk uses them). Every call uses the open vault session's token, which
+// reaches every address the vault has claimed.
 //
-// Until a ZK Store server has these endpoints, `status()` answers null
-// ("this server has no mail") and the app runs on what's in the vault: .eml
-// files the Postbox Worker or Drawers put there.
+// Plain HTTP only: making, wrapping and opening keys is mailStore.ts's job.
+// When a server has no mail endpoints, `mailboxes()` answers null ("this
+// server has no mail") and the app runs on what's in the vault: .eml files
+// the Postbox Worker or Drawers put there.
 import { getBaseUrl, vaultAuth } from "@nexys/zk-store";
-import { toBase64 } from "./seal";
 
-export interface MailAddress {
+export interface RemoteMailbox {
   address: string;
-  /** The domain's sending is set up, so it can be a From address. */
-  canSend: boolean;
+  /** X25519 public key mail to it is sealed to, base64. */
+  publicKey: string;
+  /** Its private key wrapped by the vault key, base64. */
+  wrappedSecret: string;
+  /** ms since epoch. */
+  createdAt: number;
 }
 
-export interface MailDomain {
-  domain: string;
-  status: "pending" | "active" | "failed";
-  /** DNS records to add at the domain's DNS host. */
-  records: { type: string; name: string; value: string; priority?: number }[];
+export interface Mailboxes {
+  /** The domains addresses can be claimed on (nexys.io on zk.nexys.io). */
+  domains: string[];
+  mailboxes: RemoteMailbox[];
 }
 
-export interface MailStatus {
-  /** Base64 X25519 public key mail is sealed to; null until set. */
-  publicKey: string | null;
-  algorithm: string | null;
-  addresses: MailAddress[];
-  /** The server can relay outgoing mail for this vault. */
-  sending: boolean;
-  /** Sealed messages waiting in the inbox. */
-  waiting: number;
-}
-
-export interface InboxItem {
+export interface RemoteMessage {
   id: string;
+  folder: "inbox" | "sent";
+  /** ms since epoch. */
+  at: number;
   size: number;
-  receivedAt: number;
 }
 
 export interface SendRequest {
+  /** One of the vault's addresses. */
   from: string;
-  /** Envelope recipients: To, Cc and Bcc together. */
-  recipients: string[];
-  /** The whole RFC 5322 message, as built on this device. */
-  eml: string;
+  fromName?: string;
+  to: string[];
+  cc?: string[];
+  bcc?: string[];
+  replyTo?: string;
+  subject: string;
+  text?: string;
+  html?: string;
+  /** `<message-id>` this answers. */
+  inReplyTo?: string;
+  /** `<id> <id> ...` */
+  references?: string;
 }
 
 export interface SendResult {
+  /** The server's sealed copy in the mailbox's `sent` folder ("" if none). */
+  id: string;
+  /** The mail provider's message id. */
   messageId: string;
-  delivered: string[];
-  queued: string[];
-  permanentBounces: string[];
 }
 
 export class MailServerError extends Error {
@@ -66,6 +71,8 @@ export interface MailServerEnv {
   auth?: () => Record<string, string>;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
 }
+
+const at = (address: string) => encodeURIComponent(address);
 
 export class MailServer {
   private baseUrl: () => string;
@@ -103,12 +110,11 @@ export class MailServer {
     return res;
   }
 
-  /** The vault's mail setup, or null when this server has no mail endpoints. */
-  async status(): Promise<MailStatus | null> {
+  /** The vault's addresses and the claimable domains, or null when this server has no mail. */
+  async mailboxes(): Promise<Mailboxes | null> {
+    let res: Response;
     try {
-      return (await (
-        await this.call("GET", "/vault/mail")
-      ).json()) as MailStatus;
+      res = await this.call("GET", "/mail/mailboxes");
     } catch (e) {
       if (
         e instanceof MailServerError &&
@@ -117,38 +123,81 @@ export class MailServer {
         return null;
       throw e;
     }
+    const data = (await res.json()) as {
+      domains: string[];
+      mailboxes: (Omit<RemoteMailbox, "createdAt" | "wrappedSecret"> & {
+        createdAt: number;
+        wrappedSecret?: string;
+      })[];
+    };
+    return {
+      domains: data.domains,
+      mailboxes: data.mailboxes.map((m) => ({
+        address: m.address,
+        publicKey: m.publicKey,
+        wrappedSecret: m.wrappedSecret ?? "",
+        createdAt: m.createdAt * 1000,
+      })),
+    };
   }
 
-  async setKey(publicKey: Uint8Array, algorithm: string): Promise<MailStatus> {
-    const res = await this.call("PUT", "/vault/mail/key", {
-      publicKey: toBase64(publicKey),
-      algorithm,
+  /** Claim an address: first come, first served. */
+  async claim(
+    address: string,
+    publicKey: string,
+    wrappedSecret: string,
+  ): Promise<void> {
+    await this.call("POST", "/vault/mailbox", {
+      address,
+      publicKey,
+      wrappedSecret,
     });
-    return (await res.json()) as MailStatus;
   }
 
-  async listInbox(
-    after?: string,
-    limit = 100,
-  ): Promise<{ items: InboxItem[]; next: string | null }> {
-    const q = new URLSearchParams({ limit: String(limit) });
-    if (after) q.set("after", after);
-    const res = await this.call("GET", `/vault/mail/inbox?${q}`);
-    return (await res.json()) as { items: InboxItem[]; next: string | null };
+  /** Give an address up: its mail on the server goes, and anyone can claim it. */
+  async release(address: string): Promise<void> {
+    await this.call("DELETE", `/vault/mailbox/${at(address)}`);
   }
 
-  async getSealed(id: string): Promise<Uint8Array> {
+  /** A mailbox's messages, newest first (headers not opened: Desk reads the whole message). */
+  async list(
+    address: string,
+    options: { folder?: "inbox" | "sent"; since?: number } = {},
+  ): Promise<RemoteMessage[]> {
+    const q = new URLSearchParams();
+    if (options.folder) q.set("folder", options.folder);
+    if (options.since !== undefined)
+      q.set("since", String(Math.floor(options.since / 1000)));
     const res = await this.call(
       "GET",
-      `/vault/mail/inbox/${encodeURIComponent(id)}`,
+      `/mail/${at(address)}/messages${q.size ? `?${q}` : ""}`,
+    );
+    const { messages } = (await res.json()) as {
+      messages: RemoteMessage[];
+    };
+    return messages.map((m) => ({
+      id: m.id,
+      folder: m.folder,
+      at: m.at * 1000,
+      size: m.size,
+    }));
+  }
+
+  /** One message, still sealed to its mailbox's key. */
+  async getSealed(address: string, id: string): Promise<Uint8Array> {
+    const res = await this.call(
+      "GET",
+      `/mail/${at(address)}/messages/${encodeURIComponent(id)}`,
     );
     return new Uint8Array(await res.arrayBuffer());
   }
 
-  /** Drop a sealed message once it's safely in the vault. */
-  async ack(id: string): Promise<void> {
+  async remove(address: string, id: string): Promise<void> {
     try {
-      await this.call("DELETE", `/vault/mail/inbox/${encodeURIComponent(id)}`);
+      await this.call(
+        "DELETE",
+        `/mail/${at(address)}/messages/${encodeURIComponent(id)}`,
+      );
     } catch (e) {
       // Already gone (another device took it): fine
       if (!(e instanceof MailServerError && e.status === 404)) throw e;
@@ -156,25 +205,7 @@ export class MailServer {
   }
 
   async send(request: SendRequest): Promise<SendResult> {
-    const res = await this.call("POST", "/vault/mail/send", request);
+    const res = await this.call("POST", "/mail/send", request);
     return (await res.json()) as SendResult;
-  }
-
-  async addAddress(address: string): Promise<MailStatus> {
-    const res = await this.call("POST", "/vault/mail/addresses", { address });
-    return (await res.json()) as MailStatus;
-  }
-
-  async removeAddress(address: string): Promise<MailStatus> {
-    const res = await this.call(
-      "DELETE",
-      `/vault/mail/addresses/${encodeURIComponent(address)}`,
-    );
-    return (await res.json()) as MailStatus;
-  }
-
-  async domains(): Promise<MailDomain[]> {
-    const res = await this.call("GET", "/vault/mail/domains");
-    return ((await res.json()) as { domains: MailDomain[] }).domains;
   }
 }

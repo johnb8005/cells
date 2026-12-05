@@ -762,8 +762,8 @@ function KeySection() {
         <>
           <p className="mail-dim">
             Your Desk key is your OpenPGP key. Mail to anyone whose Desk key or
-            OpenPGP key is in Contacts is encrypted, and every message you send
-            carries your public key so people can write back encrypted.
+            OpenPGP key is in Contacts is encrypted. Share your public key below
+            so people can write back encrypted.
           </p>
           <p className="mail-fingerprint">
             <KeyRound size={14} />
@@ -841,7 +841,9 @@ function SettingsDialog({
   onVault: () => void;
 }) {
   const s = useMail();
-  const [address, setAddress] = useState("");
+  const [local, setLocal] = useState("");
+  const [domain, setDomain] = useState("");
+  const [releasing, setReleasing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -887,67 +889,104 @@ function SettingsDialog({
           )}
           {s.server === "ready" && s.status && (
             <>
-              <h3>Addresses</h3>
+              <h3>Your addresses</h3>
               {s.status.addresses.length === 0 && (
                 <p className="mail-dim">
-                  No address receives mail for this vault yet.
+                  No address yet. Claim one to receive and send mail from Desk.
                 </p>
               )}
               <ul className="mail-addresses">
                 {s.status.addresses.map((a) => (
                   <li key={a.address}>
                     <span>{a.address}</span>
-                    <span className="mail-dim">
-                      {a.canSend ? "receives and sends" : "receives only"}
-                    </span>
-                    <button
-                      className="mail-link"
-                      disabled={busy}
-                      onClick={() =>
-                        run(() => mailStore.server.removeAddress(a.address))
-                      }
+                    <span
+                      className="mail-dim"
+                      title={`Mail to it is sealed to key ${a.fingerprint}`}
                     >
-                      Remove
-                    </button>
+                      {a.open ? "receives and sends" : "key not in this vault"}
+                    </span>
+                    {releasing === a.address ? (
+                      <span className="mail-release">
+                        <span className="mail-dim">
+                          Its mail on ZK Store goes, and anyone can claim it.
+                        </span>
+                        <button
+                          className="mail-link mail-danger"
+                          disabled={busy}
+                          onClick={() =>
+                            run(async () => {
+                              await mailStore.releaseAddress(a.address);
+                              setReleasing(null);
+                            })
+                          }
+                        >
+                          Give it up
+                        </button>
+                        <button
+                          className="mail-link"
+                          onClick={() => setReleasing(null)}
+                        >
+                          Keep
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        className="mail-link"
+                        disabled={busy}
+                        onClick={() => setReleasing(a.address)}
+                      >
+                        Give up
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
-              <form
-                className="mail-add-address"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (address.trim())
-                    void run(async () => {
-                      await mailStore.server.addAddress(
-                        address.trim().toLowerCase(),
-                      );
-                      setAddress("");
-                    });
-                }}
-              >
-                <input
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="you@your-domain.com"
-                  aria-label="New address"
-                />
-                <button className="mail-btn" disabled={busy || !address.trim()}>
-                  Add
-                </button>
-              </form>
-              <h3>Sealed inbox</h3>
+              {s.status.domains.length > 0 && (
+                <form
+                  className="mail-add-address"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (local.trim())
+                      void run(async () => {
+                        await mailStore.claimAddress(
+                          `${local.trim()}@${domain || s.status!.domains[0]}`,
+                        );
+                        setLocal("");
+                      });
+                  }}
+                >
+                  <input
+                    value={local}
+                    onChange={(e) =>
+                      setLocal(e.target.value.replace(/[@\s]/g, ""))
+                    }
+                    placeholder="name"
+                    aria-label="New address"
+                  />
+                  {s.status.domains.length > 1 ? (
+                    <select
+                      value={domain || s.status.domains[0]}
+                      onChange={(e) => setDomain(e.target.value)}
+                      aria-label="Domain"
+                    >
+                      {s.status.domains.map((d) => (
+                        <option key={d} value={d}>
+                          @{d}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="mail-domain">@{s.status.domains[0]}</span>
+                  )}
+                  <button className="mail-btn" disabled={busy || !local.trim()}>
+                    Claim
+                  </button>
+                </form>
+              )}
               <p className="mail-dim">
-                {s.keyFingerprint ? (
-                  <>
-                    New mail is sealed to this vault's key{" "}
-                    <code>{s.keyFingerprint}</code>.
-                  </>
-                ) : (
-                  "No mail key yet."
-                )}{" "}
-                {s.status.sending
-                  ? "Sending is on."
-                  : "Sending isn't set up on the server."}
+                Mail to these addresses is sealed as it arrives on ZK Store, to
+                keys only your vault opens. Sending goes through ZK Store, in
+                the clear on the way like all email unless you encrypt it.
               </p>
             </>
           )}
@@ -1052,7 +1091,7 @@ export function MailApp() {
       : !s.status?.sending
         ? "Sending isn't set up on your ZK Store server yet."
         : sendAs.length === 0
-          ? "Add an address that can send in Mail settings."
+          ? "Claim an address in Mail settings to send from."
           : null;
 
   const checkNow = useCallback(async () => {

@@ -210,11 +210,13 @@ vault, and everything stays in it, encrypted: one `.eml` file per message and an
   from the network until you choose "Load images".
 - The spam filter is Postbox's naive Bayes (`spam.ts`). It learns only from your Spam /
   Not spam marks and starts filing once it has five of each.
-- New mail comes from ZK Store's sealed inbox: the receiving Worker seals each message to
-  a public key whose private half only your vault holds (`seal.ts`). Sending goes through
-  ZK Store's relay. Neither exists on the server yet: the endpoints are specified in
-  [docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md). Until then Mail shows any `.eml` in the
-  vault (what Postbox's Worker writes, or files from Drawers) and imports dropped `.eml` files.
+- Mail uses the addresses your vault claims on ZK Store (`you@nexys.io` on zk.nexys.io),
+  from Mail settings or ZK Store's own web app. Mail to them is sealed as it arrives, to
+  a key only your vault opens (`seal.ts`); Mail opens it on the device and keeps it in
+  the vault. Sending goes through ZK Store. See
+  [docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md), which also lists what ZK Store doesn't
+  do yet. Mail also shows any `.eml` in the vault (what Postbox's Worker writes, or files
+  from Drawers) and imports dropped `.eml` files.
 
 ## The Desk shell (tabs)
 

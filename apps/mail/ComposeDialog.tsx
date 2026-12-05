@@ -152,7 +152,7 @@ export function ComposeDialog({
       ? null
       : canEncrypt
         ? encrypt
-          ? "Only the recipients can read this message. Click to send it unencrypted."
+          ? "Only the recipients can read the text (the subject isn't hidden). Click to send it unencrypted."
           : "Click to encrypt this message."
         : `No key for ${missing!.join(", ")} yet. Their key arrives with their next mail, or add it in Contacts.`;
 
@@ -162,7 +162,7 @@ export function ComposeDialog({
     setError(null);
     try {
       const self: Address = { name: null, address: from };
-      const result = await onSend(
+      await onSend(
         {
           from: self,
           to: toList,
@@ -174,11 +174,6 @@ export function ComposeDialog({
         draft.replyTo,
         { encrypt },
       );
-      if (result.permanentBounces.length) {
-        setError(`Bounced: ${result.permanentBounces.join(", ")}`);
-        setSending(false);
-        return;
-      }
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

@@ -714,6 +714,35 @@
   font: inherit;
 }
 
+.mail-add-address {
+  align-items: center;
+}
+
+.mail-add-address select {
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  background: var(--bg-primary, transparent);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.mail-domain {
+  color: var(--text-secondary);
+}
+
+.mail-release {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mail-addresses li .mail-danger {
+  color: #dc2626;
+}
+
 /* Errors in the mail settings */
 .mail-connect-error {
   font-size: 13px;
