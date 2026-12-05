@@ -55,6 +55,12 @@ import {
 } from "./layout";
 import { EventDialog, type DialogTarget } from "./EventDialog";
 import { calendarSync, loadFromVault, reconnect } from "./vault";
+import {
+  OpenFileError,
+  fileFromAddress,
+  readFileToImport,
+  withoutFile,
+} from "./openFromDrawers";
 import { DAY, localZone, zoneFor } from "./zones";
 import "./CalendarApp.css";
 
@@ -737,6 +743,27 @@ export function CalendarApp() {
           setToast("Couldn't read that file.");
         },
       );
+  }, [vaultRead]);
+
+  // "Open with Calendar" in Drawers: /calendar?drawersFile=<id> or
+  // ?vaultFile=<id>. Also imported once the vault is read; until it's
+  // connected the address keeps the file, so it comes in after unlocking.
+  useEffect(() => {
+    if (!vaultRead) return;
+    const target = fileFromAddress(window.location.search);
+    if (!target) return;
+    history.replaceState(history.state, "", withoutFile(window.location.href));
+    readFileToImport(target).then(
+      (file) => file && void importFilesRef.current([file]),
+      (e) => {
+        console.error("Couldn't open the file from Drawers:", e);
+        setToast(
+          e instanceof OpenFileError
+            ? e.message
+            : "Couldn't open this file from Drawers.",
+        );
+      },
+    );
   }, [vaultRead]);
 
   // Keyboard: T today, M/W/D views, arrows move

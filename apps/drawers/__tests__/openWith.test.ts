@@ -33,6 +33,13 @@ describe("openWithApp", () => {
       expect(opensInApp(file(name))).toBe(false);
     expect(opensInApp(file("x.md", "folder"))).toBe(false);
   });
+  test("calendars open in Calendar, straight away", () => {
+    for (const name of ["a.ics", "b.ICS", "c.ical", "d.icalendar"]) {
+      expect(openWithApp(file(name))).toBe("calendar");
+      expect(opensInApp(file(name))).toBe(true);
+    }
+    expect(opensInApp(file("x.ics", "folder"))).toBe(false);
+  });
   test("other files and folders open in neither", () => {
     expect(openWithApp(file("a.png"))).toBeNull();
     expect(openWithApp(file("notes"))).toBeNull();
@@ -51,6 +58,9 @@ describe("openWithUrl", () => {
     expect(openWithUrl(file("a.md"), "notes", "zk")).toBe(
       "/notes?vaultFile=f1",
     );
+    expect(openWithUrl(file("a.ics"), "calendar", "zk")).toBe(
+      "/calendar?vaultFile=f1",
+    );
   });
   test("files in this browser are imported from Drawers", () => {
     expect(openWithUrl(file("a.docx"), "letter", "local")).toBe(
@@ -58,6 +68,9 @@ describe("openWithUrl", () => {
     );
     expect(openWithUrl(file("a.md"), "notes", "local")).toBe(
       "/notes?drawersFile=f1",
+    );
+    expect(openWithUrl(file("a.ics"), "calendar", "local")).toBe(
+      "/calendar?drawersFile=f1",
     );
     const cells = new URL(
       openWithUrl(file("a.csv"), "cells", "local"),
