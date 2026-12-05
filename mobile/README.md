@@ -23,16 +23,20 @@ Mail's settings (or the offer above the inbox) turn on notifications for this ph
 They are local notifications: the phone makes them itself, so there is no push service
 and no `google-services.json`.
 
-- **Mail**, even when Desk is closed: `notifications/background.ts` runs a check about
-  every 15 minutes through WorkManager (`expo-background-task`; Doze can stretch it). It
-  lists each address's inbox on ZK Store with a read-only mail token (90 days, renewed by
-  Mail, revocable) and opens the sealed sender and subject with the addresses' private
-  keys (unless previews are off). Both are kept with `expo-secure-store`, in the Android
-  keystore. While Desk is open, Mail's own check rings first and tells the app what it saw.
+- **Mail**, even when Desk is closed: `modules/desk-mail-watch` is a native WorkManager job
+  that Android runs about every 15 minutes (Doze and battery saver can stretch it),
+  with Desk open, in the background or closed, and after a restart. It needs no
+  JavaScript: it lists each address's inbox on ZK Store with a read-only mail token (90
+  days, renewed by Mail, revocable), opens the sealed sender and subject with the
+  addresses' private keys (unless previews are off) and posts the notifications. Token and
+  keys are kept encrypted under a key in the Android keystore. While Desk is open, Mail's
+  own check rings first and tells the job what it saw. Some phones (Samsung, Xiaomi…)
+  hold background jobs back for apps they consider unused: Settings › Apps › Desk ›
+  Battery › Unrestricted lifts that.
 - **Messages**, while Desk is open: a message that arrives live while Messages isn't on
   screen rings. With Desk closed there's no live channel, so nothing rings.
 
-Tapping a notification opens its app's tab. The bridge between the pages and the app is
+Tapping a notification opens its app's tab (the background job's open `desk://open?path=/mail`). The bridge between the pages and the app is
 `notifications/bridge.ts` here and `packages/platform/appNotifications.ts` on the web side.
 
 ## Configuration

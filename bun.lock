@@ -11,9 +11,6 @@
       "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",
         "@nexys/zk-store": "0.1.26",
-        "@noble/ciphers": "^2.4.0",
-        "@noble/curves": "^2.4.0",
-        "@noble/hashes": "^2.4.0",
         "@tauri-apps/cli": "^2",
         "@types/bun": "latest",
         "@types/html2canvas": "^1.0.0",
@@ -282,8 +279,6 @@
     "@nexys/zk-store": ["@nexys/zk-store@0.1.26", "", { "dependencies": { "@nexys/zk-store-crypto": "0.1.26", "openapi-fetch": "^0.17.0" } }, "sha512-HP0YpjSmqe4LhvzbFgFztkOx6ndWxZi/MoXCmgBdprYV/LI+J9l2r8H9OCXVTu50qHryeayrIs6PItBSBj9S6Q=="],
 
     "@nexys/zk-store-crypto": ["@nexys/zk-store-crypto@0.1.26", "", {}, "sha512-j4qU9ztp1GP65RLH0Xd7WO3pcMJBT1sVwW/ZrmvSmq1ArYomR1PuytHpv9glc9JQf7lVRjKrcQrQKjxUWOpazw=="],
-
-    "@noble/ciphers": ["@noble/ciphers@2.4.0", "", {}, "sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw=="],
 
     "@noble/curves": ["@noble/curves@2.4.0", "", { "dependencies": { "@noble/hashes": "2.4.0" } }, "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew=="],
 

@@ -1,5 +1,5 @@
 // What Desk's web apps ask the Android app about notifications, through the
-// web view's bridge (packages/platform/appBridge.ts is the other side).
+// web view's bridge (packages/platform/appNotifications.ts is the other side).
 // Every request carries an id; the answer goes back with the same id.
 import {
   pathOf,
@@ -9,9 +9,12 @@ import {
   show,
   type Channel,
 } from "./notify";
-import { isMailWatch, markSeen } from "./mailCheck";
-import { startMailWatch, stopMailWatch } from "./background";
-import { loadWatch, updateWatch } from "./store";
+import {
+  mailWatchStatus,
+  markMailSeen,
+  startMailWatch,
+  stopMailWatch,
+} from "../modules/desk-mail-watch";
 
 export { pathOf };
 
@@ -30,17 +33,7 @@ export interface NotificationStatus {
 type Request = { type: string; id?: string; [key: string]: unknown };
 
 async function status(): Promise<NotificationStatus> {
-  const watch = await loadWatch();
-  return {
-    permission: await permission(),
-    mail: watch && {
-      addresses: watch.mailboxes.map((m) => m.address),
-      tokenId: watch.tokenId,
-      expiresAt: watch.expiresAt,
-      previews: watch.mailboxes.some((m) => !!m.secret),
-      paused: !!watch.paused,
-    },
-  };
+  return { permission: await permission(), mail: await mailWatchStatus() };
 }
 
 const CHANNELS: Channel[] = ["mail", "messages"];
@@ -80,7 +73,7 @@ export function handleNotificationMessage(
       break;
     case "notifications:mail-watch":
       answer(async () => {
-        if (!isMailWatch(msg.watch)) throw new Error("Not a mail watch");
+        // The native side checks it's a watch
         await startMailWatch(msg.watch);
         return { status: await status() };
       });
@@ -97,11 +90,9 @@ export function handleNotificationMessage(
       answer(async () => {
         const seen = msg.seen as Record<string, number> | undefined;
         if (seen && typeof seen === "object")
-          await updateWatch((w) =>
-            Object.entries(seen).reduce(
-              (acc, [address, at]) =>
-                typeof at === "number" ? markSeen(acc, address, at) : acc,
-              w,
+          await markMailSeen(
+            Object.fromEntries(
+              Object.entries(seen).filter(([, at]) => typeof at === "number"),
             ),
           );
         if (msg.dismiss !== false) await dismiss("mail");
