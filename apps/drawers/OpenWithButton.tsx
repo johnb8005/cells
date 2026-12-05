@@ -1,5 +1,10 @@
 import React from "react";
-import { FileSpreadsheet, FileText, StickyNote } from "lucide-react";
+import {
+  CalendarDays,
+  FileSpreadsheet,
+  FileText,
+  StickyNote,
+} from "lucide-react";
 import { openWith } from "./drawersActions";
 import { openWithApp } from "./drawersUtils";
 import type { DriveFile } from "./types";
@@ -8,9 +13,10 @@ const APPS = {
   cells: { label: "Open with Cells", Icon: FileSpreadsheet },
   letter: { label: "Open with Letter", Icon: FileText },
   notes: { label: "Open with Notes", Icon: StickyNote },
+  calendar: { label: "Open with Calendar", Icon: CalendarDays },
 } as const;
 
-/** "Open with Cells" / "Letter" / "Notes", or nothing for other files. */
+/** "Open with Cells" / "Letter" / "Notes" / "Calendar", or nothing for other files. */
 export function OpenWithButton({
   file,
   className,

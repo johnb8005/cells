@@ -8,7 +8,7 @@ import type { DriveFile } from "./types";
 
 /** UI-level actions shared by the file list, sidebar, context menu and preview. */
 export interface DrawersUi {
-  /** Folders open; Markdown opens in Notes; other files preview. */
+  /** Folders open; Markdown opens in Notes, .ics in Calendar; other files preview. */
   openFile(file: DriveFile): void;
   /** Show the file in the preview, whatever app opens it. */
   previewFile(file: DriveFile): void;
@@ -249,7 +249,7 @@ async function saveToDisk(files: DriveFile[]): Promise<void> {
 
 /**
  * Open a file in the app that edits it: spreadsheets in Cells, documents in
- * Letter, Markdown in Notes. The app reads the file itself on load. From the vault, the app
+ * Letter, Markdown in Notes, .ics in Calendar. The app reads the file itself on load. From the vault, the app
  * opens the vault entry and saves back to it; from this browser, it imports
  * a copy.
  */
@@ -265,6 +265,7 @@ const APP_PATHS: Record<OpenWithApp, string> = {
   cells: "cells",
   letter: "docs",
   notes: "notes",
+  calendar: "calendar",
 };
 
 export function openWithUrl(
