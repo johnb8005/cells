@@ -685,7 +685,6 @@ a.ct-key-value {
   font-size: 14px;
   padding: 7px 10px;
   min-width: 0;
-  color-scheme: light dark;
 }
 
 .ct-editor input:focus,
