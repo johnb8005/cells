@@ -98,6 +98,19 @@ export async function parseEml(
   };
 }
 
+/** Whether raw mail may carry OpenPGP (encrypted, signed or a key): a cheap check. */
+export function looksSecure(raw: Uint8Array): boolean {
+  const head = raw.subarray(0, Math.min(raw.length, 1 << 20));
+  let s = "";
+  for (let i = 0; i < head.length; i += 0x8000)
+    s += String.fromCharCode(...head.subarray(i, i + 0x8000));
+  return (
+    /multipart\/(encrypted|signed)/i.test(s) ||
+    s.includes("-----BEGIN PGP ") ||
+    /^autocrypt:/im.test(s)
+  );
+}
+
 /** Text for the list and for search: the plain body, else the HTML's text. */
 export function plainText(mail: Pick<ParsedMail, "text" | "html">): string {
   if (mail.text) return mail.text;
@@ -190,27 +203,73 @@ export function newMessageId(from: Address): string {
   return `${crypto.randomUUID()}@${domain}`;
 }
 
-/** An RFC 5322 message (CRLF line endings), plain text in UTF-8. */
-export function buildEml(
+export interface EmlOptions {
+  messageId?: string;
+  date?: Date;
+  /** More header lines, already folded (Autocrypt). */
+  extraHeaders?: string[];
+  /** The Subject header's value, when it's not the mail's (encrypted mail shows "..."). */
+  subject?: string;
+}
+
+/** The message's headers, up to and including MIME-Version. */
+export function messageHeaders(
   mail: OutgoingMail,
-  options: { messageId?: string; date?: Date } = {},
-): { eml: string; messageId: string } {
-  const messageId = options.messageId ?? newMessageId(mail.from);
-  const headers = [
+  messageId: string,
+  options: EmlOptions = {},
+): string[] {
+  return [
     `From: ${headerAddress(mail.from)}`,
     `To: ${mail.to.map(headerAddress).join(", ")}`,
     ...(mail.cc.length ? [`Cc: ${mail.cc.map(headerAddress).join(", ")}`] : []),
-    `Subject: ${encodeHeader(mail.subject)}`,
+    `Subject: ${encodeHeader(options.subject ?? mail.subject)}`,
     `Date: ${(options.date ?? new Date()).toUTCString().replace("GMT", "+0000")}`,
     `Message-ID: <${messageId}>`,
     ...(mail.inReplyTo ? [`In-Reply-To: <${mail.inReplyTo}>`] : []),
     ...(mail.references?.length
       ? [`References: ${mail.references.map((r) => `<${r}>`).join(" ")}`]
       : []),
+    ...(options.extraHeaders ?? []),
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
+  ];
+}
+
+/**
+ * The plain text body as a MIME entity: its Content-* headers, a blank line,
+ * the body. `headers` go first (protected headers in encrypted mail).
+ */
+export function textEntity(
+  text: string,
+  options: { contentTypeParams?: string; headers?: string[] } = {},
+): string {
+  const lines = [
+    `Content-Type: text/plain; charset=utf-8${options.contentTypeParams ?? ""}`,
+    ...(options.headers ?? []),
     "Content-Transfer-Encoding: base64",
   ];
-  const body = wrap76(base64Utf8(mail.text.replace(/\r?\n/g, "\r\n")));
-  return { eml: `${headers.join("\r\n")}\r\n\r\n${body}\r\n`, messageId };
+  const body = wrap76(base64Utf8(text.replace(/\r?\n/g, "\r\n")));
+  return `${lines.join("\r\n")}\r\n\r\n${body}\r\n`;
+}
+
+/** Protected headers for an encrypted part (RFC 9788): what the outside hides. */
+export function protectedHeaders(mail: OutgoingMail): string[] {
+  return [
+    `From: ${headerAddress(mail.from)}`,
+    `To: ${mail.to.map(headerAddress).join(", ")}`,
+    ...(mail.cc.length ? [`Cc: ${mail.cc.map(headerAddress).join(", ")}`] : []),
+    `Subject: ${encodeHeader(mail.subject)}`,
+  ];
+}
+
+/** An RFC 5322 message (CRLF line endings), plain text in UTF-8. */
+export function buildEml(
+  mail: OutgoingMail,
+  options: EmlOptions = {},
+): { eml: string; messageId: string } {
+  const messageId = options.messageId ?? newMessageId(mail.from);
+  const headers = messageHeaders(mail, messageId, options);
+  return {
+    eml: `${headers.join("\r\n")}\r\n${textEntity(mail.text)}`,
+    messageId,
+  };
 }

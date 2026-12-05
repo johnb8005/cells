@@ -12,7 +12,15 @@ import {
   type SendRequest,
   type SendResult,
 } from "../mailServer";
-import { MailStore } from "../mailStore";
+import { MailStore, type MailKeys } from "../mailStore";
+import type { ContactKey } from "@desk/people/contact";
+import type { NewPerson } from "@desk/people/directory";
+import {
+  deskContactKey,
+  newIdentityKeys,
+  publicKeyValue,
+} from "@desk/people/identity";
+import type { DeskKeyPair } from "../pgp";
 import { fromBase64, seal } from "../seal";
 import { PLAIN, REPLY } from "./fixtures";
 
@@ -103,7 +111,24 @@ class FakeMailServer extends MailServer {
   }
 }
 
-function mailOn(session: ZkSession, server: MailServer) {
+/** A Desk key and an address book, in memory. */
+function keyring(identity: DeskKeyPair | null) {
+  const book = new Map<string, ContactKey[]>();
+  const saved: NewPerson[] = [];
+  const keys: MailKeys = {
+    identity: async () => identity,
+    keysFor: (a) => book.get(a.toLowerCase()) ?? [],
+    isContact: (a) => book.has(a.toLowerCase()),
+    save: (p) => {
+      saved.push(p);
+      const list = book.get(p.email!.toLowerCase()) ?? [];
+      book.set(p.email!.toLowerCase(), p.key ? [...list, p.key] : list);
+    },
+  };
+  return { keys, book, saved };
+}
+
+function mailOn(session: ZkSession, server: MailServer, keys?: MailKeys) {
   const cacheStore = memoryCacheStore();
   return new MailStore({
     library: (options: LibraryOptions) => {
@@ -115,6 +140,7 @@ function mailOn(session: ZkSession, server: MailServer) {
     server,
     storage: memoryStorage(),
     delay: 0,
+    keys,
   });
 }
 
@@ -267,6 +293,136 @@ describe("Mail in the vault", () => {
     expect(await store.read(m!.id)).toBeNull();
     // and it isn't picked up again from the vault
     expect(await store.indexVaultFiles()).toBe(0);
+  });
+});
+
+describe("OpenPGP mail", () => {
+  const outgoing = (to: string, bcc: string[] = []) => ({
+    from: { name: null, address: "me@desk.test" },
+    to: [{ name: null, address: to }],
+    cc: [],
+    bcc: bcc.map((address) => ({ name: null, address })),
+    subject: "The secret recipe",
+    text: "Two eggs, no sugar.",
+  });
+
+  async function setup() {
+    const laptop = bed.device();
+    await laptop.create();
+    const server = new FakeMailServer();
+    server.sending = true;
+    server.addresses = [{ address: "me@desk.test", canSend: true }];
+    const me = await newIdentityKeys();
+    const ring = keyring(me);
+    const store = mailOn(laptop, server, ring.keys);
+    await store.load();
+    await settle();
+    return { laptop, server, me, ring, store };
+  }
+
+  test("mail to a contact with a Desk key goes encrypted, and the Sent copy reads", async () => {
+    const { server, ring, store } = await setup();
+    const ann = await newIdentityKeys();
+    ring.book.set("ann@example.com", [
+      deskContactKey(publicKeyValue(ann.publicJwk)),
+    ]);
+    expect(
+      await store.missingKeys(["ann@example.com", "bob@example.com"]),
+    ).toEqual(["bob@example.com"]);
+
+    await store.send(outgoing("ann@example.com"), undefined, { encrypt: true });
+    const req = server.sent[0]!;
+    expect(req.eml).toContain("multipart/encrypted");
+    expect(req.eml).not.toContain("secret recipe");
+    expect(req.eml).not.toContain("Two eggs");
+
+    const [sent] = listMessages(store.getState().box, "sent");
+    expect(sent!.pgp).toBe("encrypted");
+    expect(sent!.subject).toBe("The secret recipe");
+    const opened = await store.open(sent!.id);
+    expect(opened!.mail.text).toContain("Two eggs");
+    expect(opened!.security.signature?.status).toBe("good");
+
+    // The vault holds only ciphertext of it, as for everything else
+    for (const blob of bed.server.allBytes())
+      expect(contains(blob, "Two eggs")).toBe(false);
+
+    // Ann, with her own Desk key, reads it and sees who signed it
+    const annRing = keyring(ann);
+    annRing.book.set("me@desk.test", []);
+    const annDevice = bed.device();
+    await annDevice.create();
+    const annStore = mailOn(annDevice, new FakeMailServer(), annRing.keys);
+    await annStore.load();
+    await settle();
+    await annStore.importFiles([new File([req.eml], "m.eml")]);
+    const [got] = listMessages(annStore.getState().box, "inbox");
+    expect(got!.pgp).toBe("encrypted");
+    expect(got!.subject).toBe("The secret recipe");
+    expect(got!.text).toContain("Two eggs");
+    const read = await annStore.open(got!.id);
+    // First message: signed by a key Contacts doesn't have yet...
+    expect(await annStore.trust("me@desk.test", read!.security)).toBe(
+      "unverified",
+    );
+    // ...which it learns from the Autocrypt header, so the next one is verified
+    expect(await annStore.learnKey("me@desk.test", null, read!.security)).toBe(
+      "saved",
+    );
+    expect(await annStore.trust("me@desk.test", read!.security)).toBe(
+      "verified",
+    );
+    expect(await annStore.learnKey("me@desk.test", null, read!.security)).toBe(
+      "known",
+    );
+    // And Ann can now write back encrypted
+    expect(await annStore.missingKeys(["me@desk.test"])).toEqual([]);
+  });
+
+  test("encrypting is refused when someone has no key, naming them", async () => {
+    const { server, store } = await setup();
+    await expect(
+      store.send(outgoing("bob@example.com"), undefined, { encrypt: true }),
+    ).rejects.toThrow("no key for bob@example.com");
+    expect(server.sent).toHaveLength(0);
+  });
+
+  test("plain mail still carries your key (Autocrypt)", async () => {
+    const { server, store } = await setup();
+    await store.send(outgoing("bob@example.com"));
+    expect(server.sent[0]!.eml).toContain("Autocrypt: addr=me@desk.test");
+    expect(server.sent[0]!.eml).toContain("Subject: The secret recipe");
+    const [sent] = listMessages(store.getState().box, "sent");
+    expect(sent!.pgp).toBeUndefined();
+  });
+
+  test("a sender's different key isn't swapped in silently", async () => {
+    const { ring, store } = await setup();
+    const other = await newIdentityKeys();
+    const { deskPgpKey, certContactKey } = await import("../pgp");
+    const old = await deskPgpKey(other, [{ email: "ann@example.com" }]);
+    ring.book.set("ann@example.com", [certContactKey(old.toPublic())]);
+    const fresh = await deskPgpKey(await newIdentityKeys(), [
+      { email: "ann@example.com" },
+    ]);
+    const security = {
+      encrypted: false,
+      undecryptable: null,
+      signature: null,
+      autocrypt: fresh.toPublic(),
+    };
+    expect(await store.learnKey("ann@example.com", "Ann", security)).toBe(
+      "changed",
+    );
+    expect(ring.saved).toHaveLength(0);
+    expect(
+      await store.learnKey("ann@example.com", "Ann", security, {
+        replace: true,
+      }),
+    ).toBe("saved");
+    expect(await store.learnKey("zed@example.com", "Zed", security)).toBe(
+      "stranger",
+    );
   });
 });
 

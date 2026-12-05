@@ -13,7 +13,9 @@
     "@desk/shell": "workspace:*",
     "@desk/zk": "workspace:*",
     "@nexys/zk-store": "0.1.14",
+    "@noble/curves": "2.4.0",
     "lucide-react": "^0.563.0",
+    "openpgp": "6.3.3",
     "postal-mime": "4.2.1",
     "react": "^19"
   }

@@ -20,6 +20,9 @@ import {
   type VaultDoc,
   type ZkLibrary,
 } from "@desk/zk/zkLibrary";
+import type { PrivateKey } from "openpgp";
+import type { ContactKey } from "@desk/people/contact";
+import type { NewPerson } from "@desk/people/directory";
 import {
   addMessage,
   emptyMailbox,
@@ -27,6 +30,7 @@ import {
   mergeMailboxes,
   move as moveIn,
   parseMailbox,
+  reindex,
   removeMessages,
   serializeMailbox,
   setFlags as setFlagsIn,
@@ -36,7 +40,15 @@ import {
   type MailMessage,
 } from "./mailbox";
 import { MailServer, type MailStatus, type SendResult } from "./mailServer";
-import { buildEml, parseEml, type OutgoingMail, type ParsedMail } from "./mime";
+import {
+  buildEml,
+  looksSecure,
+  parseEml,
+  type OutgoingMail,
+  type ParsedMail,
+} from "./mime";
+import type { DeskKeyPair, Recipient } from "./pgp";
+import type { Opened, Security } from "./secureMail";
 import {
   exportMailKey,
   fingerprint,
@@ -83,11 +95,66 @@ export interface MailState {
   error: string | null;
 }
 
+/** Where Mail's OpenPGP keys come from: your Desk key, and Contacts. */
+export interface MailKeys {
+  /** Your Desk key pair; null while the vault is locked. */
+  identity: () => Promise<DeskKeyPair | null>;
+  /** A person's public keys (OpenPGP and Desk) from Contacts. */
+  keysFor: (address: string) => ContactKey[];
+  /** Whether this address is someone in Contacts. */
+  isContact: (address: string) => boolean;
+  /** Keep a key on a contact (joins the contact with this email). */
+  save: (person: NewPerson) => void;
+}
+
 export interface MailStoreOptions {
   library?: (options: LibraryOptions) => ZkLibrary | null;
   server?: MailServer;
   storage?: Storage | null;
   delay?: number;
+  keys?: MailKeys;
+}
+
+/**
+ * How far a signature can be trusted:
+ *   verified    signed by a key that Contacts has for the sender
+ *   unverified  signed, by a key Contacts doesn't have for them (yet)
+ *   bad         the signature doesn't match: changed on the way, or forged
+ *   unknown     signed, but there's no key to check it with
+ *   none        not signed
+ */
+export type Trust = "verified" | "unverified" | "bad" | "unknown" | "none";
+
+/** What happened to the key a sender's message carried (Autocrypt). */
+export type KeyLearned =
+  /** Contacts already has it. */
+  | "known"
+  /** It was saved on their contact: mail to them is encrypted from now on. */
+  | "saved"
+  /** Their contact has another OpenPGP key: left for you to decide. */
+  | "changed"
+  /** They aren't in Contacts: adding them keeps the key. */
+  | "stranger"
+  | "none";
+
+/** What the index says about a message's OpenPGP. */
+function pgpMark(security: Security): MailMessage["pgp"] {
+  if (security.encrypted) return "encrypted";
+  if (security.signature) return "signed";
+  return undefined;
+}
+
+async function defaultKeys(): Promise<MailKeys> {
+  const [{ myIdentity }, directory] = await Promise.all([
+    import("@desk/people/identity"),
+    import("@desk/people/directory"),
+  ]);
+  return {
+    identity: async () => (await myIdentity())?.keys ?? null,
+    keysFor: (address) => directory.keysFor(address),
+    isContact: (address) => !!directory.contactForEmail(address),
+    save: (person) => void directory.saveToContacts(person),
+  };
 }
 
 type Listener = () => void;
@@ -108,8 +175,11 @@ export class MailStore {
     error: null,
   };
   private listeners = new Set<Listener>();
-  private parsed = new Map<string, Promise<ParsedMail | null>>();
+  private parsed = new Map<string, Promise<Opened | null>>();
   private key: MailKeyPair | null = null;
+  private keys: Promise<MailKeys>;
+  private pgpKeyCache: { tag: string; key: Promise<PrivateKey | null> } | null =
+    null;
   private fetchRun: Promise<number> | null = null;
   readonly sync: VaultDocSync;
   private library: (options: LibraryOptions) => ZkLibrary | null;
@@ -118,6 +188,7 @@ export class MailStore {
   constructor(options: MailStoreOptions = {}) {
     this.library = options.library ?? sessionLibrary;
     this.server = options.server ?? new MailServer();
+    this.keys = options.keys ? Promise.resolve(options.keys) : defaultKeys();
     this.sync = new VaultDocSync({
       app: "mail",
       ...INDEX_LIBRARY,
@@ -224,7 +295,7 @@ export class MailStore {
       try {
         const opened = await raw.open(doc.id);
         if (!opened) continue;
-        const mail = await parseEml(new Uint8Array(opened.data));
+        const { mail, pgp } = await this.unwrap(new Uint8Array(opened.data));
         const r = addMessage(this.state.box, {
           id,
           fileId: doc.id,
@@ -232,6 +303,7 @@ export class MailStore {
           folder: id.startsWith("out_") ? "sent" : "inbox",
           receivedAt: mail.date ?? doc.updatedAt,
           isRead: id.startsWith("out_"),
+          pgp,
         });
         if (r.added) {
           this.change(r.box);
@@ -361,7 +433,7 @@ export class MailStore {
             key,
             await this.server.getSealed(item.id),
           );
-          const mail = await parseEml(plain);
+          const { mail, pgp } = await this.unwrap(plain);
           const doc = await raw.save({
             docId: `${RAW_DOC_PREFIX}${id}`,
             name: `${id}.eml`,
@@ -373,6 +445,7 @@ export class MailStore {
             mail,
             folder: "inbox",
             receivedAt: item.receivedAt,
+            pgp,
           });
           this.change(r.box);
           if (r.added) added++;
@@ -401,17 +474,187 @@ export class MailStore {
     return fromVault;
   }
 
+  // ---- OpenPGP ----
+
+  /**
+   * Your Desk key as an OpenPGP key, with your mail addresses on it. Null
+   * while the vault is locked (or the key can't be read).
+   */
+  async pgpKey(): Promise<PrivateKey | null> {
+    const keys = await (await this.keys).identity().catch(() => null);
+    if (!keys) return null;
+    const addresses = (this.state.status?.addresses ?? [])
+      .map((a) => a.address)
+      .sort();
+    const tag = `${keys.publicJwk.x}|${addresses.join(",")}`;
+    if (this.pgpKeyCache?.tag !== tag) {
+      const key = import("./pgp")
+        .then(({ deskPgpKey }) =>
+          deskPgpKey(
+            keys,
+            addresses.map((email) => ({ email })),
+          ),
+        )
+        .catch((e) => {
+          console.warn("Couldn't make your OpenPGP key:", e);
+          return null;
+        });
+      this.pgpKeyCache = { tag, key };
+    }
+    return this.pgpKeyCache.key;
+  }
+
+  /** Parse raw mail, decrypting and checking it when it's OpenPGP. */
+  private async unwrap(
+    bytes: Uint8Array,
+  ): Promise<{ mail: ParsedMail; pgp: MailMessage["pgp"]; opened?: Opened }> {
+    if (!looksSecure(bytes))
+      return { mail: await parseEml(bytes), pgp: undefined };
+    try {
+      const opened = await this.openSecure(bytes);
+      return { mail: opened.mail, pgp: pgpMark(opened.security), opened };
+    } catch (e) {
+      console.warn("Couldn't open OpenPGP mail:", e);
+      return { mail: await parseEml(bytes), pgp: undefined };
+    }
+  }
+
+  private async openSecure(bytes: Uint8Array): Promise<Opened> {
+    const [{ openMail }, { readCert }, keys, self] = await Promise.all([
+      import("./secureMail"),
+      import("./pgp"),
+      this.keys,
+      this.pgpKey(),
+    ]);
+    return openMail(bytes, {
+      self,
+      keysFor: async (address) => {
+        const certs = await Promise.all(keys.keysFor(address).map(readCert));
+        return certs.filter((c) => c !== null);
+      },
+    });
+  }
+
+  /** How far a message's signature can be trusted, given Contacts. */
+  async trust(address: string, security: Security): Promise<Trust> {
+    const sig = security.signature;
+    if (!sig) return "none";
+    if (sig.status !== "good") return sig.status;
+    const mine = (this.state.status?.addresses ?? []).some(
+      (a) => a.address.toLowerCase() === address.toLowerCase(),
+    );
+    if (mine) {
+      const self = await this.pgpKey();
+      return self?.getFingerprint() === sig.signer!.getFingerprint()
+        ? "verified"
+        : "unverified";
+    }
+    const [{ sameKey }, keys] = await Promise.all([import("./pgp"), this.keys]);
+    for (const k of keys.keysFor(address))
+      if (await sameKey(sig.signer!, k)) return "verified";
+    return "unverified";
+  }
+
+  /**
+   * Keep the key a sender's message carried (its Autocrypt header) on their
+   * contact, so mail to them is encrypted from then on. Never replaces a
+   * different OpenPGP key: that's for the person to decide.
+   */
+  async learnKey(
+    address: string,
+    name: string | null,
+    security: Security,
+    options: { replace?: boolean } = {},
+  ): Promise<KeyLearned> {
+    const cert = security.autocrypt;
+    if (!cert) return "none";
+    const [{ sameKey, certContactKey, deskPoint }, keys] = await Promise.all([
+      import("./pgp"),
+      this.keys,
+    ]);
+    const have = keys.keysFor(address);
+    for (const k of have) if (await sameKey(cert, k)) return "known";
+    if (!keys.isContact(address)) return "stranger";
+    const otherPgp = have.some(
+      (k) => !deskPoint(k) && /pgp/i.test(k.mediaType ?? k.value),
+    );
+    if (otherPgp && !options.replace) return "changed";
+    keys.save({ name: name ?? "", email: address, key: certContactKey(cert) });
+    return "saved";
+  }
+
+  /** Who can't get encrypted mail yet: the addresses with no key in Contacts. */
+  async missingKeys(addresses: string[]): Promise<string[]> {
+    const [{ encryptionTarget }, keys] = await Promise.all([
+      import("./pgp"),
+      this.keys,
+    ]);
+    const missing: string[] = [];
+    for (const a of addresses)
+      if (!(await encryptionTarget(keys.keysFor(a)))) missing.push(a);
+    return missing;
+  }
+
+  private async recipients(mail: OutgoingMail): Promise<Recipient[]> {
+    const [{ encryptionTarget }, keys] = await Promise.all([
+      import("./pgp"),
+      this.keys,
+    ]);
+    const out: Recipient[] = [];
+    const missing: string[] = [];
+    const add = async (address: string, hidden: boolean) => {
+      const target = await encryptionTarget(keys.keysFor(address));
+      if (target) out.push({ packet: target.packet, hidden });
+      else missing.push(address);
+    };
+    for (const a of [...mail.to, ...mail.cc]) await add(a.address, false);
+    for (const a of mail.bcc) await add(a.address, true);
+    if (missing.length)
+      throw new Error(
+        `Can't encrypt: no key for ${missing.join(", ")}. Send it unencrypted, or add their key in Contacts.`,
+      );
+    return out;
+  }
+
   // ---- Reading ----
 
-  /** The parsed message, read from its vault file (kept for this session). */
-  read(id: string): Promise<ParsedMail | null> {
+  /** The message, opened: decrypted and checked when it's OpenPGP (kept for this session). */
+  open(id: string): Promise<Opened | null> {
     let p = this.parsed.get(id);
     if (!p) {
-      p = this.readRaw(id).then((raw) => (raw ? parseEml(raw) : null));
+      p = this.readRaw(id).then(async (raw) => {
+        if (!raw) return null;
+        const { mail, opened } = await this.unwrap(raw);
+        const result = opened ?? {
+          mail,
+          security: {
+            encrypted: false,
+            undecryptable: null,
+            signature: null,
+            autocrypt: null,
+          },
+        };
+        // Indexed while it couldn't be decrypted (locked key): index it now
+        const m = this.state.box.messages[id];
+        if (
+          m &&
+          result.security.encrypted &&
+          !result.security.undecryptable &&
+          (m.subject !== mail.subject ||
+            m.text !== mail.text?.slice(0, m.text.length))
+        )
+          this.change(reindex(this.state.box, id, mail));
+        return result;
+      });
       p.catch(() => this.parsed.delete(id));
       this.parsed.set(id, p);
     }
     return p;
+  }
+
+  /** The parsed message (decrypted when it's encrypted to you). */
+  async read(id: string): Promise<ParsedMail | null> {
+    return (await this.open(id))?.mail ?? null;
   }
 
   async readRaw(id: string): Promise<Uint8Array | null> {
@@ -455,7 +698,7 @@ export class MailStore {
     let added = 0;
     for (const file of files) {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const mail = await parseEml(bytes);
+      const { mail, pgp } = await this.unwrap(bytes);
       const id = `im_${crypto.randomUUID()}`;
       const doc = await raw.save({
         docId: `${RAW_DOC_PREFIX}${id}`,
@@ -468,6 +711,7 @@ export class MailStore {
         mail,
         folder: "inbox",
         isRead: true,
+        pgp,
       });
       this.change(r.box);
       if (r.added) added++;
@@ -488,7 +732,11 @@ export class MailStore {
    * Build the message here, hand it to ZK Store's relay, and keep the copy
    * in Sent (in the vault, like everything else).
    */
-  async send(mail: OutgoingMail, replyTo?: MailMessage): Promise<SendResult> {
+  async send(
+    mail: OutgoingMail,
+    replyTo?: MailMessage,
+    options: { encrypt?: boolean } = {},
+  ): Promise<SendResult> {
     const status = this.state.status;
     if (this.state.server !== "ready" || !status?.sending)
       throw new Error("Sending isn't set up on your ZK Store server yet.");
@@ -498,11 +746,27 @@ export class MailStore {
           ...(replyTo.messageId ? [replyTo.messageId] : []),
         ]
       : [];
-    const { eml } = buildEml({
+    const full: OutgoingMail = {
       ...mail,
       inReplyTo: replyTo?.messageId ?? null,
       references,
-    });
+    };
+    // Signed and encrypted when asked; always with your key (Autocrypt) so
+    // the people you write to can encrypt back
+    const self = await this.pgpKey();
+    let eml: string;
+    let plain: string;
+    if (self) {
+      const recipients = options.encrypt ? await this.recipients(full) : null;
+      const { buildSecureEml } = await import("./secureMail");
+      ({ eml, plain } = await buildSecureEml(full, { self, recipients }));
+    } else {
+      if (options.encrypt)
+        throw new Error(
+          "Your Desk key isn't open on this device, so this can't be encrypted.",
+        );
+      eml = plain = buildEml(full).eml;
+    }
     const result = await this.server.send({
       from: mail.from.address,
       recipients: [...mail.to, ...mail.cc, ...mail.bcc].map((a) => a.address),
@@ -528,9 +792,11 @@ export class MailStore {
     const r = addMessage(this.state.box, {
       id,
       fileId,
-      mail: await parseEml(bytes),
+      // Indexed from the plain version: the vault copy is what was sent
+      mail: await parseEml(new TextEncoder().encode(plain)),
       folder: "sent",
       isRead: true,
+      pgp: options.encrypt ? "encrypted" : undefined,
     });
     let box = r.box;
     if (replyTo) box = setFlagsIn(box, [replyTo.id], { isRead: true });
@@ -542,6 +808,7 @@ export class MailStore {
   clear() {
     this.parsed.clear();
     this.key = null;
+    this.pgpKeyCache = null;
     this.set({
       box: emptyMailbox(),
       server: "unknown",

@@ -12,7 +12,9 @@ import {
   Download,
   Forward,
   Inbox,
+  KeyRound,
   Loader2,
+  Lock,
   Mail,
   Menu,
   Moon,
@@ -58,8 +60,9 @@ import {
   type Folder,
   type MailMessage,
 } from "./mailbox";
-import { mailStore, reconnect } from "./mailStore";
+import { mailStore, reconnect, type KeyLearned, type Trust } from "./mailStore";
 import type { Address, ParsedMail } from "./mime";
+import type { Security } from "./secureMail";
 import { stats } from "./spam";
 import "./MailApp.css";
 
@@ -256,6 +259,9 @@ function MessageRow({
             {Math.round(m.spamScore * 100)}%
           </span>
         )}
+        {m.pgp === "encrypted" && (
+          <Lock size={12} className="mail-row-lock" aria-label="Encrypted" />
+        )}
         {m.hasAttachments && <Paperclip size={12} />}
         <span>{m.subject ?? "(no subject)"}</span>
       </div>
@@ -281,18 +287,38 @@ function Reader({
 }) {
   const s = useMail();
   const [parsed, setParsed] = useState<ParsedMail | null>(null);
+  const [security, setSecurity] = useState<Security | null>(null);
+  const [trust, setTrust] = useState<Trust>("none");
+  const [learned, setLearned] = useState<KeyLearned>("none");
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setParsed(null);
+    setSecurity(null);
+    setTrust("none");
+    setLearned("none");
     setFailed(false);
     mailStore
-      .read(m.id)
-      .then((p) => {
+      .open(m.id)
+      .then(async (o) => {
         if (cancelled) return;
-        if (p) setParsed(p);
-        else setFailed(true);
+        if (!o) return setFailed(true);
+        setParsed(o.mail);
+        setSecurity(o.security);
+        // Trust first (as Contacts stands), then keep the key it carried
+        const own = mailStore.sendAs().includes(m.from.address.toLowerCase());
+        const t = await mailStore.trust(m.from.address, o.security);
+        if (cancelled) return;
+        setTrust(t);
+        if (!own && m.folder !== "spam") {
+          const l = await mailStore.learnKey(
+            m.from.address,
+            m.from.name,
+            o.security,
+          );
+          if (!cancelled) setLearned(l);
+        }
       })
       .catch(() => !cancelled && setFailed(true));
     if (!m.isRead) mailStore.setFlags([m.id], { isRead: true });
@@ -513,6 +539,15 @@ function Reader({
                       key={`${m.id}-${a.address}`}
                       name={a.name ?? ""}
                       email={a.address}
+                      contactKey={
+                        a === m.from && security?.autocrypt
+                          ? {
+                              value: security.autocrypt.armor(),
+                              mediaType: "application/pgp-keys",
+                              label: "OpenPGP",
+                            }
+                          : undefined
+                      }
                       onAdded={(c) =>
                         onToast(`Added ${c.name || a.address} to Contacts`)
                       }
@@ -523,7 +558,27 @@ function Reader({
             )}
           </div>
         </div>
-        {failed ? (
+        <SecurityBar
+          m={m}
+          security={security}
+          trust={trust}
+          learned={learned}
+          signerName={nameOf(m.from, people)}
+          onReplaceKey={async () => {
+            if (!security) return;
+            setLearned(
+              await mailStore.learnKey(m.from.address, m.from.name, security, {
+                replace: true,
+              }),
+            );
+            setTrust(await mailStore.trust(m.from.address, security));
+          }}
+        />
+        {security?.undecryptable ? (
+          <p className="mail-undecryptable">
+            <Lock size={16} /> {security.undecryptable}
+          </p>
+        ) : failed ? (
           <p className="mail-dim">
             This message's file isn't in your vault any more, or can't be read
             offline. What was indexed:
@@ -587,6 +642,194 @@ function Reader({
         )}
       </div>
     </article>
+  );
+}
+
+/** What's known about a message's encryption and signature, in a line. */
+function SecurityBar({
+  m,
+  security,
+  trust,
+  learned,
+  signerName,
+  onReplaceKey,
+}: {
+  m: MailMessage;
+  security: Security | null;
+  trust: Trust;
+  learned: KeyLearned;
+  signerName: string;
+  onReplaceKey: () => void;
+}) {
+  const encrypted = security?.encrypted ?? m.pgp === "encrypted";
+  if (
+    !encrypted &&
+    trust === "none" &&
+    learned !== "saved" &&
+    learned !== "changed"
+  )
+    return null;
+  return (
+    <div className="mail-security" role="status">
+      {encrypted && !security?.undecryptable && (
+        <span
+          className="mail-chip is-good"
+          title="Sent encrypted with OpenPGP: only its recipients can read it"
+        >
+          <Lock size={13} /> Encrypted
+        </span>
+      )}
+      {trust === "verified" && (
+        <span
+          className="mail-chip is-good"
+          title="Signed with the key Contacts has for this sender, and unchanged since"
+        >
+          <ShieldCheck size={13} /> Signed by {signerName}
+        </span>
+      )}
+      {trust === "unverified" && (
+        <span
+          className="mail-chip"
+          title="The signature is intact, but it's from a key Contacts didn't have for this sender. Compare fingerprints with them to be sure."
+        >
+          <ShieldCheck size={13} /> Signed · new key
+        </span>
+      )}
+      {trust === "unknown" && (
+        <span
+          className="mail-chip"
+          title="Signed with a key that isn't in Contacts"
+        >
+          <KeyRound size={13} /> Signed with a key you don't have
+        </span>
+      )}
+      {trust === "bad" && (
+        <span className="mail-chip is-bad">
+          <ShieldAlert size={13} /> The signature doesn't match: this message
+          may have been changed or forged
+        </span>
+      )}
+      {learned === "saved" && (
+        <span className="mail-dim">
+          <KeyRound size={13} /> Their key is now in Contacts: your replies will
+          be encrypted.
+        </span>
+      )}
+      {learned === "changed" && (
+        <span className="mail-chip is-warn">
+          <KeyRound size={13} /> This message came with a different key than the
+          one in Contacts.
+          <button className="mail-link" onClick={onReplaceKey}>
+            Use the new key
+          </button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+const groupFingerprint = (fp: string) =>
+  fp.toUpperCase().match(/.{4}/g)!.join(" ");
+
+/** Your OpenPGP key (your Desk key), to share or take to another mail app. */
+function KeySection() {
+  const s = useMail();
+  const [fingerprint, setFingerprint] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const addresses = s.status?.addresses.map((a) => a.address).join(",");
+  useEffect(() => {
+    let cancelled = false;
+    mailStore
+      .pgpKey()
+      .then((k) => !cancelled && setFingerprint(k?.getFingerprint() ?? null));
+    return () => {
+      cancelled = true;
+    };
+  }, [addresses]);
+  const withKey = async (
+    fn: (k: NonNullable<Awaited<ReturnType<typeof mailStore.pgpKey>>>) => void,
+  ) => {
+    const k = await mailStore.pgpKey();
+    if (k) fn(k);
+  };
+  return (
+    <>
+      <h3>Encryption</h3>
+      {!fingerprint ? (
+        <p className="mail-dim">Open your vault to use your key.</p>
+      ) : (
+        <>
+          <p className="mail-dim">
+            Your Desk key is your OpenPGP key. Mail to anyone whose Desk key or
+            OpenPGP key is in Contacts is encrypted, and every message you send
+            carries your public key so people can write back encrypted.
+          </p>
+          <p className="mail-fingerprint">
+            <KeyRound size={14} />
+            <code>{groupFingerprint(fingerprint)}</code>
+          </p>
+          <div className="mail-key-actions">
+            <button
+              className="mail-btn is-small"
+              onClick={() =>
+                withKey((k) =>
+                  download(
+                    `Desk key ${fingerprint.slice(-8).toUpperCase()}.asc`,
+                    new TextEncoder().encode(k.toPublic().armor()),
+                    "application/pgp-keys",
+                  ),
+                )
+              }
+            >
+              <Download size={14} /> Public key
+            </button>
+            <button
+              className="mail-btn is-small"
+              onClick={() =>
+                withKey(async (k) => {
+                  await navigator.clipboard.writeText(k.toPublic().armor());
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                })
+              }
+            >
+              {copied ? "Copied" : "Copy public key"}
+            </button>
+            <button
+              className="mail-link"
+              onClick={() => setExporting((x) => !x)}
+            >
+              Use it in another mail app…
+            </button>
+          </div>
+          {exporting && (
+            <div className="mail-export">
+              <p>
+                The private key opens all your encrypted mail and signs as you,
+                in Desk too. Only import it into a mail app you trust
+                (Thunderbird, GnuPG), and don't keep the file around.
+              </p>
+              <button
+                className="mail-btn is-small"
+                onClick={() =>
+                  withKey((k) => {
+                    download(
+                      `Desk private key ${fingerprint.slice(-8).toUpperCase()}.asc`,
+                      new TextEncoder().encode(k.armor()),
+                      "application/pgp-keys",
+                    );
+                    setExporting(false);
+                  })
+                }
+              >
+                <Download size={14} /> Download private key
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -708,6 +951,7 @@ function SettingsDialog({
               </p>
             </>
           )}
+          <KeySection />
           {error && <p className="mail-connect-error">{error}</p>}
           <button className="mail-link" onClick={onVault}>
             <ShieldCheck size={12} /> Vault
@@ -798,6 +1042,10 @@ export function MailApp() {
   const open = current && !current.deleted ? current : null;
 
   const sendAs = mailStore.sendAs();
+  const checkKeys = useCallback(async (addresses: string[]) => {
+    if (!(await mailStore.pgpKey())) return null;
+    return mailStore.missingKeys(addresses);
+  }, []);
   const sendingNote =
     s.server !== "ready"
       ? "Sending needs mail set up on your ZK Store server."
@@ -1106,7 +1354,10 @@ export function MailApp() {
           draft={compose}
           fromOptions={sendAs}
           sendingNote={sendingNote}
-          onSend={(mail, replyTo) => mailStore.send(mail, replyTo)}
+          onSend={(mail, replyTo, options) =>
+            mailStore.send(mail, replyTo, options)
+          }
+          checkKeys={checkKeys}
           onClose={() => setCompose(null)}
         />
       )}

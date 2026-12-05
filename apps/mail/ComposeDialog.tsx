@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Loader2, Send, X } from "lucide-react";
+import { Loader2, Lock, LockOpen, Send, X } from "lucide-react";
 import type { MailMessage } from "./mailbox";
 import { replyRecipients } from "./mailbox";
 import {
@@ -67,14 +67,24 @@ export function ComposeDialog({
   sendingNote,
   onSend,
   onClose,
+  checkKeys,
 }: {
   draft: ComposeDraft;
   /** Addresses this vault can send as; empty when sending isn't set up. */
   fromOptions: string[];
   /** Why sending is off, when it is. */
   sendingNote: string | null;
-  onSend: (mail: OutgoingMail, replyTo?: MailMessage) => Promise<SendResult>;
+  onSend: (
+    mail: OutgoingMail,
+    replyTo: MailMessage | undefined,
+    options: { encrypt: boolean },
+  ) => Promise<SendResult>;
   onClose: () => void;
+  /**
+   * The addresses there's no key for (so mail to them can't be encrypted),
+   * or null when your own key isn't available. Absent: no encryption.
+   */
+  checkKeys?: (addresses: string[]) => Promise<string[] | null>;
 }) {
   const replyFrom = draft.replyTo
     ? [...draft.replyTo.to, ...draft.replyTo.cc].find((a) =>
@@ -111,6 +121,41 @@ export function ComposeDialog({
   const toList = parseAddressList(to);
   const canSend = !!from && toList.length > 0 && !sending && !sendingNote;
 
+  // Encryption: on by itself when there's a key for everyone; the lock
+  // button turns it off (or back on).
+  const everyone = [toList, parseAddressList(cc), parseAddressList(bcc)]
+    .flat()
+    .map((a) => a.address);
+  const everyoneKey = everyone.join(",");
+  const [missing, setMissing] = useState<string[] | null>(null);
+  const [encryptChoice, setEncryptChoice] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!checkKeys || !everyoneKey) {
+      setMissing(null);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      checkKeys(everyoneKey.split(","))
+        .then((m) => !cancelled && setMissing(m))
+        .catch(() => !cancelled && setMissing(null));
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [checkKeys, everyoneKey]);
+  const canEncrypt = !!missing && missing.length === 0 && everyone.length > 0;
+  const encrypt = canEncrypt && (encryptChoice ?? true);
+  const lockNote =
+    !checkKeys || !everyone.length || missing === null
+      ? null
+      : canEncrypt
+        ? encrypt
+          ? "Only the recipients can read this message. Click to send it unencrypted."
+          : "Click to encrypt this message."
+        : `No key for ${missing!.join(", ")} yet. Their key arrives with their next mail, or add it in Contacts.`;
+
   const submit = async () => {
     if (!canSend) return;
     setSending(true);
@@ -127,6 +172,7 @@ export function ComposeDialog({
           text,
         },
         draft.replyTo,
+        { encrypt },
       );
       if (result.permanentBounces.length) {
         setError(`Bounced: ${result.permanentBounces.join(", ")}`);
@@ -239,6 +285,23 @@ export function ComposeDialog({
             )}
             {sending ? "Sending…" : "Send"}
           </button>
+          {lockNote && (
+            <button
+              type="button"
+              className={`mail-lock${encrypt ? " is-on" : ""}`}
+              disabled={!canEncrypt}
+              aria-pressed={encrypt}
+              title={lockNote}
+              onClick={() => setEncryptChoice(!encrypt)}
+            >
+              {encrypt ? <Lock size={14} /> : <LockOpen size={14} />}
+              {encrypt
+                ? "Encrypted"
+                : canEncrypt
+                  ? "Not encrypted"
+                  : `Not encrypted · no key for ${missing!.length === 1 ? missing![0] : `${missing!.length} people`}`}
+            </button>
+          )}
           <span className="mail-hint">⌘↵ to send · Esc to close</span>
           {(error || sendingNote) && (
             <span className="mail-compose-error">{error ?? sendingNote}</span>
