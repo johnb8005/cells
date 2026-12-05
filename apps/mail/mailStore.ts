@@ -4,12 +4,13 @@
 // vault's Mail/ folder, end-to-end encrypted:
 //   Mail/Mailbox.json          the index (mailbox.ts), saved a moment after each change
 //   Mail/{id}.eml              one raw message each, written once
-//   Mail/Mail key {fp}.json    the private half of the sealed-inbox key
 //
 // New mail comes from two places:
-//   - ZK Store's sealed inbox (docs/MAIL_ZK_STORE.md), when the server has it:
-//     each envelope is opened here, its .eml saved to the vault, the index
-//     saved, and only then is the envelope dropped from the server.
+//   - The addresses this vault claimed on ZK Store (docs/MAIL_ZK_STORE.md),
+//     when the server has mail: each message is sealed to its address's key
+//     as it arrives; it's opened here with the private key (kept on ZK Store
+//     wrapped by the vault key), and its .eml saved to the vault and indexed.
+//     ZK Store keeps its sealed copy until the message is deleted for good.
 //   - Any other .eml in the vault: what the Postbox Worker writes
 //     (inbox/YYYY/MM/{ulid}.eml) or what someone uploads in Drawers.
 import { isNetworkError, zkSession } from "@desk/zk/zkSession";
@@ -17,7 +18,6 @@ import { VaultDocSync } from "@desk/zk/zkDocSync";
 import {
   sessionLibrary,
   type LibraryOptions,
-  type VaultDoc,
   type ZkLibrary,
 } from "@desk/zk/zkLibrary";
 import type { PrivateKey } from "openpgp";
@@ -39,7 +39,8 @@ import {
   type Mailbox,
   type MailMessage,
 } from "./mailbox";
-import { MailServer, type MailStatus, type SendResult } from "./mailServer";
+import { unwrapKey, wrapKey } from "@nexys/zk-store";
+import { MailServer, type RemoteMailbox, type SendResult } from "./mailServer";
 import {
   buildEml,
   looksSecure,
@@ -50,20 +51,15 @@ import {
 import type { DeskKeyPair, Recipient } from "./pgp";
 import type { Opened, Security } from "./secureMail";
 import {
-  exportMailKey,
   fingerprint,
   fromBase64,
-  generateMailKey,
-  importMailKey,
-  MAIL_KEY_ALGORITHM,
-  open as openEnvelope,
-  type MailKeyPair,
-  type StoredMailKey,
+  newMailboxKey,
+  openSealed,
+  toBase64,
 } from "./seal";
 
 export const MAILBOX_DOC_ID = "desk-mailbox";
 export const MAILBOX_FILE_NAME = "Mailbox.json";
-const MAIL_KEY_DOC_PREFIX = "desk-mail-key:";
 const RAW_DOC_PREFIX = "mail-";
 
 export const INDEX_LIBRARY: LibraryOptions = {
@@ -78,18 +74,35 @@ export const RAW_LIBRARY: LibraryOptions = {
 export type ServerState =
   /** Not asked yet, or the vault is locked. */
   | "unknown"
-  /** This ZK Store has no mail endpoints: vault .eml files only. */
+  /** This ZK Store has no mail: vault .eml files only. */
   | "none"
   | "ready"
   | "error";
+
+export interface MailAddress {
+  address: string;
+  /** It can be a From address. */
+  canSend: boolean;
+  /** Of the key its mail is sealed to, to compare across devices. */
+  fingerprint: string;
+  /** Its private key unwrapped: false when the vault key can't open it. */
+  open: boolean;
+}
+
+/** This vault's mail on ZK Store. */
+export interface MailStatus {
+  /** Where addresses can be claimed (nexys.io on zk.nexys.io). */
+  domains: string[];
+  addresses: MailAddress[];
+  /** The server sends for its addresses (a server without a provider answers 501). */
+  sending: boolean;
+}
 
 export interface MailState {
   box: Mailbox;
   loading: boolean;
   server: ServerState;
   status: MailStatus | null;
-  /** Fingerprint of this vault's mail key, once there is one. */
-  keyFingerprint: string | null;
   fetching: boolean;
   lastFetchAt: number | null;
   error: string | null;
@@ -113,7 +126,12 @@ export interface MailStoreOptions {
   storage?: Storage | null;
   delay?: number;
   keys?: MailKeys;
+  /** The open vault's key, which wraps each address's private key. */
+  userKey?: () => CryptoKey | null;
 }
+
+/** Message ids from ZK Store, as this mailbox names them. */
+const REMOTE_PREFIX = "zk_";
 
 /**
  * How far a signature can be trusted:
@@ -169,14 +187,17 @@ export class MailStore {
     loading: false,
     server: "unknown",
     status: null,
-    keyFingerprint: null,
     fetching: false,
     lastFetchAt: null,
     error: null,
   };
   private listeners = new Set<Listener>();
   private parsed = new Map<string, Promise<Opened | null>>();
-  private key: MailKeyPair | null = null;
+  /** Private keys by address, while the vault is open. */
+  private secrets = new Map<string, Uint8Array>();
+  /** Per address: newest message seen, so a check only lists what's new. */
+  private seen = new Map<string, number>();
+  private userKey: () => CryptoKey | null;
   private keys: Promise<MailKeys>;
   private pgpKeyCache: { tag: string; key: Promise<PrivateKey | null> } | null =
     null;
@@ -188,6 +209,7 @@ export class MailStore {
   constructor(options: MailStoreOptions = {}) {
     this.library = options.library ?? sessionLibrary;
     this.server = options.server ?? new MailServer();
+    this.userKey = options.userKey ?? (() => zkSession.getUserKey());
     this.keys = options.keys ? Promise.resolve(options.keys) : defaultKeys();
     this.sync = new VaultDocSync({
       app: "mail",
@@ -329,17 +351,26 @@ export class MailStore {
 
   // ---- ZK Store mail ----
 
-  /** Ask the server what mail it has for this vault, and fetch if it can. */
+  /**
+   * Ask ZK Store which addresses this vault holds, open their private keys,
+   * and fetch their new mail.
+   */
   async refreshServer(): Promise<void> {
     if (!this.library(INDEX_LIBRARY)) return;
     try {
-      const status = await this.server.status();
-      if (!status) {
+      const found = await this.server.mailboxes();
+      if (!found) {
         this.set({ server: "none", status: null });
         return;
       }
-      this.set({ server: "ready", status });
-      await this.ensureKey(status);
+      const addresses = await this.openMailboxes(found.mailboxes);
+      this.set({
+        server: "ready",
+        status: { domains: found.domains, addresses, sending: true },
+        error: addresses.every((a) => a.open)
+          ? null
+          : "Some addresses' keys don't open with this vault's key.",
+      });
       await this.fetchInbox();
     } catch (e) {
       if (isNetworkError(e)) return;
@@ -347,62 +378,64 @@ export class MailStore {
     }
   }
 
-  /**
-   * This vault's mail key: the one in the vault that matches the public key
-   * on the server, else a new pair, saved in the vault before the public
-   * half is published (so nothing is ever sealed to a key we could lose).
-   */
-  private async ensureKey(status: MailStatus): Promise<void> {
-    const index = this.library(INDEX_LIBRARY);
-    if (!index) return;
-    const keys: { doc: VaultDoc; stored: StoredMailKey }[] = [];
-    for (const doc of await index.list()) {
-      if (!doc.docId.startsWith(MAIL_KEY_DOC_PREFIX)) continue;
-      const opened = await index.open(doc.id);
-      if (!opened) continue;
-      try {
-        keys.push({
-          doc,
-          stored: JSON.parse(new TextDecoder().decode(opened.data)),
-        });
-      } catch {
-        /* not ours */
+  private async openMailboxes(
+    mailboxes: RemoteMailbox[],
+  ): Promise<MailAddress[]> {
+    const userKey = this.userKey();
+    const secrets = new Map<string, Uint8Array>();
+    const out: MailAddress[] = [];
+    for (const m of mailboxes) {
+      let open = false;
+      if (userKey && m.wrappedSecret) {
+        try {
+          secrets.set(
+            m.address,
+            await unwrapKey(fromBase64(m.wrappedSecret), userKey),
+          );
+          open = true;
+        } catch {
+          /* wrapped by another vault key: listed, but can't be read */
+        }
       }
-    }
-    const current = keys.find((k) => k.stored.publicKey === status.publicKey);
-    if (current) {
-      this.key = await importMailKey(current.stored);
-    } else if (status.publicKey) {
-      // The server seals to a key this vault doesn't hold: nothing to open
-      // with. Don't replace it silently; say so.
-      this.key = null;
-      this.set({
-        keyFingerprint: await fingerprint(fromBase64(status.publicKey)),
-        error:
-          "Your mail is sealed to a key that isn't in this vault. Open Mail on the device that set it up.",
+      out.push({
+        address: m.address,
+        canSend: true,
+        fingerprint: await fingerprint(fromBase64(m.publicKey)),
+        open,
       });
-      return;
-    } else {
-      const pair = await generateMailKey();
-      const stored = await exportMailKey(pair);
-      const fp = await fingerprint(pair.publicKey);
-      await index.save({
-        docId: `${MAIL_KEY_DOC_PREFIX}${fp}`,
-        name: `Mail key ${fp}.json`,
-        data: new Blob([JSON.stringify(stored)], { type: "application/json" }),
-      });
-      const updated = await this.server.setKey(
-        pair.publicKey,
-        MAIL_KEY_ALGORITHM,
-      );
-      this.key = pair;
-      this.set({ status: updated });
     }
-    if (this.key)
-      this.set({ keyFingerprint: await fingerprint(this.key.publicKey) });
+    this.secrets = secrets;
+    return out.sort((a, b) => a.address.localeCompare(b.address));
   }
 
-  /** Take the sealed inbox into the vault. Returns how many messages came in. */
+  /**
+   * Claim `address` on one of the server's domains: its key pair is made
+   * here, and only the public half and the private half wrapped by the vault
+   * key go to ZK Store.
+   */
+  async claimAddress(address: string): Promise<void> {
+    const userKey = this.userKey();
+    if (!userKey) throw new Error("Your vault is locked.");
+    const { secret, publicKey } = await newMailboxKey();
+    await this.server.claim(
+      address.trim().toLowerCase(),
+      toBase64(publicKey),
+      toBase64(await wrapKey(secret, userKey)),
+    );
+    await this.refreshServer();
+  }
+
+  /**
+   * Give an address up. ZK Store deletes the mail it holds for it and anyone
+   * can claim it; the copies already in this vault stay.
+   */
+  async releaseAddress(address: string): Promise<void> {
+    await this.server.release(address);
+    this.seen.delete(address);
+    await this.refreshServer();
+  }
+
+  /** Take new mail of every address into the vault. Returns how many messages came in. */
   fetchInbox(): Promise<number> {
     if (this.fetchRun) return this.fetchRun;
     this.fetchRun = this.runFetch().finally(() => {
@@ -412,50 +445,54 @@ export class MailStore {
   }
 
   private async runFetch(): Promise<number> {
-    const key = this.key;
     const raw = this.library(RAW_LIBRARY);
-    if (!key || !raw || raw.isOffline() || this.state.server !== "ready")
+    if (
+      !this.secrets.size ||
+      !raw ||
+      raw.isOffline() ||
+      this.state.server !== "ready"
+    )
       return 0;
     this.set({ fetching: true });
     let added = 0;
     try {
-      let after: string | undefined;
-      for (;;) {
-        const page = await this.server.listInbox(after);
-        for (const item of page.items) {
-          const id = `in_${item.id}`;
-          if (this.state.box.messages[id]) {
-            // Already in the vault (another device, or an earlier try)
-            await this.server.ack(item.id);
-            continue;
+      for (const [address, secret] of this.secrets) {
+        const since = this.seen.get(address);
+        const items = await this.server.list(address, {
+          folder: "inbox",
+          // A second back: the server compares whole seconds
+          since: since === undefined ? undefined : since - 1000,
+        });
+        // Oldest first, so a failure part way leaves no gap behind it
+        for (const item of [...items].reverse()) {
+          const id = `${REMOTE_PREFIX}${item.id}`;
+          if (!this.state.box.messages[id]) {
+            const plain = await openSealed(
+              secret,
+              await this.server.getSealed(address, item.id),
+            );
+            const { mail, pgp } = await this.unwrap(plain);
+            const doc = await raw.save({
+              docId: `${RAW_DOC_PREFIX}${id}`,
+              name: `${id}.eml`,
+              data: new Blob([plain], { type: "message/rfc822" }),
+            });
+            const r = addMessage(this.state.box, {
+              id,
+              fileId: doc.id,
+              mail,
+              folder: "inbox",
+              receivedAt: item.at,
+              pgp,
+              remote: { address, id: item.id },
+            });
+            this.change(r.box);
+            if (r.added) added++;
           }
-          const plain = await openEnvelope(
-            key,
-            await this.server.getSealed(item.id),
-          );
-          const { mail, pgp } = await this.unwrap(plain);
-          const doc = await raw.save({
-            docId: `${RAW_DOC_PREFIX}${id}`,
-            name: `${id}.eml`,
-            data: new Blob([plain], { type: "message/rfc822" }),
-          });
-          const r = addMessage(this.state.box, {
-            id,
-            fileId: doc.id,
-            mail,
-            folder: "inbox",
-            receivedAt: item.receivedAt,
-            pgp,
-          });
-          this.change(r.box);
-          if (r.added) added++;
-          // Only once the index with it is in the vault
-          await this.sync.saveNow();
-          await this.server.ack(item.id);
+          this.seen.set(address, Math.max(since ?? 0, item.at));
         }
-        if (!page.next) break;
-        after = page.next;
       }
+      if (added) await this.sync.saveNow();
       this.set({ lastFetchAt: Date.now(), error: null });
     } catch (e) {
       if (!isNetworkError(e)) this.set({ error: message(e) });
@@ -508,8 +545,13 @@ export class MailStore {
   private async unwrap(
     bytes: Uint8Array,
   ): Promise<{ mail: ParsedMail; pgp: MailMessage["pgp"]; opened?: Opened }> {
-    if (!looksSecure(bytes))
-      return { mail: await parseEml(bytes), pgp: undefined };
+    if (!looksSecure(bytes)) {
+      const mail = await parseEml(bytes);
+      // Inline OpenPGP under a transfer encoding (base64, as mail providers
+      // often send it) only shows once decoded
+      if (!mail.text?.includes("-----BEGIN PGP "))
+        return { mail, pgp: undefined };
+    }
     try {
       const opened = await this.openSecure(bytes);
       return { mail: opened.mail, pgp: pgpMark(opened.security), opened };
@@ -679,16 +721,22 @@ export class MailStore {
     this.change(markSpamIn(this.state.box, ids, spam));
   }
 
-  /** Delete for good: the index entry and the vault file. */
+  /** Delete for good: the index entry, the vault file and ZK Store's sealed copy. */
   async deleteForever(ids: string[]): Promise<void> {
-    const files = ids
-      .map((id) => this.state.box.messages[id]?.fileId)
-      .filter((f): f is string => !!f);
+    const gone = ids
+      .map((id) => this.state.box.messages[id])
+      .filter((m): m is MailMessage => !!m);
     this.change(removeMessages(this.state.box, ids));
     for (const id of ids) this.parsed.delete(id);
+    for (const m of gone)
+      if (m.remote)
+        await this.server
+          .remove(m.remote.address, m.remote.id)
+          .catch((e) => console.warn("Couldn't delete it on ZK Store:", e));
     const raw = this.library(RAW_LIBRARY);
     if (!raw) return;
-    for (const f of files) await raw.remove(f).catch(() => {});
+    for (const m of gone)
+      if (m.fileId) await raw.remove(m.fileId).catch(() => {});
   }
 
   /** Import .eml files picked or dropped: saved in the vault, then indexed. */
@@ -729,8 +777,12 @@ export class MailStore {
   }
 
   /**
-   * Build the message here, hand it to ZK Store's relay, and keep the copy
+   * Send through ZK Store as one of the vault's addresses, and keep the copy
    * in Sent (in the vault, like everything else).
+   *
+   * ZK Store's send takes the parts of a message, not a built one, so
+   * encrypted mail goes as inline OpenPGP: the text signed and encrypted
+   * here, the subject in the clear (docs/MAIL_ZK_STORE.md, "Gaps").
    */
   async send(
     mail: OutgoingMail,
@@ -740,6 +792,8 @@ export class MailStore {
     const status = this.state.status;
     if (this.state.server !== "ready" || !status?.sending)
       throw new Error("Sending isn't set up on your ZK Store server yet.");
+    if (!this.sendAs().includes(mail.from.address))
+      throw new Error(`${mail.from.address} isn't one of your addresses.`);
     const references = replyTo
       ? [
           ...replyTo.references,
@@ -751,29 +805,42 @@ export class MailStore {
       inReplyTo: replyTo?.messageId ?? null,
       references,
     };
-    // Signed and encrypted when asked; always with your key (Autocrypt) so
-    // the people you write to can encrypt back
-    const self = await this.pgpKey();
-    let eml: string;
-    let plain: string;
-    if (self) {
-      const recipients = options.encrypt ? await this.recipients(full) : null;
-      const { buildSecureEml } = await import("./secureMail");
-      ({ eml, plain } = await buildSecureEml(full, { self, recipients }));
-    } else {
-      if (options.encrypt)
+    let text = mail.text;
+    if (options.encrypt) {
+      const self = await this.pgpKey();
+      if (!self)
         throw new Error(
           "Your Desk key isn't open on this device, so this can't be encrypted.",
         );
-      eml = plain = buildEml(full).eml;
+      const recipients = await this.recipients(full);
+      const { encryptAndSign } = await import("./pgp");
+      text = await encryptAndSign(
+        new TextEncoder().encode(mail.text),
+        self,
+        recipients,
+      );
     }
+    const angle = (id: string) => `<${id}>`;
+    const addresses = (list: OutgoingMail["to"]) => list.map((a) => a.address);
     const result = await this.server.send({
       from: mail.from.address,
-      recipients: [...mail.to, ...mail.cc, ...mail.bcc].map((a) => a.address),
-      eml,
+      ...(mail.from.name ? { fromName: mail.from.name } : {}),
+      to: addresses(mail.to),
+      cc: addresses(mail.cc),
+      bcc: addresses(mail.bcc),
+      subject: mail.subject,
+      text,
+      ...(full.inReplyTo ? { inReplyTo: angle(full.inReplyTo) } : {}),
+      ...(references.length
+        ? { references: references.map(angle).join(" ") }
+        : {}),
     });
+    // The vault copy is what went out (encrypted, when it was), with the id
+    // the provider gave it
+    const messageId = result.messageId.replace(/^<|>$/g, "") || undefined;
+    const sentEml = buildEml({ ...full, text }, { messageId }).eml;
+    const plain = buildEml(full, { messageId }).eml;
     const id = `out_${crypto.randomUUID()}`;
-    const bytes = new TextEncoder().encode(eml);
     const raw = this.library(RAW_LIBRARY);
     let fileId: string | null = null;
     try {
@@ -782,7 +849,9 @@ export class MailStore {
           await raw.save({
             docId: `${RAW_DOC_PREFIX}${id}`,
             name: `${id}.eml`,
-            data: new Blob([bytes], { type: "message/rfc822" }),
+            data: new Blob([new TextEncoder().encode(sentEml)], {
+              type: "message/rfc822",
+            }),
           })
         ).id;
     } catch (e) {
@@ -797,6 +866,9 @@ export class MailStore {
       folder: "sent",
       isRead: true,
       pgp: options.encrypt ? "encrypted" : undefined,
+      ...(result.id
+        ? { remote: { address: mail.from.address, id: result.id } }
+        : {}),
     });
     let box = r.box;
     if (replyTo) box = setFlagsIn(box, [replyTo.id], { isRead: true });
@@ -807,13 +879,13 @@ export class MailStore {
   /** Locked: take the mail off this device's screen. */
   clear() {
     this.parsed.clear();
-    this.key = null;
+    this.secrets = new Map();
+    this.seen.clear();
     this.pgpKeyCache = null;
     this.set({
       box: emptyMailbox(),
       server: "unknown",
       status: null,
-      keyFingerprint: null,
       error: null,
     });
   }

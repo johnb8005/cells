@@ -1,56 +1,68 @@
 import { describe, expect, test } from "bun:test";
+import * as wasm from "@nexys/zk-store-crypto";
 import {
-  exportMailKey,
   fingerprint,
-  generateMailKey,
-  importMailKey,
-  open,
+  mailboxPublicKey,
+  newMailboxKey,
+  openSealed,
   seal,
 } from "../seal";
 
-const text = new TextEncoder().encode("Subject: hi\r\n\r\nsecret body");
+// ZK Store's own sealed boxes (the Rust crate, built to WASM): what the
+// server seals inbound mail with
+wasm.initSync({
+  module: await Bun.file(
+    require.resolve("@nexys/zk-store-crypto/pkg/zk_store_crypto_bg.wasm"),
+  ).arrayBuffer(),
+});
 
-describe("sealed envelopes", () => {
-  test("only the recipient's private key opens one", async () => {
-    const me = await generateMailKey();
-    const envelope = await seal(me.publicKey, text);
-    expect(new TextDecoder().decode(envelope.slice(0, 4))).toBe("ZKM1");
-    expect(new TextDecoder().decode(envelope)).not.toContain("secret body");
-    expect(new TextDecoder().decode(await open(me, envelope))).toBe(
-      "Subject: hi\r\n\r\nsecret body",
+const text = (s: string) => new TextEncoder().encode(s);
+const read = (b: Uint8Array) => new TextDecoder().decode(b);
+
+describe("sealed boxes", () => {
+  test("opens what ZK Store seals, and ZK Store opens ours", async () => {
+    const { secret, publicKey } = await newMailboxKey();
+    expect(secret).toHaveLength(32);
+    expect(Array.from(wasm.sealPublicKey(secret))).toEqual(
+      Array.from(publicKey),
     );
-
-    const someoneElse = await generateMailKey();
-    await expect(open(someoneElse, envelope)).rejects.toThrow();
+    const fromServer = wasm.seal(
+      text("From: ann@example.com\r\n\r\nhi"),
+      publicKey,
+    );
+    expect(read(await openSealed(secret, fromServer))).toContain("hi");
+    const ours = await seal(publicKey, text("hello"));
+    expect(read(wasm.openSealed(ours, secret))).toBe("hello");
   });
 
-  test("tampering is caught", async () => {
-    const me = await generateMailKey();
-    const envelope = await seal(me.publicKey, text);
-    const flipped = envelope.slice();
-    flipped[flipped.length - 20]! ^= 1;
-    await expect(open(me, flipped)).rejects.toThrow();
-    const header = envelope.slice();
-    header[10]! ^= 1; // the ephemeral key is authenticated too
-    await expect(open(me, header)).rejects.toThrow();
-    await expect(open(me, new Uint8Array(10))).rejects.toThrow(
-      "Not a sealed mail envelope",
+  test("a key ZK Store made works here too", async () => {
+    const secret = wasm.generateSealSecret();
+    const publicKey = await mailboxPublicKey(secret);
+    expect(Array.from(publicKey)).toEqual(
+      Array.from(wasm.sealPublicKey(secret)),
+    );
+    const box = await seal(publicKey, text("x"));
+    expect(read(await openSealed(secret, box))).toBe("x");
+  });
+
+  test("only its own key opens a box, and a changed box doesn't open", async () => {
+    const a = await newMailboxKey();
+    const b = await newMailboxKey();
+    const box = await seal(a.publicKey, text("secret"));
+    await expect(openSealed(b.secret, box)).rejects.toThrow();
+    const tampered = box.slice();
+    tampered[tampered.length - 1]! ^= 1;
+    await expect(openSealed(a.secret, tampered)).rejects.toThrow();
+    await expect(openSealed(a.secret, box.slice(0, 40))).rejects.toThrow(
+      "Not a sealed box",
     );
   });
 
-  test("the key survives being stored in the vault", async () => {
-    const me = await generateMailKey();
-    const stored = JSON.parse(JSON.stringify(await exportMailKey(me)));
-    const back = await importMailKey(stored);
-    const envelope = await seal(me.publicKey, text);
-    expect(new TextDecoder().decode(await open(back, envelope))).toContain(
-      "secret body",
-    );
-    expect(await fingerprint(back.publicKey)).toBe(
-      await fingerprint(me.publicKey),
-    );
-    expect(await fingerprint(me.publicKey)).toMatch(
+  test("fingerprints are short and stable", async () => {
+    const { publicKey } = await newMailboxKey();
+    expect(await fingerprint(publicKey)).toMatch(
       /^[0-9a-f]{4}(-[0-9a-f]{4}){3}$/,
     );
+    expect(await fingerprint(publicKey)).toBe(await fingerprint(publicKey));
   });
 });

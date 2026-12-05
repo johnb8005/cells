@@ -54,6 +54,8 @@ export interface MailMessage {
   deleted?: boolean;
   /** OpenPGP: it came (or went) encrypted, or signed in the clear. */
   pgp?: "encrypted" | "signed";
+  /** Where ZK Store keeps its sealed copy: deleted there when deleted for good. */
+  remote?: { address: string; id: string };
 }
 
 export interface Mailbox {
@@ -126,6 +128,7 @@ export interface NewMessage {
   receivedAt?: number;
   isRead?: boolean;
   pgp?: MailMessage["pgp"];
+  remote?: MailMessage["remote"];
 }
 
 /** Adds a message (a no-op when its id is already here). */
@@ -163,6 +166,7 @@ export function addMessage(
     trained: null,
     updatedAt: now,
     ...(input.pgp ? { pgp: input.pgp } : {}),
+    ...(input.remote ? { remote: input.remote } : {}),
   };
   if (input.folder === "inbox" && stats(model).active) {
     message.spamScore = score(model, tokenize(features(message)));

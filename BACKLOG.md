@@ -11,12 +11,11 @@ Ideas and known gaps for Desk, so they don't get lost. Tick items off (or delete
 - [x] **Mail (client)**: Postbox (johnb8005/postbox) ported into Desk as `apps/mail`.
       Parsing, threads, search and spam filtering run in the browser; mail and its index are
       vault files.
-- [ ] **Mail (zk-store)**: the server side, specified in
-      [docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md).
-  - Per-vault mail public key, sealed write-only inbox and deposit endpoint, mail-slot Worker.
-  - Send relay through Cloudflare Email Sending.
-  - Addresses, then custom domains.
-  - Estimate: 1.5 to 2 weeks.
+- [x] **Mail (zk-store)**: addresses on nexys.io, sealed inbound mail, sending; Desk Mail
+      uses them ([docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md)).
+- [ ] **Mail (zk-store) next**: send a built message (PGP/MIME, Autocrypt, attachments), a
+      new-mail notice on the live channel, paging, custom domains
+      ([docs/MAIL_ZK_STORE.md](docs/MAIL_ZK_STORE.md), section 5).
 - [ ] **Mail follow-ups (client)**: listen for the new-mail notice on the vault live channel,
       drafts, attachments when composing, HTML compose, "start over with a new mail key",
       domain setup UI.
