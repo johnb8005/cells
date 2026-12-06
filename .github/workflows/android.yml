@@ -110,6 +110,11 @@ jobs:
             CODE=1
             NAME="desk-$(git rev-parse --short=7 HEAD)"
           fi
+          # The web build inside the APK shows the version on the home screen and
+          # in Settings: the release tag (or "dev") and the commit it was built from.
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          printf "export const APP_RELEASE = '%s';\nexport const APP_VERSION = '%s';\n" "${TAG:-dev}" "$SHORT_SHA" > ../packages/platform/version.ts
+          cat ../packages/platform/version.ts
           echo "DESK_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "ANDROID_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
