@@ -30,8 +30,9 @@ const WEBVIEW_DEBUG = Constants.expoConfig?.extra?.webviewDebug === true;
 // The app is one web view on the Desk shell: its new tab page lists the apps,
 // each app opens in a tab and the bottom bar switches between them. Every
 // tab is in the same page session, so connecting the vault in one connects
-// them all (the key lives in the web view's sessionStorage unless "Keep
-// unlocked" is on).
+// them all. "Keep unlocked" is on by default here, so the key is in the web
+// view's localStorage and survives Android closing the app in the
+// background; Desk renews its ZK Store session with it (zkSession.ts).
 export default function App() {
   // The apps ship inside the APK and are served from the phone itself
   const [deskUrl, setDeskUrl] = useState("");

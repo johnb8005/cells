@@ -64,6 +64,14 @@ const CONNECT_ANSWER = "#zk-store:";
 export const SESSION_CHANNEL = "desk-zk-session";
 /** How long a page that opens locked waits for another page to answer. */
 const ASK_TIMEOUT = 300;
+/**
+ * ZK Store's vault tokens last a day (SESSION_TTL). A page that holds the
+ * key opens a fresh session well before that, so an app left open (or
+ * asleep in the background on a phone) never finds its token expired.
+ */
+export const RENEW_AFTER = 6 * 3600_000;
+/** How often an open page checks whether its session needs renewing. */
+const RENEW_CHECK = 15 * 60_000;
 
 export type ZkStatus = "locked" | "busy" | "unlocked";
 
@@ -94,6 +102,8 @@ export interface ZkEnvironment {
    * BroadcastChannel by default, null for none.
    */
   channel?: SessionChannel | null;
+  /** The clock, in milliseconds (tests). */
+  now?: () => number;
 }
 
 /** The part of BroadcastChannel the session uses. */
@@ -156,6 +166,9 @@ export class ZkSession {
   private channel: SessionChannel | null;
   /** Restores waiting for another page to answer "ask". */
   private askWaiters = new Set<() => void>();
+  /** When the open vault's server session (its token) was issued. */
+  private sessionSince = 0;
+  private renewing: Promise<void> | null = null;
 
   constructor(env: ZkEnvironment = {}) {
     this.env = {
@@ -176,9 +189,15 @@ export class ZkSession {
     };
     if (typeof window !== "undefined" && window.addEventListener) {
       // Reconnect an offline session as soon as the network is back
-      window.addEventListener("online", () => {
-        if (this.state.offline) void this.restore();
-      });
+      window.addEventListener("online", () => void this.keepAlive());
+      // Back on screen (a phone waking the app, a laptop lid opening):
+      // timers were frozen meanwhile, so check the session now
+      if (typeof document !== "undefined")
+        document.addEventListener?.("visibilitychange", () => {
+          if (document.visibilityState === "visible") void this.keepAlive();
+        });
+      const timer = setInterval(() => void this.keepAlive(), RENEW_CHECK);
+      (timer as { unref?: () => void }).unref?.();
       // Another page pointed Desk at another server (and locked)
       window.addEventListener("storage", (e) => {
         if (e.key !== SERVER_KEY) return;
@@ -523,6 +542,38 @@ export class ZkSession {
     await storeWrappedKey(signIn, userKeyRaw).catch(() => false);
   }
 
+  /**
+   * Keeps the vault connected while the key is here: reconnects an offline
+   * session and renews the server session before its token runs out. The
+   * key is all it takes, so this never asks the user anything.
+   */
+  keepAlive(): Promise<void> {
+    if (this.state.offline) return this.restore().then(() => {});
+    if (!this.vault || this.now() - this.sessionSince < RENEW_AFTER)
+      return Promise.resolve();
+    this.renewing ??= this.renew().finally(() => {
+      this.renewing = null;
+    });
+    return this.renewing;
+  }
+
+  private async renew(): Promise<void> {
+    const vault = this.vault;
+    if (!vault) return;
+    try {
+      await openVault(vaultProof(vault.exportKey()));
+      if (this.vault === vault) this.sessionSince = this.now();
+    } catch (e) {
+      // The key itself was turned away (rotated elsewhere): stop here.
+      // Anything else (network, a server hiccup) is retried on the next check.
+      if (this.vault === vault && isKeyRejected(e)) this.lockHere();
+    }
+  }
+
+  private now(): number {
+    return this.env.now?.() ?? Date.now();
+  }
+
   /** Unlock with the key kept on this device, if any. Returns whether it worked. */
   restore(): Promise<boolean> {
     if (this.vault) return Promise.resolve(true);
@@ -553,9 +604,15 @@ export class ZkSession {
       });
       return true;
     } catch (e) {
-      if (isNetworkError(e)) {
-        // Keep the key: the vault is still ours, just unreachable right now
-        this.offlineKey ??= await importKey(decodeBase64(saved));
+      // Keep the key unless it was turned away: the vault is still ours,
+      // just unreachable right now (offline, or the server failing or busy:
+      // a 502 during a deploy must not sign the device out)
+      const keep = !isKeyRejected(e);
+      if (keep)
+        this.offlineKey ??= await importKey(decodeBase64(saved)).catch(
+          () => null,
+        );
+      if (keep && this.offlineKey) {
         this.set({
           status: "unlocked",
           offline: true,
@@ -564,7 +621,8 @@ export class ZkSession {
         });
         return true;
       }
-      // A rotated or revoked key: forget it so we stop retrying
+      // A rotated key, a vault that is gone, or a kept key that isn't one:
+      // forget it so we stop retrying
       this.offlineKey = null;
       this.forgetKey();
       this.set({ status: "locked", offline: false });
@@ -600,6 +658,7 @@ export class ZkSession {
     // locking would end the one just opened
     this.vault = vault;
     this.offlineKey = null;
+    this.sessionSince = this.now();
     const key = toBase64(vault.exportKey());
     this.forgetKey();
     this.write(this.env.session, KEY_STORAGE, key);
@@ -697,6 +756,17 @@ export function isNetworkError(e: unknown): boolean {
     ) ||
     !isOnline()
   );
+}
+
+/**
+ * Whether ZK Store turned the vault key itself away, for good: the key was
+ * replaced by a rotation (410), or no vault has it any more (403, sign-ups
+ * closed). Only then is a kept key forgotten.
+ */
+export function isKeyRejected(e: unknown): boolean {
+  if (isNetworkError(e)) return false;
+  const message = e instanceof Error ? e.message : String(e);
+  return /key rotation|vaults are closed/i.test(message);
 }
 
 /** Retries a call that failed on the network, twice, a second apart. */

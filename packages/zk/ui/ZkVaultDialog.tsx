@@ -42,7 +42,10 @@ export function ZkVaultDialog({
   const state = useZkState();
   const [tab, setTab] = useState<Tab>("unlock");
   const [phrase, setPhrase] = useState("");
-  const [remember, setRemember] = useState(false);
+  // The desktop and Android apps are the user's own device: keep the vault
+  // unlocked there by default, or Android ends the session whenever it
+  // closes the app in the background (the key would only be in the page)
+  const [remember, setRemember] = useState(inAppShell);
   const [newPhrase, setNewPhrase] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -295,13 +298,19 @@ export function ZkVaultDialog({
                 </button>
               </>
             ) : (
-              <p className="zk-hint">
-                {viaBrowser
-                  ? "Opens ZK Store in your browser, where your passkey is. "
-                  : ""}
-                Use the ZK Store account and passkey you already have, on any
-                device. New to ZK Store? You can create your vault there.
-              </p>
+              <>
+                <p className="zk-hint">
+                  {viaBrowser
+                    ? "Opens ZK Store in your browser, where your passkey is. "
+                    : ""}
+                  Use the ZK Store account and passkey you already have, on any
+                  device. New to ZK Store? You can create your vault there.
+                </p>
+                {/* The phrase and passkey forms below have their own */}
+                {!showDeviceOptions && (
+                  <RememberBox remember={remember} setRemember={setRemember} />
+                )}
+              </>
             )}
           </div>
         )}
