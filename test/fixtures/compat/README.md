@@ -275,3 +275,32 @@ What it checks:
   drew it four spaces wide; it now uses Word's default tab stops, every
   1.27cm, on screen and in HTML exports.
 - Not yet: the logo in the header (Letter's header is text only).
+
+## offboarding-checklist.xlsx
+
+An employee offboarding checklist, the workbook an office or HR
+administrator fills in when someone leaves: a "Departure" sheet of fields,
+an 18-step "Checklist" sheet (owner, evidence, done on, done by) with
+wrapped text in every row, a frozen header row with a filter, a landscape
+page and a footer, and a "How to use" sheet. Every company detail is a
+placeholder such as [Company name]; there is no personal data.
+
+- Source: polaralabs/soc2-policy-templates, `templates/offboarding-checklist-template.xlsx`
+  (https://github.com/polaralabs/soc2-policy-templates, commit ab003d8).
+- Licence: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  © Polara Labs. Kept unchanged.
+
+What it checks:
+
+- Rows that grow for wrapped text. The file sets no height on the
+  checklist rows, so Excel and LibreOffice make each tall enough for its
+  wrapped step. Before the fix Cells kept them one line high and cut the
+  second line off; now they fit. Heights the file does set stay.
+- The page setup. Before the fix Cells printed the sheet in portrait with
+  its own header (the sheet name) and footer. It now keeps the file's
+  landscape orientation and its footer ("[Company name] | Employee
+  Offboarding Checklist" on the left, "Page &P of &N" on the right),
+  prints them and saves them back.
+- Not yet: Excel's "Fit to 1 page wide" scale is not read (Cells' own fit
+  to width gives the same result here), nor fonts, colours and pictures in
+  headers and footers.

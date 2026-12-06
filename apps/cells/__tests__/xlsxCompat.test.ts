@@ -35,8 +35,14 @@ import {
   alignmentFromExcel,
   borderColorFromExcel,
   importXlsxData,
+  workbookToXlsx,
   writeWorksheet,
 } from "../engine/xlsx";
+import {
+  headerFooterCss,
+  parseHeaderFooter,
+  writeHeaderFooter,
+} from "../engine/pageSetup";
 import { cellAlign } from "../engine/align";
 import {
   OFFICE_THEME,
@@ -51,6 +57,7 @@ import { history } from "../engine/history";
 import { cellDisplayText } from "../engine/dataOps";
 import {
   type ConditionalFormatRule,
+  DEFAULT_ROW_HEIGHT,
   MAX_COLS,
   parseCellAddress,
 } from "../engine/types";
@@ -79,6 +86,11 @@ const SAMPLES = new URL(
 
 const INVOICE = new URL(
   "../../../test/fixtures/compat/invoice-template.xlsx",
+  import.meta.url,
+);
+
+const OFFBOARDING = new URL(
+  "../../../test/fixtures/compat/offboarding-checklist.xlsx",
   import.meta.url,
 );
 
@@ -721,5 +733,97 @@ describe("Excel border colours", () => {
       "#000000",
     );
     expect(borderColorFromExcel({}, OFFICE_THEME)).toBeUndefined();
+  });
+});
+
+describe("the employee offboarding checklist", () => {
+  const sheetNamed = (name: string) =>
+    store.getWorkbook().sheets.find((s) => s.name === name)!;
+  const open = async (data: ArrayBuffer) => {
+    store.reset();
+    history.clear();
+    await importXlsxData(data);
+  };
+
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    await open(await Bun.file(OFFBOARDING).arrayBuffer());
+  });
+
+  test("opens its three sheets", () => {
+    expect(store.getWorkbook().sheets.map((s) => s.name)).toEqual([
+      "Departure",
+      "Checklist",
+      "How to use",
+    ]);
+  });
+
+  test("rows grow to show their wrapped steps", () => {
+    const checklist = sheetNamed("Checklist");
+    // Row 7, "Disable the identity provider account and revoke every live
+    // session and refresh token", wraps onto two lines in column C
+    expect(checklist.rowHeights.get(6)).toBeGreaterThan(DEFAULT_ROW_HEIGHT);
+    // Row 6 fits on one line and keeps the default height
+    expect(checklist.rowHeights.get(5)).toBeUndefined();
+    // Heights the file sets stay as they are (22pt and 32pt)
+    expect(checklist.rowHeights.get(4)).toBe(29);
+    expect(checklist.rowHeights.get(2)).toBe(43);
+  });
+
+  test("keeps the landscape page and the footer", () => {
+    expect(sheetNamed("Checklist").pageSetup).toEqual({
+      orientation: "landscape",
+      footer: {
+        left: "[Company name]  |  Employee Offboarding Checklist",
+        right: "Page &P of &N",
+      },
+    });
+  });
+
+  test("prints the file's footer instead of the sheet name", () => {
+    store.setActiveSheet(sheetNamed("Checklist").id);
+    const html = buildPrintHtml(DEFAULT_PRINT_OPTIONS)!;
+    expect(html).toContain(
+      '@bottom-left { content: "[Company name]  |  Employee Offboarding Checklist";',
+    );
+    expect(html).toContain(
+      '@bottom-right { content: "Page " counter(page) " of " counter(pages);',
+    );
+    expect(html).not.toContain("@top-left");
+  });
+
+  test("the page setup survives saving back to Excel", async () => {
+    const blob = await workbookToXlsx();
+    await open(await blob.arrayBuffer());
+    expect(sheetNamed("Checklist").pageSetup?.footer?.right).toBe(
+      "Page &P of &N",
+    );
+    expect(sheetNamed("Checklist").pageSetup?.orientation).toBe("landscape");
+  });
+});
+
+describe("Excel headers and footers", () => {
+  test("parts, with fonts and styles left out", () => {
+    expect(
+      parseHeaderFooter(
+        '&L&"Arial,Bold"&12Acme && Co&C&KFF0000Confidential&R&D',
+      ),
+    ).toEqual({ left: "Acme && Co", center: "Confidential", right: "&D" });
+    // Text before any section is centred
+    expect(parseHeaderFooter("Page &P")).toEqual({ center: "Page &P" });
+    expect(parseHeaderFooter(undefined)).toEqual({});
+  });
+
+  test("written back as Excel's string", () => {
+    expect(writeHeaderFooter({ left: "A", right: "Page &P of &N" })).toBe(
+      "&LA&RPage &P of &N",
+    );
+  });
+
+  test("printed with page counters and the sheet name", () => {
+    expect(
+      headerFooterCss("&A: page &P of &N", { sheet: "Q1", file: "Book" }),
+    ).toBe('"Q1: page " counter(page) " of " counter(pages)');
+    expect(headerFooterCss("A && B", { sheet: "", file: "" })).toBe('"A & B"');
   });
 });

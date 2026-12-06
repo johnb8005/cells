@@ -61,6 +61,22 @@ export interface Sheet {
   notes?: Record<string, string>;
   /** Data > Named ranges on this tab, usable in formulas on every tab */
   names?: NamedRange[];
+  /** Page layout from an Excel file: orientation, header and footer */
+  pageSetup?: SheetPageSetup;
+}
+
+/** A printed header or footer line: Excel's left, centre and right parts. */
+export interface HeaderFooterParts {
+  left?: string;
+  center?: string;
+  right?: string;
+}
+
+/** Excel's Page Layout, kept from the file for printing and saving back. */
+export interface SheetPageSetup {
+  orientation?: "portrait" | "landscape";
+  header?: HeaderFooterParts;
+  footer?: HeaderFooterParts;
 }
 
 /** A name for a range of cells, like "Sales" for A2:A20 (=SUM(Sales)). */
