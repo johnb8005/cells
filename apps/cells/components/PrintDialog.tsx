@@ -40,7 +40,14 @@ export const printDialog = new PrintDialogState();
 function savedOptions(): PrintOptions {
   try {
     const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "null");
-    return { ...DEFAULT_PRINT_OPTIONS, ...saved, area: "sheet" };
+    // A sheet laid out in landscape in Excel prints that way
+    const orientation = store.getActiveSheet().pageSetup?.orientation;
+    return {
+      ...DEFAULT_PRINT_OPTIONS,
+      ...saved,
+      ...(orientation && { orientation }),
+      area: "sheet",
+    };
   } catch {
     return DEFAULT_PRINT_OPTIONS;
   }

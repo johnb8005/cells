@@ -4,7 +4,8 @@
 // page, like Excel's "Rows to repeat at top". The browser prints it (or
 // saves it as PDF) from a hidden frame; see PrintDialog.tsx.
 
-import type { Cell, CellFormat, CellRange } from "./types";
+import type { Cell, CellFormat, CellRange, SheetPageSetup } from "./types";
+import { headerFooterCss } from "./pageSetup";
 import {
   DEFAULT_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
@@ -175,6 +176,35 @@ function runOnWidth(
   return ran ? width - 8 : 0;
 }
 
+/**
+ * The header and footer in the page margins: the Excel file's own, or the
+ * sheet's name at the top and the page number at the bottom.
+ */
+function marginBoxes(name: string, setup: SheetPageSetup | undefined): string {
+  const style = "font: 9pt Arial, sans-serif; color: #5f6368;";
+  if (!setup?.header && !setup?.footer) {
+    return [
+      `    @top-left { content: "${safeCss(name).replace(/'/g, "")}"; ${style} }`,
+      `    @bottom-right { content: "Page " counter(page) " of " counter(pages); ${style} }`,
+    ].join("\n");
+  }
+  const names = { sheet: name, file: name };
+  const boxes: string[] = [];
+  for (const [band, parts] of [
+    ["top", setup.header],
+    ["bottom", setup.footer],
+  ] as const) {
+    for (const side of ["left", "center", "right"] as const) {
+      const text = parts?.[side];
+      if (!text) continue;
+      boxes.push(
+        `    @${band}-${side} { content: ${headerFooterCss(text, names).replace(/[<>{}]/g, "")}; ${style} text-align: ${side}; white-space: pre; }`,
+      );
+    }
+  }
+  return boxes.join("\n");
+}
+
 export function buildPrintHtml(options: PrintOptions): string | null {
   const range = printRange(options.area);
   if (!range) return null;
@@ -269,8 +299,7 @@ export function buildPrintHtml(options: PrintOptions): string | null {
   @page {
     size: ${pw}cm ${ph}cm;
     margin: ${MARGIN_CM}cm;
-    @top-left { content: "${safeCss(sheet.name).replace(/'/g, "")}"; font: 9pt Arial, sans-serif; color: #5f6368; }
-    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial, sans-serif; color: #5f6368; }
+${marginBoxes(sheet.name, sheet.pageSetup)}
   }
   html, body { margin: 0; background: #fff; }
   table {

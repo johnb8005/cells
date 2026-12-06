@@ -16,7 +16,10 @@ import {
   type CellFormat,
   type CellRange,
   type Sheet,
+  type SheetPageSetup,
 } from "./types";
+import { parseHeaderFooter, writeHeaderFooter } from "./pageSetup";
+import { fitRowsToWrappedText } from "./wrapText";
 import {
   dateKindFromExcelFormat,
   excelFormatFor,
@@ -213,6 +216,14 @@ export function writeWorksheet(
       worksheet.getRow(r + 1).height = height * 0.75; // Excel uses points
     }
   }
+
+  // Page layout: orientation, and the printed header and footer
+  const setup = sheet.pageSetup;
+  if (setup?.orientation) worksheet.pageSetup.orientation = setup.orientation;
+  const header = writeHeaderFooter(setup?.header);
+  const footer = writeHeaderFooter(setup?.footer);
+  if (header) worksheet.headerFooter.oddHeader = header;
+  if (footer) worksheet.headerFooter.oddFooter = footer;
 
   // Hidden rows and columns
   for (const c of sheet.hiddenCols ?? [])
@@ -423,6 +434,19 @@ export function importWorksheet(
     store.setFrozen(view.ySplit ?? 0, view.xSplit ?? 0);
   }
 
+  // Page layout: landscape, and the header and footer Excel prints
+  const pageSetup: SheetPageSetup = {};
+  if (worksheet.pageSetup?.orientation === "landscape") {
+    pageSetup.orientation = "landscape";
+  }
+  const header = parseHeaderFooter(worksheet.headerFooter?.oddHeader);
+  const footer = parseHeaderFooter(worksheet.headerFooter?.oddFooter);
+  if (Object.keys(header).length) pageSetup.header = header;
+  if (Object.keys(footer).length) pageSetup.footer = footer;
+  store.getActiveSheet().pageSetup = Object.keys(pageSetup).length
+    ? pageSetup
+    : undefined;
+
   // The filter range (Excel's criteria aren't read, so every row shows)
   const autoFilter = worksheet.autoFilter;
   const filterRef =
@@ -503,12 +527,14 @@ export function importWorksheet(
   if (hiddenRows.length) store.setHidden("row", hiddenRows);
 
   // Import cells with formatting
+  const sizedRows = new Set<number>();
   worksheet.eachRow((row, rowNumber) => {
     const r = rowNumber - 1; // Convert to 0-indexed
 
     // Import row height
     if (row.height && row.height > 0) {
       store.setRowHeight(r, Math.round(row.height / 0.75));
+      sizedRows.add(r);
     }
 
     // Empty cells too: an invoice's empty lines still have their borders
@@ -647,6 +673,16 @@ export function importWorksheet(
       }
     });
   });
+
+  // Rows the file gives no height grow to fit their wrapped text, as
+  // Excel and LibreOffice lay them out when they open the file
+  const wrappedRows = new Set<number>();
+  store.getActiveSheet().cells.forEach((cell, key) => {
+    if (!cell.format?.wrap) return;
+    const { row } = parseCellKey(key);
+    if (!sizedRows.has(row)) wrappedRows.add(row);
+  });
+  if (wrappedRows.size) fitRowsToWrappedText(wrappedRows);
 
   // Excel tables paint their header, bands and totals from a named style;
   // the cells' own formats win, as in Excel
