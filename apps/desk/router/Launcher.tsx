@@ -202,7 +202,7 @@ export function Launcher({
       </main>
 
       <footer className="launcher-footer">
-        {APP_RELEASE} · {APP_VERSION}
+        Desk {APP_RELEASE} · {APP_VERSION}
       </footer>
     </div>
   );

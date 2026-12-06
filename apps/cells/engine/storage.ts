@@ -15,6 +15,7 @@ type SheetView = Pick<
   | "validations"
   | "notes"
   | "names"
+  | "pageSetup"
 >;
 import { assetPath } from "@desk/platform/config";
 
@@ -243,6 +244,7 @@ class StorageEngine {
           validations: sheet.validations,
           notes: sheet.notes,
           names: sheet.names,
+          pageSetup: sheet.pageSetup,
         };
         if (Object.values(view).some((v) => v !== undefined)) {
           this.db.run(

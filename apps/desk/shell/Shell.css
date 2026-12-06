@@ -850,9 +850,13 @@
   font-weight: 500;
 }
 
-.shell-phone .launcher-in-shell .launcher-tile-desc,
-.shell-phone .launcher-in-shell .launcher-footer {
+.shell-phone .launcher-in-shell .launcher-tile-desc {
   display: none;
+}
+
+.shell-phone .launcher-in-shell .launcher-footer {
+  padding: 16px 12px 8px;
+  font-size: 11px;
 }
 
 .shell-phone .launcher-in-shell .launcher-recent-file {
