@@ -568,6 +568,8 @@ export function tidyDocumentXml(
       const cell = layout.cellAt(offset);
       if (cell?.firstParagraph === offset) {
         if (cell.fill) fixed = prepend(fixed, cellMark("fill", cell.fill));
+        for (const border of cell.borders ?? [])
+          fixed = prepend(fixed, cellMark("border", border));
         if (cell.first && table && !table.borders)
           fixed = prepend(fixed, cellMark("borders", "none"));
       }
@@ -684,10 +686,40 @@ interface CellInfo {
   start: number;
   end: number;
   fill?: string;
+  /** Its own lines (tcBorders), as "side-RRGGBB" */
+  borders?: string[];
   /** The first cell of its table. */
   first: boolean;
   /** Where its first paragraph starts. */
   firstParagraph?: number;
+}
+
+const CELL_SIDES: Record<string, string> = {
+  top: "top",
+  bottom: "bottom",
+  left: "left",
+  right: "right",
+  start: "left",
+  end: "right",
+};
+
+/**
+ * A cell's own lines (w:tcBorders), as "side-RRGGBB": an invoice's rule
+ * under each line, say. Automatic colour is black.
+ */
+export function cellBorders(tcPr: string): string[] {
+  const borders = inner(tcPr, "tcBorders");
+  if (!borders) return [];
+  const out: string[] = [];
+  for (const m of borders.matchAll(/<w:(\w+)\b[^>]*\/?>/g)) {
+    const side = CELL_SIDES[m[1]!];
+    if (!side || /^(nil|none)$/.test(val(m[0]) ?? "none")) continue;
+    const color = attrOf(m[0], "w:color");
+    const hex =
+      color && /^[0-9A-Fa-f]{6}$/.test(color) ? color.toUpperCase() : "000000";
+    out.push(`${side}-${hex}`);
+  }
+  return out;
 }
 
 /**
@@ -733,6 +765,7 @@ function tableLayout(xml: string, styles: Styles) {
       const table = tableStack[tableStack.length - 1];
       const tcPr = /^\s*<w:tcPr>([\s\S]*?)<\/w:tcPr>/.exec(rest)?.[1] ?? "";
       const fill = attrOf(first(tcPr, "shd") ?? "", "w:fill");
+      const borders = cellBorders(tcPr);
       const n = table ? (cellsSeen.get(table) ?? 0) : 0;
       if (table) cellsSeen.set(table, n + 1);
       const cell: CellInfo = {
@@ -744,6 +777,7 @@ function tableLayout(xml: string, styles: Styles) {
         !/^(auto|FFFFFF)$/i.test(fill)
           ? { fill: fill.toUpperCase() }
           : {}),
+        ...(borders.length && { borders }),
       };
       cells.push(cell);
       cellStack.push(cell);

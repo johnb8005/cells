@@ -55,6 +55,13 @@ const ALLOWED_STYLES = new Set([
   "width",
   "height",
   "vertical-align",
+  // A table cell's own lines, as written or split into longhands
+  ...["top", "bottom", "left", "right"].flatMap((side) => [
+    `border-${side}`,
+    `border-${side}-width`,
+    `border-${side}-style`,
+    `border-${side}-color`,
+  ]),
 ]);
 
 /** HTML font sizes 1–7 (execCommand / <font size>) in points. */
