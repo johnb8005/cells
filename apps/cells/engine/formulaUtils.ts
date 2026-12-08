@@ -2,7 +2,7 @@
 // WASM engine so they stay unit-testable.
 
 import { colToLetter, letterToCol } from "./types";
-import { isDateFormat } from "./dates";
+import { dateKindOf } from "./dates";
 
 // Matches a single cell reference with optional $ anchors, e.g. A1, $A1, A$1, $A$1
 const REF_PATTERN = /(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)/g;
@@ -214,10 +214,7 @@ export function computeFillLane(
   const firstFormat = (source[0].format as { numberFormat?: string })
     ?.numberFormat;
   const singleDate =
-    n === 1 &&
-    allNumeric &&
-    isDateFormat(firstFormat) &&
-    firstFormat !== "time";
+    n === 1 && allNumeric && (dateKindOf(firstFormat) ?? "time") !== "time";
   const isSeries = allNumeric && (n >= 2 || singleDate);
   const step =
     allNumeric && n >= 2 ? (numbers[n - 1] - numbers[0]) / (n - 1) : 1;

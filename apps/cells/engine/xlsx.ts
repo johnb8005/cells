@@ -24,6 +24,7 @@ import {
   dateKindFromExcelFormat,
   excelFormatFor,
   isDateFormat,
+  isLocaleDateCode,
   serialFromExcelDate,
 } from "./dates";
 import { chartStore, type StoredChart } from "../charts/chartStore";
@@ -611,7 +612,10 @@ export function importWorksheet(
       // Dates and times (stored as serial numbers with a date format)
       const dateKind = dateKindFromExcelFormat(cell.numFmt);
       if (dateKind && (typeof value === "number" || cell.formula)) {
-        format.numberFormat = dateKind;
+        // "dddd d mmmm yyyy", "dd/mm/yyyy", "hh:mm": keep the file's code
+        format.numberFormat = isLocaleDateCode(cell.numFmt!)
+          ? dateKind
+          : numberFormatFromExcel(cell.numFmt)!;
       } else if (cell.value instanceof Date) {
         format.numberFormat = "date";
       } else if (!dateKind) {

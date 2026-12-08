@@ -10,7 +10,7 @@ import { history } from "./history";
 import { fitRowsToWrappedText } from "./wrapText";
 import { computeFillLane, FillSourceCell } from "./formulaUtils";
 import { localeStore } from "./localeStore";
-import { editableSerial, isDateFormat, parseDateInput } from "./dates";
+import { dateKindOf, editableSerial, parseDateInput } from "./dates";
 
 export interface CellData {
   value?: string | number | null;
@@ -126,7 +126,7 @@ function detectedFormat(data: CellData): string | undefined {
         ref.range.start.col === ref.range.end.col,
     )
     .map((ref) => store.getCell(ref.range.start.row, ref.range.start.col))
-    .filter((cell) => isDateFormat(cell?.format?.numberFormat));
+    .filter((cell) => dateKindOf(cell?.format?.numberFormat));
   // Two dates (=B2-A2) give a number of days, not a date
   return dateRefs.length === 1 ? dateRefs[0]!.format!.numberFormat : undefined;
 }
@@ -145,8 +145,9 @@ export function editableText(cell: Cell | undefined): string {
   if (!cell) return "";
   if (cell.formula) return cell.formula;
   const numberFormat = cell.format?.numberFormat;
-  if (typeof cell.value === "number" && isDateFormat(numberFormat)) {
-    return editableSerial(cell.value, numberFormat, localeStore.getLocale());
+  const dateKind = dateKindOf(numberFormat);
+  if (typeof cell.value === "number" && dateKind) {
+    return editableSerial(cell.value, dateKind, localeStore.getLocale());
   }
   return String(cell.value ?? "");
 }
