@@ -10,7 +10,6 @@ import { history } from "./history";
 import { selection } from "./selection";
 import {
   adjustFormulaReferences,
-  parseTSV,
   toTSV,
   transposeFormula,
 } from "./formulaUtils";
@@ -20,6 +19,7 @@ import {
   unionRange,
   parseUserInput,
 } from "./cellOps";
+import { clipboardGrid } from "./pasteParse";
 
 export type ClipboardMode = "copy" | "cut";
 
@@ -107,9 +107,15 @@ class SpreadsheetClipboard {
   /**
    * Paste at the active cell. `systemText` is the current system clipboard
    * text when available; pass null to force the internal clipboard (e.g. when
-   * clipboard read permission is unavailable).
+   * clipboard read permission is unavailable). `systemHtml` is the clipboard's
+   * HTML, when there is any: a table in it (from a web page, Excel, Google
+   * Sheets or Numbers) is pasted cell for cell.
    */
-  paste(systemText: string | null, special?: PasteSpecial): void {
+  paste(
+    systemText: string | null,
+    special?: PasteSpecial,
+    systemHtml?: string | null,
+  ): void {
     const target = selection.getActiveCell();
 
     // Fall back to the internal clipboard when the system clipboard is
@@ -117,13 +123,18 @@ class SpreadsheetClipboard {
     const useInternal =
       this.internal !== null &&
       (systemText === null ||
-        systemText.trim() === "" ||
+        (systemText.trim() === "" && !systemHtml) ||
         systemText === this.internal.tsv);
 
     if (useInternal && this.internal) {
       this.pasteInternal(target.row, target.col, special);
-    } else if (systemText && special !== "formats") {
-      this.pasteExternal(target.row, target.col, systemText, special);
+    } else if ((systemText || systemHtml) && special !== "formats") {
+      this.pasteExternal(
+        target.row,
+        target.col,
+        clipboardGrid(systemText ?? "", systemHtml),
+        special,
+      );
     }
   }
 
@@ -236,10 +247,10 @@ class SpreadsheetClipboard {
   private pasteExternal(
     targetRow: number,
     targetCol: number,
-    text: string,
+    pasted: string[][],
     special?: PasteSpecial,
   ): void {
-    let grid = parseTSV(text);
+    let grid = pasted;
     if (grid.length === 0) return;
     if (special === "transpose") {
       const width = Math.max(...grid.map((r) => r.length));

@@ -126,6 +126,53 @@ function isFilterHeader(
   return row === start.row && col >= start.col && col <= end.col;
 }
 
+// Keys and pastes aimed at a text field or a dialog are not for the grid
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    (target instanceof HTMLElement && target.isContentEditable) ||
+    (target instanceof Element && target.closest("[role=dialog]") !== null)
+  );
+}
+
+// The system clipboard through the async API: text and, where the browser
+// allows it, HTML. Nulls when it cannot be read (permission denied), which
+// makes the paste use the internal clipboard.
+async function readSystemClipboard(): Promise<{
+  text: string | null;
+  html: string | null;
+}> {
+  const api = navigator.clipboard;
+  if (api?.read) {
+    try {
+      const items = await api.read();
+      let text: string | null = null;
+      let html: string | null = null;
+      for (const item of items) {
+        if (text === null && item.types.includes("text/plain")) {
+          text = await (await item.getType("text/plain")).text();
+        }
+        if (html === null && item.types.includes("text/html")) {
+          html = await (await item.getType("text/html")).text();
+        }
+      }
+      if (text !== null || html !== null) return { text: text ?? "", html };
+    } catch {
+      // Fall through to readText (some browsers only allow that)
+    }
+  }
+  if (api?.readText) {
+    try {
+      return { text: await api.readText(), html: null };
+    } catch {
+      // Permission denied
+    }
+  }
+  return { text: null, html: null };
+}
+
 function selectionIsRange(range: CellRange): boolean {
   return range.start.row !== range.end.row || range.start.col !== range.end.col;
 }
@@ -2117,29 +2164,61 @@ export function CanvasGrid({
     });
   }, []);
 
+  // Menu paste (no paste event to read): ask the async clipboard API for the
+  // HTML too, so a table copied from a web page or Excel keeps its cells
   const doPaste = useCallback((special?: PasteSpecial) => {
-    if (navigator.clipboard?.readText) {
-      navigator.clipboard
-        .readText()
-        .then((text) => clipboard.paste(text, special))
-        .catch(() => clipboard.paste(null, special));
-    } else {
-      clipboard.paste(null, special);
-    }
+    readSystemClipboard().then(({ text, html }) =>
+      clipboard.paste(text, special, html),
+    );
   }, []);
+
+  // Ctrl/Cmd+V: the browser's own paste event carries the clipboard (text and
+  // HTML) without a permission prompt, which navigator.clipboard.readText()
+  // needs and Firefox, Safari and the desktop app deny. The keydown only
+  // notes the paste kind; if no paste event follows (a webview that sends
+  // none outside text fields) it falls back to the async API.
+  const pendingPaste = useRef<{
+    special?: PasteSpecial;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const startKeyPaste = useCallback(
+    (special?: PasteSpecial) => {
+      if (pendingPaste.current) clearTimeout(pendingPaste.current.timer);
+      pendingPaste.current = {
+        special,
+        timer: setTimeout(() => {
+          pendingPaste.current = null;
+          doPaste(special);
+        }, 150),
+      };
+    },
+    [doPaste],
+  );
+  useEffect(() => {
+    const handlePasteEvent = (e: ClipboardEvent) => {
+      if (isTextEntryTarget(e.target)) return;
+      const pending = pendingPaste.current;
+      if (pending) clearTimeout(pending.timer);
+      pendingPaste.current = null;
+      const data = e.clipboardData;
+      if (!data) {
+        if (pending) doPaste(pending.special);
+        return;
+      }
+      e.preventDefault();
+      const text = data.getData("text/plain");
+      const html = data.getData("text/html");
+      clipboard.paste(text || (html ? "" : null), pending?.special, html);
+    };
+    window.addEventListener("paste", handlePasteEvent);
+    return () => window.removeEventListener("paste", handlePasteEvent);
+  }, [doPaste]);
 
   // Global keyboard handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Skip if we're in an input/textarea or a panel (find and replace)
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement ||
-        (e.target instanceof Element && e.target.closest("[role=dialog]"))
-      ) {
-        return;
-      }
+      if (isTextEntryTarget(e.target)) return;
 
       const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
       const mod = isMac ? e.metaKey : e.ctrlKey;
@@ -2268,9 +2347,9 @@ export function CanvasGrid({
               doCopy("cut");
               e.preventDefault();
             } else if (key === "v") {
-              // Ctrl+Shift+V pastes values only, like Google Sheets
-              doPaste(e.shiftKey ? "values" : undefined);
-              e.preventDefault();
+              // Ctrl+Shift+V pastes values only, like Google Sheets. No
+              // preventDefault: the paste event that follows brings the data
+              startKeyPaste(e.shiftKey ? "values" : undefined);
             } else if (key === "k") {
               // Insert > Link, like Excel
               linkDialog.open(activeCell.row, activeCell.col);
@@ -2301,7 +2380,7 @@ export function CanvasGrid({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onCellEdit, doCopy, doPaste]);
+  }, [onCellEdit, doCopy, startKeyPaste]);
 
   // Context menu handler
   const handleContextMenu = useCallback(
