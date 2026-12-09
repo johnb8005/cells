@@ -55,6 +55,8 @@ import { formulaEngine } from "../engine/formulas";
 import { store } from "../engine/store";
 import { history } from "../engine/history";
 import { cellDisplayText } from "../engine/dataOps";
+import { editableText } from "../engine/cellOps";
+import { isLocaleDateCode } from "../engine/dates";
 import {
   type ConditionalFormatRule,
   DEFAULT_ROW_HEIGHT,
@@ -94,6 +96,11 @@ const OFFBOARDING = new URL(
   import.meta.url,
 );
 
+const CLINIC_ROTA = new URL(
+  "../../../test/fixtures/compat/clinic-rota.xlsx",
+  import.meta.url,
+);
+
 const CITIES = new URL(
   "../../../test/fixtures/compat/city-population-table.xlsx",
   import.meta.url,
@@ -127,6 +134,40 @@ describe("Excel number formats", () => {
     expect(formatExcelNumber(12345, "0.00E+00")).toBe("1.23E+04");
     expect(numberFormatFromExcel("General")).toBeNull();
     expect(numberFormatFromExcel("0.00%")).toBe("excel:0.00%");
+  });
+});
+
+describe("Excel date and time formats", () => {
+  // Monday 2 March 2026, 08:15:30
+  const serial = 46083 + (8 * 3600 + 15 * 60 + 30) / 86_400;
+
+  test("names, day/month order and a 24-hour clock come from the code", () => {
+    expect(formatExcelNumber(serial, "dddd d mmmm yyyy")).toBe(
+      "Monday 2 March 2026",
+    );
+    expect(formatExcelNumber(serial, "ddd d mmm")).toBe("Mon 2 Mar");
+    expect(formatExcelNumber(serial, "dd/mm/yyyy")).toBe("02/03/2026");
+    expect(formatExcelNumber(serial, "mmm-yy")).toBe("Mar-26");
+    expect(formatExcelNumber(serial, "hh:mm")).toBe("08:15");
+    expect(formatExcelNumber(serial, "h:mm AM/PM")).toBe("8:15 AM");
+    expect(formatExcelNumber(serial, "yyyy-mm-dd hh:mm:ss")).toBe(
+      "2026-03-02 08:15:30",
+    );
+    // A locale tag and a text section are not shown
+    expect(formatExcelNumber(serial, "[$-809]dd mmmm yyyy;@")).toBe(
+      "02 March 2026",
+    );
+  });
+
+  test("elapsed hours go past 24", () => {
+    expect(formatExcelNumber(1.5, "[h]:mm")).toBe("36:00");
+  });
+
+  test("the locale's own short date stays a plain date", () => {
+    expect(isLocaleDateCode("mm-dd-yy")).toBe(true);
+    expect(isLocaleDateCode("m/d/yyyy")).toBe(true);
+    expect(isLocaleDateCode("dd/mm/yyyy")).toBe(false);
+    expect(isLocaleDateCode("hh:mm")).toBe(false);
   });
 });
 
@@ -825,5 +866,54 @@ describe("Excel headers and footers", () => {
       headerFooterCss("&A: page &P of &N", { sheet: "Q1", file: "Book" }),
     ).toBe('"Q1: page " counter(page) " of " counter(pages)');
     expect(headerFooterCss("A && B", { sheet: "", file: "" })).toBe('"A & B"');
+  });
+});
+
+describe("the clinic rota and fridge log", () => {
+  const sheetNamed = (name: string) =>
+    store.getWorkbook().sheets.find((s) => s.name === name)!;
+  const open = async (data: ArrayBuffer) => {
+    store.reset();
+    history.clear();
+    await importXlsxData(data);
+  };
+  const shows = (sheet: string, row: number, col: number) => {
+    store.setActiveSheet(sheetNamed(sheet).id);
+    return cellDisplayText(row, col);
+  };
+
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    await open(await Bun.file(CLINIC_ROTA).arrayBuffer());
+  });
+
+  test("the week and the day headers read as the file writes them", () => {
+    expect(shows("Rota", 1, 2)).toBe("Monday 2 March 2026");
+    expect(shows("Rota", 3, 2)).toBe("Mon 2 Mar");
+    expect(shows("Rota", 3, 6)).toBe("Fri 6 Mar");
+  });
+
+  test("the fridge log keeps day/month order and a 24-hour clock", () => {
+    // 2 March, not 3 February
+    expect(shows("Fridge log", 4, 0)).toBe("02/03/2026");
+    expect(shows("Fridge log", 4, 1)).toBe("08:15");
+    expect(shows("Fridge log", 5, 1)).toBe("17:45");
+    expect(shows("Fridge log", 4, 2)).toBe("4.6 °C");
+  });
+
+  test("the dates stay dates when edited", () => {
+    store.setActiveSheet(sheetNamed("Fridge log").id);
+    const cell = store.getCell(4, 0);
+    expect(cell?.format?.numberFormat).toBe("excel:dd/mm/yyyy");
+    // The editor shows a date, not the serial number
+    expect(editableText(cell)).toMatch(/2026/);
+  });
+
+  test("the formats survive saving back to Excel", async () => {
+    const blob = await workbookToXlsx();
+    await open(await blob.arrayBuffer());
+    expect(shows("Rota", 1, 2)).toBe("Monday 2 March 2026");
+    expect(shows("Fridge log", 4, 0)).toBe("02/03/2026");
+    expect(shows("Fridge log", 4, 1)).toBe("08:15");
   });
 });

@@ -2,7 +2,12 @@
 // #,##0_);[Red](#,##0), 0.0E+00 …), shown the way Excel shows them.
 // A cell from a file keeps its code as the number format "excel:<code>",
 // and saving writes the code back, so the file round-trips. Dates and
-// times have their own formats (dates.ts).
+// times have their own formats (dates.ts); a date code from a file that
+// says more than the locale's short date (names, day/month order, a 24-hour
+// clock) is kept here and shown by excelDateFormat.ts.
+
+import { dateKindFromExcelFormat } from "./dates";
+import { formatExcelDate } from "./excelDateFormat";
 
 export const EXCEL_FORMAT_PREFIX = "excel:";
 
@@ -163,6 +168,10 @@ export function formatExcelNumber(
     abs = true;
   } else if (value === 0 && parts.length > 2) {
     section = parts[2]!;
+  }
+  // Dates and times: a serial number shown with its date/time code
+  if (dateKindFromExcelFormat(parts[0])) {
+    return formatExcelDate(value, parts[0]!, locale);
   }
   if (GENERAL.test(section.replace(/\[[^\]]*\]/g, "").trim())) {
     return String(abs ? Math.abs(value) : value);

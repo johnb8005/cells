@@ -2,7 +2,7 @@
 // WASM engine so they stay unit-testable.
 
 import { colToLetter, letterToCol } from "./types";
-import { isDateFormat } from "./dates";
+import { dateKindOf } from "./dates";
 
 // Matches a single cell reference with optional $ anchors, e.g. A1, $A1, A$1, $A$1
 const REF_PATTERN = /(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)/g;
@@ -214,10 +214,7 @@ export function computeFillLane(
   const firstFormat = (source[0].format as { numberFormat?: string })
     ?.numberFormat;
   const singleDate =
-    n === 1 &&
-    allNumeric &&
-    isDateFormat(firstFormat) &&
-    firstFormat !== "time";
+    n === 1 && allNumeric && (dateKindOf(firstFormat) ?? "time") !== "time";
   const isSeries = allNumeric && (n >= 2 || singleDate);
   const step =
     allNumeric && n >= 2 ? (numbers[n - 1] - numbers[0]) / (n - 1) : 1;
@@ -267,19 +264,75 @@ export function computeFillLane(
   return results;
 }
 
-/** Serialize a 2D array of display strings as TSV for the system clipboard. */
+/**
+ * Serialize a 2D array of display strings as TSV for the system clipboard.
+ * A value holding a tab, a line break or a leading quote is wrapped in quotes
+ * (inner quotes doubled), like Excel and Google Sheets do, so multi-line cells
+ * survive the trip.
+ */
 export function toTSV(rows: string[][]): string {
-  return rows.map((cols) => cols.join("\t")).join("\n");
+  const field = (value: string) =>
+    /[\t\n\r]/.test(value) || value.startsWith('"')
+      ? `"${value.replace(/"/g, '""')}"`
+      : value;
+  return rows.map((cols) => cols.map(field).join("\t")).join("\n");
 }
 
-/** Parse clipboard text into a 2D array. Handles \r\n and trailing newline. */
+/**
+ * Parse clipboard text into a 2D array. Handles \r\n, a trailing newline,
+ * and the quoted fields Excel, Google Sheets and Numbers write for cells that
+ * hold line breaks or tabs ("line 1\nline 2", with "" for a quote). A field
+ * that opens with a quote but never closes cleanly is taken literally.
+ */
 export function parseTSV(text: string): string[][] {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  // A single trailing newline is an artifact of most copy sources
-  if (lines.length > 1 && lines[lines.length - 1] === "") {
-    lines.pop();
+  const src = text.replace(/\r\n?/g, "\n");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let i = 0;
+  const n = src.length;
+  for (;;) {
+    let value: string | null = null;
+    if (src[i] === '"') {
+      // A quoted field ends at a lone quote followed by a tab, newline or end
+      let j = i + 1;
+      let buf = "";
+      while (j < n) {
+        if (src[j] === '"') {
+          if (src[j + 1] === '"') {
+            buf += '"';
+            j += 2;
+            continue;
+          }
+          const next = src[j + 1];
+          if (next === undefined || next === "\t" || next === "\n") {
+            value = buf;
+            i = j + 1;
+          }
+          break;
+        }
+        buf += src[j++];
+      }
+    }
+    if (value === null) {
+      let j = i;
+      while (j < n && src[j] !== "\t" && src[j] !== "\n") j++;
+      value = src.slice(i, j);
+      i = j;
+    }
+    row.push(value);
+    if (i >= n) break;
+    if (src[i] === "\t") {
+      i++;
+      continue;
+    }
+    // Newline: end of row
+    rows.push(row);
+    row = [];
+    i++;
+    if (i >= n) return rows; // A trailing newline is a copy artifact
   }
-  return lines.map((line) => line.split("\t"));
+  rows.push(row);
+  return rows;
 }
 
 /**

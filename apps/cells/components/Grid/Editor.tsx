@@ -26,6 +26,7 @@ import {
 } from "../../engine/functions";
 import { formulaEngine } from "../../engine/formulas";
 import { isErrorValue } from "../../engine/formulaUtils";
+import { clipboardGrid } from "../../engine/pasteParse";
 import { FormulaAutocomplete, ParameterHint } from "../FormulaAutocomplete";
 import { cellScreenPos } from "./layout";
 import "./Editor.css";
@@ -433,42 +434,30 @@ export function CellEditor({
 
   const handlePaste = useCallback(
     (e: React.ClipboardEvent) => {
-      const text = e.clipboardData.getData("text");
+      const text = e.clipboardData.getData("text/plain");
+      const html = e.clipboardData.getData("text/html");
+      // A table (HTML from a web page or another spreadsheet, or TSV) fills
+      // the cells from here; a single value is typed into this cell
+      const grid = clipboardGrid(text, html);
+      if (grid.length <= 1 && (grid[0]?.length ?? 0) <= 1) return;
+      e.preventDefault();
 
-      // Check if pasted content has tabs or multiple lines
-      if (text.includes("\t") || text.includes("\n")) {
-        e.preventDefault();
-
-        const rows = text.split(/\r?\n/);
-        let maxRow = row;
-        let maxCol = col;
-        rows.forEach((rowText, rIdx) => {
-          if (rowText.trim() === "" && rIdx === rows.length - 1) return;
-          maxRow = Math.max(maxRow, row + rIdx);
-          maxCol = Math.max(maxCol, col + rowText.split("\t").length - 1);
+      const width = Math.max(...grid.map((r) => r.length));
+      const range = {
+        start: { row, col },
+        end: { row: row + grid.length - 1, col: col + width - 1 },
+      };
+      history.startCapture(range);
+      grid.forEach((cols, rIdx) => {
+        cols.forEach((cellValue, cIdx) => {
+          const trimmed = cellValue.trim();
+          if (trimmed !== "") {
+            applyCellData(row + rIdx, col + cIdx, parseUserInput(trimmed));
+          }
         });
-
-        const range = {
-          start: { row, col },
-          end: { row: maxRow, col: maxCol },
-        };
-        history.startCapture(range);
-
-        rows.forEach((rowText, rIdx) => {
-          if (rowText.trim() === "" && rIdx === rows.length - 1) return; // Skip trailing empty row
-          const cols = rowText.split("\t");
-          cols.forEach((cellValue, cIdx) => {
-            const trimmed = cellValue.trim();
-            if (trimmed !== "") {
-              applyCellData(row + rIdx, col + cIdx, parseUserInput(trimmed));
-            }
-          });
-        });
-
-        history.endCapture(range);
-        onClose();
-      }
-      // If no tabs/newlines, let default paste behavior work (paste into current cell)
+      });
+      history.endCapture(range);
+      onClose();
     },
     [row, col, onClose],
   );
