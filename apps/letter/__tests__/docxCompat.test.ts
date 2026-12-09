@@ -9,6 +9,7 @@ import { Packer } from "docx";
 import { htmlToDocx } from "../editor/docx";
 import { bandSlots, EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
 import {
+  cellBorders,
   houseStyleMap,
   houseStyles,
   ListCounter,
@@ -34,6 +35,11 @@ const TAX = new URL(
 
 const REFERRAL = new URL(
   "../../../test/fixtures/compat/referral-letter.docx",
+  import.meta.url,
+);
+
+const INVOICE = new URL(
+  "../../../test/fixtures/compat/consulting-invoice.docx",
   import.meta.url,
 );
 
@@ -562,5 +568,89 @@ describe("the association statutes", () => {
         `<w:ftr ${W}><w:p><w:r><w:tab/><w:t>Draft</w:t></w:r></w:p></w:ftr>`,
       ).textAlign,
     ).toBe("center");
+  });
+});
+
+describe("the consulting invoice", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const paragraph = (text: string) =>
+    Array.from(doc.querySelectorAll("p")).find((p) => p.textContent === text)!;
+  beforeAll(async () => {
+    doc = await open(await Bun.file(INVOICE).arrayBuffer());
+  });
+
+  test("a bare package (document.xml alone) opens", () => {
+    expect(paragraph("INVOICE")).toBeTruthy();
+    expect(doc.querySelectorAll("table tr").length).toBe(17);
+  });
+
+  test("the rule under every line of the table stays", () => {
+    const cells = Array.from(doc.querySelectorAll<HTMLElement>("td"));
+    expect(cells.length).toBe(68);
+    for (const td of cells)
+      expect(td.style.getPropertyValue("border-bottom")).toBe(
+        "1px solid #EBE0E0",
+      );
+    expect(cells[0]!.style.getPropertyValue("border-top")).toBe("");
+  });
+
+  test("the blank lines under From and Bill to stay open", () => {
+    for (const label of ["From", "Bill to"]) {
+      const blank = [
+        paragraph(label).nextElementSibling!,
+        paragraph(label).nextElementSibling!.nextElementSibling!,
+      ];
+      for (const p of blank) {
+        expect(p.tagName).toBe("P");
+        expect(p.textContent!.trim()).toBe("");
+        expect(p.querySelector("br")).toBeTruthy();
+      }
+    }
+  });
+
+  test("rules and blank lines survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Invoice", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    expect(
+      again
+        .querySelector<HTMLElement>("td")!
+        .style.getPropertyValue("border-bottom"),
+    ).toBe("1px solid #EBE0E0");
+    // Each blank line is one empty paragraph, not a paragraph and a break
+    const from = Array.from(again.querySelectorAll("p")).find(
+      (p) => p.textContent === "From",
+    )!;
+    for (const p of [
+      from.nextElementSibling!,
+      from.nextElementSibling!.nextElementSibling!,
+    ]) {
+      expect(p.textContent!.trim()).toBe("");
+      expect(p.querySelectorAll("br").length).toBe(1);
+    }
+    expect(
+      from.nextElementSibling!.nextElementSibling!.nextElementSibling!
+        .textContent,
+    ).toBe("Bill to");
+  });
+
+  test("cell lines: sides, start and end, automatic colour, none", () => {
+    expect(
+      cellBorders(
+        '<w:tcBorders><w:top w:val="single" w:color="auto"/><w:start w:val="single" w:color="1f3a5f"/><w:bottom w:val="nil"/></w:tcBorders>',
+      ),
+    ).toEqual(["top-000000", "left-1F3A5F"]);
+    expect(cellBorders('<w:shd w:fill="EEEEEE"/>')).toEqual([]);
   });
 });

@@ -616,7 +616,8 @@ class Builder {
     if (node.nodeType !== 1) return;
     const el = node as HTMLElement;
     if (el.tagName === "BR") {
-      out.push(new TextRun({ break: 1 }));
+      // A paragraph's last line break only keeps an empty one open
+      if (!isTrailingBreak(el)) out.push(new TextRun({ break: 1 }));
       return;
     }
     if (el.tagName === "SUP" && el.classList.contains("fn-ref")) {
@@ -1039,6 +1040,7 @@ class Builder {
             shading: bg
               ? { type: ShadingType.CLEAR, fill: bg, color: "auto" }
               : undefined,
+            borders: cellBordersOf(cell as HTMLElement),
             margins: { top: 60, bottom: 60, left: 100, right: 100 },
             width:
               pct > 0
@@ -1229,6 +1231,16 @@ function importCellMarks(root: Element) {
     for (const [, kind, value] of text.data.matchAll(CELL_MARK)) {
       const cell = text.parentElement?.closest<HTMLElement>("td, th");
       if (kind === "fill" && cell) cell.style.backgroundColor = `#${value}`;
+      const border = /^(top|bottom|left|right)-([0-9A-F]{6})$/.exec(value);
+      if (kind === "border" && cell && border) {
+        // As written, not through cell.style: some DOMs split the
+        // shorthand into longhands the sanitizer doesn't keep
+        const style = cell.getAttribute("style")?.replace(/;?\s*$/, "; ") ?? "";
+        cell.setAttribute(
+          "style",
+          `${style}border-${border[1]}: 1px solid #${border[2]}`,
+        );
+      }
       if (kind === "borders" && value === "none")
         cell?.closest("table")?.setAttribute("data-borders", "none");
     }
@@ -1300,6 +1312,47 @@ function importRunFormats(root: Element) {
   for (const t of texts)
     if (/[\uE006-\uE008]/.test(t.data))
       t.data = t.data.replace(/\uE006[^\uE007]*\uE007|\uE008/g, "");
+}
+
+/** A cell's own lines (border-bottom: 1px solid #…), for tcBorders. */
+function cellBordersOf(cell: HTMLElement) {
+  const out: Record<
+    string,
+    {
+      style: (typeof BorderStyle)[keyof typeof BorderStyle];
+      size: number;
+      color: string;
+    }
+  > = {};
+  for (const side of ["top", "bottom", "left", "right"] as const) {
+    // The shorthand as written, or its longhands (some DOMs keep only those)
+    const written = new RegExp(
+      `(?:^|;)\\s*border-${side}\\s*:\\s*([^;]+)`,
+    ).exec(cell.getAttribute("style") ?? "")?.[1];
+    const lineStyle =
+      written ?? cell.style.getPropertyValue(`border-${side}-style`);
+    if (!lineStyle || /\b(none|hidden)\b/.test(lineStyle)) continue;
+    const color = cssColorToHex(
+      written?.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgb\([^)]*\)/i)?.[0] ??
+        cell.style.getPropertyValue(`border-${side}-color`),
+    );
+    out[side] = {
+      style: BorderStyle.SINGLE,
+      size: 4,
+      color: color ?? "000000",
+    };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A <br> with nothing after it in its paragraph or cell. */
+function isTrailingBreak(br: Element): boolean {
+  for (let n: Element | null = br; n; n = n.parentElement) {
+    if (/^(P|LI|TD|TH|H[1-6]|DIV|BLOCKQUOTE)$/.test(n.tagName)) return true;
+    for (let s = n.nextSibling; s; s = s.nextSibling)
+      if (s.nodeType === 1 || (s.textContent ?? "") !== "") return false;
+  }
+  return true;
 }
 
 /** A Word table with no lines (letterheads, signature blocks). */
@@ -1479,11 +1532,24 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   importParagraphFormats(parsed.body);
   importColumnWidths(parsed.body, await documentTableWidths(arrayBuffer));
   importListNumbers(parsed.body);
+  keepBlankLines(parsed.body);
   importMammothComments(
     parsed.body,
     await commentInfo(arrayBuffer).catch(() => undefined),
   );
   return sanitizeHtml(parsed.body.innerHTML);
+}
+
+/**
+ * Empty paragraphs are blank lines in Word (an address left to fill in,
+ * the space after "From"); in the editor an empty paragraph has no height,
+ * so each gets the line break the editor's own blank lines have.
+ */
+function keepBlankLines(root: Element) {
+  for (const p of Array.from(root.querySelectorAll("p"))) {
+    if (!p.textContent?.trim() && !p.querySelector("img, br, input"))
+      p.appendChild(root.ownerDocument.createElement("br"));
+  }
 }
 
 // ---------- headers and footers ----------

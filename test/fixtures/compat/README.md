@@ -305,6 +305,30 @@ What it checks:
   to width gives the same result here), nor fonts, colours and pictures in
   headers and footers.
 
+## consulting-invoice.docx
+
+A blank consulting invoice in Word, the kind an accountant or bookkeeper
+keeps as a template: invoice number, dates, engagement and period, "From"
+and "Bill to" with blank lines to fill in, a 16-line table (description,
+hours, hourly rate, amount) with a light rule under each line, then
+subtotal, tax, total, payment details and notes. It is a bare package
+(document.xml alone, no styles part), as some generators write.
+
+- Source: dk-labs-io/invoice-templates, `templates/en/invoice-template-consulting.docx`
+  (https://github.com/dk-labs-io/invoice-templates, commit ff955a3).
+- Licence: CC0 1.0 (public domain). Kept unchanged.
+
+What it checks:
+
+- Blank lines. The empty paragraphs under "From" and "Bill to" (space to
+  write the addresses) had no height in Letter, so the headings ran
+  together. Each now keeps a line, and saving as Word writes one empty
+  paragraph for each (before, an extra line break doubled it).
+- Cell lines (w:tcBorders). The rule under each line of the table was
+  lost, and the table showed as borderless guides. Each cell now keeps its
+  own lines in their colour, and they save back to Word.
+- Not yet: with no styles part Word falls back to its built-in font, which
+  Letter shows as Arial; table rows are a little taller than Word's.
 ## clinic-rota.xlsx
 
 A GP practice's weekly clinic rota and vaccine fridge temperature log, the
