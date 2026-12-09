@@ -315,6 +315,8 @@ export function dateKindFromExcelFormat(
   const stripped = code
     .replace(/"[^"]*"/g, "")
     .replace(/\\./g, "")
+    // [h]:mm is elapsed time; [Red], [$-409] say nothing about dates
+    .replace(/\[(h+|m+|s+)\]/gi, "$1")
     .replace(/\[[^\]]*\]/g, "")
     .toLowerCase();
   const hasMeridiem = /am\/pm|a\/p/.test(stripped);
@@ -326,6 +328,40 @@ export function dateKindFromExcelFormat(
   if (hasDate) return "date";
   if (hasTime) return "time";
   return null;
+}
+
+/**
+ * The date kind of a number format: a Cells date format, or a date/time
+ * code kept from an Excel file ("excel:dd/mm/yyyy").
+ */
+export function dateKindOf(numberFormat?: string): DateKind | null {
+  if (isDateFormat(numberFormat)) return numberFormat;
+  if (numberFormat?.startsWith("excel:")) {
+    return dateKindFromExcelFormat(numberFormat.slice("excel:".length));
+  }
+  return null;
+}
+
+// Codes that mean "the locale's short date/time": Excel's built-in formats
+// 14 and 22 (which follow the reader's regional settings) and the codes
+// Cells writes itself. Anything else is kept as the file wrote it.
+const LOCALE_CODES = new Set([
+  "mm-dd-yy",
+  "m/d/yy",
+  "m/d/yyyy",
+  "m/d/yy h:mm",
+  "yyyy-mm-dd",
+  "yyyy-mm-dd hh:mm",
+]);
+
+/** Whether an Excel date code just means the locale's own date or time. */
+export function isLocaleDateCode(code: string): boolean {
+  return LOCALE_CODES.has(
+    code
+      .replace(/\[\$-[^\]]*\]/g, "")
+      .trim()
+      .toLowerCase(),
+  );
 }
 
 /**
