@@ -399,15 +399,21 @@ type NumberingLevel = {
   style: { paragraph: { indent: { left: number; hanging: number } } };
 };
 
-const NUMBER_FORMATS: Record<NumberStyle, [NumberingLevel["format"], string]> =
-  {
-    decimal: [LevelFormat.DECIMAL, "."],
-    "decimal-paren": [LevelFormat.DECIMAL, ")"],
-    "lower-alpha": [LevelFormat.LOWER_LETTER, "."],
-    "upper-alpha": [LevelFormat.UPPER_LETTER, "."],
-    "lower-roman": [LevelFormat.LOWER_ROMAN, "."],
-    "upper-roman": [LevelFormat.UPPER_ROMAN, "."],
-  };
+// Each style's Word number format and the text around the number
+const NUMBER_FORMATS: Record<
+  NumberStyle,
+  [NumberingLevel["format"], string, string]
+> = {
+  decimal: [LevelFormat.DECIMAL, "", "."],
+  "decimal-paren": [LevelFormat.DECIMAL, "", ")"],
+  "lower-alpha": [LevelFormat.LOWER_LETTER, "", "."],
+  "upper-alpha": [LevelFormat.UPPER_LETTER, "", "."],
+  "lower-roman": [LevelFormat.LOWER_ROMAN, "", "."],
+  "upper-roman": [LevelFormat.UPPER_ROMAN, "", "."],
+  outline: [LevelFormat.DECIMAL, "", ""],
+  "lower-alpha-parens": [LevelFormat.LOWER_LETTER, "(", ")"],
+  "lower-roman-parens": [LevelFormat.LOWER_ROMAN, "(", ")"],
+};
 
 const BULLET_GLYPHS: Record<BulletStyle, string> = {
   disc: "•",
@@ -420,13 +426,16 @@ const BULLET_GLYPHS: Record<BulletStyle, string> = {
 
 /**
  * Word numbering levels for a list at `level` with a marker style and a
- * start: that level as styled, the others as Letter's defaults.
+ * start: that level as styled, the others as Letter's defaults. An
+ * outline list's numbers start with `prefix`, the numbers of the clauses
+ * it sits in ("1." for 1.1, 1.2 …).
  */
 export function numberingLevels(
   ordered: boolean,
   level: number,
   style: ListStyle | null,
   start: number,
+  prefix = "",
 ): NumberingLevel[] {
   return Array.from({ length: 9 }, (_, l) => {
     const indent = { left: 720 * (l + 1), hanging: 360 };
@@ -445,16 +454,33 @@ export function numberingLevels(
     }
     const numberStyle =
       l === level && style ? (style as NumberStyle) : defaultNumberStyle(l);
-    const [format, suffix] = NUMBER_FORMATS[numberStyle];
+    const [format, before, after] = NUMBER_FORMATS[numberStyle];
+    const outer = l === level && numberStyle === "outline" ? prefix : "";
     return {
       level: l,
       format,
-      text: `%${l + 1}${suffix}`,
+      text: `${outer}${before}%${l + 1}${after}`,
       ...(l === level && start > 1 ? { start } : {}),
       alignment: AlignmentType.START,
       style: { paragraph: { indent } },
     };
   });
+}
+
+/**
+ * The numbers of the numbered items a list sits in, written before its own
+ * outline numbers: "1." for the 1.1, 1.2 … under clause 1.
+ */
+function outlinePrefix(list: Element): string {
+  const numbers: number[] = [];
+  for (let li = list.parentElement; li; li = li.parentElement) {
+    if (li.tagName !== "LI") continue;
+    const parent = li.parentElement;
+    if (parent?.tagName !== "OL") break;
+    const items = Array.from(parent.children).filter((c) => c.tagName === "LI");
+    numbers.unshift(listStart(parent) + items.indexOf(li));
+  }
+  return numbers.map((n) => `${n}.`).join("");
 }
 
 /**
@@ -947,11 +973,12 @@ class Builder {
     const style = listStyleOf(listEl);
     const start = listEl.tagName === "OL" ? listStart(listEl) : 1;
     if (!style && start === 1) return undefined;
-    const key = `letter-list-${listEl.tagName}-${style ?? "default"}-${level}-${start}`;
+    const prefix = style === "outline" ? outlinePrefix(listEl) : "";
+    const key = `letter-list-${listEl.tagName}-${style ?? "default"}-${level}-${start}-${prefix}`;
     if (!this.numberingConfigs.has(key))
       this.numberingConfigs.set(
         key,
-        numberingLevels(listEl.tagName === "OL", level, style, start),
+        numberingLevels(listEl.tagName === "OL", level, style, start, prefix),
       );
     return key;
   }
@@ -1385,7 +1412,7 @@ function importParagraphFormats(root: Element) {
   for (const text of marked) {
     const m = PARAGRAPH_MARK.exec(text.data);
     if (!m) continue;
-    const [all, align, before, after] = m;
+    const [all, align, before, after, ownSpacing] = m;
     text.data = text.data.replace(all, "");
     const block = text.parentElement?.closest<HTMLElement>(
       "p, h1, h2, h3, h4, h5, h6, li",
@@ -1398,6 +1425,17 @@ function importParagraphFormats(root: Element) {
       if (top > 0) block.style.marginTop = `${top}pt`;
       if (bottom !== PARAGRAPH_AFTER_PT)
         block.style.marginBottom = `${Math.max(0, bottom)}pt`;
+    } else if (block.tagName === "LI" && ownSpacing) {
+      // A numbered clause keeps the space it sets; other items stay close
+      const top = Number(before);
+      const bottom = Number(after);
+      if (top > 0) block.style.marginTop = `${top}pt`;
+      if (bottom > 0) block.style.marginBottom = `${bottom}pt`;
+      // and the space shows under its own line, above the clauses in it
+      const inner = Array.from(block.children).find(
+        (c) => c.tagName === "OL" || c.tagName === "UL",
+      ) as HTMLElement | undefined;
+      if (inner && bottom > 0) inner.style.marginTop = `${bottom}pt`;
     }
     // A paragraph that only held the mark: Word's blank line
     if (!text.data) {
@@ -1446,6 +1484,23 @@ const LIST_FORMATS: Record<string, ListStyle> = {
 };
 
 /**
+ * The Letter style for a Word list level, from its number format and how
+ * its first number shows: 1.1 is a clause number, (a) a letter in brackets.
+ */
+function listStyleFromWord(
+  format: string,
+  shown: string,
+): ListStyle | undefined {
+  if (format === "decimal" && /^\d+\)$/.test(shown)) return "decimal-paren";
+  if (format === "decimal" && /^\d+(\.\d+)+$/.test(shown)) return "outline";
+  if (/^\(.*\)$/.test(shown)) {
+    if (format === "lowerLetter") return "lower-alpha-parens";
+    if (format === "lowerRoman") return "lower-roman-parens";
+  }
+  return LIST_FORMATS[format];
+}
+
+/**
  * Word's list numbers, marked on each list paragraph before mammoth read
  * the file, as each list's start and marker style: a list that carries on
  * after body text starts at 2, 3 … instead of 1 again. A mark that didn't
@@ -1471,10 +1526,7 @@ function importListNumbers(root: Element) {
       if (first && list && !lists.has(list)) {
         lists.add(list);
         if (Number(value) !== 1) list.setAttribute("start", value!);
-        const style =
-          format === "decimal" && /^\d+\)$/.test(shown!)
-            ? "decimal-paren"
-            : LIST_FORMATS[format!];
+        const style = listStyleFromWord(format!, shown!);
         if (style) list.setAttribute("data-style", style);
       }
     } else {
@@ -1532,12 +1584,51 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   importParagraphFormats(parsed.body);
   importColumnWidths(parsed.body, await documentTableWidths(arrayBuffer));
   importListNumbers(parsed.body);
+  rejoinContinuedLists(parsed.body);
   keepBlankLines(parsed.body);
   importMammothComments(
     parsed.body,
     await commentInfo(arrayBuffer).catch(() => undefined),
   );
   return sanitizeHtml(parsed.body.innerHTML);
+}
+
+/**
+ * A blank line between clause 1.14 and 1.15 ends the list in mammoth's
+ * HTML, and 1.15 onwards comes back as a list of its own wrapped in an
+ * empty bulleted item (mammoth's stand-in for clause 1). Put it, and the
+ * blank lines before it, back in clause 1, so it numbers on from 1.14
+ * without a stray bullet.
+ */
+function rejoinContinuedLists(root: Element) {
+  const isBlank = (el: Element) =>
+    el.tagName === "P" &&
+    !el.textContent?.trim() &&
+    !el.querySelector("img, input");
+  for (const wrapper of Array.from(root.querySelectorAll("ul, ol"))) {
+    const items = Array.from(wrapper.childNodes).filter(
+      (n) => n.nodeType === 1 || n.textContent?.trim(),
+    );
+    const li = items[0] as Element | undefined;
+    if (items.length !== 1 || li?.tagName !== "LI") continue;
+    const content = Array.from(li.childNodes).filter(
+      (n) => n.nodeType === 1 || n.textContent?.trim(),
+    );
+    const inner = content[0] as Element | undefined;
+    if (content.length !== 1 || !inner || !/^(OL|UL)$/.test(inner.tagName))
+      continue;
+    const blanks: Element[] = [];
+    let prev = wrapper.previousElementSibling;
+    while (prev && isBlank(prev)) {
+      blanks.unshift(prev);
+      prev = prev.previousElementSibling;
+    }
+    if (prev?.tagName !== "OL") continue;
+    const host = prev.lastElementChild;
+    if (host?.tagName !== "LI") continue;
+    host.append(...blanks, inner);
+    wrapper.remove();
+  }
 }
 
 /**

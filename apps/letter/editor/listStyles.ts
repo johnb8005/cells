@@ -10,7 +10,11 @@ export type NumberStyle =
   | "lower-alpha"
   | "upper-alpha"
   | "lower-roman"
-  | "upper-roman";
+  | "upper-roman"
+  // Contracts' clause numbers: 1.1, 1.2 under clause 1, then (a), (i)
+  | "outline"
+  | "lower-alpha-parens"
+  | "lower-roman-parens";
 
 export type BulletStyle =
   "disc" | "circle" | "square" | "dash" | "arrow" | "check";
@@ -48,7 +52,31 @@ export const NUMBER_STYLES: {
     label: "Capital Roman: I. II. III.",
     markers: ["I.", "II.", "III."],
   },
+  {
+    id: "outline",
+    label: "Clause numbers: 1.1 1.2 1.3",
+    markers: ["1.1", "1.2", "1.3"],
+  },
+  {
+    id: "lower-alpha-parens",
+    label: "Letters in brackets: (a) (b) (c)",
+    markers: ["(a)", "(b)", "(c)"],
+  },
+  {
+    id: "lower-roman-parens",
+    label: "Roman in brackets: (i) (ii) (iii)",
+    markers: ["(i)", "(ii)", "(iii)"],
+  },
 ];
+
+/** Styles drawn with a ::marker of their own rather than list-style-type. */
+const MARKER_CSS: Partial<Record<NumberStyle, string>> = {
+  "decimal-paren": `counter(list-item) ") "`,
+  // The numbers of the clauses it sits in, then its own: 1.12
+  outline: `counters(list-item, ".") "  "`,
+  "lower-alpha-parens": `"(" counter(list-item, lower-alpha) ")  "`,
+  "lower-roman-parens": `"(" counter(list-item, lower-roman) ")  "`,
+};
 
 export const BULLET_STYLES: {
   id: BulletStyle;
@@ -190,11 +218,24 @@ function alpha(n: number): string {
   return out;
 }
 
-/** The marker of the n-th item (1-based) in a style, e.g. "iv." or "3)". */
-export function numberMarker(style: NumberStyle, n: number): string {
+/**
+ * The marker of the n-th item (1-based) in a style, e.g. "iv." or "3)".
+ * An outline number starts with the numbers of the items it sits in.
+ */
+export function numberMarker(
+  style: NumberStyle,
+  n: number,
+  parents: number[] = [],
+): string {
   switch (style) {
     case "decimal-paren":
       return `${n})`;
+    case "outline":
+      return [...parents, n].join(".");
+    case "lower-alpha-parens":
+      return `(${alpha(n)})`;
+    case "lower-roman-parens":
+      return `(${roman(n)})`;
     case "lower-alpha":
       return `${alpha(n)}.`;
     case "upper-alpha":
@@ -236,11 +277,13 @@ export function shownListStyle(list: Element): ListStyle {
  * Bullets are strings so dashes, arrows and checks print as they look.
  */
 export const LIST_STYLE_CSS = [
-  ...NUMBER_STYLES.filter((s) => s.id !== "decimal-paren").map(
+  ...NUMBER_STYLES.filter((s) => !MARKER_CSS[s.id]).map(
     (s) => `ol[data-style="${s.id}"] > li { list-style-type: ${s.id}; }`,
   ),
-  `ol[data-style="decimal-paren"] > li { list-style-type: decimal; }`,
-  `ol[data-style="decimal-paren"] > li::marker { content: counter(list-item) ") "; }`,
+  ...Object.entries(MARKER_CSS).flatMap(([id, content]) => [
+    `ol[data-style="${id}"] > li { list-style-type: decimal; }`,
+    `ol[data-style="${id}"] > li::marker { content: ${content}; }`,
+  ]),
   `ul[data-style="disc"] > li { list-style-type: disc; }`,
   `ul[data-style="circle"] > li { list-style-type: circle; }`,
   `ul[data-style="square"] > li { list-style-type: square; }`,

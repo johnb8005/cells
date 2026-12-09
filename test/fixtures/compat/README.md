@@ -329,6 +329,7 @@ What it checks:
   own lines in their colour, and they save back to Word.
 - Not yet: with no styles part Word falls back to its built-in font, which
   Letter shows as Arial; table rows are a little taller than Word's.
+
 ## clinic-rota.xlsx
 
 A GP practice's weekly clinic rota and vaccine fridge temperature log, the
@@ -358,3 +359,33 @@ What it checks:
   the reader's locale.
 - Not yet: the dropdown arrow shows on every validated cell, not only the
   selected one.
+
+## master-services-agreement.docx
+
+A US law firm's master services agreement for a software platform, as a
+lawyer keeps it: 17 pages of numbered clauses (1. DEFINITIONS, 1.1 … 1.22,
+then 2.1, 6.2 (a) and (b) …), with 12pt between clauses, bracketed
+placeholders highlighted in yellow, and headers and footers. The parties
+are placeholders ([Company], [Customer]); there is no personal data.
+
+- Source: General-Legal/legal-templates,
+  `docx-originals/master-services-agreement-msa.docx`
+  (https://github.com/General-Legal/legal-templates, commit bac15c1).
+- Licence: CC0 1.0 Universal (public domain dedication). Kept unchanged
+  except that the author's name in `docProps/core.xml` was replaced with
+  "General Legal".
+
+What it checks:
+
+- Clause numbers. Word's list levels "%1.%2" and "(%3)" show 1.1, 1.12,
+  7.2 and (a), (b). Before the fix Letter numbered every level 1. 2. 3.
+  and a. b., so "1.12" read as "12." and a cross-reference to clause 7.2
+  matched nothing. They now show as in Word and save back as Word's own
+  levels.
+- A blank line inside the definitions (between 1.14 and 1.15) no longer
+  restarts the clause as "15." under a stray bullet.
+- The 12pt space each clause sets after itself now shows between list
+  items (List Paragraph items, which ask for no space, stay close).
+- Not yet: Word's clause indents (the number at 0.5", the text wrapping
+  back to the margin) show as Letter's hanging indent, and the theme font
+  (Calibri) shows in Letter's default font.

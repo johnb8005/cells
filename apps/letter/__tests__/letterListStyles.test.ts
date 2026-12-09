@@ -66,6 +66,9 @@ describe("list styles", () => {
     expect(numberMarker("lower-alpha", 28)).toBe("ab.");
     expect(numberMarker("upper-roman", 14)).toBe("XIV.");
     expect(numberMarker("lower-roman", 1999)).toBe("mcmxcix.");
+    expect(numberMarker("outline", 12, [1])).toBe("1.12");
+    expect(numberMarker("lower-alpha-parens", 2)).toBe("(b)");
+    expect(numberMarker("lower-roman-parens", 4)).toBe("(iv)");
   });
 
   test("switching between bullets and numbers drops the old style", () => {

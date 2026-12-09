@@ -209,6 +209,25 @@
   content: counter(list-item) ") ";
 }
 
+/* Contracts' clause numbers: 1.12 inside clause 1, then (a) and (i) */
+.wysiwyg-editor ol[data-style="outline"] > li,
+.wysiwyg-editor ol[data-style="lower-alpha-parens"] > li,
+.wysiwyg-editor ol[data-style="lower-roman-parens"] > li {
+  list-style-type: decimal;
+}
+
+.wysiwyg-editor ol[data-style="outline"] > li::marker {
+  content: counters(list-item, ".") "  ";
+}
+
+.wysiwyg-editor ol[data-style="lower-alpha-parens"] > li::marker {
+  content: "(" counter(list-item, lower-alpha) ")  ";
+}
+
+.wysiwyg-editor ol[data-style="lower-roman-parens"] > li::marker {
+  content: "(" counter(list-item, lower-roman) ")  ";
+}
+
 .wysiwyg-editor ol[data-style="lower-alpha"] > li {
   list-style-type: lower-alpha;
 }
