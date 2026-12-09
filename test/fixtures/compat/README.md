@@ -329,6 +329,7 @@ What it checks:
   own lines in their colour, and they save back to Word.
 - Not yet: with no styles part Word falls back to its built-in font, which
   Letter shows as Arial; table rows are a little taller than Word's.
+
 ## clinic-rota.xlsx
 
 A GP practice's weekly clinic rota and vaccine fridge temperature log, the
