@@ -85,6 +85,8 @@ interface Style {
   /** Space before and after the paragraph, twips */
   before?: number;
   after?: number;
+  /** No space between paragraphs of this style (w:contextualSpacing) */
+  contextual?: boolean;
   paragraph: boolean;
   /** A table style's borders: drawn (true), all off (false), or not set. */
   borders?: boolean;
@@ -130,6 +132,11 @@ function spacingOf(pPr: string | undefined): {
   return { before: twips("before"), after: twips("after") };
 }
 
+function contextualOf(pPr: string | undefined): boolean | undefined {
+  const tag = pPr && first(pPr, "contextualSpacing");
+  return tag ? ON(val(tag) ?? "1") : undefined;
+}
+
 export function readStyles(xml: string): Styles {
   const byId = new Map<string, Style>();
   let normal: string | undefined;
@@ -161,6 +168,7 @@ export function readStyles(xml: string): Styles {
       })(),
       align: val(first(pPr, "jc")),
       ...spacingOf(pPr),
+      contextual: contextualOf(pPr),
       paragraph: attrOf(tag, "w:type") === "paragraph",
       borders: bordersOf(inner(body, "tblPr")),
     });
@@ -464,9 +472,11 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
 /**
  * A paragraph's layout Word shows and mammoth drops: alignment (left,
  * center, right, justify) and space before and after in points, marked as
- * a run at the start of the paragraph for the import to apply.
+ * a run at the start of the paragraph for the import to apply. ";s" says
+ * the paragraph sets its own spacing (a contract's numbered clauses), which
+ * list items keep; other list items stay as close as Letter's.
  */
-export const PARAGRAPH_MARK = /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)\uE003/;
+export const PARAGRAPH_MARK = /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?\uE003/;
 
 const ALIGNMENTS: Record<string, string> = {
   left: "left",
@@ -498,7 +508,13 @@ function paragraphMark(
     (key === "before" ? styles.defaultBefore : styles.defaultAfter);
   const before = spacing("before");
   const after = spacing("after");
-  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}\uE003`;
+  // Space the paragraph sets itself, unless List Paragraph's "don't add
+  // space between paragraphs of the same style" takes it away
+  const contextual =
+    contextualOf(pPr) ?? inherited(styles, id, "contextual") ?? false;
+  const ownSpacing =
+    (own.before !== undefined || own.after !== undefined) && !contextual;
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}\uE003`;
 }
 
 /**

@@ -21,6 +21,8 @@ import {
   withFirstPageHeader,
 } from "../editor/docxPackage";
 
+import { numberMarker, type NumberStyle } from "../editor/listStyles";
+
 useDom();
 
 const OFFER = new URL(
@@ -40,6 +42,11 @@ const REFERRAL = new URL(
 
 const INVOICE = new URL(
   "../../../test/fixtures/compat/consulting-invoice.docx",
+  import.meta.url,
+);
+
+const MSA = new URL(
+  "../../../test/fixtures/compat/master-services-agreement.docx",
   import.meta.url,
 );
 
@@ -652,5 +659,81 @@ describe("the consulting invoice", () => {
       ),
     ).toEqual(["top-000000", "left-1F3A5F"]);
     expect(cellBorders('<w:shd w:fill="EEEEEE"/>')).toEqual([]);
+  });
+});
+
+describe("the master services agreement", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  // The clause number an item shows, as the editor's CSS draws it
+  const clauseNumber = (li: Element): string => {
+    const list = li.parentElement!;
+    const items = Array.from(list.children).filter((c) => c.tagName === "LI");
+    const n = Number(list.getAttribute("start") ?? 1) + items.indexOf(li);
+    const parents: number[] = [];
+    for (let up = list.parentElement; up; up = up.parentElement) {
+      if (up.tagName !== "LI") continue;
+      const outer = up.parentElement!;
+      const siblings = Array.from(outer.children).filter(
+        (c) => c.tagName === "LI",
+      );
+      parents.unshift(
+        Number(outer.getAttribute("start") ?? 1) + siblings.indexOf(up),
+      );
+    }
+    const style = list.getAttribute("data-style") as NumberStyle;
+    return numberMarker(style ?? "decimal", n, parents);
+  };
+  const item = (d: Document, start: string) =>
+    Array.from(d.querySelectorAll("li")).find((li) =>
+      li.textContent!.trimStart().startsWith(start),
+    )!;
+  beforeAll(async () => {
+    doc = await open(await Bun.file(MSA).arrayBuffer());
+  });
+
+  test("clauses number 1.1, 1.2 under clause 1, then (a), (b)", () => {
+    expect(clauseNumber(item(doc, "DEFINITIONS."))).toBe("1.");
+    expect(clauseNumber(item(doc, "“Access Protocols”"))).toBe("1.1");
+    expect(clauseNumber(item(doc, "“Integration Tools”"))).toBe("1.12");
+    expect(clauseNumber(item(doc, "LIMITATION OF LIABILITY."))).toBe("7.");
+    expect(clauseNumber(item(doc, "Amount of Damages."))).toBe("7.2");
+    expect(clauseNumber(item(doc, "General. EXCEPT"))).toBe("(a)");
+    expect(clauseNumber(item(doc, "Outputs. COMPANY"))).toBe("(b)");
+  });
+
+  test("a blank line inside the definitions doesn't restart them", () => {
+    // 1.15 comes after an empty paragraph, and stays in clause 1
+    expect(clauseNumber(item(doc, "“Order” or “Order Form”"))).toBe("1.15");
+    expect(doc.querySelector("ul")).toBeNull();
+  });
+
+  test("each clause keeps Word's 12pt space after it", () => {
+    const clause = item(doc, "“Access Protocols”") as HTMLElement;
+    expect(clause.style.marginBottom).toBe("12pt");
+    // and under the heading line of a clause with clauses in it
+    const definitions = item(doc, "DEFINITIONS.");
+    const inner = definitions.querySelector("ol") as HTMLElement;
+    expect(inner.style.marginTop).toBe("12pt");
+  });
+
+  test("clause numbers survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "MSA", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    expect(clauseNumber(item(again, "“Integration Tools”"))).toBe("1.12");
+    expect(clauseNumber(item(again, "“Order” or “Order Form”"))).toBe("1.15");
+    expect(clauseNumber(item(again, "Amount of Damages."))).toBe("7.2");
+    expect(clauseNumber(item(again, "Outputs. COMPANY"))).toBe("(b)");
   });
 });
