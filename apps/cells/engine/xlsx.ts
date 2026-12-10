@@ -755,6 +755,8 @@ export async function importXlsxData(buffer: ArrayBuffer): Promise<number> {
       addSheet(name);
     }
     importWorksheet(worksheet, context);
+    // Its charts and text boxes, drawn over the cells
+    store.getActiveSheet().drawings = info.drawings.get(worksheet.name);
     tabs.set(worksheet.name, store.getActiveSheet().id);
   });
   importDefinedNames(workbook, tabs, info.definedNames);

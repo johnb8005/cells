@@ -1,3 +1,5 @@
+import type { SheetDrawing } from "./xlsxCharts";
+
 export interface CellFormat {
   bold?: boolean;
   italic?: boolean;
@@ -63,6 +65,8 @@ export interface Sheet {
   names?: NamedRange[];
   /** Page layout from an Excel file: orientation, header and footer */
   pageSetup?: SheetPageSetup;
+  /** Charts and text boxes from an Excel file, drawn over the cells */
+  drawings?: SheetDrawing[];
 }
 
 /** A printed header or footer line: Excel's left, centre and right parts. */
