@@ -16,6 +16,7 @@ type SheetView = Pick<
   | "notes"
   | "names"
   | "pageSetup"
+  | "drawings"
 >;
 import { assetPath } from "@desk/platform/config";
 
@@ -245,6 +246,7 @@ class StorageEngine {
           notes: sheet.notes,
           names: sheet.names,
           pageSetup: sheet.pageSetup,
+          drawings: sheet.drawings,
         };
         if (Object.values(view).some((v) => v !== undefined)) {
           this.db.run(

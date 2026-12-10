@@ -57,6 +57,9 @@ import { history } from "../engine/history";
 import { cellDisplayText } from "../engine/dataOps";
 import { editableText } from "../engine/cellOps";
 import { isLocaleDateCode } from "../engine/dates";
+import { parseChartXml, parseDrawingXml } from "../engine/xlsxCharts";
+import { chartRows, parseChartRange } from "../charts/excelChartData";
+import { drawingBox } from "../charts/SheetDrawings";
 import {
   type ConditionalFormatRule,
   DEFAULT_ROW_HEIGHT,
@@ -98,6 +101,11 @@ const OFFBOARDING = new URL(
 
 const CLINIC_ROTA = new URL(
   "../../../test/fixtures/compat/clinic-rota.xlsx",
+  import.meta.url,
+);
+
+const CASH_FLOW = new URL(
+  "../../../test/fixtures/compat/monthly-cash-flow.xlsx",
   import.meta.url,
 );
 
@@ -915,5 +923,150 @@ describe("the clinic rota and fridge log", () => {
     expect(shows("Rota", 1, 2)).toBe("Monday 2 March 2026");
     expect(shows("Fridge log", 4, 0)).toBe("02/03/2026");
     expect(shows("Fridge log", 4, 1)).toBe("08:15");
+  });
+});
+
+describe("the monthly cash flow workbook", () => {
+  const sheetNamed = (name: string) =>
+    store.getWorkbook().sheets.find((s) => s.name === name)!;
+  const open = async (data: ArrayBuffer) => {
+    store.reset();
+    history.clear();
+    await importXlsxData(data);
+  };
+
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    await open(await Bun.file(CASH_FLOW).arrayBuffer());
+  });
+
+  test("the summary keeps its chart and its note", () => {
+    const drawings = sheetNamed("Summary").drawings!;
+    expect(drawings).toHaveLength(2);
+    const [chart, note] = drawings;
+    expect(chart!.chart!.title).toBe("Monthly cash movement");
+    expect(chart!.anchor.from).toEqual({ col: 7, row: 1, dx: 0, dy: 0 });
+    expect(chart!.anchor.to).toEqual({ col: 17, row: 19, dx: 32, dy: 0 });
+    expect(note!.text).toBe(
+      "Prepared from the client's QuickBooks Online records without audit or review. For management use only.",
+    );
+    expect(note!.textItalic).toBe(true);
+    expect(note!.textSize).toBe(9);
+    // The cash flow sheet has no drawing
+    expect(sheetNamed("Cash Flow").drawings).toBeUndefined();
+  });
+
+  test("net change in bars, ending cash as a line on the right axis", () => {
+    const chart = sheetNamed("Summary").drawings![0]!.chart!;
+    expect(
+      chart.series.map((s) => ({
+        kind: s.kind,
+        name: s.name,
+        values: s.values,
+        secondary: !!s.secondary,
+        color: s.color,
+      })),
+    ).toEqual([
+      {
+        kind: "bar",
+        name: "Net change",
+        values: "Summary!$E$6:$E$17",
+        secondary: false,
+        color: "#7FA7C9",
+      },
+      {
+        kind: "line",
+        name: "Ending cash",
+        values: "Summary!$F$6:$F$17",
+        secondary: true,
+        color: "#1F3B57",
+      },
+    ]);
+    expect(chart.legend).toBe("bottom");
+    expect(chart.gridlines).toBe(true);
+    expect(chart.valueFormat).toBe("#,##0");
+  });
+
+  test("the chart plots the cells as they compute now", () => {
+    const summary = sheetNamed("Summary");
+    const { rows, names } = chartRows(summary.drawings![0]!.chart!, summary);
+    expect(names).toEqual(["Net change", "Ending cash"]);
+    expect(rows.map((r) => r.category)).toEqual([
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ]);
+    // No books closed yet: no net change, and ending cash is #N/A (a gap)
+    expect(rows[0]).toEqual({ category: "Jan", s0: 0, s1: null });
+  });
+
+  test("the chart's box spans the columns and rows it is anchored to", () => {
+    const drawing = sheetNamed("Summary").drawings![0]!;
+    const box = drawingBox(
+      drawing,
+      () => 100,
+      () => 20,
+    );
+    expect(box).toEqual({
+      col: 7,
+      row: 1,
+      dx: 0,
+      dy: 0,
+      width: 1032,
+      height: 360,
+    });
+  });
+});
+
+describe("Excel chart parts", () => {
+  test("references with and without quoted sheet names", () => {
+    expect(parseChartRange("'Cash Flow'!$B$21:$M$21")).toEqual({
+      sheet: "Cash Flow",
+      startRow: 20,
+      startCol: 1,
+      endRow: 20,
+      endCol: 12,
+    });
+    expect(parseChartRange("Summary!$A$6")).toEqual({
+      sheet: "Summary",
+      startRow: 5,
+      startCol: 0,
+      endRow: 5,
+      endCol: 0,
+    });
+    expect(parseChartRange("not a range")).toBeNull();
+  });
+
+  test("a pie with a title of its own and a one-cell anchor", () => {
+    const chart = parseChartXml(
+      `<c:chartSpace><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Costs</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:pieChart><c:ser><c:tx><c:strRef><c:f>Data!$B$1</c:f><c:strCache><c:pt idx="0"><c:v>2025</c:v></c:pt></c:strCache></c:strRef></c:tx><c:cat><c:strRef><c:f>Data!$A$2:$A$4</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>Data!$B$2:$B$4</c:f><c:numCache><c:ptCount val="3"/><c:pt idx="0"><c:v>5</c:v></c:pt><c:pt idx="2"><c:v>7</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:pieChart></c:plotArea></c:chart></c:chartSpace>`,
+    )!;
+    expect(chart.title).toBe("Costs");
+    expect(chart.series[0]).toMatchObject({
+      kind: "pie",
+      name: "2025",
+      nameRef: "Data!$B$1",
+      categories: "Data!$A$2:$A$4",
+      cachedValues: [5, null, 7],
+    });
+    const [object] = parseDrawingXml(
+      `<xdr:wsDr><xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="4572000" cy="2743200"/><xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="rId3"/></a:graphicData></a:graphic></xdr:graphicFrame></xdr:oneCellAnchor></xdr:wsDr>`,
+    );
+    expect(object).toEqual({
+      anchor: {
+        from: { col: 2, row: 3, dx: 10, dy: 0 },
+        size: { width: 480, height: 288 },
+      },
+      chartRid: "rId3",
+    });
   });
 });
