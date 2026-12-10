@@ -196,6 +196,14 @@ describe("notes store", () => {
     expect(JSON.parse(storage.getItem(STORAGE_KEY)!)).toHaveLength(2);
   });
 
+  test("an edit in the same millisecond still counts as newer", () => {
+    const store = new NotesStore(memoryStorage());
+    const a = store.create(1000);
+    store.update(a.id, { body: "one" }, 1000);
+    store.update(a.id, { body: "two" }, 1000);
+    expect(store.get(a.id)!.updatedAt).toBe(1002);
+  });
+
   test("notes saved before formatting load without their kind", () => {
     const storage = memoryStorage();
     storage.setItem(

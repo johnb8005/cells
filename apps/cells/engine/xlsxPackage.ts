@@ -17,6 +17,11 @@
 //
 // Only parts that need it are rewritten; anything else is passed through.
 
+import {
+  parseChartXml,
+  parseDrawingXml,
+  type SheetDrawing,
+} from "./xlsxCharts";
 import JSZip from "jszip";
 import {
   OFFICE_THEME,
@@ -227,6 +232,8 @@ export interface PackageInfo {
   tables: RawTable[];
   theme: ThemeColors;
   defaultFont: DefaultFont;
+  /** Each sheet's charts and text boxes, by sheet name. */
+  drawings: Map<string, SheetDrawing[]>;
 }
 
 const unescapeXml = (s: string) =>
@@ -346,6 +353,7 @@ export async function readPackageInfo(data: ArrayBuffer): Promise<PackageInfo> {
     tables: [],
     theme: OFFICE_THEME,
     defaultFont: {},
+    drawings: new Map(),
   };
   let zip: JSZip;
   try {
@@ -361,6 +369,7 @@ export async function readPackageInfo(data: ArrayBuffer): Promise<PackageInfo> {
   const definedNames = parseDefinedNames(workbookXml);
 
   const tables: RawTable[] = [];
+  const drawings = new Map<string, SheetDrawing[]>();
   const workbookRels = relsTargets(
     (await read("xl/_rels/workbook.xml.rels")) ?? "",
   );
@@ -381,6 +390,32 @@ export async function readPackageInfo(data: ArrayBuffer): Promise<PackageInfo> {
       const table = xml && parseTable(xml, sheetName);
       if (table) tables.push(table);
     }
+    // Charts and text boxes on the sheet's drawing
+    for (const drawingTarget of relsTargets(rels).values()) {
+      if (!/drawings\/[^/]+\.xml$/.test(drawingTarget)) continue;
+      const drawingPath = resolveTarget(folder, drawingTarget);
+      const xml = await read(drawingPath);
+      if (!xml) continue;
+      const drawingFolder = drawingPath.replace(/\/[^/]*$/, "");
+      const drawingFile = drawingPath.slice(drawingFolder.length + 1);
+      const drawingRels = relsTargets(
+        (await read(`${drawingFolder}/_rels/${drawingFile}.rels`)) ?? "",
+      );
+      const found: SheetDrawing[] = drawings.get(sheetName) ?? [];
+      for (const object of parseDrawingXml(xml)) {
+        if (object.chartRid) {
+          const target = drawingRels.get(object.chartRid);
+          const chartXml =
+            target && (await read(resolveTarget(drawingFolder, target)));
+          const chart = chartXml && parseChartXml(chartXml);
+          if (chart) found.push({ anchor: object.anchor, chart });
+        } else if (object.text) {
+          const { chartRid: _, ...box } = object;
+          found.push(box);
+        }
+      }
+      if (found.length) drawings.set(sheetName, found);
+    }
   }
   const themeTarget = [...workbookRels.values()].find((t) =>
     /theme\/[^/]+\.xml$/.test(t),
@@ -393,5 +428,6 @@ export async function readPackageInfo(data: ArrayBuffer): Promise<PackageInfo> {
     tables,
     theme: themeXml ? parseThemeColors(themeXml) : OFFICE_THEME,
     defaultFont: stylesXml ? parseDefaultFont(stylesXml) : {},
+    drawings,
   };
 }

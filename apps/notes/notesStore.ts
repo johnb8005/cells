@@ -135,7 +135,9 @@ export class NotesStore {
       (changes.body === undefined || changes.body === note.body)
     )
       return;
-    Object.assign(note, changes, { updatedAt: Math.max(now, note.updatedAt) });
+    Object.assign(note, changes, {
+      updatedAt: Math.max(now, note.updatedAt + 1),
+    });
     this.save();
   }
 

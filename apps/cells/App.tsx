@@ -11,6 +11,7 @@ import { VaultSidebar } from "@desk/zk/ui/VaultSidebar";
 import { ShareLinkDialog } from "@desk/zk/ui/ShareDialog";
 import { zkSession } from "@desk/zk/zkSession";
 import { FileSpreadsheet } from "lucide-react";
+import { SheetDrawings } from "./charts/SheetDrawings";
 import { ChartPanel } from "./charts/ChartPanel";
 import { WelcomeModal } from "./components/WelcomeModal";
 import { store } from "./engine/store";
@@ -846,6 +847,7 @@ export function App() {
             formulaRefs={visibleRefs}
             formulaSelectingRange={formulaSelectingRange}
           />
+          <SheetDrawings scrollX={scrollPos.x} scrollY={scrollPos.y} />
           <FindReplace />
           <ConditionalFormatPanel />
           {editingCell && (

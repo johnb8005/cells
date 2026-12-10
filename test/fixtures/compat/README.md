@@ -329,6 +329,7 @@ What it checks:
   own lines in their colour, and they save back to Word.
 - Not yet: with no styles part Word falls back to its built-in font, which
   Letter shows as Arial; table rows are a little taller than Word's.
+
 ## clinic-rota.xlsx
 
 A GP practice's weekly clinic rota and vaccine fridge temperature log, the
@@ -358,3 +359,35 @@ What it checks:
   the reader's locale.
 - Not yet: the dropdown arrow shows on every validated cell, not only the
   selected one.
+
+## monthly-cash-flow.xlsx
+
+An outsourced accounting firm's monthly statement of cash flows template,
+the workbook its staff fill for each client every month: an indirect-method
+"Cash Flow" sheet (twelve months and a year-to-date column, subtotals with
+accounting number formats, a reviewed-by dropdown, a landscape page) and a
+"Summary" sheet that pulls the totals across and draws them in a combined
+chart (net change as columns, ending cash as a line on a second axis), with
+a note box under it. It is the blank template, before any client's figures
+go in; every name in it is made up and there is no personal data.
+
+- Source: AlexKurinets/quickbooks-excel-cash-flow-automation,
+  `templates/monthly-cash-flow.xlsx`
+  (https://github.com/AlexKurinets/quickbooks-excel-cash-flow-automation,
+  commit a16e937).
+- Licence: MIT, © 2026 Alex Kurinets. Kept unchanged.
+
+What it checks:
+
+- Charts. Before the fix Cells dropped every chart in an Excel file, so the
+  Summary sheet opened as a table with nothing beside it. It now reads the
+  file's charts (column, bar, line, area, pie and doughnut, and combinations
+  of them, with a second value axis, stacking, titles, legends, gridlines,
+  series colours and the axis number format) and draws each one where the
+  file anchors it, plotting the live cells, so typing figures into the cash
+  flow sheet moves the chart.
+- Text boxes. The note "Prepared from the client's QuickBooks Online
+  records…" shows where the file puts it, in italic 9pt.
+- Not yet: charts and text boxes are drawn but can't be selected, moved or
+  edited, and saving as .xlsx doesn't write them back (they stay in Cells'
+  own copy of the workbook).
