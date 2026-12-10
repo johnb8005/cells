@@ -389,6 +389,7 @@ What it checks:
 - Not yet: Word's clause indents (the number at 0.5", the text wrapping
   back to the margin) show as Letter's hanging indent, and the theme font
   (Calibri) shows in Letter's default font.
+
 ## monthly-cash-flow.xlsx
 
 An outsourced accounting firm's monthly statement of cash flows template,
