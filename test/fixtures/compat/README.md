@@ -421,3 +421,28 @@ What it checks:
 - Not yet: charts and text boxes are drawn but can't be selected, moved or
   edited, and saving as .xlsx doesn't write them back (they stay in Cells'
   own copy of the workbook).
+
+## visa-application-form.docx
+
+The Consulate General of Brazil in San Francisco's visa application form,
+blank: the kind of form an office administrator fills in for a colleague's
+business trip. It is one page of dense tables (fields whose rows split the
+page into different columns, tick boxes, a photo box, a "for official use
+only" block) in Times New Roman 10pt, with a footnote. Copied unchanged
+from Apache POI's test files, `test-data/document/form_footnotes.docx`
+(https://github.com/apache/poi, Apache License 2.0). It is an empty
+government form with no one's personal details.
+
+What it checks:
+
+- Text shows in the document's own font and size (Times New Roman 10pt,
+  from the document defaults), not Letter's Arial 11pt. A run's own font
+  still wins (the letterhead is in Arial). Body text fonts from the theme
+  (Word's "Calibri (Body)") and Normal's size count too. Both survive
+  saving as Word.
+- Every column keeps Word's width, also when the first row joins columns:
+  "Father's:" sits in a column as wide as Word's, not squeezed to three
+  letters a line. The widths survive saving as Word.
+- Not yet: rows are taller than Word's (Letter's cell padding and blank
+  spacer lines), paragraphs in heading styles ("Attach photo here") keep
+  Letter's heading look, and the footnote mark shows in the letterhead.
