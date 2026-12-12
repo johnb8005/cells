@@ -59,6 +59,24 @@ describe("tables", () => {
     expect(grid(root)[1]).toEqual(["_", "a", "b", "_"]);
   });
 
+  test("a Word form's column widths go once its columns change", () => {
+    const root = table([
+      ["a", "b"],
+      ["c", "d"],
+    ]);
+    const colgroup = () => root.querySelector("colgroup");
+    root
+      .querySelector("table")!
+      .insertAdjacentHTML(
+        "afterbegin",
+        '<colgroup><col style="width: 30%"><col style="width: 70%"></colgroup>',
+      );
+    insertRow(cell(root, "a"), true);
+    expect(colgroup()).not.toBeNull();
+    insertColumn(cell(root, "a"), true);
+    expect(colgroup()).toBeNull();
+  });
+
   test("delete rows, columns, and the table when the last one goes", () => {
     const root = table([
       ["a", "b"],

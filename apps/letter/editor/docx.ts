@@ -188,6 +188,16 @@ export function cssSizeToPt(
   return m[2] === "pt" ? n : Math.round(n * 0.75 * 2) / 2;
 }
 
+/** Word fonts with serifs, so a missing one falls back to a serif face. */
+const SERIF_FONTS =
+  /times|georgia|garamond|cambria|book antiqua|palatino|bookman|century|baskerville|constantia/i;
+
+/** A Word font name as a CSS font-family, with a fallback of its kind. */
+export function cssFontFamily(name: string): string {
+  const quoted = /^[\w-]+$/.test(name) ? name : `"${name}"`;
+  return `${quoted}, ${SERIF_FONTS.test(name) ? "serif" : "sans-serif"}`;
+}
+
 function firstFont(value: string): string | undefined {
   const f = value
     .split(",")[0]
@@ -484,10 +494,32 @@ function outlinePrefix(list: Element): string {
 }
 
 /**
- * A table's grid in twips from the percent widths on its first row's
- * cells (Word's column widths, as imported), or undefined.
+ * A table's grid in twips from the percent widths on its columns
+ * (<colgroup>), or on its first row's cells (Word's column widths, as
+ * imported), or undefined.
  */
-function columnWidthsOf(tr: Element | undefined): number[] | undefined {
+function columnWidthsOf(
+  tr: Element | undefined,
+  table?: Element,
+): number[] | undefined {
+  const cols = table
+    ? Array.from(table.children)
+        .filter((c) => c.tagName === "COLGROUP")
+        .flatMap((g) => Array.from(g.children))
+    : [];
+  const fromCols = cols.map((col) => {
+    const width = styleOf(col, "width");
+    return width?.endsWith("%") ? parseFloat(width) : NaN;
+  });
+  const spanned = tr
+    ? Array.from(tr.children)
+        .filter((c) => c.tagName === "TD" || c.tagName === "TH")
+        .reduce((n, c) => n + (Number(c.getAttribute("colspan")) || 1), 0)
+    : 0;
+  if (fromCols.length === spanned && fromCols.every((pct) => pct > 0))
+    return fromCols.map((pct) =>
+      Math.round((MAX_IMAGE_WIDTH * 15 * pct) / 100),
+    );
   if (!tr) return undefined;
   const widths: number[] = [];
   for (const cell of Array.from(tr.children)) {
@@ -1086,7 +1118,7 @@ class Builder {
         new Table({
           rows,
           width: { size: 100, type: WidthType.PERCENTAGE },
-          columnWidths: columnWidthsOf(trs[0]),
+          columnWidths: columnWidthsOf(trs[0], tableEl),
           ...(tableEl.getAttribute("data-borders") === "none" && {
             borders: NO_BORDERS,
           }),
@@ -1299,12 +1331,14 @@ function importRunFormats(root: Element) {
   for (let n = walker.nextNode(); n; n = walker.nextNode())
     texts.push(n as Text);
   if (!texts.some((t) => t.data.includes("\uE006"))) return;
-  let style: { color: string; size: string } | null = null;
-  const wrap = (node: Text, s: { color: string; size: string }) => {
+  type RunStyle = { color: string; size: string; font: string };
+  let style: RunStyle | null = null;
+  const wrap = (node: Text, s: RunStyle) => {
     if (!node.data) return;
     const span = doc.createElement("span");
     if (s.color && s.color !== "000000") span.style.color = `#${s.color}`;
     if (s.size) span.style.fontSize = `${s.size}pt`;
+    if (s.font) span.style.fontFamily = cssFontFamily(s.font);
     if (!span.getAttribute("style")) return;
     node.parentNode?.insertBefore(span, node);
     span.appendChild(node);
@@ -1331,7 +1365,7 @@ function importRunFormats(root: Element) {
       if (!m) break;
       const inside = node.splitText(m.index);
       inside.data = inside.data.slice(m[0].length);
-      style = { color: m[1] ?? "", size: m[2] ?? "" };
+      style = { color: m[1] ?? "", size: m[2] ?? "", font: m[3] ?? "" };
       rest = inside;
     }
   }
@@ -1451,6 +1485,9 @@ function importParagraphFormats(root: Element) {
 /**
  * Word's column widths (percent of each table, in document order) on the
  * cells of each table's first row. Skipped when the tables don't match up.
+ * When the first row joins columns (a form whose rows split the page
+ * differently), every column's width also goes in a <colgroup>, since a
+ * fixed-layout table only reads the first row.
  */
 function importColumnWidths(root: Element, widths: number[][]) {
   const tables = Array.from(root.querySelectorAll("table"));
@@ -1470,6 +1507,16 @@ function importColumnWidths(root: Element, widths: number[][]) {
       col += spans[j]!;
       cell.style.width = `${Math.round(pct * 10) / 10}%`;
     });
+    if (spans.some((n) => n > 1)) {
+      const doc = table.ownerDocument;
+      const group = doc.createElement("colgroup");
+      for (const pct of grid) {
+        const col = doc.createElement("col");
+        col.style.width = `${Math.round(pct * 100) / 100}%`;
+        group.appendChild(col);
+      }
+      table.insertBefore(group, table.firstChild);
+    }
   });
 }
 
