@@ -453,6 +453,7 @@ What it checks:
   follows the file, and a workbook that doesn't ask for it still shows
   #CIRC!. The fill characters of accounting formats ("$" at the left of
   the cell, the amount at the right) aren't drawn, so "$-" sits together.
+
 ## visa-application-form.docx
 
 The Consulate General of Brazil in San Francisco's visa application form,
