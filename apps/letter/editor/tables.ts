@@ -88,12 +88,23 @@ export function insertRow(
   return cellsOf(newRow)[Math.min(colIndex, count - 1)]!;
 }
 
+/**
+ * Forget a table's column widths (an imported Word form's <colgroup>) once
+ * its columns change: the cells' own widths still hold.
+ */
+function dropColumnWidths(cell: HTMLTableCellElement) {
+  const table = cell.closest("table");
+  for (const group of Array.from(table?.children ?? []))
+    if (group.tagName === "COLGROUP") group.remove();
+}
+
 /** Insert a column left or right of the cell; returns the new cell in this row. */
 export function insertColumn(
   cell: HTMLTableCellElement,
   right: boolean,
 ): HTMLTableCellElement {
   const { rows, row, colIndex } = position(cell);
+  dropColumnWidths(cell);
   const doc = cell.ownerDocument;
   let created: HTMLTableCellElement | null = null;
   for (const tr of rows) {
@@ -132,6 +143,7 @@ export function deleteColumn(
     deleteTable(cell);
     return null;
   }
+  dropColumnWidths(cell);
   for (const tr of rows) {
     const cells = cellsOf(tr);
     const target = cells[Math.min(colIndex, cells.length - 1)];

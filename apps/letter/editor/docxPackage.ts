@@ -69,6 +69,40 @@ function sizeOf(rPr: string | undefined): number | undefined {
   return v ? Number(v) : undefined;
 }
 
+/** A theme's body (minor) and heading (major) fonts. */
+export interface ThemeFonts {
+  minor?: string;
+  major?: string;
+}
+
+/** The theme's Latin fonts, from word/theme/theme1.xml. */
+export function readThemeFonts(xml: string): ThemeFonts {
+  const latin = (tag: string) => {
+    const font = inner(xml, `a:${tag}`);
+    const face = font && /<a:latin\b[^>]*\btypeface="([^"]*)"/.exec(font)?.[1];
+    return face || undefined;
+  };
+  return { minor: latin("minorFont"), major: latin("majorFont") };
+}
+
+/**
+ * The font a run's properties set (w:rFonts, for Latin text), or
+ * undefined. A theme font (Word's "Calibri (Body)") is looked up in the
+ * theme.
+ */
+function fontOf(
+  rPr: string | undefined,
+  theme: ThemeFonts = {},
+): string | undefined {
+  const fonts = rPr && first(rPr, "rFonts");
+  if (!fonts) return undefined;
+  const named = attrOf(fonts, "w:ascii") ?? attrOf(fonts, "w:hAnsi");
+  if (named) return named;
+  const themed = attrOf(fonts, "w:asciiTheme") ?? attrOf(fonts, "w:hAnsiTheme");
+  if (!themed) return undefined;
+  return /^major/.test(themed) ? theme.major : theme.minor;
+}
+
 // ---------- styles ----------
 
 interface Style {
@@ -76,6 +110,8 @@ interface Style {
   basedOn?: string;
   bold?: boolean;
   size?: number;
+  /** Font family (w:rFonts) */
+  font?: string;
   numId?: string;
   ilvl?: number;
   /** Word's outline level (0 for a level 1 heading). */
@@ -98,6 +134,8 @@ export interface Styles {
   normal?: string;
   /** Document default font size, half-points. */
   defaultSize: number;
+  /** Document default font family, if it sets one. */
+  defaultFont?: string;
   /** Document default space before and after paragraphs, twips. */
   defaultBefore: number;
   defaultAfter: number;
@@ -137,7 +175,7 @@ function contextualOf(pPr: string | undefined): boolean | undefined {
   return tag ? ON(val(tag) ?? "1") : undefined;
 }
 
-export function readStyles(xml: string): Styles {
+export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
   const byId = new Map<string, Style>();
   let normal: string | undefined;
   let defaultTable: string | undefined;
@@ -160,6 +198,7 @@ export function readStyles(xml: string): Styles {
       basedOn: val(first(body, "basedOn")),
       bold: boldOf(rPr),
       size: sizeOf(rPr),
+      font: fontOf(rPr, theme),
       numId: numPr ? val(first(numPr, "numId")) : undefined,
       ilvl: numPr ? Number(val(first(numPr, "ilvl")) ?? 0) : undefined,
       outline: (() => {
@@ -179,6 +218,7 @@ export function readStyles(xml: string): Styles {
     byId,
     normal,
     defaultSize: sizeOf(defaults) ?? 20,
+    defaultFont: fontOf(defaults, theme),
     defaultBefore: pDefaults.before ?? 0,
     defaultAfter: pDefaults.after ?? 0,
     defaultTable,
@@ -560,7 +600,10 @@ export function tidyDocumentXml(
   styles: Styles,
   numbering: Numbering,
   headings: Set<string> = new Set(),
+  theme: ThemeFonts = {},
 ): string {
+  const isHeading = (id: string | undefined) =>
+    !!id && (headings.has(id) || TITLED.test(styles.byId.get(id)?.name ?? ""));
   const counter = new ListCounter(numbering);
   let out = xml
     .replace(/<w:tblHeader\b[^>]*\/>/g, (tag) => (ON(val(tag)) ? tag : ""))
@@ -576,7 +619,13 @@ export function tidyDocumentXml(
       const table = layout.tableAt(offset);
       const mark = paragraphMark(pPr, styleId, styles, table?.style);
       let fixed = prepend(
-        markRunFormats(tidyParagraph(p, pPr, styleId), styles),
+        markRunFormats(
+          tidyParagraph(p, pPr, styleId),
+          styles,
+          styleId,
+          isHeading(styleId),
+          theme,
+        ),
         mark,
       );
       // The first paragraph of a cell carries the cell's fill, and of a
@@ -648,17 +697,37 @@ export function tidyDocumentXml(
 }
 
 /**
- * Run colours and sizes, which mammoth drops, around each run's text:
- * \uE006color;size\uE007 text \uE008 (color RRGGBB or empty, size in
- * points or empty). Only runs that set their own colour, or a size other
- * than body text's, are marked.
+ * Run colours, sizes and fonts, which mammoth drops, around each run's
+ * text: \uE006color;size;font\uE007 text \uE008 (color RRGGBB or empty,
+ * size in points or empty, font family or empty). Only what differs from
+ * Letter's own body text (Arial 11pt, black) is marked: a run's own colour,
+ * and its size and font, from the run, its paragraph style or the
+ * document's defaults. In a heading only the run's own size (against body
+ * text's) and font count, so it keeps Letter's heading look.
  */
-export const RUN_START = /\uE006([0-9A-F]{6})?;([\d.]*)\uE007/;
+export const RUN_START =
+  /\uE006([0-9A-F]{6})?;([\d.]*)(?:;([^;\uE007]*))?\uE007/;
 export const RUN_END = "\uE008";
 
-function markRunFormats(paragraph: string, styles: Styles): string {
+/** Letter's body text, half-points and font (DocumentEditor.css). */
+const LETTER_SIZE = 22;
+const LETTER_FONT = "Arial";
+
+function markRunFormats(
+  paragraph: string,
+  styles: Styles,
+  styleId: string | undefined,
+  heading: boolean,
+  theme: ThemeFonts,
+): string {
   const normalSize =
     inherited(styles, styles.normal, "size") ?? styles.defaultSize;
+  const id = styleId ?? styles.normal;
+  const bodySize = inherited(styles, id, "size") ?? normalSize;
+  const bodyFont =
+    inherited(styles, id, "font") ??
+    inherited(styles, styles.normal, "font") ??
+    styles.defaultFont;
   return paragraph.replace(/<w:r(?=[\s>])[^>]*>[\s\S]*?<\/w:r>/g, (run) => {
     const rPr = inner(run, "rPr") ?? "";
     const colorVal = val(first(rPr, "color"));
@@ -667,8 +736,19 @@ function markRunFormats(paragraph: string, styles: Styles): string {
         ? colorVal.toUpperCase()
         : "";
     const sz = sizeOf(rPr);
-    const size = sz && sz !== normalSize ? String(sz / 2) : "";
-    if (!color && !size) return run;
+    const size = heading
+      ? sz && sz !== normalSize
+        ? String(sz / 2)
+        : ""
+      : (sz ?? bodySize) !== LETTER_SIZE
+        ? String((sz ?? bodySize) / 2)
+        : "";
+    const face = fontOf(rPr, theme) ?? (heading ? undefined : bodyFont);
+    const font =
+      face && face.toLowerCase() !== LETTER_FONT.toLowerCase()
+        ? face.replace(/[^\w .&'-]/g, "")
+        : "";
+    if (!color && !size && !font) return run;
     const texts = Array.from(run.matchAll(/<w:t(?=[\s>])[^>]*>/g));
     if (!texts.length) return run;
     const open = texts[0]!;
@@ -678,7 +758,7 @@ function markRunFormats(paragraph: string, styles: Styles): string {
     const at = open.index! + open[0].length;
     return (
       run.slice(0, at) +
-      `\uE006${color};${size}\uE007` +
+      `\uE006${color};${size}${font ? `;${font}` : ""}\uE007` +
       run.slice(at, close) +
       RUN_END +
       run.slice(close)
@@ -911,15 +991,19 @@ export async function tidyDocx(
       changed = true;
     }
   }
+  const theme = readThemeFonts(
+    (await zip.file("word/theme/theme1.xml")?.async("string")) ?? "",
+  );
   const styles = readStyles(
     (await zip.file("word/styles.xml")?.async("string")) ?? "",
+    theme,
   );
   const numbering = readNumbering(
     (await zip.file("word/numbering.xml")?.async("string")) ?? "",
   );
   const styleMap = houseStyleMap(styles);
   const headings = new Set(houseStyles(styles).keys());
-  const fixed = tidyDocumentXml(main, styles, numbering, headings);
+  const fixed = tidyDocumentXml(main, styles, numbering, headings, theme);
   if (fixed === main && !changed) return { data, styleMap };
   zip.file("word/document.xml", fixed);
   return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };

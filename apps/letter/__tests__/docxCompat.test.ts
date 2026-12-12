@@ -45,6 +45,11 @@ const INVOICE = new URL(
   import.meta.url,
 );
 
+const VISA = new URL(
+  "../../../test/fixtures/compat/visa-application-form.docx",
+  import.meta.url,
+);
+
 const MSA = new URL(
   "../../../test/fixtures/compat/master-services-agreement.docx",
   import.meta.url,
@@ -735,5 +740,103 @@ describe("the master services agreement", () => {
     expect(clauseNumber(item(again, "“Order” or “Order Form”"))).toBe("1.15");
     expect(clauseNumber(item(again, "Amount of Damages."))).toBe("7.2");
     expect(clauseNumber(item(again, "Outputs. COMPANY"))).toBe("(b)");
+  });
+});
+
+describe("the visa application form", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  // The styled run around a piece of text
+  const run = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("span")).find((s) =>
+      s.textContent!.includes(text),
+    )!;
+  const formTable = (d: Document) =>
+    Array.from(d.querySelectorAll("table")).find((t) =>
+      t.textContent!.includes("Father"),
+    )!;
+  beforeAll(async () => {
+    doc = await open(await Bun.file(VISA).arrayBuffer());
+  });
+
+  test("text is in the document's font and size, not Letter's", () => {
+    // Times New Roman from the document defaults, 10pt (no size set)
+    const passport = run(doc, "Passport #");
+    expect(passport.style.fontFamily).toContain("Times New Roman");
+    expect(passport.style.fontSize).toBe("10pt");
+    // A run's own font still wins: the consulate's letterhead is in Arial,
+    // Letter's own font, so only its size is set
+    const letterhead = run(doc, "CONSULADO-GERAL");
+    expect(letterhead.style.fontFamily).toBe("");
+    expect(letterhead.style.fontSize).toBe("10pt");
+  });
+
+  test("every column of the form keeps Word's width", () => {
+    const table = formTable(doc);
+    const cols = Array.from(table.querySelectorAll("colgroup > col")).map((c) =>
+      parseFloat((c as HTMLElement).style.width),
+    );
+    expect(cols).toHaveLength(15);
+    // 828 and 1080 of 10638 twips: the gap, then "Father’s:"
+    expect(cols[0]).toBeCloseTo(7.78, 1);
+    expect(cols[1]).toBeCloseTo(10.15, 1);
+  });
+
+  test("fonts and columns survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Visa", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    const passport = run(again, "Passport #");
+    expect(passport.style.fontFamily).toContain("Times New Roman");
+    expect(passport.style.fontSize).toBe("10pt");
+    const cols = formTable(again).querySelectorAll("colgroup > col");
+    expect(cols).toHaveLength(15);
+    expect(parseFloat((cols[1] as HTMLElement).style.width)).toBeCloseTo(
+      10.15,
+      0,
+    );
+  });
+});
+
+describe("document fonts", () => {
+  const styles = (defaults: string, normal = "") =>
+    readStyles(
+      `<w:styles><w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>` +
+        `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr>${normal}</w:rPr></w:style></w:styles>`,
+      { minor: "Calibri", major: "Calibri Light" },
+    );
+  const p = "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>";
+
+  test("a theme's body font and Normal's size mark each run", () => {
+    const xml = tidyDocumentXml(
+      p,
+      styles(
+        '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>',
+        '<w:sz w:val="24"/>',
+      ),
+      readNumbering(""),
+      new Set(),
+      { minor: "Calibri", major: "Calibri Light" },
+    );
+    expect(xml).toContain("\uE006;12;Calibri\uE007Hello\uE008");
+  });
+
+  test("Arial 11pt, Letter's own, isn't marked", () => {
+    const xml = tidyDocumentXml(
+      p,
+      styles('<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/>'),
+      readNumbering(""),
+    );
+    expect(xml).not.toContain("\uE006");
   });
 });
