@@ -57,6 +57,10 @@ import { history } from "../engine/history";
 import { cellDisplayText } from "../engine/dataOps";
 import { editableText } from "../engine/cellOps";
 import { isLocaleDateCode } from "../engine/dates";
+import { applyCellData } from "../engine/cellOps";
+import { absoluteFormula } from "../engine/iterate";
+import { parseIterativeCalc, withIterativeCalc } from "../engine/xlsxPackage";
+import { excelJsNumFmt } from "../engine/xlsx";
 import { parseChartXml, parseDrawingXml } from "../engine/xlsxCharts";
 import { chartRows, parseChartRange } from "../charts/excelChartData";
 import { drawingBox } from "../charts/SheetDrawings";
@@ -101,6 +105,11 @@ const OFFBOARDING = new URL(
 
 const CLINIC_ROTA = new URL(
   "../../../test/fixtures/compat/clinic-rota.xlsx",
+  import.meta.url,
+);
+
+const CAP_TABLE = new URL(
+  "../../../test/fixtures/compat/startup-cap-table.xlsx",
   import.meta.url,
 );
 
@@ -1068,5 +1077,140 @@ describe("Excel chart parts", () => {
       },
       chartRid: "rId3",
     });
+  });
+});
+
+describe("the startup cap table", () => {
+  const sheetNamed = (name: string) =>
+    store.getWorkbook().sheets.find((s) => s.name === name)!;
+  const open = async (data: ArrayBuffer) => {
+    store.reset();
+    history.clear();
+    await importXlsxData(data);
+  };
+  // A cell's value and text, by A1 address, on a tab
+  const at = (tab: string, address: string) => {
+    store.setActiveSheet(sheetNamed(tab).id);
+    const col = address.charCodeAt(0) - 65;
+    const row = Number(address.slice(1)) - 1;
+    return {
+      value: sheetNamed(tab).cells.get(`${row},${col}`)?.computedValue,
+      text: cellDisplayText(row, col),
+    };
+  };
+  const NOTES = "SAFEs & Notes";
+  const INPUTS = "Pro Forma - Series A Inputs";
+
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+    await open(await Bun.file(CAP_TABLE).arrayBuffer());
+  });
+
+  test("the workbook asks for iterative calculation", () => {
+    expect(store.getWorkbook().iterativeCalc).toEqual({
+      count: 100,
+      delta: 0.001,
+    });
+  });
+
+  test("the circular note conversion shows Excel's numbers, not #CIRC!", () => {
+    for (const tab of store.getWorkbook().sheets)
+      for (const cell of tab.cells.values())
+        expect(cell.computedValue).not.toBe("#CIRC!");
+    // The Series A price depends on the notes it converts
+    expect(at(NOTES, "M3").text.trim()).toBe("$1.76");
+    expect(at(NOTES, "L5").text.trim()).toBe("$0.26");
+    expect(at(NOTES, "M5").text.trim()).toBe("$1.41");
+    expect(at(NOTES, "N5").value).toBe(75687);
+    expect(at(NOTES, "N6").value).toBe(454122);
+  });
+
+  test("changing the new money works the loop out again", () => {
+    store.setActiveSheet(sheetNamed(INPUTS).id);
+    applyCellData(19, 5, { value: 10_000_000 }); // F20, New Series A Money
+    const price = at(NOTES, "M3").value as number;
+    expect(price).not.toBeCloseTo(1.76, 2);
+    // The loop has settled: each note converts at the new price
+    const accrued = at(NOTES, "H6").value as number;
+    const cap = at(NOTES, "L6").value as number;
+    const discounted = at(NOTES, "M6").value as number;
+    expect(discounted).toBeCloseTo(0.8 * price, 3);
+    expect(at(NOTES, "N6").value).toBe(
+      Math.ceil(accrued / Math.min(cap, discounted)),
+    );
+    store.setActiveSheet(sheetNamed(INPUTS).id);
+    applyCellData(19, 5, { value: 5_000_000 });
+    expect(at(NOTES, "M3").text.trim()).toBe("$1.76");
+  });
+
+  test("zero shares show Excel's dash, and Today its date and time", () => {
+    expect(at("Common", "D12").text).toBe(" -   ");
+    expect(sheetNamed("Common").cells.get("3,2")?.format?.numberFormat).toBe(
+      "datetime",
+    );
+  });
+
+  test("iterative calculation survives saving back to Excel", async () => {
+    const blob = await workbookToXlsx();
+    await open(await blob.arrayBuffer());
+    expect(store.getWorkbook().iterativeCalc).toEqual({
+      count: 100,
+      delta: 0.001,
+    });
+    expect(at(NOTES, "N6").value).toBe(454122);
+  });
+});
+
+describe("iterative calculation", () => {
+  test("calcPr's iterate, with Excel's defaults", () => {
+    expect(
+      parseIterativeCalc('<workbook><calcPr calcId="1"/></workbook>'),
+    ).toBe(undefined);
+    expect(
+      parseIterativeCalc('<calcPr calcId="1" iterate="1" iterateCount="50"/>'),
+    ).toEqual({ count: 50, delta: 0.001 });
+    const xml = withIterativeCalc(
+      '<workbook><calcPr calcId="171027"/></workbook>',
+      { count: 100, delta: 0.001 },
+    );
+    expect(xml).toBe(
+      '<workbook><calcPr calcId="171027" iterate="1" iterateCount="100" iterateDelta="0.001"/></workbook>',
+    );
+    expect(parseIterativeCalc(xml)).toEqual({ count: 100, delta: 0.001 });
+  });
+
+  test("a formula's copy works from anywhere on its sheet", () => {
+    const copy = (f: string) =>
+      absoluteFormula(f, formulaEngine.getFormulaTokens(f));
+    expect(copy("=IF(L5>0,H5/MIN(L5,$M$3),0)")).toBe(
+      "=IF($L$5>0,$H$5/MIN($L$5,$M$3),0)",
+    );
+    expect(copy("=SUM('Pro Forma'!C8:C$14)+Total")).toBe(
+      "=SUM('Pro Forma'!$C$8:$C$14)+Total",
+    );
+    // Whole columns and ROW() depend on where the formula is
+    expect(copy("=SUM(A:A)")).toBeNull();
+    expect(copy("=ROW()*2")).toBeNull();
+  });
+
+  test("a workbook that doesn't iterate keeps #CIRC!", () => {
+    store.reset();
+    formulaEngine.loadWorkbook();
+    applyCellData(0, 0, { formula: "=B1+1" });
+    applyCellData(0, 1, { formula: "=A1" });
+    expect(cellDisplayText(0, 0)).toBe("#CIRC!");
+  });
+});
+
+describe("ExcelJS's built-in formats", () => {
+  test("format 22 is a date and time, not an h", () => {
+    expect(excelJsNumFmt('m/d/yy "h":mm')).toBe("m/d/yy h:mm");
+    expect(isLocaleDateCode(excelJsNumFmt('m/d/yy "h":mm')!)).toBe(true);
+  });
+
+  test('"-"?? shows a dash for zero, with room for the digits', () => {
+    const code = '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)';
+    expect(formatExcelNumber(0, code)).toBe(" -   ");
+    expect(formatExcelNumber(1234, code)).toBe(" 1,234 ");
   });
 });

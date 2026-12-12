@@ -421,3 +421,35 @@ What it checks:
 - Not yet: charts and text boxes are drawn but can't be selected, moved or
   edited, and saving as .xlsx doesn't write them back (they stay in Cells'
   own copy of the workbook).
+
+## startup-cap-table.xlsx
+
+The Debt-Equity Model: the cap table a startup law firm keeps for a
+client before its Series A. Ten sheets track founders' stock and
+vesting, options, SAFEs and convertible notes, the Series A pro forma, the
+post-money cap table and exit waterfalls. The notes convert at a price
+that depends on how many shares they convert into, so the model's
+formulas go round in a loop, and the file turns on Excel's iterative
+calculation to work them out. From Blue Heron Ventures' open-sourced model,
+used at the startup law firm O&A, P.C.
+(https://github.com/ikoniaris/debtequitymodel, `oa_debt_equity_model.xlsx`,
+CC0 1.0). The holders are placeholders ("Founder #1", "Note Holder #1")
+and the contact sheets are empty. The only change is a person's name in
+the file properties (last modified by), replaced with "Blue Heron
+Ventures".
+
+What it checks:
+
+- The circular formulas are iterated as Excel does (up to 100 times, until
+  nothing moves more than 0.001), starting from the values the file saved,
+  instead of showing #CIRC!. The Series A price is $1.76, and the two SAFEs
+  convert into 75,687 and 454,122 shares, as in Excel. Changing the new
+  money works the loop out again. The setting and the formulas' last
+  results survive saving.
+- Zero amounts in accounting formats show Excel's dash, not "-0".
+- "Today" (=NOW()) shows its date and time, not "12/12/26 h:12" (ExcelJS
+  reads Excel's built-in date-and-time format with a literal h).
+- Not yet: Cells has no setting of its own to turn iteration on or off. It
+  follows the file, and a workbook that doesn't ask for it still shows
+  #CIRC!. The fill characters of accounting formats ("$" at the left of
+  the cell, the amount at the right) aren't drawn, so "$-" sits together.
