@@ -69,6 +69,12 @@ function sizeOf(rPr: string | undefined): number | undefined {
   return v ? Number(v) : undefined;
 }
 
+/** Text colour as RRGGBB, or undefined (none, or "auto"). */
+function colorOf(rPr: string | undefined): string | undefined {
+  const v = val(rPr ? first(rPr, "color") : undefined);
+  return v && /^[0-9A-Fa-f]{6}$/.test(v) ? v.toUpperCase() : undefined;
+}
+
 /** A theme's body (minor) and heading (major) fonts. */
 export interface ThemeFonts {
   minor?: string;
@@ -110,6 +116,8 @@ interface Style {
   basedOn?: string;
   bold?: boolean;
   size?: number;
+  /** Text colour, RRGGBB (w:color) */
+  color?: string;
   /** Font family (w:rFonts) */
   font?: string;
   numId?: string;
@@ -198,6 +206,7 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
       basedOn: val(first(body, "basedOn")),
       bold: boldOf(rPr),
       size: sizeOf(rPr),
+      color: colorOf(rPr),
       font: fontOf(rPr, theme),
       numId: numPr ? val(first(numPr, "numId")) : undefined,
       ilvl: numPr ? Number(val(first(numPr, "ilvl")) ?? 0) : undefined,
@@ -514,9 +523,42 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
  * center, right, justify) and space before and after in points, marked as
  * a run at the start of the paragraph for the import to apply. ";s" says
  * the paragraph sets its own spacing (a contract's numbered clauses), which
- * list items keep; other list items stay as close as Letter's.
+ * list items keep; other list items stay as close as Letter's. ";t" gives
+ * the paragraph's own left tab stop in points and its leader (dot, hyphen,
+ * underscore): forms line their fields up on one, "Patient ........ Jane".
  */
-export const PARAGRAPH_MARK = /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?\uE003/;
+export const PARAGRAPH_MARK =
+  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?\uE003/;
+
+const LEADERS: Record<string, string> = {
+  dot: "dot",
+  middleDot: "dot",
+  hyphen: "hyphen",
+  underscore: "underscore",
+  heavy: "underscore",
+};
+
+/**
+ * The paragraph's own tab stop as ";t<points>[:leader]", when it sets left
+ * stops only: the first, which the other stops repeat in Letter. Centre,
+ * right and decimal stops aren't marked.
+ */
+function tabMark(pPr: string): string {
+  const tabs = inner(pPr, "tabs");
+  if (!tabs) return "";
+  const stops: { pos: number; leader?: string }[] = [];
+  for (const m of tabs.matchAll(/<w:tab\b[^>]*>/g)) {
+    const kind = val(m[0]);
+    if (kind === "clear") continue;
+    if (kind !== "left" && kind !== "start") return "";
+    const pos = Number(attrOf(m[0], "w:pos"));
+    if (!(pos > 0)) return "";
+    stops.push({ pos, leader: LEADERS[attrOf(m[0], "w:leader") ?? ""] });
+  }
+  if (!stops.length) return "";
+  const stop = stops.sort((a, b) => a.pos - b.pos)[0]!;
+  return `;t${stop.pos / 20}${stop.leader ? `:${stop.leader}` : ""}`;
+}
 
 const ALIGNMENTS: Record<string, string> = {
   left: "left",
@@ -554,7 +596,7 @@ function paragraphMark(
     contextualOf(pPr) ?? inherited(styles, id, "contextual") ?? false;
   const ownSpacing =
     (own.before !== undefined || own.after !== undefined) && !contextual;
-  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}\uE003`;
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}\uE003`;
 }
 
 /**
@@ -599,11 +641,18 @@ export function tidyDocumentXml(
   xml: string,
   styles: Styles,
   numbering: Numbering,
-  headings: Set<string> = new Set(),
+  headings: Map<string, "title" | number> = new Map(),
   theme: ThemeFonts = {},
 ): string {
-  const isHeading = (id: string | undefined) =>
-    !!id && (headings.has(id) || TITLED.test(styles.byId.get(id)?.name ?? ""));
+  const headingKind = (id: string | undefined): HeadingKind | undefined => {
+    if (!id) return undefined;
+    const house = headings.get(id);
+    if (house !== undefined) return house;
+    const name = styles.byId.get(id)?.name ?? "";
+    if (!TITLED.test(name)) return undefined;
+    const level = /\d/.exec(name);
+    return level ? Number(level[0]) : (name.toLowerCase() as HeadingKind);
+  };
   const counter = new ListCounter(numbering);
   let out = xml
     .replace(/<w:tblHeader\b[^>]*\/>/g, (tag) => (ON(val(tag)) ? tag : ""))
@@ -623,7 +672,7 @@ export function tidyDocumentXml(
           tidyParagraph(p, pPr, styleId),
           styles,
           styleId,
-          isHeading(styleId),
+          headingKind(styleId),
           theme,
         ),
         mark,
@@ -700,10 +749,11 @@ export function tidyDocumentXml(
  * Run colours, sizes and fonts, which mammoth drops, around each run's
  * text: \uE006color;size;font\uE007 text \uE008 (color RRGGBB or empty,
  * size in points or empty, font family or empty). Only what differs from
- * Letter's own body text (Arial 11pt, black) is marked: a run's own colour,
- * and its size and font, from the run, its paragraph style or the
- * document's defaults. In a heading only the run's own size (against body
- * text's) and font count, so it keeps Letter's heading look.
+ * Letter's own body text (Arial 11pt, black) is marked: the colour, size
+ * and font from the run, its paragraph style or the document's defaults.
+ * A heading's colour and size count against Letter's own heading look
+ * instead, so Word's blue 13pt Heading 2 shows as in Word, and Letter's own
+ * files keep their headings as they are.
  */
 export const RUN_START =
   /\uE006([0-9A-F]{6})?;([\d.]*)(?:;([^;\uE007]*))?\uE007/;
@@ -713,37 +763,49 @@ export const RUN_END = "\uE008";
 const LETTER_SIZE = 22;
 const LETTER_FONT = "Arial";
 
+/** Letter's look for a title or heading level: half-points and colour. */
+export type HeadingKind = "title" | "subtitle" | number;
+const LETTER_HEADINGS: Record<string, { size: number; color: string }> = {
+  title: { size: 52, color: "202124" },
+  subtitle: { size: 30, color: "5F6368" },
+  1: { size: 40, color: "202124" },
+  2: { size: 32, color: "202124" },
+  3: { size: 28, color: "434343" },
+  4: { size: 24, color: "666666" },
+};
+const headingLook = (kind: HeadingKind) =>
+  LETTER_HEADINGS[typeof kind === "number" ? Math.min(kind, 4) : kind]!;
+
 function markRunFormats(
   paragraph: string,
   styles: Styles,
   styleId: string | undefined,
-  heading: boolean,
+  heading: HeadingKind | undefined,
   theme: ThemeFonts,
 ): string {
+  const look = heading === undefined ? undefined : headingLook(heading);
   const normalSize =
     inherited(styles, styles.normal, "size") ?? styles.defaultSize;
   const id = styleId ?? styles.normal;
   const bodySize = inherited(styles, id, "size") ?? normalSize;
+  const bodyColor = inherited(styles, id, "color");
   const bodyFont =
     inherited(styles, id, "font") ??
     inherited(styles, styles.normal, "font") ??
     styles.defaultFont;
   return paragraph.replace(/<w:r(?=[\s>])[^>]*>[\s\S]*?<\/w:r>/g, (run) => {
     const rPr = inner(run, "rPr") ?? "";
-    const colorVal = val(first(rPr, "color"));
+    const ownColor = colorOf(rPr);
+    const colored = ownColor ?? bodyColor;
+    // Black is Letter's own text colour (#202124)
+    const own = look?.color ?? "202124";
     const color =
-      colorVal && /^[0-9A-Fa-f]{6}$/.test(colorVal)
-        ? colorVal.toUpperCase()
+      colored && colored !== own && !(colored === "000000" && own === "202124")
+        ? colored
         : "";
-    const sz = sizeOf(rPr);
-    const size = heading
-      ? sz && sz !== normalSize
-        ? String(sz / 2)
-        : ""
-      : (sz ?? bodySize) !== LETTER_SIZE
-        ? String((sz ?? bodySize) / 2)
-        : "";
-    const face = fontOf(rPr, theme) ?? (heading ? undefined : bodyFont);
+    const sz = sizeOf(rPr) ?? bodySize;
+    const size = sz !== (look?.size ?? LETTER_SIZE) ? String(sz / 2) : "";
+    const face = fontOf(rPr, theme) ?? bodyFont;
     const font =
       face && face.toLowerCase() !== LETTER_FONT.toLowerCase()
         ? face.replace(/[^\w .&'-]/g, "")
@@ -1002,7 +1064,7 @@ export async function tidyDocx(
     (await zip.file("word/numbering.xml")?.async("string")) ?? "",
   );
   const styleMap = houseStyleMap(styles);
-  const headings = new Set(houseStyles(styles).keys());
+  const headings = houseStyles(styles);
   const fixed = tidyDocumentXml(main, styles, numbering, headings, theme);
   if (fixed === main && !changed) return { data, styleMap };
   zip.file("word/document.xml", fixed);

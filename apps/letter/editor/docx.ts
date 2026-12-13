@@ -23,6 +23,7 @@ import {
   HeadingLevel,
   ImageRun,
   InternalHyperlink,
+  LeaderType,
   LevelFormat,
   PageBreak,
   PageNumber,
@@ -111,12 +112,27 @@ interface ParagraphProps {
   lineSpacing?: number; // 240 = single
   spaceBefore?: number; // twips
   spaceAfter?: number; // twips
+  /** The paragraph's own left tab stop and its leader */
+  tabStop?: {
+    position: number; // twips
+    leader?: (typeof LeaderType)[keyof typeof LeaderType];
+  };
   bullet?: number;
   numbering?: { level: number; instance: number; reference?: string };
   quote?: boolean;
   code?: boolean;
   runFormat?: RunFormat;
 }
+
+/** Word's tab leaders for Letter's leader classes (tab-dot …) */
+const TAB_LEADERS: Record<
+  string,
+  (typeof LeaderType)[keyof typeof LeaderType]
+> = {
+  dot: LeaderType.DOT,
+  hyphen: LeaderType.HYPHEN,
+  underscore: LeaderType.UNDERSCORE,
+};
 
 /** Usable width of an A4 page with 2.5 cm margins, in CSS pixels. */
 const MAX_IMAGE_WIDTH = 605;
@@ -756,6 +772,17 @@ class Builder {
     if (top && /^[\d.]+(pt|px)$/.test(top)) p.spaceBefore = twips(top);
     const bottom = styleOf(el, "margin-bottom");
     if (bottom && /^[\d.]+(pt|px)$/.test(bottom)) p.spaceAfter = twips(bottom);
+    const tab = styleOf(el, "tab-size");
+    if (tab && /^[\d.]+(pt|px|cm)$/.test(tab)) {
+      const position = tab.endsWith("cm")
+        ? Math.round(parseFloat(tab) * 567)
+        : twips(tab);
+      const filled = el.querySelector(".tab-dot, .tab-hyphen, .tab-underscore");
+      const leader = filled
+        ? TAB_LEADERS[filled.className.replace(/^.*tab-(\w+).*$/, "$1")]
+        : undefined;
+      if (position > 0) p.tabStop = { position, ...(leader ? { leader } : {}) };
+    }
     return p;
   }
 
@@ -768,6 +795,9 @@ class Builder {
       heading: p.heading,
       alignment: p.alignment,
       indent: p.indentLeft ? { left: p.indentLeft } : undefined,
+      tabStops: p.tabStop
+        ? [{ type: TabStopType.LEFT, ...p.tabStop }]
+        : undefined,
       spacing:
         p.lineSpacing ||
         p.spaceBefore !== undefined ||
@@ -1427,6 +1457,30 @@ const NO_BORDERS = {
   insideVertical: NO_LINE,
 };
 
+/**
+ * A paragraph's own tab stop: its tabs step by that width (CSS tab-size),
+ * so "Patient<tab>Jane" lines Jane up where Word does. A leader fills the
+ * first tab (the one that reaches the stop) with dots, dashes or a line.
+ */
+function importTabStop(block: HTMLElement, points: number, leader?: string) {
+  block.style.setProperty("tab-size", `${points}pt`);
+  if (!leader) return;
+  const doc = block.ownerDocument;
+  const walker = doc.createTreeWalker(block, 4 /* NodeFilter.SHOW_TEXT */);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n as Text;
+    const at = text.data.indexOf("\t");
+    if (at < 0) continue;
+    const tabNode = text.splitText(at);
+    tabNode.splitText(1);
+    const span = doc.createElement("span");
+    span.className = `tab-${leader}`;
+    tabNode.replaceWith(span);
+    span.appendChild(tabNode);
+    return;
+  }
+}
+
 /** Letter's own space after a paragraph (DocumentEditor.css), points. */
 const PARAGRAPH_AFTER_PT = 8;
 
@@ -1446,13 +1500,15 @@ function importParagraphFormats(root: Element) {
   for (const text of marked) {
     const m = PARAGRAPH_MARK.exec(text.data);
     if (!m) continue;
-    const [all, align, before, after, ownSpacing] = m;
+    const [all, align, before, after, ownSpacing, tab, leader] = m;
     text.data = text.data.replace(all, "");
     const block = text.parentElement?.closest<HTMLElement>(
       "p, h1, h2, h3, h4, h5, h6, li",
     );
     if (!block) continue;
     if (align) block.style.textAlign = align;
+    if (tab && (block.tagName === "P" || block.tagName === "LI"))
+      importTabStop(block, Number(tab), leader);
     if (block.tagName === "P") {
       const top = Number(before);
       const bottom = Number(after);

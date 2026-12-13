@@ -52,6 +52,8 @@ const ALLOWED_STYLES = new Set([
   "margin-left",
   "margin-top",
   "margin-bottom",
+  // A paragraph's own tab stop (Word's forms)
+  "tab-size",
   "width",
   "height",
   "vertical-align",
@@ -258,6 +260,10 @@ const DROP_TAGS = new Set([
 ]);
 
 const KNOWN_CLASSES = new Set([
+  // A tab filled with a leader, up to its tab stop
+  "tab-dot",
+  "tab-hyphen",
+  "tab-underscore",
   "doc-title",
   "doc-subtitle",
   "task-list",
