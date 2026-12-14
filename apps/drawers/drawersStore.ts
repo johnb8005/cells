@@ -210,6 +210,8 @@ export class DrawersStore {
     this.status = "ready";
     this.purgeOldTrash();
     void this.migrateInlineContent();
+    // Switched back to this browser: show its files now
+    this.notify();
   }
 
   private applyLoaded(files: DriveFile[], persistence: DrawersPersistence) {
@@ -751,6 +753,37 @@ export class DrawersStore {
     }
     this.notify();
     return created;
+  }
+
+  /**
+   * Put new content in a file (e.g. the vault's newer copy of a synced
+   * file). Takes `name` too when no other item here has it.
+   */
+  async replaceContent(
+    fileId: string,
+    blob: Blob,
+    changes: { name?: string; updatedAt?: number } = {},
+  ): Promise<DriveFile | null> {
+    const persistence = this.persistence;
+    const file = this.getFile(fileId);
+    if (!persistence || !file || file.type !== "file" || this.isOffline())
+      return null;
+    await persistence.putBlob(fileId, blob);
+    // The list may have been reloaded while the body was written
+    const current = this.getFile(fileId);
+    if (!current) return null;
+    current.size = blob.size;
+    current.updatedAt = changes.updatedAt ?? Date.now();
+    const name = changes.name?.trim();
+    if (name && name !== current.name && !validateName(name)) {
+      const taken = this.siblingNames(current.parentId, current.id).map((n) =>
+        n.toLowerCase(),
+      );
+      if (!taken.includes(name.toLowerCase())) current.name = name;
+    }
+    this.save();
+    this.notify();
+    return current;
   }
 
   /** Rename a file. Returns an error message, or null on success. */

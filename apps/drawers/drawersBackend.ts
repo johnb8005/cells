@@ -18,6 +18,14 @@ export type DrawersBackend = "local" | "zk";
  */
 let browserChosen = false;
 
+/** Unlocking next keeps showing this browser's files (unlocked to sync one). */
+let stayOnUnlock = false;
+
+/** The next unlock is to sync files kept here: keep showing them. */
+export function stayInBrowserOnUnlock(): void {
+  stayOnUnlock = getBackend() === "local";
+}
+
 /**
  * Where Drawers keeps files now. The vault whenever it's connected, from
  * any app (one connection is shared by all of them), or when Drawers was
@@ -79,7 +87,10 @@ export function startDrawersBackend(store: DrawersStore = drawersStore): void {
   zkSession.subscribe(() => {
     // Unlocked again (here or in another app): back to the vault
     const now = zkSession.getState().status === "unlocked";
-    if (now && !unlocked) browserChosen = false;
+    if (now && !unlocked) {
+      browserChosen = stayOnUnlock;
+      stayOnUnlock = false;
+    }
     unlocked = now;
     sync(store);
   });

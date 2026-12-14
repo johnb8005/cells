@@ -2004,3 +2004,30 @@
     flex: 1;
   }
 }
+
+/* Files kept here and synced to the vault */
+.dr-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.dr-sync-badge.syncing svg {
+  animation: dr-spin 1s linear infinite;
+}
+
+.dr-sync-badge.paused,
+.dr-sync-badge.local-changes,
+.dr-sync-badge.vault-changes {
+  color: var(--text-tertiary);
+}
+
+.dr-sync-badge.conflict,
+.dr-sync-badge.missing {
+  color: var(--accent-warning);
+}
+
+.dr-sync-badge.error {
+  color: var(--accent-error);
+}

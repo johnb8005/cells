@@ -27,21 +27,26 @@ function withType(id: string, blob: Blob): Blob {
 
 const urlCache = new Map<string, Promise<string | null>>();
 
-/** Object URL for a stored file body (cached for the session; ids never change content). */
+/**
+ * Object URL for a stored file body, cached for the session. Keyed by when
+ * the file last changed: a synced file can get new content under its id.
+ */
 export function getObjectUrl(id: string): Promise<string | null> {
-  let url = urlCache.get(id);
+  const key = `${id}:${drawersStore.getFile(id)?.updatedAt ?? ""}`;
+  let url = urlCache.get(key);
   if (!url) {
     url = drawersStore
       .getBlob(id)
       .then((blob) => (blob ? URL.createObjectURL(withType(id, blob)) : null))
       .catch(() => null);
-    urlCache.set(id, url);
+    urlCache.set(key, url);
   }
   return url;
 }
 
 export function useObjectUrl(id: string | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
+  const changed = id ? drawersStore.getFile(id)?.updatedAt : undefined;
   useEffect(() => {
     let cancelled = false;
     setUrl(null);
@@ -49,6 +54,6 @@ export function useObjectUrl(id: string | null): string | null {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, changed]);
   return url;
 }

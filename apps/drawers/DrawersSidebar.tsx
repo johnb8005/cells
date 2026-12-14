@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   ChevronRight,
+  CloudCheck,
+  CloudOff,
   Folder,
   HardDrive,
   Lock,
@@ -10,6 +13,7 @@ import {
 } from "lucide-react";
 import { useZkState } from "@desk/zk/ui/VaultConnect";
 import { switchToLocal, switchToVault } from "./drawersBackend";
+import { drawersSync, useDrawersSync } from "./drawersVaultSync";
 import { drawersStore } from "./drawersStore";
 import { useDrawers } from "./useDrawers";
 import {
@@ -291,7 +295,14 @@ function TrashRow({ onNavigated }: { onNavigated: () => void }) {
 function StoragePanel() {
   const ui = useDrawersUi();
   const zk = useZkState();
+  useDrawersSync();
   const kind = drawersStore.getStorageKind();
+  const linked = drawersSync
+    .linkedIds()
+    .filter((id) => drawersStore.getFile(id));
+  const conflicts = linked.filter(
+    (id) => drawersSync.getState(id) === "conflict",
+  ).length;
   return (
     <div className="dr-backend">
       <div
@@ -319,6 +330,34 @@ function StoragePanel() {
           Vault
         </button>
       </div>
+      {kind === "local" && linked.length > 0 && (
+        <button
+          className={`dr-backend-status ${conflicts ? "offline" : zk.status !== "unlocked" ? "locked" : ""}`}
+          title="Sync now"
+          onClick={() =>
+            zk.status === "unlocked"
+              ? void drawersSync.syncNow()
+              : ui.openVault()
+          }
+        >
+          {conflicts ? (
+            <AlertTriangle size={14} aria-hidden />
+          ) : zk.status === "unlocked" ? (
+            <CloudCheck size={14} aria-hidden />
+          ) : (
+            <CloudOff size={14} aria-hidden />
+          )}
+          <span>
+            {linked.length} {linked.length === 1 ? "file" : "files"} synced to
+            vault
+            {conflicts
+              ? ` · ${conflicts} to resolve`
+              : zk.status !== "unlocked"
+                ? " · paused"
+                : ""}
+          </span>
+        </button>
+      )}
       {kind === "zk" && (
         <button
           className={`dr-backend-status ${zk.status !== "unlocked" ? "locked" : drawersStore.isOffline() ? "offline" : ""}`}

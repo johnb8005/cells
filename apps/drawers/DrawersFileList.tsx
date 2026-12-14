@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronRight,
+  CloudUpload,
   Download,
   FolderInput,
   FolderPlus,
@@ -26,6 +27,8 @@ import { useFolderDrop } from "./DrawersSidebar";
 import { switchToLocal } from "./drawersBackend";
 import { VaultConnectScreen } from "@desk/zk/ui/VaultConnect";
 import { FileIcon, FileThumbnail } from "./fileIcons";
+import { SyncBadge } from "./SyncBadge";
+import { canSyncHere, syncToVault } from "./drawersVaultSync";
 import { formatDate, formatSize, getExtension } from "./drawersUtils";
 import type { BreadcrumbItem, DriveFile, SortBy, ViewMode } from "./types";
 
@@ -224,6 +227,7 @@ function FileItem({
             <div className="dr-tile-footer">
               <FileIcon file={file} size={16} />
               {name}
+              <SyncBadge file={file} />
               {moreButton}
             </div>
           </>
@@ -242,6 +246,7 @@ function FileItem({
       <span className="dr-col-name">
         <FileIcon file={file} size={20} />
         {name}
+        <SyncBadge file={file} />
       </span>
       {showLocation && (
         <span className="dr-col-location">
@@ -373,6 +378,15 @@ function SelectionBar() {
         <FolderInput size={16} aria-hidden />
         <span className="dr-hide-mobile">Move</span>
       </button>
+      {canSyncHere() && (
+        <button
+          className="dr-ghost-btn"
+          onClick={() => void syncToVault(ids, ui.openVault)}
+        >
+          <CloudUpload size={16} aria-hidden />
+          <span className="dr-hide-mobile">Sync to vault</span>
+        </button>
+      )}
       <button
         className="dr-ghost-btn danger"
         onClick={() => ui.requestDelete(ids)}

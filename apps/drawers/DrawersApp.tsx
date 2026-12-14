@@ -27,6 +27,7 @@ import {
 import { opensInApp } from "./drawersUtils";
 import type { DriveFile } from "./types";
 import { startDrawersBackend } from "./drawersBackend";
+import { startDrawersSync } from "./drawersVaultSync";
 import {
   openVault,
   useVaultDialogOpen,
@@ -49,7 +50,10 @@ export function DrawersApp() {
   const vaultOpen = useVaultDialogOpen();
   const vaultError = useZkState().error;
 
-  useEffect(() => startDrawersBackend(), []);
+  useEffect(() => {
+    startDrawersBackend();
+    startDrawersSync();
+  }, []);
   // A ZK Store sign-in that came back declined or failed: say why
   useEffect(() => {
     if (vaultError) openVault("Drawers");
