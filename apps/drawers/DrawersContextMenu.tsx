@@ -1,5 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import {
+  CloudOff,
+  CloudUpload,
   Copy,
   Download,
   Eye,
@@ -8,6 +10,7 @@ import {
   FolderPlus,
   FolderUp,
   Pencil,
+  RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
@@ -16,6 +19,12 @@ import { drawersStore } from "./drawersStore";
 import { downloadFiles, useDrawersUi } from "./drawersActions";
 import { OpenWithButton } from "./OpenWithButton";
 import { opensInApp } from "./drawersUtils";
+import {
+  canSyncHere,
+  drawersSync,
+  keepCopy,
+  syncToVault,
+} from "./drawersVaultSync";
 
 interface DrawersContextMenuProps {
   x: number;
@@ -76,6 +85,13 @@ export function DrawersContextMenu({
         ? [file]
         : [];
   const multiple = targets.length > 1;
+  const syncable = !!file && canSyncHere();
+  const allLinked =
+    syncable &&
+    targets.every((f) => f.type === "file" && drawersSync.isLinked(f.id));
+  const anyLinked = syncable && targets.some((f) => drawersSync.isLinked(f.id));
+  const syncState =
+    syncable && !multiple && file ? drawersSync.getState(file.id) : null;
 
   return (
     <div
@@ -167,6 +183,58 @@ export function DrawersContextMenu({
               ? "Download as .zip"
               : `Download${multiple ? ` ${targets.length} items` : ""}`}
           </button>
+          {syncable && (
+            <>
+              <div className="dr-dropdown-divider" />
+              {syncState === "conflict" ? (
+                <>
+                  <button
+                    role="menuitem"
+                    onClick={run(() => void keepCopy(file, "local"))}
+                  >
+                    <CloudUpload size={16} aria-hidden />
+                    Keep this browser's copy
+                  </button>
+                  <button
+                    role="menuitem"
+                    onClick={run(() => void keepCopy(file, "vault"))}
+                  >
+                    <Download size={16} aria-hidden />
+                    Keep the vault's copy
+                  </button>
+                </>
+              ) : (
+                <button
+                  role="menuitem"
+                  onClick={run(
+                    () =>
+                      void syncToVault(
+                        targets.map((f) => f.id),
+                        ui.openVault,
+                      ),
+                  )}
+                >
+                  {allLinked ? (
+                    <RefreshCw size={16} aria-hidden />
+                  ) : (
+                    <CloudUpload size={16} aria-hidden />
+                  )}
+                  {allLinked ? "Sync now" : "Sync to vault"}
+                </button>
+              )}
+              {anyLinked && (
+                <button
+                  role="menuitem"
+                  onClick={run(() =>
+                    drawersSync.unlink(targets.map((f) => f.id)),
+                  )}
+                >
+                  <CloudOff size={16} aria-hidden />
+                  Stop syncing
+                </button>
+              )}
+            </>
+          )}
           <div className="dr-dropdown-divider" />
           {!multiple && (
             <button
