@@ -15,7 +15,9 @@ describe("withCameraCapture", () => {
       queries: [
         {
           intent: [
-            { action: [{ $: { "android:name": "android.intent.action.VIEW" } }] },
+            {
+              action: [{ $: { "android:name": "android.intent.action.VIEW" } }],
+            },
           ],
         },
       ],
