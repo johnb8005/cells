@@ -10,8 +10,6 @@
 // CAMERA must stay out of the manifest: if it is declared, react-native-webview
 // wants it granted before it offers the camera, and it never asks for it on a
 // file input. The camera app takes the photo, so Desk needs no permission.
-const { withAndroidManifest } = require("expo/config-plugins");
-
 const IMAGE_CAPTURE = "android.media.action.IMAGE_CAPTURE";
 
 function addImageCaptureQuery(manifest) {
@@ -31,6 +29,9 @@ function addImageCaptureQuery(manifest) {
 }
 
 function withCameraCapture(config) {
+  // Required here, not at the top: the repo's own `bun test` loads this file
+  // for its unit test without mobile/'s dependencies installed
+  const { withAndroidManifest } = require("expo/config-plugins");
   return withAndroidManifest(config, (config) => {
     addImageCaptureQuery(config.modResults.manifest);
     return config;
