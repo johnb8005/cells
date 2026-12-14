@@ -446,3 +446,30 @@ What it checks:
 - Not yet: rows are taller than Word's (Letter's cell padding and blank
   spacer lines), paragraphs in heading styles ("Attach photo here") keep
   Letter's heading look, and the footnote mark shows in the letterhead.
+
+## clinic-report.docx
+
+A hospital outpatient clinic's report to a patient's GP: the letter a
+doctor writes after every clinic visit. No real one was reachable in the
+public corpora the daily job can download from (Apache POI, LibreOffice,
+docx4j and python-docx hold small test files, not clinic letters), so
+`make_clinic_report.py` builds it the way a hospital's Word template looks:
+a logo and the clinic's address in the header, "Page X of Y" in the footer,
+Word's own heading styles, patient details on a tab stop with dotted
+leaders, a results table, a numbered plan and a signature block. The
+patient, doctors and clinic are made up. Run it with
+`python3 test/fixtures/compat/make_clinic_report.py` (it needs python-docx
+and Pillow).
+
+What it checks:
+
+- Headings look like Word's: the colour, size and font their style sets
+  (14pt and 13pt blue in the theme's heading font), not Letter's own black
+  20pt Arial. Letter's own files keep their headings as they are. The look
+  survives saving as Word.
+- "Patient ........ Ms Jane Sample": a paragraph's own left tab stop lines
+  the values up where Word does, and its dotted, dashed or underlined
+  leader fills the gap. Both survive saving as Word.
+- Not yet: the logo and the second header line (Letter's header holds one
+  line of text), the table style's banded rows and bold first column,
+  centre and right tab stops, and Word's tighter space above headings.

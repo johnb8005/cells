@@ -22,6 +22,7 @@ import {
 } from "../editor/docxPackage";
 
 import { numberMarker, type NumberStyle } from "../editor/listStyles";
+import { sanitizeHtml } from "../editor/html";
 
 useDom();
 
@@ -47,6 +48,11 @@ const INVOICE = new URL(
 
 const VISA = new URL(
   "../../../test/fixtures/compat/visa-application-form.docx",
+  import.meta.url,
+);
+
+const CLINIC = new URL(
+  "../../../test/fixtures/compat/clinic-report.docx",
   import.meta.url,
 );
 
@@ -121,12 +127,14 @@ describe("Word's headings", () => {
   const numbering = readNumbering(NUMBERING);
   const tidy = (body: string) =>
     tidyDocumentXml(`<w:body>${body}</w:body>`, styles, numbering);
+  // Without the run formats marked for the import (the headings' 14pt)
+  const runs = /\uE006[^\uE007]*\uE007|\uE008/g;
 
   test("numbered headings get their numbers written in", () => {
     const out = tidy(
       para("Heading1", 0, "<w:t>Services</w:t>") +
         para("Heading1", 1, "<w:rPr><w:b/></w:rPr><w:t>Payment</w:t>"),
-    );
+    ).replace(runs, "");
     expect(out).toContain('<w:t xml:space="preserve">1. </w:t>');
     expect(out).toContain('<w:t xml:space="preserve">1.1 </w:t>');
     expect(out).not.toContain("<w:numPr>");
@@ -138,7 +146,7 @@ describe("Word's headings", () => {
     const out = tidy(
       para("Heading2", null, "<w:t>A</w:t>") +
         para("Heading2", null, "<w:t>B</w:t>"),
-    );
+    ).replace(runs, "");
     expect(out).toContain(">1.1 <");
     expect(out).toContain(">1.2 <");
   });
@@ -808,6 +816,117 @@ describe("the visa application form", () => {
   });
 });
 
+describe("the clinic report", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const heading = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll("h1, h2")).find((h) =>
+      h.textContent!.includes(text),
+    )!;
+  const runIn = (el: Element) => el.querySelector<HTMLElement>("span")!;
+  const field = (d: Document, label: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("p")).find((p) =>
+      p.textContent!.startsWith(label),
+    )!;
+  beforeAll(async () => {
+    doc = await open(await Bun.file(CLINIC).arrayBuffer());
+  });
+
+  test("headings look like Word's: its blue, size and font", () => {
+    // Heading 1 of the Word template the file was made from: 14pt, its blue, the theme's heading font
+    const title = heading(doc, "Outpatient Clinic Report");
+    expect(title.tagName).toBe("H1");
+    expect(runIn(title).style.color).toBe("#365F91");
+    expect(runIn(title).style.fontSize).toBe("14pt");
+    expect(runIn(title).style.fontFamily).toContain("Calibri");
+    // Heading 2: 13pt in a lighter blue
+    const results = runIn(heading(doc, "Results"));
+    expect(results.style.color).toBe("#4F81BD");
+    expect(results.style.fontSize).toBe("13pt");
+  });
+
+  test("details line up on their tab stop, with dotted leaders", () => {
+    for (const label of ["Patient", "Date of birth", "Hospital number"]) {
+      const p = field(doc, label);
+      // 4.5 cm: 2551 twips
+      expect(p.style.getPropertyValue("tab-size")).toBe("127.55pt");
+      const leader = p.querySelector(".tab-dot")!;
+      expect(leader.textContent).toBe("\t");
+    }
+    // The leader survives the editor's sanitizer
+    const clean = sanitizeHtml(field(doc, "Patient").outerHTML);
+    expect(clean).toContain('class="tab-dot"');
+    expect(clean).toContain("tab-size: 127.55pt");
+  });
+
+  test("headings and tab stops survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Clinic", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    const title = runIn(heading(again, "Outpatient Clinic Report"));
+    expect(title.style.color).toBe("#365F91");
+    expect(title.style.fontSize).toBe("14pt");
+    const p = field(again, "Seen by");
+    expect(p.style.getPropertyValue("tab-size")).toBe("127.55pt");
+    expect(p.querySelector(".tab-dot")).not.toBeNull();
+  });
+});
+
+describe("tab stops", () => {
+  const styles = readStyles(
+    '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>',
+  );
+  const mark = (tabs: string) =>
+    tidyDocumentXml(
+      `<w:p><w:pPr><w:tabs>${tabs}</w:tabs></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`,
+      styles,
+      readNumbering(""),
+    );
+
+  test("the first left stop and its leader are marked", () => {
+    expect(
+      mark(
+        '<w:tab w:val="left" w:leader="underscore" w:pos="4320"/><w:tab w:val="left" w:pos="1440"/>',
+      ),
+    ).toContain(";t72\uE003");
+    expect(mark('<w:tab w:val="left" w:leader="dot" w:pos="1440"/>')).toContain(
+      ";t72:dot\uE003",
+    );
+  });
+
+  test("centre and right stops are left to Letter's default tabs", () => {
+    expect(
+      mark(
+        '<w:tab w:val="left" w:pos="1440"/><w:tab w:val="right" w:pos="9000"/>',
+      ),
+    ).not.toContain(";t");
+  });
+
+  test("Letter's own headings get no run formats", () => {
+    // Heading 1 as Letter writes it: Arial 20pt bold #202124
+    const own = readStyles(
+      '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="40"/><w:color w:val="202124"/></w:rPr></w:style></w:styles>',
+    );
+    const xml = tidyDocumentXml(
+      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Notes</w:t></w:r></w:p>',
+      own,
+      readNumbering(""),
+    );
+    expect(xml).not.toContain("\uE006");
+  });
+});
+
 describe("document fonts", () => {
   const styles = (defaults: string, normal = "") =>
     readStyles(
@@ -825,7 +944,7 @@ describe("document fonts", () => {
         '<w:sz w:val="24"/>',
       ),
       readNumbering(""),
-      new Set(),
+      new Map(),
       { minor: "Calibri", major: "Calibri Light" },
     );
     expect(xml).toContain("\uE006;12;Calibri\uE007Hello\uE008");
