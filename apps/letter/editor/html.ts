@@ -261,6 +261,9 @@ const DROP_TAGS = new Set([
 
 const KNOWN_CLASSES = new Set([
   // A tab filled with a leader, up to its tab stop
+  // Page number fields in a header or footer from Word
+  "hf-page",
+  "hf-pages",
   "tab-dot",
   "tab-hyphen",
   "tab-underscore",
