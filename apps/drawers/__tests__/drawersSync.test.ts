@@ -146,6 +146,16 @@ describe("syncing files kept in this browser to the vault", () => {
     expect(await vaultFile(a, "plan.txt")).toBeNull();
   });
 
+  test("a rename in the same millisecond as the upload still goes up", async () => {
+    const plan = await localFile("plan.txt", "v1");
+    await sync.syncFiles([plan.id]);
+    local.renameFile(plan.id, "quick.txt");
+    // Fast machines: the rename's timestamp can equal the last synced one
+    local.getFile(plan.id)!.updatedAt = sync.getLink(plan.id)!.localUpdatedAt;
+    await sync.syncNow();
+    expect(await vaultFile(a, "quick.txt")).not.toBeNull();
+  });
+
   test("new content here goes up under a new vault id and the old body is dropped", async () => {
     const plan = await localFile("plan.txt", "v1");
     await sync.syncFiles([plan.id]);

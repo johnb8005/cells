@@ -39,6 +39,8 @@ export interface SyncLink {
   /** This browser's file as last synced. */
   localUpdatedAt: number;
   localSize: number;
+  /** Its name as last synced (a rename can land in the same millisecond). */
+  localName?: string;
   /** The vault entry's modified time as last synced. */
   vaultUpdatedAt: number;
   /** SHA-256 of the body last synced, to tell a rename from an edit. */
@@ -392,7 +394,9 @@ export class DrawersSync {
       return tree;
     }
     const localChanged =
-      file.updatedAt !== link.localUpdatedAt || file.size !== link.localSize;
+      file.updatedAt !== link.localUpdatedAt ||
+      file.size !== link.localSize ||
+      (link.localName !== undefined && file.name !== link.localName);
     const vaultChanged = entry.updatedAt !== link.vaultUpdatedAt;
     let action: "push" | "pull" | null = null;
     if (force === "local") action = "push";
@@ -469,6 +473,7 @@ export class DrawersSync {
             vaultId: same.id,
             localUpdatedAt: file.updatedAt,
             localSize: file.size ?? blob.size,
+            localName: file.name,
             vaultUpdatedAt: same.updatedAt,
             hash,
             syncedAt: Date.now(),
@@ -509,6 +514,7 @@ export class DrawersSync {
       vaultId,
       localUpdatedAt: file.updatedAt,
       localSize: file.size ?? blob.size,
+      localName: file.name,
       vaultUpdatedAt: now,
       hash,
       syncedAt: now,
@@ -551,6 +557,7 @@ export class DrawersSync {
         ...link,
         localUpdatedAt: file.updatedAt,
         localSize: file.size ?? blob.size,
+        localName: file.name,
         vaultUpdatedAt: now,
         syncedAt: now,
       };
@@ -595,6 +602,7 @@ export class DrawersSync {
       vaultId,
       localUpdatedAt: file.updatedAt,
       localSize: file.size ?? blob.size,
+      localName: file.name,
       vaultUpdatedAt: now,
       hash,
       syncedAt: now,
@@ -625,6 +633,7 @@ export class DrawersSync {
       ...link,
       localUpdatedAt: updated.updatedAt,
       localSize: updated.size ?? data.byteLength,
+      localName: updated.name,
       vaultUpdatedAt: entry.updatedAt,
       hash,
       syncedAt: Date.now(),
