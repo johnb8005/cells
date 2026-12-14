@@ -26,7 +26,13 @@ ws.send(
   JSON.stringify({
     id: 1,
     method: "Runtime.evaluate",
-    params: { expression, awaitPromise: true, returnByValue: true },
+    params: {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+      // As if tapped: file inputs only open their picker on a user gesture
+      userGesture: true,
+    },
   }),
 );
 const reply = await new Promise<any>((resolve) => {

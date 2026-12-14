@@ -27,6 +27,10 @@ const config: ExpoConfig = {
       monochromeImage: "./assets/android-icon-monochrome.png",
     },
     predictiveBackGestureEnabled: false,
+    // Kept out even if a library adds it: with CAMERA declared,
+    // react-native-webview won't open the camera app from a file input
+    // (Drawers' Scan document; see plugins/withCameraCapture.js)
+    blockedPermissions: ["android.permission.CAMERA"],
   },
   plugins: [
     // The apps are served from the APK on http://127.0.0.1 (modules/desk-server)
@@ -40,6 +44,9 @@ const config: ExpoConfig = {
     // The R8 rules WorkManager needs in release builds (the background mail
     // check, modules/desk-mail-watch)
     "./plugins/withWorkManagerKeepRules",
+    // The camera app opens from file inputs with capture (Drawers' Scan
+    // document): the <queries> entry Android 11+ needs to see it
+    "./plugins/withCameraCapture",
   ],
   extra: {
     // Development only: in Expo Go, which can't run the bundled server, open the

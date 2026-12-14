@@ -204,5 +204,26 @@ if [ -n "$sock" ]; then
   adb exec-out screencap -p > "$OUT/after-restart.png"
 fi
 
+# 5. A photo field with capture (Drawers' Scan document) opens the camera app.
+# Android 11+ hides the camera from the app unless its manifest asks to see it
+# (plugins/withCameraCapture.js); then the tap did nothing at all.
+if [ -n "$sock" ]; then
+  fresh_start && tap "Calendar"
+  wait_for "Connect your vault to use Calendar" 45
+  sock=$(adb shell cat /proc/net/unix | grep -oE 'webview_devtools_remote_[0-9]+' | head -1)
+  adb forward tcp:9222 "localabstract:$sock"
+  adb logcat -c
+  eval_tab 'var i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.capture = "environment"; i.hidden = true; document.body.appendChild(i); i.click(), "ok"' >/dev/null
+  sleep 4
+  adb exec-out screencap -p > "$OUT/camera.png"
+  if adb logcat -d | grep -E "START .*act=android.media.action.IMAGE_CAPTURE" >/dev/null; then
+    echo "PASS a photo field with capture opens the camera app"
+  else
+    echo "FAIL a photo field with capture didn't open the camera app"
+    adb logcat -d | grep -E "RNCWebViewModule|START u0" | tail -5; status=1
+  fi
+  adb shell input keyevent KEYCODE_BACK
+fi
+
 [ $status = 0 ] || diagnose
 exit $status
