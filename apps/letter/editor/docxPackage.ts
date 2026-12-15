@@ -33,6 +33,7 @@
 //
 // Only document.xml is rewritten.
 
+import { readTableStyles, styleTables } from "./tableStyles";
 import JSZip from "jszip";
 
 const ON = (val: string | undefined) =>
@@ -862,8 +863,9 @@ const CELL_SIDES: Record<string, string> = {
 };
 
 /**
- * A cell's own lines (w:tcBorders), as "side-RRGGBB": an invoice's rule
- * under each line, say. Automatic colour is black.
+ * A cell's own lines (w:tcBorders), as "side-RRGGBB-style-size" (Word's
+ * line style, size in eighths of a point): an invoice's rule under each
+ * line, say. Automatic colour is black.
  */
 export function cellBorders(tcPr: string): string[] {
   const borders = inner(tcPr, "tcBorders");
@@ -875,7 +877,9 @@ export function cellBorders(tcPr: string): string[] {
     const color = attrOf(m[0], "w:color");
     const hex =
       color && /^[0-9A-Fa-f]{6}$/.test(color) ? color.toUpperCase() : "000000";
-    out.push(`${side}-${hex}`);
+    const kind = (val(m[0]) ?? "single").replace(/[^A-Za-z]/g, "");
+    const size = Number(attrOf(m[0], "w:sz") ?? 4) || 4;
+    out.push(`${side}-${hex}-${kind}-${size}`);
   }
   return out;
 }
@@ -1056,16 +1060,20 @@ export async function tidyDocx(
   const theme = readThemeFonts(
     (await zip.file("word/theme/theme1.xml")?.async("string")) ?? "",
   );
-  const styles = readStyles(
-    (await zip.file("word/styles.xml")?.async("string")) ?? "",
-    theme,
-  );
+  const stylesXml = (await zip.file("word/styles.xml")?.async("string")) ?? "";
+  const styles = readStyles(stylesXml, theme);
   const numbering = readNumbering(
     (await zip.file("word/numbering.xml")?.async("string")) ?? "",
   );
   const styleMap = houseStyleMap(styles);
   const headings = houseStyles(styles);
-  const fixed = tidyDocumentXml(main, styles, numbering, headings, theme);
+  const fixed = tidyDocumentXml(
+    styleTables(main, readTableStyles(stylesXml), styles.defaultTable),
+    styles,
+    numbering,
+    headings,
+    theme,
+  );
   if (fixed === main && !changed) return { data, styleMap };
   zip.file("word/document.xml", fixed);
   return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };
