@@ -49,6 +49,14 @@ const ALLOWED_STYLES = new Set([
   "font-family",
   "text-align",
   "line-height",
+  // Word's own line spacing for a paragraph from a .docx ("276 auto")
+  "--word-line",
+  // A table cell's margins from a .docx
+  "padding",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
   "margin-left",
   "margin-top",
   "margin-bottom",

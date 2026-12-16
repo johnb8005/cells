@@ -85,7 +85,9 @@ export interface ThemeFonts {
 /** The theme's Latin fonts, from word/theme/theme1.xml. */
 export function readThemeFonts(xml: string): ThemeFonts {
   const latin = (tag: string) => {
-    const font = inner(xml, `a:${tag}`);
+    const font = new RegExp(`<a:${tag}\\b[^>]*>([\\s\\S]*?)</a:${tag}>`).exec(
+      xml,
+    )?.[1];
     const face = font && /<a:latin\b[^>]*\btypeface="([^"]*)"/.exec(font)?.[1];
     return face || undefined;
   };
@@ -130,11 +132,33 @@ interface Style {
   /** Space before and after the paragraph, twips */
   before?: number;
   after?: number;
+  /** Line spacing (w:line, in 240ths of a line or twips) and its rule */
+  line?: number;
+  lineRule?: string;
   /** No space between paragraphs of this style (w:contextualSpacing) */
   contextual?: boolean;
   paragraph: boolean;
   /** A table style's borders: drawn (true), all off (false), or not set. */
   borders?: boolean;
+  /** A table style's cell margins (w:tblCellMar), twips. */
+  cellMargins?: Margins;
+}
+
+/** Cell margins, twips; a side left out isn't set. */
+type Margins = Partial<Record<"top" | "right" | "bottom" | "left", number>>;
+
+/** The margins a w:tblCellMar or w:tcMar element sets, twips. */
+export function marginsOf(xml: string | undefined): Margins {
+  const out: Margins = {};
+  if (!xml) return out;
+  for (const m of xml.matchAll(/<w:(\w+)\b[^>]*\/?>/g)) {
+    const side = CELL_SIDES[m[1]!] as keyof Margins | undefined;
+    if (!side) continue;
+    const w = Number(attrOf(m[0], "w:w"));
+    const type = attrOf(m[0], "w:type") ?? "dxa";
+    if (type === "dxa" && Number.isFinite(w) && w >= 0) out[side] = w;
+  }
+  return out;
 }
 
 export interface Styles {
@@ -148,6 +172,8 @@ export interface Styles {
   /** Document default space before and after paragraphs, twips. */
   defaultBefore: number;
   defaultAfter: number;
+  defaultLine?: number;
+  defaultLineRule?: string;
   /** The table style tables without one use ("TableNormal"). */
   defaultTable?: string;
 }
@@ -169,6 +195,8 @@ export function bordersOf(tblPr: string | undefined): boolean | undefined {
 function spacingOf(pPr: string | undefined): {
   before?: number;
   after?: number;
+  line?: number;
+  lineRule?: string;
 } {
   const spacing = pPr && first(pPr, "spacing");
   if (!spacing) return {};
@@ -176,7 +204,16 @@ function spacingOf(pPr: string | undefined): {
     const v = attrOf(spacing, `w:${name}`);
     return v !== undefined && /^-?\d+$/.test(v) ? Number(v) : undefined;
   };
-  return { before: twips("before"), after: twips("after") };
+  const line = twips("line");
+  return {
+    before: twips("before"),
+    after: twips("after"),
+    line: line !== undefined && line > 0 ? line : undefined,
+    lineRule:
+      line !== undefined && line > 0
+        ? (attrOf(spacing, "w:lineRule") ?? "auto")
+        : undefined,
+  };
 }
 
 function contextualOf(pPr: string | undefined): boolean | undefined {
@@ -220,6 +257,7 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
       contextual: contextualOf(pPr),
       paragraph: attrOf(tag, "w:type") === "paragraph",
       borders: bordersOf(inner(body, "tblPr")),
+      cellMargins: marginsOf(inner(inner(body, "tblPr") ?? "", "tblCellMar")),
     });
   }
   const defaults = inner(xml, "rPrDefault");
@@ -231,6 +269,8 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
     defaultFont: fontOf(defaults, theme),
     defaultBefore: pDefaults.before ?? 0,
     defaultAfter: pDefaults.after ?? 0,
+    defaultLine: pDefaults.line,
+    defaultLineRule: pDefaults.lineRule,
     defaultTable,
   };
 }
@@ -529,7 +569,37 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
  * underscore): forms line their fields up on one, "Patient ........ Jane".
  */
 export const PARAGRAPH_MARK =
-  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?\uE003/;
+  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?\uE003/;
+
+/**
+ * How tall a single line of each font is in Word, as a multiple of its
+ * size (the font's ascent, descent and line gap). Word's "single" and
+ * "1.15" lines are multiples of this, not of the font size.
+ */
+const FONT_LINES: Record<string, number> = {
+  calibri: 1.22,
+  carlito: 1.22,
+  "calibri light": 1.22,
+  aptos: 1.2,
+  arial: 1.15,
+  helvetica: 1.15,
+  "liberation sans": 1.15,
+  "times new roman": 1.15,
+  "liberation serif": 1.15,
+  cambria: 1.17,
+  caladea: 1.17,
+  georgia: 1.14,
+  verdana: 1.22,
+  tahoma: 1.21,
+  "segoe ui": 1.33,
+  "courier new": 1.13,
+  garamond: 1.12,
+};
+
+/** A font's single line in Word, as a multiple of its size. */
+export function fontLine(font: string | undefined): number {
+  return FONT_LINES[(font ?? "").trim().toLowerCase()] ?? 1.15;
+}
 
 const LEADERS: Record<string, string> = {
   dot: "dot",
@@ -576,6 +646,8 @@ function paragraphMark(
   styleId: string | undefined,
   styles: Styles,
   tableStyle?: string,
+  font?: string,
+  letterMade = false,
 ): string {
   const own = spacingOf(pPr);
   const id = styleId ?? styles.normal;
@@ -591,13 +663,36 @@ function paragraphMark(
     (key === "before" ? styles.defaultBefore : styles.defaultAfter);
   const before = spacing("before");
   const after = spacing("after");
+  // Line spacing: the paragraph's, its style's, the table style's, Normal's
+  // or the document's, with the font a single line is measured in
+  const ownLine = own.line !== undefined ? own : undefined;
+  const fromStyle = (sid: string | undefined) => {
+    const line = sid ? inherited(styles, sid, "line") : undefined;
+    return line !== undefined
+      ? { line, lineRule: inherited(styles, sid, "lineRule") }
+      : undefined;
+  };
+  // Letter's own files: only a paragraph's own spacing, in Letter's lines
+  const lineOf = letterMade
+    ? ownLine
+    : (ownLine ??
+      (id !== styles.normal ? fromStyle(id) : undefined) ??
+      fromStyle(tableStyle) ??
+      fromStyle(styles.normal) ??
+      (styles.defaultLine !== undefined
+        ? { line: styles.defaultLine, lineRule: styles.defaultLineRule }
+        : { line: 240, lineRule: "auto" })); // Word's single lines
+  const face = font ?? inherited(styles, id, "font") ?? styles.defaultFont;
+  const lineMark = lineOf?.line
+    ? `;l${lineOf.line}:${/^(exact|atLeast)$/.test(lineOf.lineRule ?? "") ? lineOf.lineRule!.toLowerCase() : "auto"}:${letterMade ? 1 : fontLine(face)}`
+    : "";
   // Space the paragraph sets itself, unless List Paragraph's "don't add
   // space between paragraphs of the same style" takes it away
   const contextual =
     contextualOf(pPr) ?? inherited(styles, id, "contextual") ?? false;
   const ownSpacing =
     (own.before !== undefined || own.after !== undefined) && !contextual;
-  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}\uE003`;
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}\uE003`;
 }
 
 /**
@@ -644,6 +739,7 @@ export function tidyDocumentXml(
   numbering: Numbering,
   headings: Map<string, "title" | number> = new Map(),
   theme: ThemeFonts = {},
+  letterMade = false,
 ): string {
   const headingKind = (id: string | undefined): HeadingKind | undefined => {
     if (!id) return undefined;
@@ -667,7 +763,17 @@ export function tidyDocumentXml(
       const pPr = inner(p, "pPr") ?? "";
       const styleId = val(first(pPr, "pStyle"));
       const table = layout.tableAt(offset);
-      const mark = paragraphMark(pPr, styleId, styles, table?.style);
+      const firstRun = /<w:r(?=[\s>])[^>]*>([\s\S]*?)<\/w:r>/.exec(
+        p.slice(p.indexOf("</w:pPr>") + 1),
+      )?.[1];
+      const mark = paragraphMark(
+        pPr,
+        styleId,
+        styles,
+        table?.style,
+        fontOf(inner(firstRun ?? "", "rPr"), theme),
+        letterMade,
+      );
       let fixed = prepend(
         markRunFormats(
           tidyParagraph(p, pPr, styleId),
@@ -683,6 +789,10 @@ export function tidyDocumentXml(
       const cell = layout.cellAt(offset);
       if (cell?.firstParagraph === offset) {
         if (cell.fill) fixed = prepend(fixed, cellMark("fill", cell.fill));
+        if (cell.pad && !letterMade)
+          fixed = prepend(fixed, cellMark("pad", cell.pad));
+        if (cell.rowHeight)
+          fixed = prepend(fixed, cellMark("height", cell.rowHeight));
         for (const border of cell.borders ?? [])
           fixed = prepend(fixed, cellMark("border", border));
         if (cell.first && table && !table.borders)
@@ -839,6 +949,8 @@ interface TableInfo {
   end: number;
   style?: string;
   borders: boolean;
+  /** Its cells' margins (its own, its style's, Word's), twips */
+  margins: Required<Margins>;
 }
 
 interface CellInfo {
@@ -851,6 +963,10 @@ interface CellInfo {
   first: boolean;
   /** Where its first paragraph starts. */
   firstParagraph?: number;
+  /** Its margins, "top-right-bottom-left" in twips */
+  pad?: string;
+  /** Its row's height, "twips-rule" (atLeast or exact) */
+  rowHeight?: string;
 }
 
 const CELL_SIDES: Record<string, string> = {
@@ -895,13 +1011,27 @@ function tableLayout(xml: string, styles: Styles) {
   const tableStack: TableInfo[] = [];
   const cellStack: CellInfo[] = [];
   const cellsSeen = new Map<TableInfo, number>();
-  const re = /<(\/?)w:(tbl|tc|p)(?=[\s>])[^>]*>/g;
+  const re = /<(\/?)w:(tbl|tr|tc|p)(?=[\s>])[^>]*>/g;
+  let rowHeight: string | undefined;
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     const [tag, close, name] = m;
     if (name === "p") {
       const cell = cellStack[cellStack.length - 1];
       if (!close && cell && cell.firstParagraph === undefined)
         cell.firstParagraph = m.index;
+      continue;
+    }
+    if (name === "tr") {
+      if (close) continue;
+      const rest = xml.slice(m.index + tag!.length, m.index + 2000);
+      const trPr = /^\s*<w:trPr>([\s\S]*?)<\/w:trPr>/.exec(rest)?.[1];
+      const h = trPr && first(trPr, "trHeight");
+      const twips = h ? Number(attrOf(h, "w:val")) : 0;
+      const rule = (h && attrOf(h, "w:hRule")) ?? "atLeast";
+      rowHeight =
+        twips > 0 && rule !== "auto"
+          ? `${twips}-${rule.toLowerCase()}`
+          : undefined;
       continue;
     }
     if (close) {
@@ -915,11 +1045,29 @@ function tableLayout(xml: string, styles: Styles) {
       const style = val(first(tblPr ?? "", "tblStyle")) ?? styles.defaultTable;
       const borders =
         bordersOf(tblPr) ?? inherited(styles, style, "borders") ?? false;
+      // Word's cells have 0.19 cm either side and nothing above or below
+      const fromStyle = (sid: string | undefined, depth = 0): Margins => {
+        const st = sid ? styles.byId.get(sid) : undefined;
+        if (!st || depth > 10) return {};
+        return {
+          ...fromStyle(st.basedOn, depth + 1),
+          ...st.cellMargins,
+        };
+      };
+      const margins = {
+        top: 0,
+        right: 108,
+        bottom: 0,
+        left: 108,
+        ...fromStyle(style),
+        ...marginsOf(inner(tblPr ?? "", "tblCellMar")),
+      };
       const table: TableInfo = {
         start: m.index,
         end: xml.length,
         style,
         borders,
+        margins,
       };
       tables.push(table);
       tableStack.push(table);
@@ -928,6 +1076,12 @@ function tableLayout(xml: string, styles: Styles) {
       const tcPr = /^\s*<w:tcPr>([\s\S]*?)<\/w:tcPr>/.exec(rest)?.[1] ?? "";
       const fill = attrOf(first(tcPr, "shd") ?? "", "w:fill");
       const borders = cellBorders(tcPr);
+      const own = marginsOf(inner(tcPr, "tcMar"));
+      const pad = table
+        ? (["top", "right", "bottom", "left"] as const)
+            .map((side) => own[side] ?? table.margins[side])
+            .join("-")
+        : undefined;
       const n = table ? (cellsSeen.get(table) ?? 0) : 0;
       if (table) cellsSeen.set(table, n + 1);
       const cell: CellInfo = {
@@ -940,6 +1094,8 @@ function tableLayout(xml: string, styles: Styles) {
           ? { fill: fill.toUpperCase() }
           : {}),
         ...(borders.length && { borders }),
+        ...(pad && { pad }),
+        ...(rowHeight && { rowHeight }),
       };
       cells.push(cell);
       cellStack.push(cell);
@@ -1067,12 +1223,21 @@ export async function tidyDocx(
   );
   const styleMap = houseStyleMap(styles);
   const headings = houseStyles(styles);
+  // A file Letter saved: its lines are Letter's, not measured in the font
+  const letterMade =
+    /<dc:creator>Letters<\/dc:creator>/.test(
+      (await zip.file("docProps/core.xml")?.async("string")) ?? "",
+    ) &&
+    !/name="LetterWordLines"/.test(
+      (await zip.file("docProps/custom.xml")?.async("string")) ?? "",
+    );
   const fixed = tidyDocumentXml(
     styleTables(main, readTableStyles(stylesXml), styles.defaultTable),
     styles,
     numbering,
     headings,
     theme,
+    letterMade,
   );
   if (fixed === main && !changed) return { data, styleMap };
   zip.file("word/document.xml", fixed);
