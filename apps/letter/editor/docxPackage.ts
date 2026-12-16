@@ -567,6 +567,9 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
  * list items keep; other list items stay as close as Letter's. ";t" gives
  * the paragraph's own left tab stop in points and its leader (dot, hyphen,
  * underscore): forms line their fields up on one, "Patient ........ Jane".
+ * ";l<line>:<rule>:<single>" gives Word's line spacing (w:line and its
+ * rule: auto, exact or atleast) and how tall a single line of the
+ * paragraph's font is, as a multiple of its size.
  */
 export const PARAGRAPH_MARK =
   /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?\uE003/;
