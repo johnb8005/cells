@@ -191,6 +191,27 @@ describe("syncing files kept in this browser to the vault", () => {
     expect(await text(local, plan.id)).toBe("edited in the vault");
   });
 
+  test("an edit in the vault in the same millisecond as the sync comes down", async () => {
+    // A fast machine: the upload and the edit share a modified time
+    const realNow = Date.now;
+    const fixed = realNow();
+    Date.now = () => fixed;
+    try {
+      const plan = await localFile("plan.txt", "v1");
+      await sync.syncFiles([plan.id]);
+      const { view, file } = (await vaultFile(a, "plan.txt"))!;
+      await view.replaceContent(file.id, new Blob(["edited in the vault"]), {
+        name: "plan v2.txt",
+      });
+      await view.reload();
+      await sync.syncNow();
+      expect(await text(local, plan.id)).toBe("edited in the vault");
+      expect(local.getFile(plan.id)!.name).toBe("plan v2.txt");
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   test("changes on both sides are a conflict until one copy is kept", async () => {
     const plan = await localFile("plan.txt", "v1");
     await sync.syncFiles([plan.id]);

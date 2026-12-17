@@ -43,6 +43,12 @@ export interface SyncLink {
   localName?: string;
   /** The vault entry's modified time as last synced. */
   vaultUpdatedAt: number;
+  /**
+   * Its size and name as last synced: an edit elsewhere can land in the
+   * same millisecond as the sync, with the same modified time.
+   */
+  vaultSize?: number;
+  vaultName?: string;
   /** SHA-256 of the body last synced, to tell a rename from an edit. */
   hash: string;
   syncedAt: number;
@@ -397,7 +403,10 @@ export class DrawersSync {
       file.updatedAt !== link.localUpdatedAt ||
       file.size !== link.localSize ||
       (link.localName !== undefined && file.name !== link.localName);
-    const vaultChanged = entry.updatedAt !== link.vaultUpdatedAt;
+    const vaultChanged =
+      entry.updatedAt !== link.vaultUpdatedAt ||
+      (link.vaultSize !== undefined && entry.size !== link.vaultSize) ||
+      (link.vaultName !== undefined && entry.name !== link.vaultName);
     let action: "push" | "pull" | null = null;
     if (force === "local") action = "push";
     else if (force === "vault") action = "pull";
@@ -475,6 +484,8 @@ export class DrawersSync {
             localSize: file.size ?? blob.size,
             localName: file.name,
             vaultUpdatedAt: same.updatedAt,
+            vaultSize: same.size,
+            vaultName: same.name,
             hash,
             syncedAt: Date.now(),
           };
@@ -491,8 +502,10 @@ export class DrawersSync {
     await new ZkCache(key, this.cacheStore)
       .saveBody(vaultId, sealed.ciphertext)
       .catch(() => {});
+    let vaultName: string | undefined;
     const result = await updateTree(key, (t) => {
       const name = uniqueName(file.name, vaultSiblings(t, parentId));
+      vaultName = name;
       const entry: ZkEntry = {
         id: vaultId,
         name,
@@ -516,6 +529,8 @@ export class DrawersSync {
       localSize: file.size ?? blob.size,
       localName: file.name,
       vaultUpdatedAt: now,
+      vaultSize: blob.size,
+      vaultName,
       hash,
       syncedAt: now,
     };
@@ -539,6 +554,7 @@ export class DrawersSync {
 
     if (hash === link.hash) {
       // Only the name (or nothing) changed
+      let vaultName: string | undefined;
       const result = await updateTree(key, (t) => {
         const current = treeToEntries(t).find((e) => e.id === entry.id);
         if (!current) return t;
@@ -546,6 +562,7 @@ export class DrawersSync {
           file.name,
           vaultSiblings(t, current.parentId, current.id),
         );
+        vaultName = name;
         applyDiff(
           t,
           { upserts: [{ ...current, name, updatedAt: now }], removed: [] },
@@ -559,6 +576,8 @@ export class DrawersSync {
         localSize: file.size ?? blob.size,
         localName: file.name,
         vaultUpdatedAt: now,
+        vaultSize: entry.size,
+        vaultName,
         syncedAt: now,
       };
       this.setState(file.id, "synced");
@@ -570,10 +589,12 @@ export class DrawersSync {
     await putBlob(fileBlobId(vaultId), sealed.ciphertext);
     const cache = new ZkCache(key, this.cacheStore);
     await cache.saveBody(vaultId, sealed.ciphertext).catch(() => {});
+    let vaultName: string | undefined;
     const result = await updateTree(key, (t) => {
       const current = treeToEntries(t).find((e) => e.id === entry.id);
       const parentId = current?.parentId ?? entry.parentId;
       const name = uniqueName(file.name, vaultSiblings(t, parentId, entry.id));
+      vaultName = name;
       applyDiff(
         t,
         {
@@ -604,6 +625,8 @@ export class DrawersSync {
       localSize: file.size ?? blob.size,
       localName: file.name,
       vaultUpdatedAt: now,
+      vaultSize: blob.size,
+      vaultName,
       hash,
       syncedAt: now,
     };
@@ -635,6 +658,8 @@ export class DrawersSync {
       localSize: updated.size ?? data.byteLength,
       localName: updated.name,
       vaultUpdatedAt: entry.updatedAt,
+      vaultSize: entry.size,
+      vaultName: entry.name,
       hash,
       syncedAt: Date.now(),
     };
