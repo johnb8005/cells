@@ -219,9 +219,13 @@ covers:
   the fix each cell had 10pt below its text, doubling the rows' height.
 - Empty paragraphs written as `<w:p/>`. Before the fix these blank lines
   were dropped.
+- Calibri on machines without it (Macs and phones without Office): Letter
+  ships Carlito, a free font with Calibri's widths, and uses it under
+  Calibri's name, so lines wrap where Word wraps them. Before the fix the
+  browser's own stand-in made the letter run onto more lines.
 - Not yet: the letterhead stays body text when saved back (Letter's header
-  holds one line of plain text), heading colours set by the style, the
-  page number in a first-page footer, and Calibri (Letter shows Arial).
+  holds one line of plain text), heading colours set by the style, and the
+  page number in a first-page footer.
 
 ## invoice-template.xlsx
 
@@ -386,6 +390,9 @@ What it checks:
   restarts the clause as "15." under a stray bullet.
 - The 12pt space each clause sets after itself now shows between list
   items (List Paragraph items, which ask for no space, stay close).
+- Its fonts keep their widths on machines without them (Tinos and Carlito
+  stand in for Times New Roman and Calibri). With the browser's own
+  stand-in the agreement ran about a fifth longer, a few pages more.
 - Not yet: Word's clause indents (the number at 0.5", the text wrapping
   back to the margin) show as Letter's hanging indent, and the theme font
   (Calibri) shows in Letter's default font.
@@ -443,6 +450,9 @@ What it checks:
 - Every column keeps Word's width, also when the first row joins columns:
   "Father's:" sits in a column as wide as Word's, not squeezed to three
   letters a line. The widths survive saving as Word.
+- Times New Roman and Arial keep their widths on machines without them
+  (Tinos and Arimo stand in). With the browser's own stand-ins the form
+  ran about a tenth longer.
 - Not yet: rows are taller than Word's (Letter's cell padding and blank
   spacer lines), paragraphs in heading styles ("Attach photo here") keep
   Letter's heading look, and the footnote mark shows in the letterhead.
@@ -470,6 +480,9 @@ What it checks:
 - "Patient ........ Ms Jane Sample": a paragraph's own left tab stop lines
   the values up where Word does, and its dotted, dashed or underlined
   leader fills the gap. Both survive saving as Word.
+- Calibri and Cambria (the theme's fonts) keep their widths on machines
+  without them: Letter falls back to Carlito and Caladea, free fonts made
+  to the same widths, instead of the browser's own sans-serif.
 - Not yet: the logo and the second header line (Letter's header holds one
   line of text), the table style's banded rows and bold first column,
   centre and right tab stops, and Word's tighter space above headings.

@@ -78,6 +78,10 @@ import {
   shownListStyle,
 } from "./editor/listStyles";
 import "./DocumentEditor.css";
+import { addWordFonts } from "./fonts/wordFonts";
+
+// Word's fonts, with free stand-ins where the machine lacks them
+if (typeof document !== "undefined") addWordFonts();
 
 export type EditorCommand =
   | "bold"
