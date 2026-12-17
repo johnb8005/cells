@@ -2,7 +2,7 @@
 
 Free fonts made to the same widths as the fonts Word documents use most, so
 a document opened on a machine without Microsoft's fonts wraps its lines
-where Word does and runs the same number of pages. `wordFonts.css` gives
+where Word does and runs the same number of pages. `wordFonts.ts` gives
 each one the Word font's name and uses the machine's own font when it has
 it.
 
