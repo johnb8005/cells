@@ -4,6 +4,7 @@ import { drawersStore } from "./drawersStore";
 import { useObjectUrl } from "./useDrawers";
 import { downloadFiles } from "./drawersActions";
 import { OpenWithButton } from "./OpenWithButton";
+import { PdfPages, hasPdfViewer } from "./PdfPages";
 import { FileIcon } from "./fileIcons";
 import {
   openWithApp,
@@ -43,6 +44,24 @@ function useBlobText(
   return state;
 }
 
+/** The stored body, once read, when `enabled`. */
+function useBlob(id: string, enabled: boolean): Blob | null {
+  const [blob, setBlob] = useState<Blob | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setBlob(null);
+    if (!enabled) return;
+    drawersStore
+      .getBlob(id)
+      .then((b) => !cancelled && setBlob(b ?? null))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id, enabled]);
+  return blob;
+}
+
 /** True once it's known the body can't be read (offline and never opened here). */
 function useBodyMissing(id: string): boolean {
   const [missing, setMissing] = useState(false);
@@ -66,9 +85,14 @@ function PreviewBody({ file }: { file: DriveFile }) {
   const ext = getExtension(file.name);
   const isCsv = ext === "csv" || ext === "tsv";
   const isText = kind === "text" || isCsv;
+  // Without a PDF viewer of the browser's own (Android), pdf.js draws it
+  const drawPdf = kind === "pdf" && !hasPdfViewer();
   const url = useObjectUrl(
-    ["image", "pdf", "audio", "video"].includes(kind) ? file.id : null,
+    ["image", "pdf", "audio", "video"].includes(kind) && !drawPdf
+      ? file.id
+      : null,
   );
+  const pdfBlob = useBlob(file.id, drawPdf);
   const { text, truncated } = useBlobText(file, isText);
 
   if (missing) {
@@ -97,6 +121,16 @@ function PreviewBody({ file }: { file: DriveFile }) {
   if (kind === "image")
     return url ? (
       <img className="dr-preview-image" src={url} alt={file.name} />
+    ) : null;
+  if (drawPdf)
+    return pdfBlob ? (
+      <PdfPages
+        blob={pdfBlob}
+        name={file.name}
+        fallback={
+          <NoPreview file={file} message="This PDF can't be shown here" />
+        }
+      />
     ) : null;
   if (kind === "pdf")
     return url ? (
@@ -158,9 +192,18 @@ function PreviewBody({ file }: { file: DriveFile }) {
   if (isText) return null;
 
   return (
+    <NoPreview
+      file={file}
+      message={`No preview for ${ext ? `.${ext}` : "this"} files`}
+    />
+  );
+}
+
+function NoPreview({ file, message }: { file: DriveFile; message: string }) {
+  return (
     <div className="dr-preview-none">
       <FileIcon file={file} size={56} />
-      <p>No preview for {ext ? `.${ext}` : "this"} files</p>
+      <p>{message}</p>
       {openWithApp(file) ? (
         <OpenWithButton className="dr-primary-btn" file={file} />
       ) : (

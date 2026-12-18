@@ -3,14 +3,19 @@ package expo.modules.deskserver
 import android.content.res.AssetManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.io.BufferedReader
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.FileNotFoundException
-import java.io.InputStreamReader
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.net.URLEncoder
+import java.security.SecureRandom
 import kotlin.concurrent.thread
 
 // Serves the Desk web build bundled in the APK (assets/desk/) on 127.0.0.1, so
@@ -23,9 +28,9 @@ class DeskServerModule : Module() {
     Name("DeskServer")
 
     AsyncFunction("start") {
-      val assets = appContext.reactContext?.assets
+      val context = appContext.reactContext
         ?: throw IllegalStateException("No application context")
-      DeskServer.start(assets)
+      DeskServer.start(context.assets, File(context.cacheDir, "downloads"))
     }
   }
 }
@@ -36,8 +41,12 @@ object DeskServer {
   private var socket: ServerSocket? = null
 
   @Synchronized
-  fun start(assets: AssetManager): String {
+  fun start(assets: AssetManager, downloadsDir: File): String {
     if (socket == null) {
+      // Files handed over for an earlier download are of no use any more
+      downloadsDir.deleteRecursively()
+      downloadsDir.mkdirs()
+      downloads = downloadsDir
       val server = ServerSocket()
       server.reuseAddress = true
       server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT))
@@ -55,24 +64,28 @@ object DeskServer {
   private fun handle(assets: AssetManager, client: Socket) {
     client.use {
       try {
-        val reader = BufferedReader(InputStreamReader(client.getInputStream()))
-        val requestLine = reader.readLine() ?: return
-        var length = 0
+        val input = BufferedInputStream(client.getInputStream())
+        val requestLine = readLine(input) ?: return
+        val headers = mutableMapOf<String, String>()
         while (true) {
-          val header = reader.readLine() ?: break
+          val header = readLine(input) ?: break
           if (header.isEmpty()) break
-          val name = header.substringBefore(':').trim()
-          if (name.equals("content-length", ignoreCase = true)) {
-            length = header.substringAfter(':').trim().toIntOrNull()?.coerceIn(0, 65536) ?: 0
-          }
+          headers[header.substringBefore(':').trim().lowercase()] =
+            header.substringAfter(':', "").trim()
         }
+        val length = headers["content-length"]?.toLongOrNull() ?: 0L
         val parts = requestLine.split(" ")
         val method = parts.getOrNull(0) ?: ""
         val target = parts.getOrNull(1) ?: "/"
         val out = client.getOutputStream()
         val route = target.substringBefore('?')
         if (route == "/connect-return" || route == "/connect-answer") {
-          connect(method, route, reader, length, out)
+          val body = if (method == "POST") readText(input, length, 65536) else ""
+          connect(method, route, body, out)
+          return
+        }
+        if (route == "/download" || route.startsWith("/download/")) {
+          download(method, route, headers, length, input, out)
           return
         }
         if (method != "GET" && method != "HEAD") {
@@ -94,6 +107,122 @@ object DeskServer {
         // The WebView dropped the connection; nothing to answer
       }
     }
+  }
+
+  /** One header line (ISO-8859-1, without its CRLF); null at the end of the stream. */
+  private fun readLine(input: InputStream): String? {
+    val line = ByteArrayOutputStream()
+    while (true) {
+      val b = input.read()
+      if (b < 0) return if (line.size() == 0) null else line.toString("ISO-8859-1")
+      if (b == '\n'.code) break
+      if (line.size() >= 16384) throw IllegalStateException("Header too long")
+      line.write(b)
+    }
+    return line.toString("ISO-8859-1").trimEnd('\r')
+  }
+
+  private fun readText(input: InputStream, length: Long, limit: Int): String {
+    val n = length.coerceIn(0, limit.toLong()).toInt()
+    val buf = ByteArray(n)
+    var read = 0
+    while (read < n) {
+      val got = input.read(buf, read, n - read)
+      if (got < 0) break
+      read += got
+    }
+    return String(buf, 0, read, Charsets.UTF_8)
+  }
+
+  // ---- Downloads (packages/platform/saveFile.ts) ----
+  // Android's downloader only takes http(s) addresses, so a file a page made
+  // (a Drawers file, an export: a blob: URL) can't be downloaded as it is.
+  // The page posts the bytes here and gets an id back, then opens
+  // /download/<id>/<name>: the web view hands that address to Android's
+  // DownloadManager, which saves it to Downloads and shows it in the
+  // notification shade. Ids are random and files go after a few minutes.
+  @Volatile private var downloads: File? = null
+  private val random = SecureRandom()
+  private const val DOWNLOAD_LIMIT = 1L shl 30 // 1 GiB
+  private const val DOWNLOAD_TTL_MS = 10 * 60 * 1000L
+  private val ID = Regex("^[0-9a-f]{32}$")
+
+  private fun download(
+    method: String,
+    route: String,
+    headers: Map<String, String>,
+    length: Long,
+    input: InputStream,
+    out: OutputStream,
+  ) {
+    val dir = downloads
+    when {
+      dir == null -> out.write(head(404, "text/plain", 0))
+      // The header makes a browser ask first (CORS), and nothing allows it:
+      // only Desk's own pages can hand a file over
+      method == "POST" && route == "/download" && headers["x-desk-download"] == "1" -> {
+        if (length <= 0 || length > DOWNLOAD_LIMIT) {
+          out.write(head(413, "text/plain", 0))
+        } else {
+          dir.mkdirs()
+          val now = System.currentTimeMillis()
+          dir.listFiles()?.forEach {
+            if (now - it.lastModified() > DOWNLOAD_TTL_MS) it.delete()
+          }
+          val id = ByteArray(16).also { random.nextBytes(it) }
+            .joinToString("") { "%02x".format(it) }
+          val file = File(dir, id)
+          var left = length
+          file.outputStream().use { sink ->
+            val buf = ByteArray(64 * 1024)
+            while (left > 0) {
+              val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+              if (n < 0) break
+              sink.write(buf, 0, n)
+              left -= n
+            }
+          }
+          if (left > 0) {
+            file.delete()
+            out.write(head(400, "text/plain", 0))
+          } else {
+            val type = headers["content-type"]?.takeIf { it.isNotBlank() }
+              ?: "application/octet-stream"
+            File(dir, "$id.type").writeText(type.take(200))
+            val bytes = id.toByteArray()
+            out.write(head(200, "text/plain; charset=utf-8", bytes.size))
+            out.write(bytes)
+          }
+        }
+      }
+      (method == "GET" || method == "HEAD") && route.startsWith("/download/") -> {
+        val rest = route.removePrefix("/download/")
+        val id = rest.substringBefore('/')
+        val file = File(dir, id)
+        if (!ID.matches(id) || !file.isFile) {
+          out.write(head(404, "text/plain", 0))
+        } else {
+          val name = URLDecoder.decode(rest.substringAfter('/', "download"), "UTF-8")
+            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+            .ifBlank { "download" }
+          val type = File(dir, "$id.type").takeIf { it.isFile }?.readText()
+            ?: "application/octet-stream"
+          val ascii = name.replace(Regex("[^\\x20-\\x7e]"), "_").replace("\"", "_")
+          val encoded = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+          out.write(
+            head(
+              200,
+              type,
+              file.length(),
+              "Content-Disposition: attachment; filename=\"$ascii\"; filename*=UTF-8''$encoded\r\n",
+            ),
+          )
+          if (method == "GET") file.inputStream().use { it.copyTo(out, 64 * 1024) }
+        }
+      }
+      else -> out.write(head(405, "text/plain", 0))
+    }
+    out.flush()
   }
 
   // ---- "Continue with ZK Store" (packages/zk/zkBrowserSignIn.ts) ----
@@ -126,9 +255,8 @@ fetch("/connect-answer", { method: "POST", body: location.hash })
   private fun connect(
     method: String,
     route: String,
-    reader: BufferedReader,
-    length: Int,
-    out: java.io.OutputStream,
+    body: String,
+    out: OutputStream,
   ) {
     when {
       method == "GET" && route == "/connect-return" -> {
@@ -137,14 +265,7 @@ fetch("/connect-answer", { method: "POST", body: location.hash })
         out.write(page)
       }
       method == "POST" && route == "/connect-answer" -> {
-        val buf = CharArray(length)
-        var read = 0
-        while (read < length) {
-          val n = reader.read(buf, read, length - read)
-          if (n < 0) break
-          read += n
-        }
-        val answer = String(buf, 0, read)
+        val answer = body
         if (answer.contains("zk-store:")) {
           connectAnswer = answer
           out.write(head(204, "text/plain", 0))
@@ -189,17 +310,22 @@ fetch("/connect-answer", { method: "POST", body: location.hash })
 
   // no-cache throughout: an app update ships new files under the same names
   // (index.html, the .wasm files), and reading them from the APK is cheap
-  private fun head(status: Int, type: String, length: Int): ByteArray {
+  private fun head(status: Int, type: String, length: Int): ByteArray =
+    head(status, type, length.toLong())
+
+  private fun head(status: Int, type: String, length: Long, extra: String = ""): ByteArray {
     val reason = when (status) {
       200 -> "OK"
       204 -> "No Content"
       400 -> "Bad Request"
       404 -> "Not Found"
+      413 -> "Payload Too Large"
       else -> "Method Not Allowed"
     }
     return ("HTTP/1.1 $status $reason\r\n" +
       "Content-Type: $type\r\n" +
       "Content-Length: $length\r\n" +
+      extra +
       "Cache-Control: no-cache\r\n" +
       "Connection: close\r\n\r\n").toByteArray()
   }

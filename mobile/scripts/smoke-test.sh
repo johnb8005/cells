@@ -50,6 +50,23 @@ else
   echo "FAIL sign-in handoff on the app's server"; status=1
 fi
 
+# Downloads: a page hands the bytes over, Android's downloader fetches them
+# back by address (packages/platform/saveFile.ts)
+printf '%%PDF-1.4 smoke' > "$OUT/sample.pdf"
+dl_id=$(curl -s -X POST -H "X-Desk-Download: 1" -H "Content-Type: application/pdf" \
+  --data-binary @"$OUT/sample.pdf" http://127.0.0.1:8735/download)
+dl_headers=$(curl -s -D - -o "$OUT/fetched.pdf" "http://127.0.0.1:8735/download/$dl_id/Q4%20report.pdf")
+if [[ "$dl_id" =~ ^[0-9a-f]{32}$ ]] && cmp -s "$OUT/sample.pdf" "$OUT/fetched.pdf" &&
+  grep -qi "content-disposition: attachment" <<< "$dl_headers" &&
+  grep -qi "content-type: application/pdf" <<< "$dl_headers" &&
+  [ "$(curl -s -o /dev/null -w "%{http_code}" -X POST --data x http://127.0.0.1:8735/download)" = 405 ] &&
+  [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8735/download/0123456789abcdef0123456789abcdef/x.pdf)" = 404 ]; then
+  echo "PASS downloads on the app's server"
+else
+  echo "FAIL downloads on the app's server (id '$dl_id')"; echo "$dl_headers"; status=1
+fi
+rm -f "$OUT/sample.pdf" "$OUT/fetched.pdf"
+
 # 2. Each app opens from the Desk shell's new tab page
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 W=${SIZE%x*}; H=${SIZE#*x}

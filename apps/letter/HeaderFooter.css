@@ -127,3 +127,70 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
+
+/* A header or footer laid out as in Word (several lines, a logo, a
+   letterhead table): document text, starting Word's 1.25 cm from the edge */
+.doc-band-rich {
+  display: block;
+  padding: 0;
+  font:
+    11pt Arial,
+    Helvetica,
+    sans-serif;
+  line-height: 1.15;
+  color: #202124;
+  white-space: pre-wrap;
+  tab-size: 1.27cm;
+}
+
+/* In the page's flow, from Word's 1.25 cm: a letterhead taller than the
+   top margin pushes the text down, as in Word */
+.doc-band-rich.doc-band-header {
+  --hf-top: clamp(4px, calc(var(--page-margin-top, 94px) - 70px), 47px);
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  box-sizing: border-box;
+  margin-top: calc(var(--hf-top) - var(--page-margin-top, 94px));
+  min-height: calc(var(--page-margin-top, 94px) - var(--hf-top));
+  padding-bottom: 8px;
+}
+
+.doc-band-rich.doc-band-footer {
+  bottom: clamp(4px, calc(var(--page-margin-bottom, 94px) - 70px), 47px);
+}
+
+.doc-band-doc p {
+  margin: 0 0 8pt;
+}
+
+.doc-band-doc > :last-child,
+.doc-band-doc td > p:last-child {
+  margin-bottom: 0;
+}
+
+.doc-band-doc table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.doc-band-doc td,
+.doc-band-doc th {
+  border: 1px solid #bdc1c6;
+  padding: 0 7px;
+  vertical-align: top;
+}
+
+.doc-band-doc table[data-borders="none"] td,
+.doc-band-doc table[data-borders="none"] th {
+  border-color: transparent;
+}
+
+.doc-band-doc img {
+  display: inline;
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}

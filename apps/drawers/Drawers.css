@@ -1340,6 +1340,31 @@
   background: #fff;
 }
 
+/* PDFs drawn by pdf.js (PdfPages.tsx), where the browser has no viewer */
+.dr-pdf {
+  width: min(1000px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dr-pdf-page {
+  width: 100%;
+  flex: none;
+  background: #fff;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.dr-pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .dr-preview-doc {
   width: min(1000px, 100%);
   max-height: 100%;
