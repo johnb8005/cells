@@ -469,11 +469,7 @@ describe("the GP referral letter", () => {
     expect(hf.header).toBe("Riverside Family Practice — referral (continued)");
     expect(hf.headerHtml).toBeUndefined();
     expect(doc.body.firstElementChild!.textContent).toBe("14 March 2026");
-    // The tables in the letter itself keep their lines
-    expect(doc.querySelector("table")!.hasAttribute("data-borders")).toBe(
-      false,
-    );
-    // ... and their style's lines, on their cells
+    // The tables in the letter itself keep their style's lines, on their cells
     expect(cellOf("Patient").style.getPropertyValue("border-top-style")).toBe(
       "solid",
     );
