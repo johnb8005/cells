@@ -1,3 +1,4 @@
+import { saveBlob } from "@desk/platform/saveFile";
 export async function exportChartAsPNG(
   chartElement: HTMLElement,
   filename: string = "chart.png",
@@ -64,14 +65,7 @@ export async function exportChartAsPNG(
     document.body.removeChild(tempContainer);
 
     canvas.toBlob((blob) => {
-      if (!blob) return;
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      URL.revokeObjectURL(url);
+      if (blob) void saveBlob(blob, filename);
     });
   } catch (error) {
     document.body.removeChild(tempContainer);

@@ -8,6 +8,7 @@
 // desktop app, a file handle in the browser (kept in IndexedDB, so Save still
 // writes to the same file after a reload; the browser may ask once to allow
 // it). The note itself still syncs through the vault as usual.
+import { saveBlob } from "@desk/platform/saveFile";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import {
   MARKDOWN_EXTENSIONS,
@@ -226,14 +227,10 @@ async function write(link: FileLink, text: string) {
 }
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(
+  void saveBlob(
     new Blob([text], { type: "text/markdown;charset=utf-8" }),
+    name,
   );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**

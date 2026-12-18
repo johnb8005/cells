@@ -1,3 +1,4 @@
+import { saveBlob } from "@desk/platform/saveFile";
 import React, {
   useCallback,
   useEffect,
@@ -131,14 +132,10 @@ async function saveFile(name: string, text: string) {
     if (path) await writeFileBytes(path, text);
     return;
   }
-  const url = URL.createObjectURL(
+  await saveBlob(
     new Blob([text], { type: "text/calendar;charset=utf-8" }),
+    name,
   );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function ThemeButton() {
