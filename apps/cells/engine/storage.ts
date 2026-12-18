@@ -1,7 +1,7 @@
 import initSqlJs, { Database } from "sql.js";
 import { store } from "./store";
 import { formulaEngine } from "./formulas";
-import { Cell, CellFormat, Sheet } from "./types";
+import { Cell, CellFormat, IterativeCalc, Sheet } from "./types";
 
 type SheetView = Pick<
   Sheet,
@@ -17,7 +17,10 @@ type SheetView = Pick<
   | "names"
   | "pageSetup"
   | "drawings"
->;
+> & {
+  /** The workbook's iterative calculation, kept with its first sheet. */
+  iterativeCalc?: IterativeCalc;
+};
 import { assetPath } from "@desk/platform/config";
 
 // Persist SQL instance across HMR using globalThis
@@ -247,6 +250,8 @@ class StorageEngine {
           names: sheet.names,
           pageSetup: sheet.pageSetup,
           drawings: sheet.drawings,
+          iterativeCalc:
+            sheet === workbook.sheets[0] ? workbook.iterativeCalc : undefined,
         };
         if (Object.values(view).some((v) => v !== undefined)) {
           this.db.run(
@@ -344,6 +349,7 @@ class StorageEngine {
 
       // Build the workbook
       const sheets: any[] = [];
+      let iterativeCalc: IterativeCalc | undefined;
 
       for (const [sheetId, sheetName] of sheetRows) {
         const cells = new Map();
@@ -422,6 +428,8 @@ class StorageEngine {
           }
         }
         viewStmt.free();
+        const { iterativeCalc: calc, ...sheetView } = view;
+        iterativeCalc ??= calc;
 
         sheets.push({
           id: sheetId,
@@ -429,7 +437,7 @@ class StorageEngine {
           cells,
           columnWidths,
           rowHeights,
-          ...view,
+          ...sheetView,
         });
       }
 
@@ -439,6 +447,7 @@ class StorageEngine {
         id: targetWorkbookId,
         sheets,
         activeSheetId: firstSheetId,
+        iterativeCalc,
       });
 
       // One engine sheet per tab, so cross-sheet formulas resolve

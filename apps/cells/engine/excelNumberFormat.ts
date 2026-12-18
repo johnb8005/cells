@@ -147,10 +147,12 @@ function layoutNumber(value: number, pattern: string, locale: string): string {
     maximumFractionDigits: maxDecimals,
     minimumIntegerDigits: Math.max(1, minInt),
   }).format(scaled);
-  // A pattern with no 0 before the point shows .5, not 0.5
-  return minInt === 0 && Math.abs(scaled) < 1 && text.startsWith("0")
-    ? text.slice(1) || "0"
-    : text;
+  // A pattern with no 0 before the point shows .5, not 0.5; each ? holds
+  // a space instead ("-"?? shows a dash for zero, lined up with the digits)
+  const spaces = int.replace(/[^?]/g, "").length;
+  if (minInt === 0 && Math.abs(scaled) < 1 && text.startsWith("0"))
+    return spaces ? " ".repeat(spaces) + text.slice(1) : text.slice(1) || "0";
+  return text;
 }
 
 /** A number as an Excel format code shows it. */
