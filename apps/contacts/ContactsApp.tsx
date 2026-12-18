@@ -1,3 +1,4 @@
+import { saveBlob } from "@desk/platform/saveFile";
 import React, {
   useEffect,
   useMemo,
@@ -70,14 +71,7 @@ async function saveFile(name: string, text: string) {
     if (path) await writeFileBytes(path, text);
     return;
   }
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "text/vcard;charset=utf-8" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  await saveBlob(new Blob([text], { type: "text/vcard;charset=utf-8" }), name);
 }
 
 function ThemeButton() {

@@ -1,3 +1,4 @@
+import { saveBlob } from "@desk/platform/saveFile";
 import React, {
   useCallback,
   useEffect,
@@ -157,12 +158,7 @@ function ThemeButton() {
 }
 
 function download(name: string, data: Uint8Array, type: string) {
-  const url = URL.createObjectURL(new Blob([data.slice()], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveBlob(new Blob([data.slice()], { type }), name);
 }
 
 function toDataUrl(bytes: Uint8Array, type: string): string {

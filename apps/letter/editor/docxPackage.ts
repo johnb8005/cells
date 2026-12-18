@@ -572,7 +572,22 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
  * paragraph's font is, as a multiple of its size.
  */
 export const PARAGRAPH_MARK =
-  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?\uE003/;
+  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?(?:;b([0-9A-F]{6}):([\d.]+))?\uE003/;
+
+/**
+ * A line under the paragraph (w:pBdr bottom, a letterhead's rule) as
+ * ";b<colour>:<points>", the colour RRGGBB.
+ */
+function ruleMark(pPr: string): string {
+  const bdr = inner(pPr, "pBdr");
+  const bottom = bdr && first(bdr, "bottom");
+  if (!bottom || /^(nil|none)$/.test(val(bottom) ?? "none")) return "";
+  const color = attrOf(bottom, "w:color");
+  const hex =
+    color && /^[0-9A-Fa-f]{6}$/.test(color) ? color.toUpperCase() : "000000";
+  const eighths = Number(attrOf(bottom, "w:sz") ?? 4);
+  return `;b${hex}:${Math.max(0.25, eighths / 8)}`;
+}
 
 /**
  * How tall a single line of each font is in Word, as a multiple of its
@@ -695,7 +710,7 @@ function paragraphMark(
     contextualOf(pPr) ?? inherited(styles, id, "contextual") ?? false;
   const ownSpacing =
     (own.before !== undefined || own.after !== undefined) && !contextual;
-  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}\uE003`;
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}${ruleMark(pPr)}\uE003`;
 }
 
 /**
@@ -1119,72 +1134,6 @@ function tableLayout(xml: string, styles: Styles) {
 }
 
 /**
- * The first page's own header (a practice's or firm's letterhead, set with
- * "Different first page") as the top of the body: Letter has one plain
- * text header, and the letterhead is what page 1 of the letter shows.
- * Pictures in it keep working: their relationships are copied over.
- */
-export function withFirstPageHeader(
-  documentXml: string,
-  documentRels: string,
-  headerXml: string,
-  headerRels: string,
-): { documentXml: string; documentRels: string } | null {
-  const body = /<w:hdr\b[^>]*>([\s\S]*)<\/w:hdr>/.exec(headerXml)?.[1];
-  if (
-    !body ||
-    !/<w:t(?=[\s>])[^>]*>[^<]*\S|<w:drawing\b|<v:imagedata\b/.test(body)
-  )
-    return null;
-  const targets = new Map<string, string>();
-  for (const m of headerRels.matchAll(/<Relationship\b[^>]*\/?>/g)) {
-    const id = attrOf(m[0], "Id");
-    if (id) targets.set(id, m[0]);
-  }
-  let rels = documentRels;
-  const renamed = body.replace(
-    /\b(r:(?:embed|id|link))="([^"]+)"/g,
-    (all, name: string, id: string) => {
-      const rel = targets.get(id);
-      if (!rel) return all;
-      const fresh = `rIdLetterhead${id.replace(/\W/g, "")}`;
-      if (!rels.includes(`Id="${fresh}"`))
-        rels = rels.replace(
-          /<\/Relationships>/,
-          rel.replace(/\sId="[^"]*"/, ` Id="${fresh}"`) + "</Relationships>",
-        );
-      return `${name}="${fresh}"`;
-    },
-  );
-  const doc = documentXml.replace(/<w:body>/, (open) => open + renamed);
-  return doc === documentXml ? null : { documentXml: doc, documentRels: rels };
-}
-
-/** The header part a section uses on its first page, when it has one. */
-function firstPageHeaderPath(
-  documentXml: string,
-  documentRels: string,
-): string | undefined {
-  const sections = documentXml.match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g);
-  const section = sections?.[sections.length - 1];
-  if (!section) return undefined;
-  const titlePg = first(section, "titlePg");
-  if (!titlePg || !ON(val(titlePg))) return undefined;
-  const ref = Array.from(
-    section.matchAll(/<w:headerReference\b[^>]*>/g),
-    (m) => m[0],
-  ).find((tag) => attrOf(tag, "w:type") === "first");
-  const id = ref && attrOf(ref, "r:id");
-  if (!id) return undefined;
-  const rel = Array.from(
-    documentRels.matchAll(/<Relationship\b[^>]*>/g),
-    (m) => m[0],
-  ).find((tag) => attrOf(tag, "Id") === id);
-  const target = rel && attrOf(rel, "Target");
-  return target ? "word/" + target.replace(/^\/?(word\/)?/, "") : undefined;
-}
-
-/**
  * The package with document.xml tidied for mammoth (or the same bytes),
  * and the style-map lines for its house styles.
  */
@@ -1197,25 +1146,8 @@ export async function tidyDocx(
   } catch {
     return { data, styleMap: [] };
   }
-  let main = await zip.file("word/document.xml")?.async("string");
+  const main = await zip.file("word/document.xml")?.async("string");
   if (!main) return { data, styleMap: [] };
-  let changed = false;
-  const relsPath = "word/_rels/document.xml.rels";
-  const rels = (await zip.file(relsPath)?.async("string")) ?? "";
-  const headerPath = firstPageHeaderPath(main, rels);
-  const header = headerPath && (await zip.file(headerPath)?.async("string"));
-  if (headerPath && header) {
-    const headerRels =
-      (await zip
-        .file(headerPath.replace(/([^/]+)$/, "_rels/$1.rels"))
-        ?.async("string")) ?? "";
-    const spliced = withFirstPageHeader(main, rels, header, headerRels);
-    if (spliced) {
-      main = spliced.documentXml;
-      zip.file(relsPath, spliced.documentRels);
-      changed = true;
-    }
-  }
   const theme = readThemeFonts(
     (await zip.file("word/theme/theme1.xml")?.async("string")) ?? "",
   );
@@ -1242,7 +1174,7 @@ export async function tidyDocx(
     theme,
     letterMade,
   );
-  if (fixed === main && !changed) return { data, styleMap };
+  if (fixed === main) return { data, styleMap };
   zip.file("word/document.xml", fixed);
   return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };
 }

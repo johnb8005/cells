@@ -4,7 +4,13 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { useDom } from "../../../test/dom";
-import { docxToHtml, readBand, readDocxHeaderFooter } from "../editor/docx";
+import {
+  docxToHtml,
+  markPageFields,
+  pictureSizes,
+  readBand,
+  readDocxHeaderFooter,
+} from "../editor/docx";
 import { Packer } from "docx";
 import { htmlToDocx } from "../editor/docx";
 import { bandSlots, EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
@@ -18,12 +24,11 @@ import {
   readStyles,
   tableColumnWidths,
   tidyDocumentXml,
-  withFirstPageHeader,
 } from "../editor/docxPackage";
 
 import { numberMarker, type NumberStyle } from "../editor/listStyles";
-import { readTableStyles, styleTables } from "../editor/tableStyles";
 import { sanitizeHtml } from "../editor/html";
+import { readTableStyles, styleTables } from "../editor/tableStyles";
 
 useDom();
 
@@ -435,26 +440,37 @@ describe("the GP referral letter", () => {
     doc = await open(await Bun.file(REFERRAL).arrayBuffer());
   });
 
-  test("the first page's letterhead opens the letter, in a table without lines", () => {
-    // The header's empty first line, then its table, then the letter
-    const letterhead = doc.querySelector("table")!;
+  test("the first page's letterhead is page 1's header, in a table without lines", async () => {
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(REFERRAL).arrayBuffer(),
+    ))!;
+    expect(hf.differentFirstPage).toBe(true);
+    const head = new DOMParser().parseFromString(
+      `<body>${hf.firstHeaderHtml}</body>`,
+      "text/html",
+    );
+    // The header's empty first line, then its table
+    const letterhead = head.querySelector("table")!;
     expect(letterhead.previousElementSibling?.textContent).toBe("");
-    expect(letterhead.nextElementSibling?.textContent).toBe("14 March 2026");
     expect(letterhead.getAttribute("data-borders")).toBe("none");
     expect(letterhead.textContent).toContain("Riverside Family Practice");
     expect(letterhead.textContent).toContain("reception@riverside.example");
+    const name = Array.from(head.querySelectorAll<HTMLElement>("span")).find(
+      (s) => s.textContent === "Riverside Family Practice",
+    )!;
+    expect(name.style.color).toBe("#1F3A5F");
+    expect(name.style.fontSize).toBe("16pt");
+    // Later pages keep their one line, and the letter starts with its date
+    expect(hf.header).toBe("Riverside Family Practice — referral (continued)");
+    expect(hf.headerHtml).toBeUndefined();
+    expect(doc.body.firstElementChild!.textContent).toBe("14 March 2026");
     // The tables in the letter itself keep their style's lines, on their cells
     expect(cellOf("Patient").style.getPropertyValue("border-top-style")).toBe(
       "solid",
     );
   });
 
-  test("the practice name keeps its colour and size", () => {
-    const name = Array.from(doc.querySelectorAll<HTMLElement>("span")).find(
-      (s) => s.textContent === "Riverside Family Practice",
-    )!;
-    expect(name.style.color).toBe("#1F3A5F");
-    expect(name.style.fontSize).toBe("16pt");
+  test("no marks are left in the letter", () => {
     expect(doc.body.innerHTML).not.toMatch(/[\uE004-\uE008]/);
   });
 
@@ -481,56 +497,31 @@ describe("the GP referral letter", () => {
     )!;
     expect(dear.style.marginBottom).toBe("10pt");
     // The empty paragraph after the reference table, a blank line in Word
-    const after = doc.querySelectorAll("table")[1]!.nextElementSibling!;
+    const after = doc.querySelectorAll("table")[0]!.nextElementSibling!;
     expect(after.tagName).toBe("P");
     expect(after.textContent).toBe("");
   });
 
-  test("fills, colours and the borderless letterhead survive saving as Word", async () => {
+  test("fills, colours and the letterhead survive saving as Word", async () => {
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(REFERRAL).arrayBuffer(),
+    ))!;
     const buffer = await Packer.toBuffer(
-      await htmlToDocx(doc.body.innerHTML, "Referral", EMPTY_HEADER_FOOTER),
+      await htmlToDocx(doc.body.innerHTML, "Referral", hf),
+    );
+    const again = (await readDocxHeaderFooter(bytes(buffer)))!;
+    expect(again.differentFirstPage).toBe(true);
+    expect(again.firstHeaderHtml).toContain('data-borders="none"');
+    expect(again.firstHeaderHtml).toContain("Riverside Family Practice");
+    expect(again.firstHeaderHtml).toContain("color: #1F3A5F");
+    expect(again.header).toBe(
+      "Riverside Family Practice — referral (continued)",
     );
     doc = await open(bytes(buffer));
-    expect(doc.querySelector("table")!.getAttribute("data-borders")).toBe(
-      "none",
-    );
     expect(cellOf("Patient").style.backgroundColor).toBe("#DCE6F1");
     expect(cellOf("Test").querySelector<HTMLElement>("span")!.style.color).toBe(
       "#FFFFFF",
     );
-  });
-});
-
-describe("first page headers", () => {
-  const hdr = (body: string) => `<w:hdr ${W}>${body}</w:hdr>`;
-  const rels = (inside: string) =>
-    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${inside}</Relationships>`;
-
-  test("pictures in the letterhead keep their relationship", () => {
-    const out = withFirstPageHeader(
-      "<w:document><w:body><w:p/></w:body></w:document>",
-      rels('<Relationship Id="rId1" Target="styles.xml"/>'),
-      hdr(
-        '<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
-      ),
-      rels('<Relationship Id="rId1" Type="image" Target="media/logo.png"/>'),
-    )!;
-    expect(out.documentXml).toContain('r:embed="rIdLetterheadrId1"');
-    expect(out.documentRels).toContain(
-      '<Relationship Id="rIdLetterheadrId1" Type="image" Target="media/logo.png"/>',
-    );
-    expect(out.documentRels).toContain('Id="rId1" Target="styles.xml"');
-  });
-
-  test("an empty first page header adds nothing", () => {
-    expect(
-      withFirstPageHeader(
-        "<w:document><w:body></w:body></w:document>",
-        rels(""),
-        hdr("<w:p><w:pPr/></w:p>"),
-        "",
-      ),
-    ).toBeNull();
   });
 });
 
@@ -888,6 +879,176 @@ describe("the clinic report", () => {
   });
 });
 
+describe("the clinic report's header and footer", () => {
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const html = (s: string) =>
+    new DOMParser().parseFromString(`<body>${s}</body>`, "text/html").body;
+
+  test("the header keeps its logo, both lines and the rule under them", async () => {
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(CLINIC).arrayBuffer(),
+    ))!;
+    const head = html(hf.headerHtml!);
+    const logo = head.querySelector("img")!;
+    // 1.4 cm wide in Word, not the picture's own 240 pixels
+    expect(Number(logo.getAttribute("width"))).toBe(53);
+    expect(head.textContent).toContain("Northgate Hospital");
+    const lines = head.querySelectorAll("p");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.querySelector<HTMLElement>("span")!.style.color).toBe(
+      "#006D77",
+    );
+    expect(lines[1]!.style.borderBottomStyle).toBe("solid");
+    expect(lines[1]!.style.borderBottomColor).toBe("#006D77");
+  });
+
+  test("the footer keeps its two lines and Page X of Y", async () => {
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(CLINIC).arrayBuffer(),
+    ))!;
+    const foot = html(hf.footerHtml!);
+    expect(foot.querySelectorAll("p")).toHaveLength(2);
+    expect(foot.querySelector(".hf-page")).not.toBeNull();
+    expect(foot.querySelector(".hf-pages")).not.toBeNull();
+    expect(foot.querySelectorAll("p")[1]!.style.textAlign).toBe("right");
+  });
+
+  test("both survive saving as Word", async () => {
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(CLINIC).arrayBuffer(),
+    ))!;
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx("<p>Report</p>", "Clinic", hf),
+    );
+    const again = (await readDocxHeaderFooter(bytes(buffer)))!;
+    const head = html(again.headerHtml!);
+    expect(Number(head.querySelector("img")!.getAttribute("width"))).toBe(53);
+    expect(head.querySelectorAll("p")[1]!.style.borderBottomStyle).toBe(
+      "solid",
+    );
+    const foot = html(again.footerHtml!);
+    expect(foot.querySelector(".hf-page")).not.toBeNull();
+    expect(foot.querySelector(".hf-pages")).not.toBeNull();
+    expect(foot.textContent).toContain("Confidential: patient information");
+  });
+});
+
+describe("header parts", () => {
+  test("PAGE and NUMPAGES fields become marks, other fields keep their text", () => {
+    const run = (inner: string) => `<w:r>${inner}</w:r>`;
+    const xml =
+      run('<w:fldChar w:fldCharType="begin"/>') +
+      run('<w:instrText xml:space="preserve"> PAGE </w:instrText>') +
+      run('<w:fldChar w:fldCharType="separate"/>') +
+      run("<w:t>3</w:t>") +
+      run('<w:fldChar w:fldCharType="end"/>') +
+      '<w:fldSimple w:instr=" NUMPAGES "><w:r><w:t>9</w:t></w:r></w:fldSimple>' +
+      run(
+        '<w:fldChar w:fldCharType="begin"/><w:instrText> DATE </w:instrText><w:fldChar w:fldCharType="separate"/><w:t>1 May</w:t><w:fldChar w:fldCharType="end"/>',
+      );
+    const out = markPageFields(xml);
+    expect(out).toContain("\uE00Bpage\uE00C");
+    expect(out).toContain("\uE00Bpages\uE00C");
+    expect(out).not.toContain(">3<");
+    expect(out).toContain("1 May");
+    expect(out).not.toContain("instrText");
+  });
+
+  test("pictures take Word's size", () => {
+    expect(
+      pictureSizes(
+        '<w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/><a:blip r:embed="x"/></wp:inline></w:drawing>' +
+          '<w:pict><v:shape style="width:72pt;height:36pt"><v:imagedata r:id="y"/></v:shape></w:pict>',
+      ),
+    ).toEqual([
+      [100, 50],
+      [96, 48],
+    ]);
+  });
+});
+
+describe("tab stops", () => {
+  const styles = readStyles(
+    '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>',
+  );
+  const mark = (tabs: string) =>
+    tidyDocumentXml(
+      `<w:p><w:pPr><w:tabs>${tabs}</w:tabs></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`,
+      styles,
+      readNumbering(""),
+    );
+
+  test("the first left stop and its leader are marked", () => {
+    expect(
+      mark(
+        '<w:tab w:val="left" w:leader="underscore" w:pos="4320"/><w:tab w:val="left" w:pos="1440"/>',
+      ),
+    ).toContain(";t72;l240");
+    expect(mark('<w:tab w:val="left" w:leader="dot" w:pos="1440"/>')).toContain(
+      ";t72:dot;l240",
+    );
+  });
+
+  test("centre and right stops are left to Letter's default tabs", () => {
+    expect(
+      mark(
+        '<w:tab w:val="left" w:pos="1440"/><w:tab w:val="right" w:pos="9000"/>',
+      ),
+    ).not.toContain(";t");
+  });
+
+  test("Letter's own headings get no run formats", () => {
+    // Heading 1 as Letter writes it: Arial 20pt bold #202124
+    const own = readStyles(
+      '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="40"/><w:color w:val="202124"/></w:rPr></w:style></w:styles>',
+    );
+    const xml = tidyDocumentXml(
+      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Notes</w:t></w:r></w:p>',
+      own,
+      readNumbering(""),
+    );
+    expect(xml).not.toContain("\uE006");
+  });
+});
+
+describe("document fonts", () => {
+  const styles = (defaults: string, normal = "") =>
+    readStyles(
+      `<w:styles><w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>` +
+        `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr>${normal}</w:rPr></w:style></w:styles>`,
+      { minor: "Calibri", major: "Calibri Light" },
+    );
+  const p = "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>";
+
+  test("a theme's body font and Normal's size mark each run", () => {
+    const xml = tidyDocumentXml(
+      p,
+      styles(
+        '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>',
+        '<w:sz w:val="24"/>',
+      ),
+      readNumbering(""),
+      new Map(),
+      { minor: "Calibri", major: "Calibri Light" },
+    );
+    expect(xml).toContain("\uE006;12;Calibri\uE007Hello\uE008");
+  });
+
+  test("Arial 11pt, Letter's own, isn't marked", () => {
+    const xml = tidyDocumentXml(
+      p,
+      styles('<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/>'),
+      readNumbering(""),
+    );
+    expect(xml).not.toContain("\uE006");
+  });
+});
+
 describe("the financial summary: Word table styles", () => {
   let doc: Document;
   const open = async (data: ArrayBuffer) =>
@@ -975,84 +1136,6 @@ describe("the financial summary: Word table styles", () => {
     expect(side(cell(again, "21,308"), "bottom")).toBe("double #000000");
     expect(side(cell(again, "Action"), "bottom")).toBe("solid #2E75B6");
     expect(side(cell(again, "Box"), "left")).toBe("solid #C0504D");
-  });
-});
-
-describe("tab stops", () => {
-  const styles = readStyles(
-    '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>',
-  );
-  const mark = (tabs: string) =>
-    tidyDocumentXml(
-      `<w:p><w:pPr><w:tabs>${tabs}</w:tabs></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`,
-      styles,
-      readNumbering(""),
-    );
-
-  test("the first left stop and its leader are marked", () => {
-    expect(
-      mark(
-        '<w:tab w:val="left" w:leader="underscore" w:pos="4320"/><w:tab w:val="left" w:pos="1440"/>',
-      ),
-    ).toContain(";t72;l240");
-    expect(mark('<w:tab w:val="left" w:leader="dot" w:pos="1440"/>')).toContain(
-      ";t72:dot;l240",
-    );
-  });
-
-  test("centre and right stops are left to Letter's default tabs", () => {
-    expect(
-      mark(
-        '<w:tab w:val="left" w:pos="1440"/><w:tab w:val="right" w:pos="9000"/>',
-      ),
-    ).not.toContain(";t");
-  });
-
-  test("Letter's own headings get no run formats", () => {
-    // Heading 1 as Letter writes it: Arial 20pt bold #202124
-    const own = readStyles(
-      '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
-        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="40"/><w:color w:val="202124"/></w:rPr></w:style></w:styles>',
-    );
-    const xml = tidyDocumentXml(
-      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Notes</w:t></w:r></w:p>',
-      own,
-      readNumbering(""),
-    );
-    expect(xml).not.toContain("\uE006");
-  });
-});
-
-describe("document fonts", () => {
-  const styles = (defaults: string, normal = "") =>
-    readStyles(
-      `<w:styles><w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>` +
-        `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr>${normal}</w:rPr></w:style></w:styles>`,
-      { minor: "Calibri", major: "Calibri Light" },
-    );
-  const p = "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>";
-
-  test("a theme's body font and Normal's size mark each run", () => {
-    const xml = tidyDocumentXml(
-      p,
-      styles(
-        '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>',
-        '<w:sz w:val="24"/>',
-      ),
-      readNumbering(""),
-      new Map(),
-      { minor: "Calibri", major: "Calibri Light" },
-    );
-    expect(xml).toContain("\uE006;12;Calibri\uE007Hello\uE008");
-  });
-
-  test("Arial 11pt, Letter's own, isn't marked", () => {
-    const xml = tidyDocumentXml(
-      p,
-      styles('<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/>'),
-      readNumbering(""),
-    );
-    expect(xml).not.toContain("\uE006");
   });
 });
 

@@ -116,6 +116,8 @@ interface ParagraphProps {
   spaceBefore?: number; // twips
   spaceAfter?: number; // twips
   /** The paragraph's own left tab stop and its leader */
+  /** A line under the paragraph: points and RRGGBB */
+  rule?: { size: number; color: string };
   tabStop?: {
     position: number; // twips
     leader?: (typeof LeaderType)[keyof typeof LeaderType];
@@ -714,6 +716,23 @@ class Builder {
         out.push(textRun(el.hasAttribute("checked") ? "☑ " : "☐ ", f));
       return;
     }
+    if (
+      el.tagName === "SPAN" &&
+      (el.classList.contains("hf-page") || el.classList.contains("hf-pages"))
+    ) {
+      // A header's page number field
+      out.push(
+        new TextRun({
+          ...runOptions(inlineFormat(el, f)),
+          children: [
+            el.classList.contains("hf-page")
+              ? PageNumber.CURRENT
+              : PageNumber.TOTAL_PAGES,
+          ],
+        }),
+      );
+      return;
+    }
     if (el.tagName === "SPAN" && el.classList.contains(ANCHOR_CLASS)) {
       const n = this.commentNumbers.get(el.dataset.comment ?? "");
       if (n === undefined) {
@@ -783,6 +802,21 @@ class Builder {
     if (top && /^[\d.]+(pt|px)$/.test(top)) p.spaceBefore = twips(top);
     const bottom = styleOf(el, "margin-bottom");
     if (bottom && /^[\d.]+(pt|px)$/.test(bottom)) p.spaceAfter = twips(bottom);
+    // A line under the paragraph, as one declaration or its longhands
+    const rule = styleOf(el, "border-bottom") ?? "";
+    const ruleWidth =
+      styleOf(el, "border-bottom-width") ?? /([\d.]+(?:pt|px))/.exec(rule)?.[1];
+    const ruleStyle =
+      styleOf(el, "border-bottom-style") ??
+      /\b(solid|dashed|dotted|double)\b/.exec(rule)?.[1];
+    const ruleColor =
+      styleOf(el, "border-bottom-color") ??
+      /(#[0-9a-f]{3,6}|rgb\([^)]*\))/i.exec(rule)?.[1];
+    if (ruleWidth && ruleStyle && ruleStyle !== "none") {
+      const pt = parseFloat(ruleWidth) * (ruleWidth.endsWith("px") ? 0.75 : 1);
+      if (pt > 0)
+        p.rule = { size: pt, color: cssColorToHex(ruleColor) ?? "000000" };
+    }
     const tab = styleOf(el, "tab-size");
     if (tab && /^[\d.]+(pt|px|cm)$/.test(tab)) {
       const position = tab.endsWith("cm")
@@ -835,16 +869,25 @@ class Builder {
             instance: p.numbering.instance,
           }
         : undefined,
-      border: p.quote
+      border: p.rule
         ? {
-            left: {
+            bottom: {
               style: BorderStyle.SINGLE,
-              size: 12,
-              color: "DADCE0",
-              space: 8,
+              size: Math.max(2, Math.round(p.rule.size * 8)),
+              color: p.rule.color,
+              space: 4,
             },
           }
-        : undefined,
+        : p.quote
+          ? {
+              left: {
+                style: BorderStyle.SINGLE,
+                size: 12,
+                color: "DADCE0",
+                space: 8,
+              },
+            }
+          : undefined,
       shading: p.code
         ? { type: ShadingType.CLEAR, fill: "F4F4F4", color: "auto" }
         : undefined,
@@ -1294,7 +1337,7 @@ export async function htmlToDocx(
             !!headerFooter?.differentFirstPage &&
             !isEmptyHeaderFooter(headerFooter),
         },
-        ...docxHeaderFooter(headerFooter, twips(textWidth(page))),
+        ...(await docxHeaderFooter(headerFooter, twips(textWidth(page)))),
         children: builder.blocks.length
           ? builder.blocks
           : [new Paragraph({ children: [] })],
@@ -1690,6 +1733,8 @@ function importParagraphFormats(root: Element) {
       line,
       rule,
       font,
+      border,
+      width,
     ] = m;
     text.data = text.data.replace(all, "");
     const block = text.parentElement?.closest<HTMLElement>(
@@ -1700,6 +1745,9 @@ function importParagraphFormats(root: Element) {
     if (line) importLineSpacing(block, Number(line), rule!, Number(font));
     if (tab && (block.tagName === "P" || block.tagName === "LI"))
       importTabStop(block, Number(tab), leader);
+    // A line under the paragraph (a letterhead's rule)
+    if (border && block.tagName === "P")
+      block.style.borderBottom = `${width}pt solid #${border}`;
     if (block.tagName === "P") {
       const top = Number(before);
       const bottom = Number(after);
@@ -1852,6 +1900,60 @@ async function documentTableWidths(data: ArrayBuffer): Promise<number[][]> {
   }
 }
 
+/**
+ * Each picture's size in Word, in CSS pixels, in document order: a
+ * drawing's extent (EMUs) or an old VML picture's width and height.
+ */
+export function pictureSizes(xml: string): ([number, number] | null)[] {
+  const sizes: ([number, number] | null)[] = [];
+  const re = /<w:drawing\b[\s\S]*?<\/w:drawing>|<w:pict\b[\s\S]*?<\/w:pict>/g;
+  for (const m of xml.matchAll(re)) {
+    const part = m[0];
+    if (part.startsWith("<w:drawing")) {
+      if (!/<a:blip\b/.test(part)) continue;
+      const ext = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(part);
+      sizes.push(ext ? [Number(ext[1]) / 9525, Number(ext[2]) / 9525] : null);
+    } else {
+      if (!/<v:imagedata\b/.test(part)) continue;
+      const style = /<v:shape\b[^>]*\bstyle="([^"]*)"/.exec(part)?.[1] ?? "";
+      const dim = (name: string) => {
+        const v = new RegExp(`${name}:\\s*([\\d.]+)(pt|in|px)`).exec(style);
+        if (!v) return undefined;
+        const n = Number(v[1]);
+        return v[2] === "pt" ? (n * 4) / 3 : v[2] === "in" ? n * 96 : n;
+      };
+      const w = dim("width");
+      const h = dim("height");
+      sizes.push(w && h ? [w, h] : null);
+    }
+  }
+  return sizes;
+}
+
+/**
+ * Pictures at Word's size (mammoth leaves them at their own pixel size: a
+ * 240px logo Word shows 1.4 cm wide). Only when every picture is matched.
+ */
+async function importPictureSizes(root: Element, data: ArrayBuffer) {
+  let sizes: ([number, number] | null)[] = [];
+  try {
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(data);
+    const xml = await zip.file("word/document.xml")?.async("string");
+    sizes = xml ? pictureSizes(xml) : [];
+  } catch {
+    return;
+  }
+  const images = Array.from(root.querySelectorAll("img"));
+  if (!images.length || images.length !== sizes.length) return;
+  images.forEach((img, i) => {
+    const size = sizes[i];
+    if (!size || img.getAttribute("width")) return;
+    img.setAttribute("width", String(Math.round(size[0])));
+    img.setAttribute("height", String(Math.round(size[1])));
+  });
+}
+
 /** Read a .docx file into editor HTML (formatting, lists, tables, images). */
 export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
@@ -1887,6 +1989,7 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   importRunFormats(parsed.body);
   importParagraphFormats(parsed.body);
   importColumnWidths(parsed.body, await documentTableWidths(arrayBuffer));
+  await importPictureSizes(parsed.body, arrayBuffer);
   importListNumbers(parsed.body);
   rejoinContinuedLists(parsed.body);
   keepBlankLines(parsed.body);
@@ -1988,30 +2091,58 @@ function bandParagraph(
   });
 }
 
-/** The section's headers and footers (an empty first page one for "Different first page"). */
-function docxHeaderFooter(
+/** A header or footer laid out as in Word, from its HTML. */
+async function bandBlocks(html: string): Promise<Block[]> {
+  const parsed = new DOMParser().parseFromString(
+    `<body>${html}</body>`,
+    "text/html",
+  );
+  const builder = new Builder(parsed.body);
+  await builder.preloadImages();
+  builder.walk(parsed.body, {});
+  return builder.blocks.length
+    ? builder.blocks
+    : [new Paragraph({ children: [] })];
+}
+
+/** The section's headers and footers (page 1's own for "Different first page"). */
+async function docxHeaderFooter(
   hf: HeaderFooter | undefined,
   width: number,
-): {
+): Promise<{
   headers?: { default: Header; first?: Header };
   footers?: { default: Footer; first?: Footer };
-} {
+}> {
   if (!hf || isEmptyHeaderFooter(hf)) return {};
-  const header = bandParagraph(hf, "header", width);
-  const footer = bandParagraph(hf, "footer", width);
+  const line = (band: Band) => {
+    const p = bandParagraph(hf, band, width);
+    return p ? [p] : null;
+  };
+  const header = hf.headerHtml
+    ? await bandBlocks(hf.headerHtml)
+    : line("header");
+  const footer = hf.footerHtml
+    ? await bandBlocks(hf.footerHtml)
+    : line("footer");
   const blank = () => [new Paragraph({ children: [] })];
   const first = hf.differentFirstPage;
+  const firstHeader = hf.firstHeaderHtml
+    ? await bandBlocks(hf.firstHeaderHtml)
+    : blank();
+  const firstFooter = hf.firstFooterHtml
+    ? await bandBlocks(hf.firstFooterHtml)
+    : blank();
   return {
-    ...(header && {
+    ...((header || (first && hf.firstHeaderHtml)) && {
       headers: {
-        default: new Header({ children: [header] }),
-        ...(first && { first: new Header({ children: blank() }) }),
+        default: new Header({ children: header ?? blank() }),
+        ...(first && { first: new Header({ children: firstHeader }) }),
       },
     }),
-    ...(footer && {
+    ...((footer || (first && hf.firstFooterHtml)) && {
       footers: {
-        default: new Footer({ children: [footer] }),
-        ...(first && { first: new Footer({ children: blank() }) }),
+        default: new Footer({ children: footer ?? blank() }),
+        ...(first && { first: new Footer({ children: firstFooter }) }),
       },
     }),
   };
@@ -2041,9 +2172,20 @@ const attr = (el: Element, ns: string, prefix: string, name: string) =>
   el.getAttributeNS(ns, name) ?? el.getAttribute(`${prefix}:${name}`);
 const wAttr = (el: Element, name: string) => attr(el, W, "w", name);
 
+/**
+ * A part of the package as an XML document. The declaration is dropped:
+ * some DOMs (happy-dom in the tests) reject python-docx's single-quoted one.
+ */
+function parseXml(xml: string): XMLDocument {
+  return new DOMParser().parseFromString(
+    xml.replace(/^\s*<\?xml[^>]*\?>/, ""),
+    "application/xml",
+  );
+}
+
 /** Read a header or footer part (header1.xml…): text, and where PAGE is. */
 export function readBand(xml: string): BandContent {
-  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const doc = parseXml(xml);
   const texts: string[] = [];
   let pageNumber: BandContent["pageNumber"];
   let textAlign: PageNumberAlign = "left";
@@ -2117,6 +2259,179 @@ export function readBand(xml: string): BandContent {
   return { text: texts.join(" "), textAlign, pageNumber };
 }
 
+/** Marks a page field leaves in a header's text: \uE00Bpage\uE00C. */
+const FIELD_MARK = /\uE00B(page|pages)\uE00C/g;
+const fieldRun = (kind: "page" | "pages", rPr: string) =>
+  `<w:r>${rPr}<w:t>\uE00B${kind}\uE00C</w:t></w:r>`;
+const fieldKind = (instr: string): "page" | "pages" | undefined =>
+  /\bNUMPAGES\b|\bSECTIONPAGES\b/.test(instr)
+    ? "pages"
+    : /\bPAGE\b/.test(instr)
+      ? "page"
+      : undefined;
+
+/**
+ * A header or footer part with its PAGE and NUMPAGES fields as marks the
+ * import turns into page number fields. Other fields keep their text.
+ */
+export function markPageFields(xml: string): string {
+  const out = xml.replace(
+    /<w:fldSimple\b([^>]*?)(?:\/>|>([\s\S]*?)<\/w:fldSimple>)/g,
+    (all, attrs: string, body = "") => {
+      const kind = fieldKind(/w:instr="([^"]*)"/.exec(attrs)?.[1] ?? "");
+      if (!kind) return body;
+      const rPr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(body)?.[0] ?? "";
+      return fieldRun(kind, rPr);
+    },
+  );
+  // Complex fields: begin, instruction, separate, result, end
+  let depth = 0;
+  let instr = "";
+  let rPr = "";
+  let inResult = false;
+  let result = "";
+  return out.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, (run) => {
+    // A whole field in one run: its instruction and result side by side
+    if (
+      !depth &&
+      /w:fldCharType="begin"/.test(run) &&
+      /w:fldCharType="end"/.test(run)
+    ) {
+      const code = Array.from(
+        run.matchAll(/<w:instrText\b[^>]*>([^<]*)<\/w:instrText>/g),
+        (m) => m[1],
+      ).join("");
+      const kind = fieldKind(code);
+      if (kind)
+        return fieldRun(kind, /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(run)?.[0] ?? "");
+      return run.replace(
+        /<w:fldChar\b[^>]*\/>|<w:instrText\b[^>]*>[^<]*<\/w:instrText>/g,
+        "",
+      );
+    }
+    const type = /<w:fldChar\b[^>]*w:fldCharType="(\w+)"/.exec(run)?.[1];
+    if (type === "begin") {
+      depth++;
+      if (depth === 1) {
+        instr = "";
+        result = "";
+        inResult = false;
+        rPr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(run)?.[0] ?? "";
+      }
+      return depth === 1 ? "" : run;
+    }
+    if (!depth) return run;
+    if (depth > 1) {
+      if (type === "end") depth--;
+      if (inResult) result += run;
+      return "";
+    }
+    if (type === "separate") {
+      inResult = true;
+      return "";
+    }
+    if (type === "end") {
+      depth = 0;
+      const kind = fieldKind(instr);
+      return kind ? fieldRun(kind, rPr) : result;
+    }
+    const text = /<w:instrText\b[^>]*>([^<]*)<\/w:instrText>/.exec(run);
+    if (text) instr += text[1];
+    else if (inResult) result += run;
+    return "";
+  });
+}
+
+/**
+ * A header or footer part as Letter HTML, through the same import as the
+ * document (fonts, colours, tables, pictures, borders): the part becomes
+ * the body of a copy of the file. Empty lines at its end are dropped.
+ */
+async function bandPartHtml(
+  arrayBuffer: ArrayBuffer,
+  path: string,
+): Promise<string> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const xml = await zip.file(path)?.async("string");
+  const open = xml && /<w:(hdr|ftr)\b([^>]*)>/.exec(xml);
+  if (!xml || !open) return "";
+  const close = xml.lastIndexOf(`</w:${open[1]}>`);
+  const body = markPageFields(
+    xml.slice(open.index + open[0].length, close),
+  ).replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/g, (pPr, props: string) => {
+    // A frame (Word's page number box) floats to its side: align the line
+    const x = /<w:framePr\b[^>]*w:xAlign="(\w+)"/.exec(props)?.[1];
+    if (!x || /<w:jc\b/.test(props)) return pPr;
+    const jc = x === "center" ? "center" : x === "left" ? "left" : "right";
+    return `<w:pPr>${props}<w:jc w:val="${jc}"/></w:pPr>`;
+  });
+  zip.file(
+    "word/document.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document${open[2]}><w:body>${body}</w:body></w:document>`,
+  );
+  const relsPath = path.replace(/([^/]+)$/, "_rels/$1.rels");
+  const rels = await zip.file(relsPath)?.async("string");
+  zip.file(
+    "word/_rels/document.xml.rels",
+    rels ??
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>',
+  );
+  zip.remove("word/comments.xml");
+  zip.remove("word/footnotes.xml");
+  const html = await docxToHtml(
+    await zip.generateAsync({ type: "arraybuffer" }),
+  );
+  const parsed = new DOMParser().parseFromString(
+    `<body>${html}</body>`,
+    "text/html",
+  );
+  const root = parsed.body;
+  // Page fields
+  const walker = parsed.createTreeWalker(root, 4);
+  const marked: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode())
+    if ((n as Text).data.includes("\uE00B")) marked.push(n as Text);
+  for (const text of marked) {
+    let node: Text | null = text;
+    while (node) {
+      FIELD_MARK.lastIndex = 0;
+      const m = FIELD_MARK.exec(node.data);
+      if (!m) break;
+      const field = node.splitText(m.index);
+      const rest = field.splitText(m[0].length);
+      const span = parsed.createElement("span");
+      span.className = m[1] === "page" ? "hf-page" : "hf-pages";
+      span.textContent = "1";
+      field.replaceWith(span);
+      node = rest;
+    }
+  }
+  // Word ends every header with an empty paragraph
+  for (
+    let last = root.lastElementChild;
+    last?.tagName === "P" &&
+    !last.textContent?.trim() &&
+    !last.querySelector("img");
+    last = root.lastElementChild
+  )
+    last.remove();
+  // Nothing left (a blank first-page header): no band
+  if (!root.textContent?.trim() && !root.querySelector("img, table")) return "";
+  return sanitizeHtml(root.innerHTML);
+}
+
+/**
+ * Whether a band needs Word's layout to look right: more than one line, a
+ * picture, a table or a rule. One line of text keeps Letter's own band.
+ */
+function isRichBand(html: string): boolean {
+  if (/<(img|table)\b|border-bottom/.test(html)) return true;
+  const blocks = html.match(/<(p|h[1-6]|li)\b[^>]*>[\s\S]*?<\/\1>/g) ?? [];
+  const lines = blocks.filter((b) => b.replace(/<[^>]+>/g, "").trim()).length;
+  return lines > 1 || /<br>(?!<\/p>)/.test(html);
+}
+
 /**
  * The header and footer of a Word file (its last section's default ones),
  * or undefined when it has none Letter can show.
@@ -2129,26 +2444,38 @@ export async function readDocxHeaderFooter(
   const main = await zip.file("word/document.xml")?.async("string");
   const rels = await zip.file("word/_rels/document.xml.rels")?.async("string");
   if (!main || !rels) return undefined;
-  const doc = new DOMParser().parseFromString(main, "application/xml");
+  const doc = parseXml(main);
   const sections = elements(doc, "sectPr");
   const section = sections[sections.length - 1];
   if (!section) return undefined;
-  const relDoc = new DOMParser().parseFromString(rels, "application/xml");
+  const relDoc = parseXml(rels);
   const targets = new Map(
     Array.from(relDoc.getElementsByTagName("Relationship")).map((r) => [
       r.getAttribute("Id"),
       r.getAttribute("Target"),
     ]),
   );
-  const read = async (tag: string): Promise<BandContent | undefined> => {
+  const partPath = (tag: string, type: string) => {
     const ref = elements(section, tag).find(
-      (el) => (wAttr(el, "type") ?? "default") === "default",
+      (el) => (wAttr(el, "type") ?? "default") === type,
     );
     const target = ref && targets.get(attr(ref, R, "r", "id"));
-    if (!target) return undefined;
-    const path = "word/" + target.replace(/^\/?(word\/)?/, "");
-    const xml = await zip.file(path)?.async("string");
+    return target ? "word/" + target.replace(/^\/?(word\/)?/, "") : undefined;
+  };
+  const read = async (tag: string): Promise<BandContent | undefined> => {
+    const path = partPath(tag, "default");
+    const xml = path && (await zip.file(path)?.async("string"));
     return xml ? readBand(xml) : undefined;
+  };
+  // Word's layout of a band, when one line of text can't show it
+  const layout = async (tag: string, type: string, always = false) => {
+    const path = partPath(tag, type);
+    if (!path) return undefined;
+    const html = await bandPartHtml(arrayBuffer, path).catch((e) => {
+      console.error("Couldn't read a header or footer:", e);
+      return "";
+    });
+    return html && (always || isRichBand(html)) ? html : undefined;
   };
   const header = await read("headerReference");
   const footer = await read("footerReference");
@@ -2172,6 +2499,17 @@ export async function readDocxHeaderFooter(
     differentFirstPage:
       !!titlePage && !/^(0|false)$/.test(wAttr(titlePage, "val") ?? ""),
   };
+  const headerHtml = await layout("headerReference", "default");
+  const footerHtml = await layout("footerReference", "default");
+  if (headerHtml) hf.headerHtml = headerHtml;
+  if (footerHtml) hf.footerHtml = footerHtml;
+  if (hf.differentFirstPage) {
+    // Page 1's own band (a letterhead), as Word laid it out
+    const firstHeader = await layout("headerReference", "first", true);
+    const firstFooter = await layout("footerReference", "first", true);
+    if (firstHeader) hf.firstHeaderHtml = firstHeader;
+    if (firstFooter) hf.firstFooterHtml = firstFooter;
+  }
   return isEmptyHeaderFooter(hf) ? undefined : hf;
 }
 
@@ -2186,7 +2524,7 @@ export async function readDocxPageSetup(
   const zip = await JSZip.loadAsync(arrayBuffer);
   const main = await zip.file("word/document.xml")?.async("string");
   if (!main) return undefined;
-  const doc = new DOMParser().parseFromString(main, "application/xml");
+  const doc = parseXml(main);
   const sections = elements(doc, "sectPr");
   const section = sections[sections.length - 1];
   if (!section) return undefined;
