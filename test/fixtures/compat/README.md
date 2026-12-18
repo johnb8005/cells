@@ -127,6 +127,11 @@ covers:
   came in as plain text.
 - Numbered clause headings with a paragraph of body text after each.
   Before the fix every clause was numbered "1.".
+- The header's teal rule and small teal bold text, laid out as in Word.
+  Before the fix it was one grey line of text.
+- Not yet: each section's own header (Letter shows the last section's,
+  "Signature Page", on every page, where Word starts with "Cover Terms"),
+  and small capitals.
 
 ## tax-illustrative-cases.docx
 
@@ -205,9 +210,9 @@ Letter tests it with `apps/letter/__tests__/docxCompat.test.ts`. What it
 covers:
 
 - The first-page letterhead. Before the fix Letter dropped it and showed
-  the "continued" header on page 1 instead; it now opens the letter, and
-  the header band is hidden on page 1 as Word does with "Different first
-  page".
+  the "continued" header on page 1 instead. It is now page 1's own header,
+  laid out as in Word (its table, colours and sizes), and later pages keep
+  the "continued" line. It saves back to Word as the first-page header.
 - A table without lines (the letterhead). Before the fix every table got
   grid lines; Word's borderless tables now show faint guides on screen,
   print without lines and save back without borders.
@@ -223,9 +228,8 @@ covers:
   ships Carlito, a free font with Calibri's widths, and uses it under
   Calibri's name, so lines wrap where Word wraps them. Before the fix the
   browser's own stand-in made the letter run onto more lines.
-- Not yet: the letterhead stays body text when saved back (Letter's header
-  holds one line of plain text), heading colours set by the style, and the
-  page number in a first-page footer.
+- Not yet: the header sits at Letter's 1.25 cm from the top, not the
+  file's own header distance, and the page number in a first-page footer.
 
 ## invoice-template.xlsx
 
@@ -278,7 +282,10 @@ What it checks:
 - Tabs. The lettered items use a tab after "a)". Letter kept the tab but
   drew it four spaces wide; it now uses Word's default tab stops, every
   1.27cm, on screen and in HTML exports.
-- Not yet: the logo in the header (Letter's header is text only).
+- The logo in the header, at Word's size, and the footer's centred title
+  with the page number on the right (Word's frame), laid out as in Word.
+  Page 1 shows neither, as in Word ("Different first page" with no
+  first-page header).
 
 ## offboarding-checklist.xlsx
 
@@ -480,9 +487,14 @@ What it checks:
 - "Patient ........ Ms Jane Sample": a paragraph's own left tab stop lines
   the values up where Word does, and its dotted, dashed or underlined
   leader fills the gap. Both survive saving as Word.
+- The header and footer as Word lays them out: the logo at Word's 1.4 cm,
+  both header lines, the teal rule under them, and the footer's two lines
+  with "Page X of Y" on the right. Before the fix Letter showed one grey
+  line of text. They survive saving as Word.
 - Calibri and Cambria (the theme's fonts) keep their widths on machines
   without them: Letter falls back to Carlito and Caladea, free fonts made
   to the same widths, instead of the browser's own sans-serif.
-- Not yet: the logo and the second header line (Letter's header holds one
-  line of text), the table style's banded rows and bold first column,
-  centre and right tab stops, and Word's tighter space above headings.
+- Not yet: the table style's banded rows and bold first column, centre and
+  right tab stops, Word's tighter space above headings, and printing or
+  saving as PDF, which still prints the header and footer as one line of
+  text.
