@@ -27,6 +27,7 @@ import {
 } from "../editor/docxPackage";
 
 import { numberMarker, type NumberStyle } from "../editor/listStyles";
+import { readTableStyles, styleTables } from "../editor/tableStyles";
 import { sanitizeHtml } from "../editor/html";
 
 useDom();
@@ -58,6 +59,11 @@ const VISA = new URL(
 
 const CLINIC = new URL(
   "../../../test/fixtures/compat/clinic-report.docx",
+  import.meta.url,
+);
+
+const SUMMARY = new URL(
+  "../../../test/fixtures/compat/financial-summary.docx",
   import.meta.url,
 );
 
@@ -462,6 +468,10 @@ describe("the GP referral letter", () => {
     expect(doc.querySelector("table")!.hasAttribute("data-borders")).toBe(
       false,
     );
+    // ... and their style's lines, on their cells
+    expect(cellOf("Patient").style.getPropertyValue("border-top-style")).toBe(
+      "solid",
+    );
   });
 
   test("no marks are left in the letter", () => {
@@ -661,7 +671,7 @@ describe("the consulting invoice", () => {
       cellBorders(
         '<w:tcBorders><w:top w:val="single" w:color="auto"/><w:start w:val="single" w:color="1f3a5f"/><w:bottom w:val="nil"/></w:tcBorders>',
       ),
-    ).toEqual(["top-000000", "left-1F3A5F"]);
+    ).toEqual(["top-000000-single-4", "left-1F3A5F-single-4"]);
     expect(cellBorders('<w:shd w:fill="EEEEEE"/>')).toEqual([]);
   });
 });
@@ -965,6 +975,96 @@ describe("header parts", () => {
   });
 });
 
+describe("the financial summary: Word table styles", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const cell = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("td, th")).find(
+      (c) => c.textContent!.trim() === text,
+    )!;
+  const side = (c: HTMLElement, s: string) =>
+    [
+      c.style.getPropertyValue(`border-${s}-style`),
+      c.style.getPropertyValue(`border-${s}-color`).toUpperCase(),
+    ].join(" ");
+  const bold = (c: HTMLElement) => !!c.querySelector("strong, b");
+  beforeAll(async () => {
+    doc = await open(await Bun.file(SUMMARY).arrayBuffer());
+  });
+
+  test("header rows take their style's fill, colour and bold", () => {
+    // Medium Shading 1 Accent 1: a blue header with white bold text
+    const q3 = cell(doc, "Q3 2026");
+    expect(q3.style.backgroundColor.toUpperCase()).toBe("#4F81BD");
+    expect(bold(q3)).toBe(true);
+    expect(q3.querySelector<HTMLElement>("span")!.style.color).toBe("#FFFFFF");
+    // Light List Accent 1
+    expect(cell(doc, "Account").style.backgroundColor.toUpperCase()).toBe(
+      "#4F81BD",
+    );
+  });
+
+  test("banded rows alternate, the first column and total row are bold", () => {
+    const fill = (text: string) =>
+      cell(doc, text).style.backgroundColor.toUpperCase();
+    expect(fill("Sales")).toBe("#D3DFEE");
+    expect(fill("Cost of sales")).toBe("");
+    expect(fill("Gross profit")).toBe("#D3DFEE");
+    expect(bold(cell(doc, "Wages"))).toBe(true);
+    expect(bold(cell(doc, "35,091"))).toBe(true);
+    // Light List: banding without a first column
+    expect(bold(cell(doc, "Current account"))).toBe(false);
+  });
+
+  test("lines come from the style, coloured, and only where it draws them", () => {
+    // Light Grid Accent 2: red lines all round
+    const box = cell(doc, "Box");
+    for (const s of ["top", "left", "bottom", "right"])
+      expect(side(box, s)).toBe("solid #C0504D");
+    // Medium Shading 1: no lines between the body's columns
+    expect(
+      cell(doc, "184,320").style.getPropertyValue("border-right-style"),
+    ).toBe("");
+    expect(
+      cell(doc, "Account").closest("table")!.getAttribute("data-borders"),
+    ).toBe("none");
+  });
+
+  test("a cell's own lines win: a double total line, a thick header rule", () => {
+    const total = cell(doc, "21,308");
+    expect(side(total, "bottom")).toBe("double #000000");
+    expect(side(total, "top")).toBe("solid #000000");
+    const action = cell(doc, "Action");
+    expect(side(action, "bottom")).toBe("solid #2E75B6");
+    expect(action.style.getPropertyValue("border-bottom-width")).toBe("2.25pt");
+    // Banding is off in the actions table: no fill
+    expect(cell(doc, "Pay VAT for the quarter").style.backgroundColor).toBe("");
+  });
+
+  test("fills, lines and bold survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Summary", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    expect(cell(again, "Q3 2026").style.backgroundColor.toUpperCase()).toBe(
+      "#4F81BD",
+    );
+    expect(bold(cell(again, "Q3 2026"))).toBe(true);
+    expect(side(cell(again, "21,308"), "bottom")).toBe("double #000000");
+    expect(side(cell(again, "Action"), "bottom")).toBe("solid #2E75B6");
+    expect(side(cell(again, "Box"), "left")).toBe("solid #C0504D");
+  });
+});
+
 describe("tab stops", () => {
   const styles = readStyles(
     '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>',
@@ -1040,5 +1140,54 @@ describe("document fonts", () => {
       readNumbering(""),
     );
     expect(xml).not.toContain("\uE006");
+  });
+});
+
+describe("table styles from styles.xml", () => {
+  const styles = readTableStyles(`<w:styles ${W}>
+    <w:style w:type="table" w:styleId="Base"><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="112233"/><w:insideH w:val="single" w:sz="4" w:color="112233"/></w:tblBorders></w:tblPr>
+      <w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>
+    <w:style w:type="table" w:styleId="Child"><w:basedOn w:val="Base"/>
+      <w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:fill="ABCDEF"/></w:tcPr></w:tblStylePr></w:style>
+  </w:styles>`);
+  const row = (text: string) =>
+    `<w:tr><w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`;
+  const table = (style: string, look: string, body: string) =>
+    `<w:tbl><w:tblPr><w:tblStyle w:val="${style}"/>${look}</w:tblPr>${body}</w:tbl>`;
+
+  test("a style takes what it's based on, and tblLook turns parts on", () => {
+    const out = styleTables(
+      table("Child", "", row("Head") + row("Body")),
+      styles,
+    );
+    const [head, body] = out.split("<w:tr>").slice(1);
+    expect(head).toContain('w:fill="ABCDEF"');
+    expect(head).toContain("<w:b/>");
+    expect(head).toContain(
+      '<w:top w:val="single" w:sz="4" w:space="0" w:color="112233"/>',
+    );
+    expect(body).not.toContain("<w:b/>");
+    // Only the cells draw lines now
+    expect(out).toContain('<w:insideH w:val="nil"/>');
+    // The header row turned off (hex 0000)
+    const off = styleTables(
+      table("Child", '<w:tblLook w:val="0000"/>', row("Head")),
+      styles,
+    );
+    expect(off).not.toContain("ABCDEF");
+  });
+
+  test("a table inside a cell gets its own style", () => {
+    const nested = table("Child", "", row("Inner"));
+    const out = styleTables(
+      table(
+        "Base",
+        '<w:tblLook w:val="0000"/>',
+        `<w:tr><w:tc><w:p/>${nested}</w:tc></w:tr>`,
+      ),
+      styles,
+    );
+    expect(out).toContain('w:fill="ABCDEF"');
+    expect(out.indexOf("ABCDEF")).toBeGreaterThan(out.indexOf("Inner") - 400);
   });
 });

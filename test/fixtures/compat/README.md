@@ -224,8 +224,11 @@ covers:
   the fix each cell had 10pt below its text, doubling the rows' height.
 - Empty paragraphs written as `<w:p/>`. Before the fix these blank lines
   were dropped.
+- "Table Grid" now draws its black lines from the style, as Word does,
+  instead of Letter's grey grid.
 - Not yet: the header sits at Letter's 1.25 cm from the top, not the
-  file's own header distance, and the page number in a first-page footer.
+  file's own header distance, heading colours set by the style, the page
+  number in a first-page footer, and Calibri (Letter shows Arial).
 
 ## invoice-template.xlsx
 
@@ -513,7 +516,36 @@ What it checks:
   both header lines, the teal rule under them, and the footer's two lines
   with "Page X of Y" on the right. Before the fix Letter showed one grey
   line of text. They survive saving as Word.
-- Not yet: the table style's banded rows and bold first column, centre and
-  right tab stops, Word's tighter space above headings, and printing or
-  saving as PDF, which still prints the header and footer as one line of
-  text.
+- The results table's style ("Light Grid Accent 1"): blue lines, a bold
+  header row and first column, and shaded banded rows. Before the fix it
+  showed as a plain grey grid.
+- Not yet: centre and right tab stops, Word's tighter space above
+  headings, and printing or saving as PDF, which still prints the header
+  and footer as one line of text.
+
+## financial-summary.docx
+
+An accountant's quarterly summary for a small company client: a profit and
+loss table, the bank balances, the VAT return boxes and a list of actions,
+each in one of Word's built-in table styles. No such file with a licence
+that allows keeping a copy was found (LibreOffice's table style tests are
+synthetic), so `make_financial_summary.py` builds it with python-docx, from
+the table styles in python-docx's default template, which come from Word.
+The bakery, the firm and the figures are made up. Run it with
+`python3 test/fixtures/compat/make_financial_summary.py`.
+
+What it checks:
+
+- Table styles read from styles.xml: the header row's fill, white bold
+  text, banded rows, a bold first column and total row, and the style's
+  coloured lines, only on the sides the style draws. Which parts apply
+  comes from each table's tblLook ("Header row", "Banded rows", "First
+  column"). Before the fix every styled table showed as a plain grey grid
+  with no fills and no bold.
+- A style based on another one (Word's `basedOn`), and tables inside cells.
+- A cell's own lines over its style's: a double line under the VAT total
+  and a thick blue rule under the actions header. Before the fix both were
+  thin lines. Fills, lines and their styles survive saving as Word.
+- Not yet: cell padding and row heights from the style (rows are a little
+  taller than Word's), the style's paragraph spacing and fonts in its
+  parts, and diagonal lines.

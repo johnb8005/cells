@@ -1362,17 +1362,17 @@ function importCellMarks(root: Element) {
   for (const text of marked) {
     for (const [, kind, value] of text.data.matchAll(CELL_MARK)) {
       const cell = text.parentElement?.closest<HTMLElement>("td, th");
-      if (kind === "fill" && cell) cell.style.backgroundColor = `#${value}`;
-      const border = /^(top|bottom|left|right)-([0-9A-F]{6})$/.exec(value);
-      if (kind === "border" && cell && border) {
-        // As written, not through cell.style: some DOMs split the
-        // shorthand into longhands the sanitizer doesn't keep
-        const style = cell.getAttribute("style")?.replace(/;?\s*$/, "; ") ?? "";
-        cell.setAttribute(
-          "style",
-          `${style}border-${border[1]}: 1px solid #${border[2]}`,
+      if (kind === "fill" && cell)
+        addStyle(cell, `background-color: #${value}`);
+      const border =
+        /^(top|bottom|left|right)-([0-9A-F]{6})(?:-([A-Za-z]+)-(\d+))?$/.exec(
+          value,
         );
-      }
+      if (kind === "border" && cell && border)
+        addStyle(
+          cell,
+          `border-${border[1]}: ${cssLine(border[3], Number(border[4] ?? 4))} #${border[2]}`,
+        );
       if (kind === "borders" && value === "none")
         cell?.closest("table")?.setAttribute("data-borders", "none");
     }
@@ -1390,6 +1390,49 @@ function importCellMarks(root: Element) {
         parent.remove();
     }
   }
+}
+
+/**
+ * One declaration added to an element's style as written, not through
+ * el.style: DOMs split shorthands (border-top) into longhands there, which
+ * the sanitizer doesn't keep. A property already set is replaced.
+ */
+function addStyle(el: Element, declaration: string) {
+  const name = declaration.slice(0, declaration.indexOf(":")).trim();
+  const kept = (el.getAttribute("style") ?? "")
+    .split(";")
+    .map((d) => d.trim())
+    .filter((d) => d && d.slice(0, d.indexOf(":")).trim() !== name);
+  el.setAttribute("style", [...kept, declaration].join("; "));
+}
+
+/** Word's line styles as CSS ones (thin and thick lines, doubles, dots). */
+const CSS_LINES: Record<string, string> = {
+  double: "double",
+  triple: "double",
+  thinThickSmallGap: "double",
+  thickThinSmallGap: "double",
+  thinThickMediumGap: "double",
+  thickThinMediumGap: "double",
+  thinThickLargeGap: "double",
+  thickThinLargeGap: "double",
+  dotted: "dotted",
+  dashed: "dashed",
+  dashSmallGap: "dashed",
+  dotDash: "dashed",
+  dotDotDash: "dashed",
+};
+
+/**
+ * A Word cell line (style, size in eighths of a point) as a CSS width and
+ * style. A double line needs room for its two lines and the gap.
+ */
+function cssLine(kind: string | undefined, eighths: number): string {
+  const style = CSS_LINES[kind ?? ""] ?? "solid";
+  const pt = Math.max(0.5, eighths / 8);
+  return style === "double"
+    ? `${Math.max(2.25, 3 * pt)}pt double`
+    : `${style === "solid" && pt <= 0.75 ? "1px" : `${pt}pt`} ${style}`;
 }
 
 /**
@@ -1470,9 +1513,32 @@ function cellBordersOf(cell: HTMLElement) {
       written?.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgb\([^)]*\)/i)?.[0] ??
         cell.style.getPropertyValue(`border-${side}-color`),
     );
+    // Width and style: "1.5pt double", or the longhands
+    const width =
+      written?.match(/([\d.]+)(pt|px)/) ??
+      cell.style
+        .getPropertyValue(`border-${side}-width`)
+        .match(/([\d.]+)(pt|px)/);
+    const pt = width
+      ? parseFloat(width[1]!) * (width[2] === "px" ? 0.75 : 1)
+      : 0.75;
+    const kind = /\b(double|dotted|dashed)\b/.exec(lineStyle)?.[1];
     out[side] = {
-      style: BorderStyle.SINGLE,
-      size: 4,
+      style:
+        kind === "double"
+          ? BorderStyle.DOUBLE
+          : kind === "dotted"
+            ? BorderStyle.DOTTED
+            : kind === "dashed"
+              ? BorderStyle.DASHED
+              : BorderStyle.SINGLE,
+      // 1px (Letter's own thin line) is Word's ½ pt
+      size:
+        kind === "double"
+          ? Math.max(2, Math.round((pt / 3) * 8))
+          : pt <= 0.75
+            ? 4
+            : Math.round(pt * 8),
       color: color ?? "000000",
     };
   }
@@ -1607,7 +1673,7 @@ function importColumnWidths(root: Element, widths: number[][]) {
     cells.forEach((cell, j) => {
       const pct = grid.slice(col, col + spans[j]!).reduce((a, b) => a + b, 0);
       col += spans[j]!;
-      cell.style.width = `${Math.round(pct * 10) / 10}%`;
+      addStyle(cell, `width: ${Math.round(pct * 10) / 10}%`);
     });
     if (spans.some((n) => n > 1)) {
       const doc = table.ownerDocument;
