@@ -30,8 +30,47 @@ export function withDefaults(
 /** Nothing to show: no header or footer text and no page numbers. */
 export function isEmptyHeaderFooter(hf: HeaderFooter | undefined): boolean {
   return (
-    !hf || (!hf.header.trim() && !hf.footer.trim() && hf.pageNumbers === "none")
+    !hf ||
+    (!hf.header.trim() &&
+      !hf.footer.trim() &&
+      hf.pageNumbers === "none" &&
+      !hf.headerHtml &&
+      !hf.footerHtml &&
+      !hf.firstHeaderHtml &&
+      !hf.firstFooterHtml)
   );
+}
+
+/**
+ * The Word layout a band shows on a page (see HeaderFooter.headerHtml):
+ * page 1's own with "Different first page", else the band's. Undefined
+ * when the band is Letter's own text line.
+ */
+export function bandHtml(
+  hf: HeaderFooter,
+  band: Band,
+  firstPage: boolean,
+): string | undefined {
+  if (firstPage && hf.differentFirstPage)
+    return band === "header" ? hf.firstHeaderHtml : hf.firstFooterHtml;
+  return band === "header" ? hf.headerHtml : hf.footerHtml;
+}
+
+/** A band's HTML with its page fields filled in ("Page 1 of 3"). */
+export function fillPageFields(
+  html: string,
+  page: number | string,
+  total: number | string,
+): string {
+  return html
+    .replace(
+      /(<span class="hf-page">)[^<]*(<\/span>)/g,
+      (_, open, close) => `${open}${page}${close}`,
+    )
+    .replace(
+      /(<span class="hf-pages">)[^<]*(<\/span>)/g,
+      (_, open, close) => `${open}${total}${close}`,
+    );
 }
 
 /**
