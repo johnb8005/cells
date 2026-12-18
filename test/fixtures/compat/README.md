@@ -233,9 +233,13 @@ covers:
 - Word's cell margins (0.19 cm either side, none above or below) instead
   of Letter's padding. Before the fix each table row was a few points taller
   than Word's, pushing the letter onto a longer page.
+- Calibri on machines without it (Macs and phones without Office): Letter
+  ships Carlito, a free font with Calibri's widths, and uses it under
+  Calibri's name, so lines wrap where Word wraps them. Before the fix the
+  browser's own stand-in made the letter run onto more lines.
 - Not yet: the header sits at Letter's 1.25 cm from the top, not the
-  file's own header distance, heading colours set by the style, the page
-  number in a first-page footer, and Calibri (Letter shows Arial).
+  file's own header distance, heading colours set by the style, and the
+  page number in a first-page footer.
 
 ## invoice-template.xlsx
 
@@ -408,6 +412,9 @@ What it checks:
 - Single lines in Calibri, the theme's body font (Word's "Calibri
   (Body)"). Before the fix the theme was never read, so the font and its
   line height fell back to Letter's.
+- Its fonts keep their widths on machines without them (Tinos and Carlito
+  stand in for Times New Roman and Calibri). With the browser's own
+  stand-in the agreement ran about a fifth longer, a few pages more.
 - Not yet: Word's clause indents (the number at 0.5", the text wrapping
   back to the margin) show as Letter's hanging indent, and the theme font
   (Calibri) shows in Letter's default font.
@@ -500,6 +507,9 @@ What it checks:
 - Cell margins (Word's 0.19 cm either side, none above or below) and row
   heights. Before the fix Letter's own cell padding made the form half as
   long again as Word's; it is now within a third.
+- Times New Roman and Arial keep their widths on machines without them
+  (Tinos and Arimo stand in). With the browser's own stand-ins the form
+  ran about a tenth longer.
 - Not yet: rows are still taller than Word's where the form joins cells
   down a column (section 11 against 12 to 16), paragraphs in heading styles ("Attach photo here") keep
   Letter's heading look, and the footnote mark shows in the letterhead.
@@ -541,6 +551,9 @@ What it checks:
   spacing and 1.15 times the font size. The results table's cells have
   Word's margins (0.19 cm either side, none above or below) and its style's
   single lines. All of it survives saving as Word.
+- Calibri and Cambria (the theme's fonts) keep their widths on machines
+  without them: Letter falls back to Carlito and Caladea, free fonts made
+  to the same widths, instead of the browser's own sans-serif.
 - Not yet: centre and right tab stops, and printing or saving as PDF,
   which still prints the header and footer as one line of text.
   LibreOffice gives the table cells Normal's 1.15 lines; Word, like Letter,

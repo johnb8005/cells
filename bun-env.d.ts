@@ -17,3 +17,11 @@ declare module "*.module.css" {
 }
 
 declare module "*.css";
+
+declare module "*.woff2" {
+  /**
+   * A path to the font file
+   */
+  const path: string;
+  export = path;
+}
