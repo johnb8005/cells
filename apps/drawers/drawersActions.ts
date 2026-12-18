@@ -1,3 +1,4 @@
+import { saveBlob } from "@desk/platform/saveFile";
 import { createContext, useContext } from "react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
 import { IS_DESKTOP } from "@desk/platform/desktop";
@@ -72,17 +73,6 @@ function missingBody(file: DriveFile): string {
   return drawersStore.isOffline()
     ? `"${file.name}" isn't available offline yet`
     : `"${file.name}" has no stored content`;
-}
-
-function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /** The name a .zip of these items gets: the folder's name for one folder. */

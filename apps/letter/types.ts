@@ -48,6 +48,19 @@ export interface HeaderFooter {
   pageNumberFormat: PageNumberFormat;
   /** Word's "Different first page": nothing on page 1 (a letter's first page) */
   differentFirstPage: boolean;
+  /**
+   * A Word file's header as Word laid it out (several lines, a logo, a
+   * letterhead table, a rule under it), as HTML; page fields are
+   * <span class="hf-page"> and <span class="hf-pages">. When set, it is
+   * shown and saved instead of `header`, which stays its plain text.
+   */
+  headerHtml?: string;
+  /** The footer as Word laid it out (see headerHtml) */
+  footerHtml?: string;
+  /** Page 1's own header with "Different first page" (a letterhead) */
+  firstHeaderHtml?: string;
+  /** Page 1's own footer with "Different first page" */
+  firstFooterHtml?: string;
 }
 
 export interface DocumentMetadata {

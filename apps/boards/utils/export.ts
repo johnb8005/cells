@@ -1,3 +1,4 @@
+import { saveBlob } from "@desk/platform/saveFile";
 import { Element, BoxData, ArrowData, DrawingData } from "../types";
 
 /**
@@ -230,13 +231,5 @@ export function downloadFile(
   content: string,
   mimeType: string = "text/plain",
 ) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  void saveBlob(new Blob([content], { type: mimeType }), filename);
 }

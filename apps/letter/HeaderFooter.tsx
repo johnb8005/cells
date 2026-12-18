@@ -8,7 +8,9 @@ import { PanelTop } from "lucide-react";
 import { documentStore } from "./documentStore";
 import {
   type Band,
+  bandHtml,
   bandSlots,
+  fillPageFields,
   isEmptyHeaderFooter,
   pageNumberText,
   printCss,
@@ -20,6 +22,7 @@ import type {
   PageNumberFormat,
   PageNumberPosition,
 } from "./types";
+import { sanitizeHtml } from "./editor/html";
 import "./HeaderFooter.css";
 
 function useHeaderFooter(): HeaderFooter | undefined {
@@ -43,10 +46,33 @@ export function HeaderFooterBand({
 }) {
   const hf = useHeaderFooter();
   if (!hf || isEmptyHeaderFooter(hf)) return null;
-  // The band at the top is page 1's, which has none with "Different first page"
+  const label = band === "header" ? "Header" : "Footer";
+  // The band at the top is page 1's: its own with "Different first page"
+  const rich = bandHtml(hf, band, band === "header");
+  if (rich) {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        className={`doc-band doc-band-rich doc-band-${band}`}
+        contentEditable={false}
+        title={`${label}: click to edit`}
+        aria-label={`Edit ${label.toLowerCase()}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onEdit}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onEdit()}
+      >
+        <div
+          className="doc-band-doc"
+          dangerouslySetInnerHTML={{
+            __html: fillPageFields(sanitizeHtml(rich), 1, "N"),
+          }}
+        />
+      </div>
+    );
+  }
   if (band === "header" && hf.differentFirstPage) return null;
   const slots = bandSlots(hf, band);
-  const label = band === "header" ? "Header" : "Footer";
   return (
     <button
       type="button"
@@ -116,7 +142,13 @@ export function HeaderFooterDialog({ onClose }: { onClose: () => void }) {
           <input
             ref={headerRef}
             value={hf.header}
-            onChange={(e) => set("header", e.target.value)}
+            onChange={(e) =>
+              setHf((prev) => ({
+                ...prev,
+                header: e.target.value,
+                headerHtml: undefined,
+              }))
+            }
             placeholder="e.g. your name or company"
           />
         </label>
@@ -124,7 +156,13 @@ export function HeaderFooterDialog({ onClose }: { onClose: () => void }) {
           Footer
           <input
             value={hf.footer}
-            onChange={(e) => set("footer", e.target.value)}
+            onChange={(e) =>
+              setHf((prev) => ({
+                ...prev,
+                footer: e.target.value,
+                footerHtml: undefined,
+              }))
+            }
             placeholder="e.g. Confidential"
           />
         </label>
@@ -178,6 +216,12 @@ export function HeaderFooterDialog({ onClose }: { onClose: () => void }) {
           />
           Different first page (nothing on page 1)
         </label>
+        {(hf.headerHtml || hf.footerHtml || hf.firstHeaderHtml) && (
+          <p className="hf-note">
+            Laid out as in Word, with its pictures and lines. Typing a new
+            header or footer here replaces that one with plain text.
+          </p>
+        )}
         <p className="hf-note">
           Shown on every page when you print, save as PDF or download as Word.
         </p>
