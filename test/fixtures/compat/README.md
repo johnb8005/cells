@@ -133,6 +133,8 @@ covers:
   Letter showed every line at its own 1.15, so the clauses sat closer
   together than in Word. Signature rows keep their least height (0.4").
   Both survive saving as Word.
+- The signature block's "EMPLOYER" and "EMPLOYEE" are in capitals, as
+  their style sets them (Word's "All caps"), not as typed ("Employer").
 - Not yet: each section's own header (Letter shows the last section's,
   "Signature Page", on every page, where Word starts with "Cover Terms"),
   and small capitals.
@@ -510,9 +512,12 @@ What it checks:
 - Times New Roman and Arial keep their widths on machines without them
   (Tinos and Arimo stand in). With the browser's own stand-ins the form
   ran about a tenth longer.
+- Paragraphs in heading styles ("VISA APPLICATION FORM", "Attach photo
+  here") are black, as their styles leave them, not Letter's grey for
+  small headings.
 - Not yet: rows are still taller than Word's where the form joins cells
-  down a column (section 11 against 12 to 16), paragraphs in heading styles ("Attach photo here") keep
-  Letter's heading look, and the footnote mark shows in the letterhead.
+  down a column (section 11 against 12 to 16), and the footnote mark shows
+  in the letterhead.
 
 ## clinic-report.docx
 
@@ -586,3 +591,30 @@ What it checks:
   cm either side) since the spacing daily.
 - Not yet: the style's paragraph spacing and fonts in its parts, and
   diagonal lines.
+
+## board-minutes.docx
+
+A charity's board meeting minutes, written on Word's own template: the
+kind of file a trustee or office administrator keeps for every meeting. No
+minutes .docx with a licence that allows keeping a copy was reachable in
+the public corpora the daily job can download from, so
+`make_board_minutes.py` builds it with python-docx, whose default template
+carries Word's built-in styles. All the look comes from the styles, as it
+does when someone picks a style from Word's gallery: Title, Subtitle
+(italic), Heading 1 to 3 (bold blue), Heading 4 (bold italic), Heading 5
+and 6 (not bold, Heading 6 italic), Quote (italic) and Intense Quote (bold
+italic) for the resolution, and two house styles, "Motion" in bold small
+capitals and "Attendees" in capitals. The charity and the people are made
+up. Run it with `python3 test/fixtures/compat/make_board_minutes.py` (it
+needs python-docx).
+
+What it checks:
+
+- Bold, italic, capitals and small capitals that a paragraph style sets
+  show as in Word: the subtitle and quotes in italic, the motion in bold
+  small capitals, the attendees in capitals. A heading whose style isn't
+  bold isn't bold in Letter (Letter's own headings are). All of it
+  survives saving as Word.
+- Not yet: the body font is Cambria (the template's), which Letter shows
+  in Arial on a machine without it, the line under the title and Intense
+  Quote's border and indent.

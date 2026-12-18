@@ -43,6 +43,10 @@ const ALLOWED_STYLES = new Set([
   "background-color",
   "font-weight",
   "font-style",
+  // Capitals a Word style sets (w:caps, w:smallCaps)
+  "text-transform",
+  "font-variant",
+  "font-variant-caps",
   "text-decoration",
   "text-decoration-line",
   "font-size",

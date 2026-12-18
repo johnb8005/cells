@@ -96,6 +96,9 @@ type Block = Paragraph | Table;
 interface RunFormat {
   bold?: boolean;
   italics?: boolean;
+  /** Capitals (text-transform: uppercase) and small capitals */
+  allCaps?: boolean;
+  smallCaps?: boolean;
   underline?: boolean;
   strike?: boolean;
   color?: string;
@@ -283,6 +286,11 @@ function inlineFormat(el: Element, base: RunFormat): RunFormat {
     f.bold = weight === "bold" || weight === "bolder" || Number(weight) >= 600;
   const fontStyle = styleOf(el, "font-style");
   if (fontStyle) f.italics = fontStyle === "italic" || fontStyle === "oblique";
+  const transform = styleOf(el, "text-transform");
+  if (transform) f.allCaps = transform === "uppercase";
+  const variant =
+    styleOf(el, "font-variant-caps") || styleOf(el, "font-variant");
+  if (variant) f.smallCaps = variant.includes("small-caps");
   const deco =
     styleOf(el, "text-decoration-line") || styleOf(el, "text-decoration");
   if (deco) {
@@ -304,6 +312,8 @@ function runOptions(f: RunFormat): IRunOptions {
   return {
     bold: f.bold,
     italics: f.italics,
+    allCaps: f.allCaps,
+    smallCaps: f.smallCaps,
     underline: f.underline ? {} : undefined,
     strike: f.strike,
     color: f.color ?? (f.link ? "1155CC" : undefined),
@@ -1524,7 +1534,7 @@ function importRunFormats(root: Element) {
   for (let n = walker.nextNode(); n; n = walker.nextNode())
     texts.push(n as Text);
   if (!texts.some((t) => t.data.includes("\uE006"))) return;
-  type RunStyle = { color: string; size: string; font: string };
+  type RunStyle = { color: string; size: string; font: string; looks: string };
   let style: RunStyle | null = null;
   const wrap = (node: Text, s: RunStyle) => {
     if (!node.data) return;
@@ -1532,6 +1542,12 @@ function importRunFormats(root: Element) {
     if (s.color && s.color !== "000000") span.style.color = `#${s.color}`;
     if (s.size) span.style.fontSize = `${s.size}pt`;
     if (s.font) span.style.fontFamily = cssFontFamily(s.font);
+    // What the paragraph style sets: bold, not bold, italic, capitals
+    if (s.looks.includes("b")) span.style.fontWeight = "700";
+    if (s.looks.includes("n")) span.style.fontWeight = "400";
+    if (s.looks.includes("i")) span.style.fontStyle = "italic";
+    if (s.looks.includes("c")) span.style.textTransform = "uppercase";
+    if (s.looks.includes("s")) span.style.fontVariant = "small-caps";
     if (!span.getAttribute("style")) return;
     node.parentNode?.insertBefore(span, node);
     span.appendChild(node);
@@ -1558,7 +1574,12 @@ function importRunFormats(root: Element) {
       if (!m) break;
       const inside = node.splitText(m.index);
       inside.data = inside.data.slice(m[0].length);
-      style = { color: m[1] ?? "", size: m[2] ?? "", font: m[3] ?? "" };
+      style = {
+        color: m[1] ?? "",
+        size: m[2] ?? "",
+        font: m[3] ?? "",
+        looks: m[4] ?? "",
+      };
       rest = inside;
     }
   }

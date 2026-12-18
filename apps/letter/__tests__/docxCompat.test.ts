@@ -77,6 +77,11 @@ const STATUTES = new URL(
   import.meta.url,
 );
 
+const MINUTES = new URL(
+  "../../../test/fixtures/compat/board-minutes.docx",
+  import.meta.url,
+);
+
 const FIXTURE = new URL(
   "../../../test/fixtures/compat/independent-contractor-agreement.docx",
   import.meta.url,
@@ -1291,5 +1296,97 @@ describe("Word's spacing", () => {
         (td) => td.style.height === "28.8pt",
       ),
     ).toBe(true);
+  });
+});
+
+describe("Word's styles: bold, italic and capitals", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  // The styled run around a piece of text
+  const run = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("span")).find((s) =>
+      s.textContent!.includes(text),
+    )!;
+  // The innermost element holding a piece of text
+  const at = (d: Document, text: string) =>
+    Array.from(d.body.querySelectorAll<HTMLElement>("*"))
+      .filter((el) => el.textContent!.includes(text))
+      .pop()!;
+  let minutes: Document;
+  let visa: Document;
+  beforeAll(async () => {
+    minutes = await open(await Bun.file(MINUTES).arrayBuffer());
+    visa = await open(await Bun.file(VISA).arrayBuffer());
+  });
+
+  test("the board minutes keep the italic and capitals their styles set", () => {
+    // Subtitle and Quote are italic in Word's template
+    expect(run(minutes, "Minutes of the board").style.fontStyle).toBe("italic");
+    expect(run(minutes, "That the accounts").style.fontStyle).toBe("italic");
+    // Heading 4 is bold italic; Letter's headings are bold already
+    const h4 = run(minutes, "Questions from the board");
+    expect(h4.closest("h4")).not.toBeNull();
+    expect(h4.style.fontStyle).toBe("italic");
+    expect(h4.style.fontWeight).toBe("");
+    // Intense Quote is bold italic body text
+    const carried = run(minutes, "Carried:");
+    expect(carried.style.fontWeight).toBe("700");
+    expect(carried.style.fontStyle).toBe("italic");
+    // House styles: "Attendees" in capitals, "Motion" bold small capitals
+    expect(run(minutes, "Lindqvist").style.textTransform).toBe("uppercase");
+    const motion = run(minutes, "Motion 2026/04");
+    expect(motion.style.fontWeight).toBe("700");
+    expect(motion.getAttribute("style")).toContain("small-caps");
+  });
+
+  test("a heading Word doesn't make bold isn't bold in Letter", async () => {
+    // Heading 6 in Word's template: italic, not bold
+    const h6 = run(minutes, "Safeguarding");
+    expect(h6.style.fontStyle).toBe("italic");
+    const xml = `<w:document ${W}><w:body>
+      <w:p><w:pPr><w:pStyle w:val="Plain"/></w:pPr><w:r><w:t>Scope</w:t></w:r></w:p>
+    </w:body></w:document>`;
+    const styles = readStyles(`<w:styles ${W}>
+      <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Plain"><w:name w:val="heading 2"/><w:rPr><w:sz w:val="32"/></w:rPr></w:style>
+    </w:styles>`);
+    const tidied = tidyDocumentXml(xml, styles, readNumbering(""));
+    // n: not bold, against Letter's bold Heading 2
+    expect(tidied).toContain("\uE006;;;n\uE007Scope");
+  });
+
+  test("the visa form's headings are black, as Word shows them", () => {
+    // Its heading styles set no colour: Word's black, not Letter's grey
+    const title = run(visa, "VISA APPLICATION FORM");
+    expect(title.closest("h4")).not.toBeNull();
+    expect(title.style.color).toBe("#202124");
+  });
+
+  test("the look survives saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(minutes.body.innerHTML, "Minutes", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    // Saved on the runs themselves, so they come back as <em> and <strong>
+    const italic = (el: HTMLElement) =>
+      el.style.fontStyle === "italic" || !!el.closest("em, i");
+    const bold = (el: HTMLElement) =>
+      el.style.fontWeight === "700" || !!el.closest("strong, b");
+    expect(italic(at(again, "Minutes of the board"))).toBe(true);
+    expect(italic(at(again, "That the accounts"))).toBe(true);
+    expect(run(again, "Lindqvist").style.textTransform).toBe("uppercase");
+    expect(run(again, "Motion 2026/04").getAttribute("style")).toContain(
+      "small-caps",
+    );
+    expect(bold(at(again, "Carried:"))).toBe(true);
+    expect(italic(at(again, "Carried:"))).toBe(true);
   });
 });
