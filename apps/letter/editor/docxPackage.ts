@@ -62,6 +62,21 @@ function boldOf(rPr: string | undefined): boolean | undefined {
   return b ? ON(val(b)) : undefined;
 }
 
+/** Italic (true/false) as a run's properties set it, or undefined. */
+function italicOf(rPr: string | undefined): boolean | undefined {
+  const i = rPr && first(rPr, "i");
+  return i ? ON(val(i)) : undefined;
+}
+
+/** Capitals as a run's properties set them: all, small, none or undefined. */
+function capsOf(rPr: string | undefined): "all" | "small" | "none" | undefined {
+  const caps = rPr && first(rPr, "caps");
+  if (caps && ON(val(caps))) return "all";
+  const small = rPr && first(rPr, "smallCaps");
+  if (small && ON(val(small))) return "small";
+  return caps || small ? "none" : undefined;
+}
+
 /** Font size in half-points as a run's properties set it, or undefined. */
 function sizeOf(rPr: string | undefined): number | undefined {
   const sz = rPr && first(rPr, "sz");
@@ -115,6 +130,9 @@ interface Style {
   name: string;
   basedOn?: string;
   bold?: boolean;
+  italic?: boolean;
+  /** Capitals (w:caps, w:smallCaps) */
+  caps?: "all" | "small" | "none";
   size?: number;
   /** Text colour, RRGGBB (w:color) */
   color?: string;
@@ -205,6 +223,8 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
       name: val(first(body, "name")) ?? id,
       basedOn: val(first(body, "basedOn")),
       bold: boldOf(rPr),
+      italic: italicOf(rPr),
+      caps: capsOf(rPr),
       size: sizeOf(rPr),
       color: colorOf(rPr),
       font: fontOf(rPr, theme),
@@ -667,14 +687,13 @@ export function tidyDocumentXml(
       const styleId = val(first(pPr, "pStyle"));
       const table = layout.tableAt(offset);
       const mark = paragraphMark(pPr, styleId, styles, table?.style);
+      const tidied = tidyParagraph(p, pPr, styleId);
+      // A heading made body text has body text's look to set against
+      const heading = /<w:pStyle\b/.test(tidied)
+        ? headingKind(styleId)
+        : undefined;
       let fixed = prepend(
-        markRunFormats(
-          tidyParagraph(p, pPr, styleId),
-          styles,
-          styleId,
-          headingKind(styleId),
-          theme,
-        ),
+        markRunFormats(tidied, styles, styleId, heading, theme),
         mark,
       );
       // The first paragraph of a cell carries the cell's fill, and of a
@@ -747,16 +766,21 @@ export function tidyDocumentXml(
 
 /**
  * Run colours, sizes and fonts, which mammoth drops, around each run's
- * text: \uE006color;size;font\uE007 text \uE008 (color RRGGBB or empty,
- * size in points or empty, font family or empty). Only what differs from
- * Letter's own body text (Arial 11pt, black) is marked: the colour, size
- * and font from the run, its paragraph style or the document's defaults.
- * A heading's colour and size count against Letter's own heading look
- * instead, so Word's blue 13pt Heading 2 shows as in Word, and Letter's own
- * files keep their headings as they are.
+ * text: \uE006color;size;font;looks\uE007 text \uE008 (color RRGGBB or
+ * empty, size in points or empty, font family or empty). Only what differs
+ * from Letter's own body text (Arial 11pt, black) is marked: the colour,
+ * size and font from the run, its paragraph style or the document's
+ * defaults. A heading's colour and size count against Letter's own heading
+ * look instead, so Word's blue 13pt Heading 2 shows as in Word, and
+ * Letter's own files keep their headings as they are.
+ *
+ * "looks" are what the paragraph style sets and mammoth doesn't read (it
+ * reads only a run's own bold and italic): b bold, n not bold (a heading
+ * Word doesn't make bold, which Letter's would be), i italic, c all
+ * capitals, s small capitals.
  */
 export const RUN_START =
-  /\uE006([0-9A-F]{6})?;([\d.]*)(?:;([^;\uE007]*))?\uE007/;
+  /\uE006([0-9A-F]{6})?;([\d.]*)(?:;([^;\uE007]*))?(?:;([bnics]*))?\uE007/;
 export const RUN_END = "\uE008";
 
 /** Letter's body text, half-points and font (DocumentEditor.css). */
@@ -793,16 +817,23 @@ function markRunFormats(
     inherited(styles, id, "font") ??
     inherited(styles, styles.normal, "font") ??
     styles.defaultFont;
+  // Letter's headings are bold, its titles and body text aren't
+  const letterBold = typeof heading === "number";
+  const styleBold = inherited(styles, id, "bold") ?? false;
+  const styleItalic = inherited(styles, id, "italic") ?? false;
+  const styleCaps = inherited(styles, id, "caps");
   return paragraph.replace(/<w:r(?=[\s>])[^>]*>[\s\S]*?<\/w:r>/g, (run) => {
     const rPr = inner(run, "rPr") ?? "";
     const ownColor = colorOf(rPr);
-    const colored = ownColor ?? bodyColor;
-    // Black is Letter's own text colour (#202124)
+    // A heading whose style sets no colour is black in Word, not Letter's
+    // grey for small headings. Black is Letter's own text colour (#202124).
+    const colored = (
+      ownColor ??
+      bodyColor ??
+      (look ? "202124" : undefined)
+    )?.replace(/^000000$/, "202124");
     const own = look?.color ?? "202124";
-    const color =
-      colored && colored !== own && !(colored === "000000" && own === "202124")
-        ? colored
-        : "";
+    const color = colored && colored !== own ? colored : "";
     const sz = sizeOf(rPr) ?? bodySize;
     const size = sz !== (look?.size ?? LETTER_SIZE) ? String(sz / 2) : "";
     const face = fontOf(rPr, theme) ?? bodyFont;
@@ -810,7 +841,16 @@ function markRunFormats(
       face && face.toLowerCase() !== LETTER_FONT.toLowerCase()
         ? face.replace(/[^\w .&'-]/g, "")
         : "";
-    if (!color && !size && !font) return run;
+    let looks = "";
+    const ownBold = boldOf(rPr);
+    const bold = ownBold ?? styleBold;
+    if (letterBold && !bold) looks += "n";
+    else if (!letterBold && bold && ownBold === undefined) looks += "b";
+    if (italicOf(rPr) === undefined && styleItalic) looks += "i";
+    const caps = capsOf(rPr) ?? styleCaps;
+    if (caps === "all") looks += "c";
+    else if (caps === "small") looks += "s";
+    if (!color && !size && !font && !looks) return run;
     const texts = Array.from(run.matchAll(/<w:t(?=[\s>])[^>]*>/g));
     if (!texts.length) return run;
     const open = texts[0]!;
@@ -820,7 +860,7 @@ function markRunFormats(
     const at = open.index! + open[0].length;
     return (
       run.slice(0, at) +
-      `\uE006${color};${size}${font ? `;${font}` : ""}\uE007` +
+      `\uE006${color};${size}${font || looks ? `;${font}` : ""}${looks ? `;${looks}` : ""}\uE007` +
       run.slice(at, close) +
       RUN_END +
       run.slice(close)
