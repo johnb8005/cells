@@ -1,3 +1,4 @@
+import { saveBlob } from "@desk/platform/saveFile";
 import ExcelJS from "exceljs";
 import { store } from "./store";
 import { applyCellData } from "./cellOps";
@@ -298,13 +299,7 @@ export const XLSX_MIME =
 export async function exportToXlsx(
   filename: string = "spreadsheet.xlsx",
 ): Promise<void> {
-  const blob = await workbookToXlsx();
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  await saveBlob(await workbookToXlsx(), filename);
 }
 
 /** The whole workbook as an .xlsx file (every tab, plus chart configs). */
@@ -870,12 +865,7 @@ export function sheetToCsv(): string {
 
 export function exportToCsv(filename: string = "spreadsheet.csv"): void {
   const blob = new Blob([sheetToCsv()], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  void saveBlob(blob, filename);
 
   console.log(`Exported to ${filename}`);
 }
