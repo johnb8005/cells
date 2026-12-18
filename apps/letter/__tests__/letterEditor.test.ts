@@ -102,6 +102,16 @@ describe("indent and line spacing", () => {
       '<p style="line-height: 2;">a</p><p style="line-height: 2;">b</p><p>c</p>',
     );
   });
+
+  test("new line spacing replaces Word's from an opened file", () => {
+    const root = editor(
+      '<p style="line-height: 1.403; --word-line: 276 auto">a</p>',
+    );
+    setLineHeight(blocksInRange(root, select(root, "a", "a")), "2");
+    const p = root.querySelector("p")!;
+    expect(p.style.lineHeight).toBe("2");
+    expect(p.style.getPropertyValue("--word-line")).toBe("");
+  });
 });
 
 describe("lists", () => {

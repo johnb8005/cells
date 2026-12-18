@@ -34,6 +34,8 @@ import {
   Table,
   TableCell,
   TableRow,
+  HeightRule,
+  LineRuleType,
   TabStopType,
   TextRun,
   WidthType,
@@ -110,6 +112,7 @@ interface ParagraphProps {
   alignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
   indentLeft?: number; // twips
   lineSpacing?: number; // 240 = single
+  lineRule?: "auto" | "exact" | "atleast";
   spaceBefore?: number; // twips
   spaceAfter?: number; // twips
   /** The paragraph's own left tab stop and its leader */
@@ -783,7 +786,15 @@ class Builder {
       if (px > 0) p.indentLeft = (p.indentLeft ?? 0) + Math.round(px * 15);
     }
     const lh = styleOf(el, "line-height");
-    if (lh && /^[\d.]+$/.test(lh))
+    // Word's own spacing, kept from the import while the line height is
+    // the one the import set
+    const word = /^(\d+) (auto|exact|atleast)$/.exec(
+      styleOf(el, "--word-line")?.trim() ?? "",
+    );
+    if (word) {
+      p.lineSpacing = Number(word[1]);
+      p.lineRule = word[2] as ParagraphProps["lineRule"];
+    } else if (lh && /^[\d.]+$/.test(lh))
       p.lineSpacing = Math.round(parseFloat(lh) * 240);
     const twips = (value: string) =>
       Math.round(parseFloat(value) * (value.endsWith("px") ? 15 : 20));
@@ -838,6 +849,14 @@ class Builder {
         p.spaceAfter !== undefined
           ? {
               ...(p.lineSpacing ? { line: p.lineSpacing } : {}),
+              ...(p.lineRule && p.lineRule !== "auto"
+                ? {
+                    lineRule:
+                      p.lineRule === "exact"
+                        ? LineRuleType.EXACT
+                        : LineRuleType.AT_LEAST,
+                  }
+                : {}),
               ...(p.spaceBefore !== undefined ? { before: p.spaceBefore } : {}),
               ...(p.spaceAfter !== undefined ? { after: p.spaceAfter } : {}),
             }
@@ -1173,7 +1192,7 @@ class Builder {
               ? { type: ShadingType.CLEAR, fill: bg, color: "auto" }
               : undefined,
             borders: cellBordersOf(cell as HTMLElement),
-            margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            margins: cellMarginsOf(cell as HTMLElement),
             width:
               pct > 0
                 ? { size: `${pct}%`, type: WidthType.PERCENTAGE }
@@ -1181,9 +1200,22 @@ class Builder {
           }),
         );
       }
+      // The row is as tall as its tallest cell's height says
+      const height = Math.max(
+        0,
+        ...Array.from(tr.children).map((c) =>
+          cssTwips(styleOf(c, "height") ?? ""),
+        ),
+      );
       if (cells.length)
         rows.push(
-          new TableRow({ children: cells, tableHeader: isHeader || undefined }),
+          new TableRow({
+            children: cells,
+            tableHeader: isHeader || undefined,
+            ...(height > 0 && {
+              height: { value: height, rule: HeightRule.ATLEAST },
+            }),
+          }),
         );
     }
     if (rows.length)
@@ -1226,6 +1258,11 @@ export async function htmlToDocx(
     footnotes: builder.footnotes,
     comments: { children: builder.comments },
     creator: "Letters",
+    // Lines kept from a Word file are measured in the font, as Word does;
+    // this tells the next import so (Letter's own lines are not)
+    ...(/--word-line/.test(html) && {
+      customProperties: [{ name: WORD_LINES, value: "font" }],
+    }),
     // Same look as the editor (DocumentEditor.css): Arial 11pt, 1.15 lines
     styles: {
       default: {
@@ -1373,6 +1410,19 @@ function importCellMarks(root: Element) {
           cell,
           `border-${border[1]}: ${cssLine(border[3], Number(border[4] ?? 4))} #${border[2]}`,
         );
+      const pad = /^(\d+)-(\d+)-(\d+)-(\d+)$/.exec(value);
+      if (kind === "pad" && cell && pad)
+        addStyle(
+          cell,
+          `padding: ${pad
+            .slice(1)
+            .map((t) => `${Number(t) / 20}pt`)
+            .join(" ")}`,
+        );
+      const height = /^(\d+)-(atleast|exact)$/.exec(value);
+      // A cell's height is its row's least height
+      if (kind === "height" && cell && height)
+        addStyle(cell, `height: ${Number(height[1]) / 20}pt`);
       if (kind === "borders" && value === "none")
         cell?.closest("table")?.setAttribute("data-borders", "none");
     }
@@ -1390,6 +1440,33 @@ function importCellMarks(root: Element) {
         parent.remove();
     }
   }
+}
+
+/** A CSS length in pt, px or cm as twips (0 when it isn't one). */
+function cssTwips(value: string): number {
+  const m = /^(-?[\d.]+)(pt|px|cm)$/.exec(value.trim());
+  if (!m) return 0;
+  const n = parseFloat(m[1]!);
+  return Math.round(m[2] === "pt" ? n * 20 : m[2] === "px" ? n * 15 : n * 567);
+}
+
+/**
+ * A cell's margins for Word, twips: its padding from a Word file, or what
+ * Letter's cells have (DocumentEditor.css).
+ */
+function cellMarginsOf(cell: HTMLElement) {
+  const side = (name: string) => {
+    const v = styleOf(cell, `padding-${name}`);
+    return v ? cssTwips(v) : undefined;
+  };
+  const top = side("top");
+  if (top === undefined) return { top: 60, bottom: 60, left: 100, right: 100 };
+  return {
+    top,
+    right: side("right") ?? 0,
+    bottom: side("bottom") ?? 0,
+    left: side("left") ?? 0,
+  };
 }
 
 /**
@@ -1590,6 +1667,42 @@ function importTabStop(block: HTMLElement, points: number, leader?: string) {
   }
 }
 
+/**
+ * Word's line spacing on a paragraph. Word measures "single" and "1.15" in
+ * the font's own line (taller than its size: 1.22 for Calibri), so the CSS
+ * line height is the multiple times that. Word's value stays beside it in
+ * --word-line, so saving back writes the same spacing.
+ */
+function importLineSpacing(
+  block: HTMLElement,
+  line: number,
+  rule: string,
+  font: number,
+) {
+  const single = font > 0 ? font : 1.15;
+  let css: string;
+  if (rule === "exact") css = `${line / 20}pt`;
+  else if (rule === "atleast")
+    // At least this tall: a small minimum leaves single lines
+    css = line / 20 >= 14 ? `${line / 20}pt` : `${single}`;
+  else css = `${Math.round((line / 240) * single * 1000) / 1000}`;
+  block.style.setProperty("line-height", css);
+  block.style.setProperty("--word-line", `${line} ${rule}`);
+}
+
+/** A custom property saying a Letter file's lines are Word's (see tidyDocx). */
+export const WORD_LINES = "LetterWordLines";
+
+/** Letter's own space above and below each heading (DocumentEditor.css), points. */
+const HEADING_SPACING: Record<string, [number, number]> = {
+  H1: [20, 6],
+  H2: [18, 6],
+  H3: [16, 4],
+  H4: [14, 4],
+  H5: [14, 4],
+  H6: [14, 4],
+};
+
 /** Letter's own space after a paragraph (DocumentEditor.css), points. */
 const PARAGRAPH_AFTER_PT = 8;
 
@@ -1609,13 +1722,27 @@ function importParagraphFormats(root: Element) {
   for (const text of marked) {
     const m = PARAGRAPH_MARK.exec(text.data);
     if (!m) continue;
-    const [all, align, before, after, ownSpacing, tab, leader, rule, width] = m;
+    const [
+      all,
+      align,
+      before,
+      after,
+      ownSpacing,
+      tab,
+      leader,
+      line,
+      lineRule,
+      font,
+      rule,
+      width,
+    ] = m;
     text.data = text.data.replace(all, "");
     const block = text.parentElement?.closest<HTMLElement>(
       "p, h1, h2, h3, h4, h5, h6, li",
     );
     if (!block) continue;
     if (align) block.style.textAlign = align;
+    if (line) importLineSpacing(block, Number(line), lineRule!, Number(font));
     if (tab && (block.tagName === "P" || block.tagName === "LI"))
       importTabStop(block, Number(tab), leader);
     // A line under the paragraph (a letterhead's rule)
@@ -1627,6 +1754,16 @@ function importParagraphFormats(root: Element) {
       if (top > 0) block.style.marginTop = `${top}pt`;
       if (bottom !== PARAGRAPH_AFTER_PT)
         block.style.marginBottom = `${Math.max(0, bottom)}pt`;
+    } else if (/^H[1-6]$/.test(block.tagName)) {
+      // Headings get Word's space above and below, unless it is Letter's
+      // own (the spacing Letter saves its headings with)
+      const top = Math.max(0, Number(before));
+      const bottom = Math.max(0, Number(after));
+      const own = HEADING_SPACING[block.tagName]!;
+      if (top !== own[0] || bottom !== own[1]) {
+        block.style.marginTop = `${top}pt`;
+        block.style.marginBottom = `${bottom}pt`;
+      }
     } else if (block.tagName === "LI" && ownSpacing) {
       // A numbered clause keeps the space it sets; other items stay close
       const top = Number(before);

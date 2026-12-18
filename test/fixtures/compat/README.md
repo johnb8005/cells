@@ -129,6 +129,10 @@ covers:
   Before the fix every clause was numbered "1.".
 - The header's teal rule and small teal bold text, laid out as in Word.
   Before the fix it was one grey line of text.
+- Line spacing: the standard terms are set at 1.42 lines. Before the fix
+  Letter showed every line at its own 1.15, so the clauses sat closer
+  together than in Word. Signature rows keep their least height (0.4").
+  Both survive saving as Word.
 - Not yet: each section's own header (Letter shows the last section's,
   "Signature Page", on every page, where Word starts with "Cover Terms"),
   and small capitals.
@@ -226,6 +230,9 @@ covers:
   were dropped.
 - "Table Grid" now draws its black lines from the style, as Word does,
   instead of Letter's grey grid.
+- Word's cell margins (0.19 cm either side, none above or below) instead
+  of Letter's padding. Before the fix each table row was a few points taller
+  than Word's, pushing the letter onto a longer page.
 - Not yet: the header sits at Letter's 1.25 cm from the top, not the
   file's own header distance, heading colours set by the style, the page
   number in a first-page footer, and Calibri (Letter shows Arial).
@@ -285,6 +292,8 @@ What it checks:
   with the page number on the right (Word's frame), laid out as in Word.
   Page 1 shows neither, as in Word ("Different first page" with no
   first-page header).
+- "At least 1pt" line spacing on every paragraph shows as single lines,
+  and saves back as the same "at least" spacing.
 
 ## offboarding-checklist.xlsx
 
@@ -338,7 +347,7 @@ What it checks:
   lost, and the table showed as borderless guides. Each cell now keeps its
   own lines in their colour, and they save back to Word.
 - Not yet: with no styles part Word falls back to its built-in font, which
-  Letter shows as Arial; table rows are a little taller than Word's.
+  Letter shows as Arial.
 
 ## clinic-rota.xlsx
 
@@ -396,6 +405,9 @@ What it checks:
   restarts the clause as "15." under a stray bullet.
 - The 12pt space each clause sets after itself now shows between list
   items (List Paragraph items, which ask for no space, stay close).
+- Single lines in Calibri, the theme's body font (Word's "Calibri
+  (Body)"). Before the fix the theme was never read, so the font and its
+  line height fell back to Letter's.
 - Not yet: Word's clause indents (the number at 0.5", the text wrapping
   back to the margin) show as Letter's hanging indent, and the theme font
   (Calibri) shows in Letter's default font.
@@ -485,8 +497,11 @@ What it checks:
 - Every column keeps Word's width, also when the first row joins columns:
   "Father's:" sits in a column as wide as Word's, not squeezed to three
   letters a line. The widths survive saving as Word.
-- Not yet: rows are taller than Word's (Letter's cell padding and blank
-  spacer lines), paragraphs in heading styles ("Attach photo here") keep
+- Cell margins (Word's 0.19 cm either side, none above or below) and row
+  heights. Before the fix Letter's own cell padding made the form half as
+  long again as Word's; it is now within a third.
+- Not yet: rows are still taller than Word's where the form joins cells
+  down a column (section 11 against 12 to 16), paragraphs in heading styles ("Attach photo here") keep
   Letter's heading look, and the footnote mark shows in the letterhead.
 
 ## clinic-report.docx
@@ -519,9 +534,17 @@ What it checks:
 - The results table's style ("Light Grid Accent 1"): blue lines, a bold
   header row and first column, and shaded banded rows. Before the fix it
   showed as a plain grey grid.
-- Not yet: centre and right tab stops, Word's tighter space above
-  headings, and printing or saving as PDF, which still prints the header
-  and footer as one line of text.
+- Word's spacing: 24pt above the title and 10pt above each heading with
+  nothing below, as the template sets, and Normal's 1.15 lines measured in
+  Calibri's own line height (1.22 times its size), so the page runs the
+  same length as in Word. Before the fix Letter used its own heading
+  spacing and 1.15 times the font size. The results table's cells have
+  Word's margins (0.19 cm either side, none above or below) and its style's
+  single lines. All of it survives saving as Word.
+- Not yet: centre and right tab stops, and printing or saving as PDF,
+  which still prints the header and footer as one line of text.
+  LibreOffice gives the table cells Normal's 1.15 lines; Word, like Letter,
+  uses the table style's single lines.
 
 ## financial-summary.docx
 
@@ -546,6 +569,7 @@ What it checks:
 - A cell's own lines over its style's: a double line under the VAT total
   and a thick blue rule under the actions header. Before the fix both were
   thin lines. Fills, lines and their styles survive saving as Word.
-- Not yet: cell padding and row heights from the style (rows are a little
-  taller than Word's), the style's paragraph spacing and fonts in its
-  parts, and diagonal lines.
+- Cell margins and row heights from the table and its style (Word's 0.19
+  cm either side) since the spacing daily.
+- Not yet: the style's paragraph spacing and fonts in its parts, and
+  diagonal lines.

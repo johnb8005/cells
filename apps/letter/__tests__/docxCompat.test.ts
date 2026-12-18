@@ -176,7 +176,7 @@ describe("Word's headings", () => {
     const mixed =
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p>';
     expect(tidy(mixed)).toBe(
-      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007Cap.\uE008</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007No liability.\uE008</w:t></w:r></w:p></w:body>',
+      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0;l240:auto:1.15\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007Cap.\uE008</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007No liability.\uE008</w:t></w:r></w:p></w:body>',
     );
   });
 
@@ -1081,9 +1081,9 @@ describe("tab stops", () => {
       mark(
         '<w:tab w:val="left" w:leader="underscore" w:pos="4320"/><w:tab w:val="left" w:pos="1440"/>',
       ),
-    ).toContain(";t72\uE003");
+    ).toContain(";t72;l240");
     expect(mark('<w:tab w:val="left" w:leader="dot" w:pos="1440"/>')).toContain(
-      ";t72:dot\uE003",
+      ";t72:dot;l240",
     );
   });
 
@@ -1189,5 +1189,107 @@ describe("table styles from styles.xml", () => {
     );
     expect(out).toContain('w:fill="ABCDEF"');
     expect(out.indexOf("ABCDEF")).toBeGreaterThan(out.indexOf("Inner") - 400);
+  });
+});
+
+describe("Word's spacing", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const load = async (url: URL) => open(await Bun.file(url).arrayBuffer());
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const block = (d: Document, text: string, tags = "p, h1, h2, li") =>
+    Array.from(d.querySelectorAll<HTMLElement>(tags)).find((el) =>
+      el.textContent!.startsWith(text),
+    )!;
+  const cell = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("td")).find((el) =>
+      el.textContent!.trim().startsWith(text),
+    )!;
+  const resave = async (d: Document) =>
+    open(
+      bytes(
+        await Packer.toBuffer(
+          await htmlToDocx(d.body.innerHTML, "Again", EMPTY_HEADER_FOOTER),
+        ),
+      ),
+    );
+
+  test("lines are as tall as Word's: single and 1.15 in the font's own line", async () => {
+    const clinic = await load(CLINIC);
+    // Normal's 1.15 lines, in Calibri (whose single line is 1.22)
+    const body = block(clinic, "Ms Sample was reviewed");
+    expect(body.style.lineHeight).toBe("1.403");
+    // The results table's style sets single lines
+    expect(block(clinic, "HbA1c").style.lineHeight).toBe("1.22");
+    // Calibri comes from the theme ("Calibri (Body)")
+    const msa = await load(MSA);
+    expect(block(msa, "MASTER SERVICES AGREEMENT").style.lineHeight).toBe(
+      "1.22",
+    );
+    // 1.42 lines in Arial
+    const offer = await load(OFFER);
+    expect(block(offer, "Employment Offer Letter").style.lineHeight).toBe(
+      "1.615",
+    );
+    // "At least 1pt" leaves single lines
+    const statutes = await load(STATUTES);
+    expect(block(statutes, "a) Participar").style.lineHeight).toBe("1.15");
+  });
+
+  test("headings keep Word's space above and below", async () => {
+    const clinic = await load(CLINIC);
+    const title = block(clinic, "Outpatient Clinic Report");
+    expect(title.style.marginTop).toBe("24pt");
+    expect(title.style.marginBottom).toBe("0pt");
+    const results = block(clinic, "Results");
+    expect(results.tagName).toBe("H2");
+    expect(results.style.marginTop).toBe("10pt");
+  });
+
+  test("cells have Word's margins and rows its least height", async () => {
+    // Word's default: 0.19 cm either side, nothing above or below
+    const referral = await load(REFERRAL);
+    const patient = cell(referral, "Patient");
+    expect(patient.style.paddingTop).toBe("0pt");
+    expect(patient.style.paddingLeft).toBe("5.4pt");
+    // A Google Docs export sets its own
+    const contractor = await load(FIXTURE);
+    expect(cell(contractor, "Contractor").style.paddingTop).toBe("7.2pt");
+    // Signature rows at least 0.4" tall
+    const offer = await load(OFFER);
+    expect(
+      Array.from(offer.querySelectorAll<HTMLElement>("td")).some(
+        (td) => td.style.height === "28.8pt",
+      ),
+    ).toBe(true);
+  });
+
+  test("spacing survives saving as Word", async () => {
+    const clinic = await resave(await load(CLINIC));
+    expect(block(clinic, "Ms Sample was reviewed").style.lineHeight).toBe(
+      "1.403",
+    );
+    expect(block(clinic, "HbA1c").style.lineHeight).toBe("1.22");
+    expect(block(clinic, "Outpatient Clinic Report").style.marginTop).toBe(
+      "24pt",
+    );
+    expect(cell(clinic, "HbA1c").style.paddingLeft).toBe("5.4pt");
+    const statutes = await resave(await load(STATUTES));
+    expect(
+      block(statutes, "a) Participar").style.getPropertyValue("--word-line"),
+    ).toBe("23 atleast");
+    const offer = await resave(await load(OFFER));
+    expect(
+      Array.from(offer.querySelectorAll<HTMLElement>("td")).some(
+        (td) => td.style.height === "28.8pt",
+      ),
+    ).toBe(true);
   });
 });
