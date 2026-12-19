@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 
 // The Desk web build ships inside the app (Android: assets/desk/, iOS: the
-// pod's desk/ folder, both copied there by scripts/bundle-web.ts) and a small
+// pod's desk-web/ folder, both copied there by scripts/bundle-web.ts) and a small
 // server in the app serves it on 127.0.0.1. Missing in Expo Go, which has no
 // custom native code.
 interface DeskServerModule {

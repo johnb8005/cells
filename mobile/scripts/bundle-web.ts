@@ -14,7 +14,7 @@ const root = join(mobile, "..");
 const server = join(mobile, "modules/desk-server");
 const DESTS = {
   android: join(server, "android/src/main/assets/desk"),
-  ios: join(server, "ios/desk"),
+  ios: join(server, "ios/desk-web"),
 };
 const only = process.argv[2] as keyof typeof DESTS | undefined;
 if (only && !(only in DESTS)) throw new Error(`Unknown platform ${only}`);

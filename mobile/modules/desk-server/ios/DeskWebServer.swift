@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import UIKit
 
-// Serves the Desk web build bundled in the app (desk/, copied there by
+// Serves the Desk web build bundled in the app (desk-web/, copied there by
 // scripts/bundle-web.ts) on 127.0.0.1, so the web view loads every app from
 // the phone itself: the iOS side of android/…/DeskServerModule.kt, with the
 // same routes. Localhost is a secure context (WebCrypto, IndexedDB), and ES
@@ -116,10 +116,11 @@ final class DeskWebServer {
     }
   }
 
-  /// The desk/ folder: in the app bundle (static libraries) or the pod's own.
+  /// The desk-web/ folder (not desk/, which would clash with the Desk executable on
+  /// case-insensitive disks): in the app bundle (static libraries) or the pod's own.
   private static func findRoot() -> URL? {
     for bundle in [Bundle.main, Bundle(for: DeskWebServer.self)] {
-      if let url = bundle.url(forResource: "desk", withExtension: nil),
+      if let url = bundle.url(forResource: "desk-web", withExtension: nil),
         FileManager.default.fileExists(atPath: url.appendingPathComponent("index.html").path)
       {
         return url

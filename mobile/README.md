@@ -21,7 +21,7 @@ bun run build:apk   # needs the Android SDK, JDK 17 and `bun install` at the rep
 
 The iOS build is the same app: `modules/desk-server/ios` is the Swift twin of the
 Android server (same port, same routes), and the web build is copied into it as the
-pod's `desk/` folder, which lands in the app bundle.
+pod's `desk-web/` folder, which lands in the app bundle.
 
 ```bash
 cd mobile

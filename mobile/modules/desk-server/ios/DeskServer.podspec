@@ -1,6 +1,7 @@
-# The iOS side of the desk-server Expo module (see ../index.ts). desk/ is the
-# Desk web build, copied in by scripts/bundle-web.ts; it lands in the app
-# bundle as a folder, so the server finds it as Bundle.main's "desk".
+# The iOS side of the desk-server Expo module (see ../index.ts). desk-web/ is the
+# Desk web build, copied in by scripts/bundle-web.ts. It lands in the app
+# bundle as a folder, found as Bundle.main's "desk-web" (not "desk": the app's
+# executable is Desk, and the Mac's file system ignores case).
 Pod::Spec.new do |s|
   s.name           = 'DeskServer'
   s.version        = '0.1.0'
@@ -17,7 +18,7 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
 
   s.source_files = '*.swift'
-  s.resources = ['desk']
+  s.resources = ['desk-web']
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES'
   }

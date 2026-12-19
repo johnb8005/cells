@@ -49,8 +49,8 @@ xcodebuild \
 set +x
 
 PRODUCT="build/derived/Build/Products/Release-$SDK/$SCHEME.app"
-test -d "$PRODUCT/desk" || {
-  echo "The app has no bundled web build ($PRODUCT/desk)" >&2
+test -d "$PRODUCT/desk-web" && test -f "$PRODUCT/$SCHEME" || {
+  echo "The app has no bundled web build or executable ($PRODUCT)" >&2
   exit 1
 }
 rm -rf "build/$SCHEME.app" "build/$SCHEME.ipa" build/Payload
