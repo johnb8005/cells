@@ -175,7 +175,11 @@ export function DrawersToolbar({ onToggleSidebar }: DrawersToolbarProps) {
           ref={searchRef}
           type="search"
           placeholder={
-            drawersStore.isTrashView() ? "Search the Trash" : "Search all files"
+            drawersStore.isTrashView()
+              ? "Search the Trash"
+              : drawersStore.isSharedView()
+                ? "Search files shared with you"
+                : "Search all files"
           }
           aria-label="Search all files"
           value={query}

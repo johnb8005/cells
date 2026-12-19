@@ -2,7 +2,18 @@
 // edit it, the people who joined, and their roles. Also the dialog that
 // opens such a link (ShareLinkDialog).
 import React, { useEffect, useState } from "react";
-import { Check, Copy, Link2, Share2, UserMinus, Users, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  Link2,
+  Send,
+  Share2,
+  Smartphone,
+  UserMinus,
+  Users,
+  X,
+} from "lucide-react";
 import { loadTree } from "@nexys/zk-store";
 import { zkSession, describeError } from "../zkSession";
 import {
@@ -25,11 +36,31 @@ import {
   type VaultDoc,
 } from "../zkLibrary";
 import { openVault, useZkState } from "./VaultConnect";
+import {
+  DOWNLOAD_URL,
+  androidAppLink,
+  canShareNatively,
+  onAndroidBrowser,
+  shareNatively,
+} from "@desk/platform/shareLink";
 import "./ZkVaultDialog.css";
 import "./ShareDialog.css";
 
 // Taken as the page loads: apps rewrite the address while starting up
 const LINK_HASH = typeof location === "undefined" ? "" : location.hash;
+
+/** A link opened later, in a tab already showing the app (the Android app). */
+function useShareHash(): string {
+  const [hash, setHash] = useState(LINK_HASH);
+  useEffect(() => {
+    const onChange = () => {
+      if (location.hash.startsWith("#share:")) setHash(location.hash);
+    };
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  return hash;
+}
 
 const ROLE_LABEL: Record<MemberRole, string> = {
   viewer: "Can view",
@@ -99,13 +130,16 @@ function RoleSelect({
 }
 
 export interface ShareDialogProps {
-  doc: VaultDoc;
-  library: LibraryOptions;
+  doc: Pick<VaultDoc, "id" | "name"> & Partial<VaultDoc>;
+  /** The app's document library, when its documents are saved in place. */
+  library?: LibraryOptions;
   /** The page a link opens: this app's own ("https://…/cells"). */
   appUrl: string;
   onClose: () => void;
   /** After sharing starts or stops, so lists can show it. */
   onChange?: () => void;
+  /** What people who join get unless the owner picks otherwise. */
+  defaultRole?: MemberRole;
 }
 
 export function ShareDialog({
@@ -114,13 +148,14 @@ export function ShareDialog({
   appUrl,
   onClose,
   onChange,
+  defaultRole = "editor",
 }: ShareDialogProps) {
   const zk = useZkState();
   const [share, setShare] = useState<DocShare | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [role, setRole] = useState<MemberRole>("editor");
+  const [role, setRole] = useState<MemberRole>(defaultRole);
   const [copied, setCopied] = useState(false);
   const [ownerName, setOwnerName] = useState("");
   const userKey = zkSession.getUserKey();
@@ -162,7 +197,7 @@ export function ShareDialog({
         ownerName.trim(),
       );
       // From now on saves replace this file in place, from this version
-      await sessionLibrary(library)?.noteVersion(doc.id);
+      if (library) await sessionLibrary(library)?.noteVersion(doc.id);
       setShare(next);
       onChange?.();
     });
@@ -185,6 +220,16 @@ export function ShareDialog({
     } catch {
       setError("Couldn't copy. Select the link and copy it yourself.");
     }
+  };
+
+  const nativeShare = async () => {
+    if (!share?.url) return;
+    setError(null);
+    await shareNatively({
+      title: doc.name,
+      text: `${ownerName.trim() || "I"} shared “${doc.name}” with you on Desk.`,
+      url: share.url,
+    });
   };
 
   const stop = () =>
@@ -268,7 +313,7 @@ export function ShareDialog({
               onFocus={(e) => e.target.select()}
             />
             <button
-              className="zk-btn zk-btn-primary"
+              className={`zk-btn ${canShareNatively() ? "zk-btn-ghost" : "zk-btn-primary"}`}
               onClick={copy}
               disabled={!share.url}
             >
@@ -276,6 +321,15 @@ export function ShareDialog({
               {copied ? "Copied" : "Copy"}
             </button>
           </div>
+          {canShareNatively() && (
+            <button
+              className="zk-btn zk-btn-primary share-send"
+              onClick={() => void nativeShare()}
+              disabled={!share.url}
+            >
+              <Send size={16} /> Send link…
+            </button>
+          )}
           <p className="zk-hint">
             Changing what the link allows makes a new link: the old one stops
             working, and people who joined keep their access.
@@ -358,13 +412,16 @@ export function ShareLinkDialog({
   appName,
   noun,
   onOpen,
+  onOpenFolder,
 }: {
   appName: string;
   noun: string;
   onOpen: (fileId: string) => void;
+  /** Apps that list shared folders (Drawers): called after joining one. */
+  onOpenFolder?: () => void;
 }) {
   const zk = useZkState();
-  const [hash] = useState(LINK_HASH);
+  const hash = useShareHash();
   const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [open, setOpen] = useState(hash.startsWith("#share:"));
   const [error, setError] = useState<string | null>(null);
@@ -373,7 +430,10 @@ export function ShareLinkDialog({
   const unlocked = zk.status === "unlocked" && !zk.offline;
 
   useEffect(() => {
-    if (!open) return;
+    if (!hash.startsWith("#share:")) return;
+    setOpen(true);
+    setPreview(null);
+    setError(null);
     // The link's key is decoded with the vault crypto, loaded on demand
     zkSession
       .prepare()
@@ -384,7 +444,7 @@ export function ShareLinkDialog({
       })
       .catch((e) => setError(describeError(e, zk.server)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hash]);
 
   // Suggest the name this vault already shows to others
   useEffect(() => {
@@ -409,9 +469,13 @@ export function ShareLinkDialog({
     setError(null);
     try {
       const fileId = await joinLink(key, preview, name.trim());
-      close();
-      if (fileId) onOpen(fileId);
-      else setError("This is a shared folder: open it in Drawers.");
+      if (fileId) {
+        close();
+        onOpen(fileId);
+      } else if (onOpenFolder) {
+        close();
+        onOpenFolder();
+      } else setError("This is a shared folder: open it in Drawers.");
     } catch (e) {
       setError(describeError(e, zk.server));
     } finally {
@@ -458,9 +522,24 @@ export function ShareLinkDialog({
             </>
           ) : (
             <p className="zk-text">
-              Connect your vault to open it. It's added to your vault list,
-              still end-to-end encrypted.
+              Connect your vault to open it, or make one: it's free. It's added
+              to your vault list, still end-to-end encrypted.
             </p>
+          )}
+          {onAndroidBrowser() && (
+            <div className="share-get-app">
+              <Smartphone size={18} aria-hidden />
+              <span>Desk works best in the app on your phone.</span>
+              <a
+                className="zk-btn zk-btn-ghost"
+                href={androidAppLink(location.href)}
+              >
+                Open in the app
+              </a>
+              <a className="zk-btn zk-btn-ghost" href={DOWNLOAD_URL}>
+                <Download size={16} aria-hidden /> Get the app
+              </a>
+            </div>
           )}
           {error && (
             <p className="zk-error" role="alert">

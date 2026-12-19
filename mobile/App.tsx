@@ -4,6 +4,7 @@ import {
   Image,
   Linking,
   Platform,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -133,6 +134,12 @@ export default function App() {
                   msg.path.startsWith("/download/")
                 )
                   shareDownload(msg.path).catch(() => {});
+                // A share link to send: the phone's share sheet (WhatsApp…)
+                else if (msg?.type === "share" && /^https:\/\//.test(msg.url))
+                  Share.share({
+                    title: String(msg.title ?? ""),
+                    message: [msg.text, msg.url].filter(Boolean).join("\n"),
+                  }).catch(() => {});
                 else if (msg && typeof msg === "object")
                   handleNotificationMessage(msg, reply);
               } catch {
@@ -183,11 +190,16 @@ function pathFromLink(url: string): string | null {
   return path.startsWith("/") && !path.startsWith("//") ? path : null;
 }
 
-/** Script that opens `path` in a shell tab (switching to one showing that app), once the shell is up. */
+/**
+ * Script that opens `path` in a shell tab (switching to one showing that
+ * app; a link with a #hash, such as a share link, gets a tab of its own so
+ * the app reads it), once the shell is up.
+ */
 function openInShell(path: string): string {
+  const focusApp = !path.includes("#");
   return `(function open(tries) {
     var shell = window.__deskShell;
-    if (shell) shell.open(${JSON.stringify(path)}, { focusApp: true });
+    if (shell) shell.open(${JSON.stringify(path)}, { focusApp: ${focusApp} });
     else if (tries > 0) setTimeout(function () { open(tries - 1); }, 250);
   })(40); true;`;
 }

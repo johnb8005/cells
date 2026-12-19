@@ -88,3 +88,36 @@
   margin-right: auto;
   color: var(--accent-error);
 }
+
+.share-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.share-get-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-secondary, rgba(127, 127, 127, 0.08));
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.share-get-app span {
+  flex: 1 1 160px;
+}
+
+.share-get-app .zk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
