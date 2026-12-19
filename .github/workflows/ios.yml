@@ -1,0 +1,177 @@
+name: iOS app
+
+# Builds the Expo app in mobile/ for iOS. Nothing is signed yet (there is no
+# Apple developer account behind it), so:
+# - Pull requests that touch mobile/ build the Simulator app, open it in a
+#   Simulator and check the bundled apps load; the app and a screenshot are
+#   workflow artifacts.
+# - ci.yml calls this with the release tag after it tags main: the unsigned
+#   device build (desk-vX.Y.Z-unsigned.ipa) is attached to that tag's GitHub
+#   release, ready to re-sign (Sideloadly, AltStore, or Xcode with a team).
+# - Run it by hand from the Actions tab for both builds of any branch.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "apps/**"
+      - "packages/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) to build and attach the app to
+        type: string
+        required: true
+
+jobs:
+  ios:
+    name: Build iOS app
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      # Xcode's "Bundle React Native code" phase runs the JS bundler with node
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-mobile-${{ runner.os }}-${{ hashFiles('mobile/bun.lock') }}
+          restore-keys: bun-mobile-${{ runner.os }}-
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+          key: pods-${{ runner.os }}-${{ hashFiles('mobile/bun.lock') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The app carries the web build (scripts/bundle-web.ts), which builds from the repo root
+      - name: Install web dependencies
+        working-directory: .
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run typecheck
+
+      # Release builds take their version from the tag; the build number grows
+      # with every release like Android's versionCode.
+      - name: Set version
+        run: |
+          if [ -n "$TAG" ]; then
+            VERSION="${TAG#v}"
+            IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+            CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+            NAME="desk-$TAG"
+          else
+            VERSION="0.0.0"
+            CODE=1
+            NAME="desk-$(git rev-parse --short=7 HEAD)"
+          fi
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          printf "export const APP_RELEASE = '%s';\nexport const APP_VERSION = '%s';\n" "${TAG:-dev}" "$SHORT_SHA" > ../packages/platform/version.ts
+          echo "DESK_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "IOS_BUILD_NUMBER=$CODE" >> "$GITHUB_ENV"
+          echo "APP_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "Building $NAME (version $VERSION, build $CODE)"
+
+      # Web build into the pod, then ios/ from app.config.ts and pod install
+      - name: Prepare
+        run: |
+          bun run bundle:web ios
+          bun run prebuild:ios
+
+      - name: Build for the Simulator
+        if: env.TAG == ''
+        run: bash scripts/build-ios.sh simulator
+
+      - name: Build for devices (unsigned)
+        if: github.event_name != 'pull_request'
+        run: bash scripts/build-ios.sh device
+
+      - name: Collect
+        run: |
+          mkdir -p ../out
+          if [ -d ios/build/Desk.app ]; then
+            (cd ios/build && zip -qry "../../../out/$APP_NAME-simulator.zip" Desk.app)
+          fi
+          if [ -f ios/build/Desk.ipa ]; then
+            cp ios/build/Desk.ipa "../out/$APP_NAME-unsigned.ipa"
+          fi
+          ls -la ../out
+
+      # Pull requests: open the app in a Simulator and check it serves the
+      # apps. The Simulator shares the Mac's network, so its 127.0.0.1:8735
+      # is reachable from here.
+      - name: Smoke test in the Simulator
+        if: github.event_name == 'pull_request' || env.TAG == ''
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone"))][0].udid')
+          echo "Simulator $DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" ios/build/Desk.app
+          xcrun simctl launch "$DEVICE" com.johnb8005.desk
+          mkdir -p ../smoke
+          ok=""
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8735/apps -o ../smoke/apps.html; then ok=1; break; fi
+            sleep 2
+          done
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot ../smoke/launch.png
+          test -n "$ok" || { echo "The app's server never answered"; exit 1; }
+          grep -qi "<html" ../smoke/apps.html || { echo "Not the Desk page"; exit 1; }
+          for f in $(grep -oE '(src|href)="[^"]+\.(js|css)"' ../smoke/apps.html | sed -E 's/^[a-z]+="//; s/"$//' | head -5); do
+            case "$f" in http*) continue ;; esac
+            curl -sf -o /dev/null "http://127.0.0.1:8735/${f#/}" || { echo "Missing $f"; exit 1; }
+            echo "Serves $f"
+          done
+          echo "The app serves the Desk apps"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.APP_NAME }}-ios
+          path: |
+            out/*
+            smoke/*
+          if-no-files-found: warn
+
+      - name: Attach to release
+        if: env.TAG != ''
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes \
+            || gh release view "$TAG" >/dev/null # the APK job made it meanwhile
+          gh release upload "$TAG" "out/$APP_NAME-unsigned.ipa" --clobber

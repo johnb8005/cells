@@ -2,14 +2,17 @@
   "name": "@desk/mobile",
   "version": "0.0.0",
   "private": true,
-  "description": "Desk for Android: an Expo app that carries the Desk web apps inside it",
+  "description": "Desk for Android and iOS: an Expo app that carries the Desk web apps inside it",
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
+    "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "prebuild": "expo prebuild --platform android --clean --no-install",
-    "build:apk": "bun run bundle:web && bun run prebuild && cd android && ./gradlew assembleRelease",
+    "prebuild:ios": "expo prebuild --platform ios --clean",
+    "build:apk": "bun run bundle:web android && bun run prebuild && cd android && ./gradlew assembleRelease",
+    "build:ios": "bun run bundle:web ios && bun run prebuild:ios && bash scripts/build-ios.sh",
     "bundle:web": "bun scripts/bundle-web.ts"
   },
   "dependencies": {
