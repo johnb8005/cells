@@ -47,6 +47,7 @@ import {
   readPackageInfo,
   type DefaultFont,
   type RawDefinedName,
+  writeIterativeCalc,
 } from "./xlsxPackage";
 import {
   OFFICE_THEME,
@@ -137,7 +138,15 @@ export function writeWorksheet(
 
     const link = cell.format?.link;
     if (cell.formula) {
-      wsCell.value = { formula: cell.formula.substring(1) }; // Remove leading =
+      // With its last result, as Excel saves it: other apps show it before
+      // they recalculate, and a workbook with circular formulas starts
+      // iterating from it when it opens again
+      const result = cell.computedValue;
+      wsCell.value =
+        typeof result === "number" ||
+        (typeof result === "string" && !result.startsWith("#"))
+          ? { formula: cell.formula.substring(1), result }
+          : { formula: cell.formula.substring(1) };
     } else if (link && cell.value !== null && cell.value !== "") {
       // Insert > Link: Excel's hyperlink cells are text with an address
       wsCell.value = { text: String(cell.value ?? ""), hyperlink: link };
@@ -341,7 +350,9 @@ export async function workbookToXlsx(): Promise<Blob> {
     };
   }
 
-  const buffer = await workbook.xlsx.writeBuffer();
+  let buffer: ArrayBuffer | Uint8Array = await workbook.xlsx.writeBuffer();
+  const calc = store.getWorkbook().iterativeCalc;
+  if (calc) buffer = await writeIterativeCalc(buffer, calc);
   return new Blob([buffer], { type: XLSX_MIME });
 }
 
@@ -417,6 +428,15 @@ export function alignmentFromExcel(
     default:
       return undefined;
   }
+}
+
+/**
+ * A cell's number format code as ExcelJS reads it, fixed where ExcelJS's
+ * own table of Excel's built-in formats is wrong: format 22, Excel's
+ * "date and time", comes out as m/d/yy "h":mm (a literal h).
+ */
+export function excelJsNumFmt(code: string | undefined): string | undefined {
+  return code === 'm/d/yy "h":mm' ? "m/d/yy h:mm" : code;
 }
 
 export function importWorksheet(
@@ -547,6 +567,12 @@ export function importWorksheet(
       // ExcelJS stores formula in cell.formula property
       if (cell.formula) {
         value = "=" + cell.formula;
+        // What Excel last worked out: where iterative calculation starts
+        const cached = (cell.value as any)?.result;
+        const seed =
+          cached instanceof Date ? serialFromExcelDate(cached) : cached;
+        if (typeof seed === "number")
+          formulaEngine.seedValue(store.getActiveSheet().id, r, c, seed);
       } else if (cell.value !== null && cell.value !== undefined) {
         // Handle different cell value types
         const cellValue = cell.value as any;
@@ -605,17 +631,18 @@ export function importWorksheet(
       const format: Record<string, any> = {};
 
       // Dates and times (stored as serial numbers with a date format)
-      const dateKind = dateKindFromExcelFormat(cell.numFmt);
+      const numFmt = excelJsNumFmt(cell.numFmt);
+      const dateKind = dateKindFromExcelFormat(numFmt);
       if (dateKind && (typeof value === "number" || cell.formula)) {
         // "dddd d mmmm yyyy", "dd/mm/yyyy", "hh:mm": keep the file's code
-        format.numberFormat = isLocaleDateCode(cell.numFmt!)
+        format.numberFormat = isLocaleDateCode(numFmt!)
           ? dateKind
-          : numberFormatFromExcel(cell.numFmt)!;
+          : numberFormatFromExcel(numFmt)!;
       } else if (cell.value instanceof Date) {
         format.numberFormat = "date";
       } else if (!dateKind) {
         // Currency, percentages, thousands… as the file shows them
-        const code = numberFormatFromExcel(cell.numFmt);
+        const code = numberFormatFromExcel(numFmt);
         if (code) format.numberFormat = code;
       }
 
@@ -755,6 +782,8 @@ export async function importXlsxData(buffer: ArrayBuffer): Promise<number> {
     tabs.set(worksheet.name, store.getActiveSheet().id);
   });
   importDefinedNames(workbook, tabs, info.definedNames);
+  // A model that needs its circular formulas iterated, as Excel does
+  store.getWorkbook().iterativeCalc = info.iterativeCalc;
   store.setActiveSheet(firstTabId);
   // Rebuild now that every sheet exists, so cross-sheet refs resolve
   formulaEngine.loadWorkbook();

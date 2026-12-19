@@ -27,6 +27,7 @@ import {
 } from "../editor/docxPackage";
 
 import { numberMarker, type NumberStyle } from "../editor/listStyles";
+import { readTableStyles, styleTables } from "../editor/tableStyles";
 import { sanitizeHtml } from "../editor/html";
 
 useDom();
@@ -61,6 +62,11 @@ const CLINIC = new URL(
   import.meta.url,
 );
 
+const SUMMARY = new URL(
+  "../../../test/fixtures/compat/financial-summary.docx",
+  import.meta.url,
+);
+
 const MSA = new URL(
   "../../../test/fixtures/compat/master-services-agreement.docx",
   import.meta.url,
@@ -68,6 +74,11 @@ const MSA = new URL(
 
 const STATUTES = new URL(
   "../../../test/fixtures/compat/association-statutes.docx",
+  import.meta.url,
+);
+
+const MINUTES = new URL(
+  "../../../test/fixtures/compat/board-minutes.docx",
   import.meta.url,
 );
 
@@ -170,7 +181,7 @@ describe("Word's headings", () => {
     const mixed =
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p>';
     expect(tidy(mixed)).toBe(
-      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007Cap.\uE008</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007No liability.\uE008</w:t></w:r></w:p></w:body>',
+      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0;l240:auto:1.15\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007Cap.\uE008</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007No liability.\uE008</w:t></w:r></w:p></w:body>',
     );
   });
 
@@ -458,9 +469,9 @@ describe("the GP referral letter", () => {
     expect(hf.header).toBe("Riverside Family Practice — referral (continued)");
     expect(hf.headerHtml).toBeUndefined();
     expect(doc.body.firstElementChild!.textContent).toBe("14 March 2026");
-    // The tables in the letter itself keep their lines
-    expect(doc.querySelector("table")!.hasAttribute("data-borders")).toBe(
-      false,
+    // The tables in the letter itself keep their style's lines, on their cells
+    expect(cellOf("Patient").style.getPropertyValue("border-top-style")).toBe(
+      "solid",
     );
   });
 
@@ -661,7 +672,7 @@ describe("the consulting invoice", () => {
       cellBorders(
         '<w:tcBorders><w:top w:val="single" w:color="auto"/><w:start w:val="single" w:color="1f3a5f"/><w:bottom w:val="nil"/></w:tcBorders>',
       ),
-    ).toEqual(["top-000000", "left-1F3A5F"]);
+    ).toEqual(["top-000000-single-4", "left-1F3A5F-single-4"]);
     expect(cellBorders('<w:shd w:fill="EEEEEE"/>')).toEqual([]);
   });
 });
@@ -965,6 +976,96 @@ describe("header parts", () => {
   });
 });
 
+describe("the financial summary: Word table styles", () => {
+  let doc: Document;
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const cell = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("td, th")).find(
+      (c) => c.textContent!.trim() === text,
+    )!;
+  const side = (c: HTMLElement, s: string) =>
+    [
+      c.style.getPropertyValue(`border-${s}-style`),
+      c.style.getPropertyValue(`border-${s}-color`).toUpperCase(),
+    ].join(" ");
+  const bold = (c: HTMLElement) => !!c.querySelector("strong, b");
+  beforeAll(async () => {
+    doc = await open(await Bun.file(SUMMARY).arrayBuffer());
+  });
+
+  test("header rows take their style's fill, colour and bold", () => {
+    // Medium Shading 1 Accent 1: a blue header with white bold text
+    const q3 = cell(doc, "Q3 2026");
+    expect(q3.style.backgroundColor.toUpperCase()).toBe("#4F81BD");
+    expect(bold(q3)).toBe(true);
+    expect(q3.querySelector<HTMLElement>("span")!.style.color).toBe("#FFFFFF");
+    // Light List Accent 1
+    expect(cell(doc, "Account").style.backgroundColor.toUpperCase()).toBe(
+      "#4F81BD",
+    );
+  });
+
+  test("banded rows alternate, the first column and total row are bold", () => {
+    const fill = (text: string) =>
+      cell(doc, text).style.backgroundColor.toUpperCase();
+    expect(fill("Sales")).toBe("#D3DFEE");
+    expect(fill("Cost of sales")).toBe("");
+    expect(fill("Gross profit")).toBe("#D3DFEE");
+    expect(bold(cell(doc, "Wages"))).toBe(true);
+    expect(bold(cell(doc, "35,091"))).toBe(true);
+    // Light List: banding without a first column
+    expect(bold(cell(doc, "Current account"))).toBe(false);
+  });
+
+  test("lines come from the style, coloured, and only where it draws them", () => {
+    // Light Grid Accent 2: red lines all round
+    const box = cell(doc, "Box");
+    for (const s of ["top", "left", "bottom", "right"])
+      expect(side(box, s)).toBe("solid #C0504D");
+    // Medium Shading 1: no lines between the body's columns
+    expect(
+      cell(doc, "184,320").style.getPropertyValue("border-right-style"),
+    ).toBe("");
+    expect(
+      cell(doc, "Account").closest("table")!.getAttribute("data-borders"),
+    ).toBe("none");
+  });
+
+  test("a cell's own lines win: a double total line, a thick header rule", () => {
+    const total = cell(doc, "21,308");
+    expect(side(total, "bottom")).toBe("double #000000");
+    expect(side(total, "top")).toBe("solid #000000");
+    const action = cell(doc, "Action");
+    expect(side(action, "bottom")).toBe("solid #2E75B6");
+    expect(action.style.getPropertyValue("border-bottom-width")).toBe("2.25pt");
+    // Banding is off in the actions table: no fill
+    expect(cell(doc, "Pay VAT for the quarter").style.backgroundColor).toBe("");
+  });
+
+  test("fills, lines and bold survive saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Summary", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    expect(cell(again, "Q3 2026").style.backgroundColor.toUpperCase()).toBe(
+      "#4F81BD",
+    );
+    expect(bold(cell(again, "Q3 2026"))).toBe(true);
+    expect(side(cell(again, "21,308"), "bottom")).toBe("double #000000");
+    expect(side(cell(again, "Action"), "bottom")).toBe("solid #2E75B6");
+    expect(side(cell(again, "Box"), "left")).toBe("solid #C0504D");
+  });
+});
+
 describe("tab stops", () => {
   const styles = readStyles(
     '<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>',
@@ -981,9 +1082,9 @@ describe("tab stops", () => {
       mark(
         '<w:tab w:val="left" w:leader="underscore" w:pos="4320"/><w:tab w:val="left" w:pos="1440"/>',
       ),
-    ).toContain(";t72\uE003");
+    ).toContain(";t72;l240");
     expect(mark('<w:tab w:val="left" w:leader="dot" w:pos="1440"/>')).toContain(
-      ";t72:dot\uE003",
+      ";t72:dot;l240",
     );
   });
 
@@ -1040,5 +1141,337 @@ describe("document fonts", () => {
       readNumbering(""),
     );
     expect(xml).not.toContain("\uE006");
+  });
+});
+
+describe("table styles from styles.xml", () => {
+  const styles = readTableStyles(`<w:styles ${W}>
+    <w:style w:type="table" w:styleId="Base"><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="112233"/><w:insideH w:val="single" w:sz="4" w:color="112233"/></w:tblBorders></w:tblPr>
+      <w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>
+    <w:style w:type="table" w:styleId="Child"><w:basedOn w:val="Base"/>
+      <w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:fill="ABCDEF"/></w:tcPr></w:tblStylePr></w:style>
+  </w:styles>`);
+  const row = (text: string) =>
+    `<w:tr><w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`;
+  const table = (style: string, look: string, body: string) =>
+    `<w:tbl><w:tblPr><w:tblStyle w:val="${style}"/>${look}</w:tblPr>${body}</w:tbl>`;
+
+  test("a style takes what it's based on, and tblLook turns parts on", () => {
+    const out = styleTables(
+      table("Child", "", row("Head") + row("Body")),
+      styles,
+    );
+    const [head, body] = out.split("<w:tr>").slice(1);
+    expect(head).toContain('w:fill="ABCDEF"');
+    expect(head).toContain("<w:b/>");
+    expect(head).toContain(
+      '<w:top w:val="single" w:sz="4" w:space="0" w:color="112233"/>',
+    );
+    expect(body).not.toContain("<w:b/>");
+    // Only the cells draw lines now
+    expect(out).toContain('<w:insideH w:val="nil"/>');
+    // The header row turned off (hex 0000)
+    const off = styleTables(
+      table("Child", '<w:tblLook w:val="0000"/>', row("Head")),
+      styles,
+    );
+    expect(off).not.toContain("ABCDEF");
+  });
+
+  test("a table inside a cell gets its own style", () => {
+    const nested = table("Child", "", row("Inner"));
+    const out = styleTables(
+      table(
+        "Base",
+        '<w:tblLook w:val="0000"/>',
+        `<w:tr><w:tc><w:p/>${nested}</w:tc></w:tr>`,
+      ),
+      styles,
+    );
+    expect(out).toContain('w:fill="ABCDEF"');
+    expect(out.indexOf("ABCDEF")).toBeGreaterThan(out.indexOf("Inner") - 400);
+  });
+});
+
+describe("Word's spacing", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const load = async (url: URL) => open(await Bun.file(url).arrayBuffer());
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const block = (d: Document, text: string, tags = "p, h1, h2, li") =>
+    Array.from(d.querySelectorAll<HTMLElement>(tags)).find((el) =>
+      el.textContent!.startsWith(text),
+    )!;
+  const cell = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("td")).find((el) =>
+      el.textContent!.trim().startsWith(text),
+    )!;
+  const resave = async (d: Document) =>
+    open(
+      bytes(
+        await Packer.toBuffer(
+          await htmlToDocx(d.body.innerHTML, "Again", EMPTY_HEADER_FOOTER),
+        ),
+      ),
+    );
+
+  test("lines are as tall as Word's: single and 1.15 in the font's own line", async () => {
+    const clinic = await load(CLINIC);
+    // Normal's 1.15 lines, in Calibri (whose single line is 1.22)
+    const body = block(clinic, "Ms Sample was reviewed");
+    expect(body.style.lineHeight).toBe("1.403");
+    // The results table's style sets single lines
+    expect(block(clinic, "HbA1c").style.lineHeight).toBe("1.22");
+    // Calibri comes from the theme ("Calibri (Body)")
+    const msa = await load(MSA);
+    expect(block(msa, "MASTER SERVICES AGREEMENT").style.lineHeight).toBe(
+      "1.22",
+    );
+    // 1.42 lines in Arial
+    const offer = await load(OFFER);
+    expect(block(offer, "Employment Offer Letter").style.lineHeight).toBe(
+      "1.615",
+    );
+    // "At least 1pt" leaves single lines
+    const statutes = await load(STATUTES);
+    expect(block(statutes, "a) Participar").style.lineHeight).toBe("1.15");
+  });
+
+  test("headings keep Word's space above and below", async () => {
+    const clinic = await load(CLINIC);
+    const title = block(clinic, "Outpatient Clinic Report");
+    expect(title.style.marginTop).toBe("24pt");
+    expect(title.style.marginBottom).toBe("0pt");
+    const results = block(clinic, "Results");
+    expect(results.tagName).toBe("H2");
+    expect(results.style.marginTop).toBe("10pt");
+  });
+
+  test("cells have Word's margins and rows its least height", async () => {
+    // Word's default: 0.19 cm either side, nothing above or below
+    const referral = await load(REFERRAL);
+    const patient = cell(referral, "Patient");
+    expect(patient.style.paddingTop).toBe("0pt");
+    expect(patient.style.paddingLeft).toBe("5.4pt");
+    // A Google Docs export sets its own
+    const contractor = await load(FIXTURE);
+    expect(cell(contractor, "Contractor").style.paddingTop).toBe("7.2pt");
+    // Signature rows at least 0.4" tall
+    const offer = await load(OFFER);
+    expect(
+      Array.from(offer.querySelectorAll<HTMLElement>("td")).some(
+        (td) => td.style.height === "28.8pt",
+      ),
+    ).toBe(true);
+  });
+
+  test("spacing survives saving as Word", async () => {
+    const clinic = await resave(await load(CLINIC));
+    expect(block(clinic, "Ms Sample was reviewed").style.lineHeight).toBe(
+      "1.403",
+    );
+    expect(block(clinic, "HbA1c").style.lineHeight).toBe("1.22");
+    expect(block(clinic, "Outpatient Clinic Report").style.marginTop).toBe(
+      "24pt",
+    );
+    expect(cell(clinic, "HbA1c").style.paddingLeft).toBe("5.4pt");
+    const statutes = await resave(await load(STATUTES));
+    expect(
+      block(statutes, "a) Participar").style.getPropertyValue("--word-line"),
+    ).toBe("23 atleast");
+    const offer = await resave(await load(OFFER));
+    expect(
+      Array.from(offer.querySelectorAll<HTMLElement>("td")).some(
+        (td) => td.style.height === "28.8pt",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("Word's styles: bold, italic and capitals", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  // The styled run around a piece of text
+  const run = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("span")).find((s) =>
+      s.textContent!.includes(text),
+    )!;
+  // The innermost element holding a piece of text
+  const at = (d: Document, text: string) =>
+    Array.from(d.body.querySelectorAll<HTMLElement>("*"))
+      .filter((el) => el.textContent!.includes(text))
+      .pop()!;
+  let minutes: Document;
+  let visa: Document;
+  beforeAll(async () => {
+    minutes = await open(await Bun.file(MINUTES).arrayBuffer());
+    visa = await open(await Bun.file(VISA).arrayBuffer());
+  });
+
+  test("the board minutes keep the italic and capitals their styles set", () => {
+    // Subtitle and Quote are italic in Word's template
+    expect(run(minutes, "Minutes of the board").style.fontStyle).toBe("italic");
+    expect(run(minutes, "That the accounts").style.fontStyle).toBe("italic");
+    // Heading 4 is bold italic; Letter's headings are bold already
+    const h4 = run(minutes, "Questions from the board");
+    expect(h4.closest("h4")).not.toBeNull();
+    expect(h4.style.fontStyle).toBe("italic");
+    expect(h4.style.fontWeight).toBe("");
+    // Intense Quote is bold italic body text
+    const carried = run(minutes, "Carried:");
+    expect(carried.style.fontWeight).toBe("700");
+    expect(carried.style.fontStyle).toBe("italic");
+    // House styles: "Attendees" in capitals, "Motion" bold small capitals
+    expect(run(minutes, "Lindqvist").style.textTransform).toBe("uppercase");
+    const motion = run(minutes, "Motion 2026/04");
+    expect(motion.style.fontWeight).toBe("700");
+    expect(motion.getAttribute("style")).toContain("small-caps");
+  });
+
+  test("a heading Word doesn't make bold isn't bold in Letter", async () => {
+    // Heading 6 in Word's template: italic, not bold
+    const h6 = run(minutes, "Safeguarding");
+    expect(h6.style.fontStyle).toBe("italic");
+    const xml = `<w:document ${W}><w:body>
+      <w:p><w:pPr><w:pStyle w:val="Plain"/></w:pPr><w:r><w:t>Scope</w:t></w:r></w:p>
+    </w:body></w:document>`;
+    const styles = readStyles(`<w:styles ${W}>
+      <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Plain"><w:name w:val="heading 2"/><w:rPr><w:sz w:val="32"/></w:rPr></w:style>
+    </w:styles>`);
+    const tidied = tidyDocumentXml(xml, styles, readNumbering(""));
+    // n: not bold, against Letter's bold Heading 2
+    expect(tidied).toContain("\uE006;;;n\uE007Scope");
+  });
+
+  test("the visa form's headings are black, as Word shows them", () => {
+    // Its heading styles set no colour: Word's black, not Letter's grey
+    const title = run(visa, "VISA APPLICATION FORM");
+    expect(title.closest("h4")).not.toBeNull();
+    expect(title.style.color).toBe("#202124");
+  });
+
+  test("the look survives saving as Word", async () => {
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(minutes.body.innerHTML, "Minutes", EMPTY_HEADER_FOOTER),
+    );
+    const again = await open(bytes(buffer));
+    // Saved on the runs themselves, so they come back as <em> and <strong>
+    const italic = (el: HTMLElement) =>
+      el.style.fontStyle === "italic" || !!el.closest("em, i");
+    const bold = (el: HTMLElement) =>
+      el.style.fontWeight === "700" || !!el.closest("strong, b");
+    expect(italic(at(again, "Minutes of the board"))).toBe(true);
+    expect(italic(at(again, "That the accounts"))).toBe(true);
+    expect(run(again, "Lindqvist").style.textTransform).toBe("uppercase");
+    expect(run(again, "Motion 2026/04").getAttribute("style")).toContain(
+      "small-caps",
+    );
+    expect(bold(at(again, "Carried:"))).toBe(true);
+    expect(italic(at(again, "Carried:"))).toBe(true);
+  });
+});
+
+describe("Word's paragraph indents", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  // The paragraph holding a piece of text
+  const para = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("p")).find((p) =>
+      p.textContent!.includes(text),
+    )!;
+  const saved = async (d: Document) =>
+    open(
+      bytes(
+        await Packer.toBuffer(
+          await htmlToDocx(d.body.innerHTML, "Indents", EMPTY_HEADER_FOOTER),
+        ),
+      ),
+    );
+
+  test("the offer letter's clause text sits under its heading, half an inch in", async () => {
+    const offer = await open(await Bun.file(OFFER).arrayBuffer());
+    const clause = para(offer, "If Employee accepts this offer");
+    expect(clause.style.marginLeft).toBe("36pt");
+    expect(clause.style.textIndent).toBe("");
+    const again = await saved(offer);
+    expect(para(again, "If Employee accepts this offer").style.marginLeft).toBe(
+      "36pt",
+    );
+  });
+
+  test("the contractor agreement's clauses indent their first line", async () => {
+    const doc = await open(await Bun.file(FIXTURE).arrayBuffer());
+    const clause = para(doc, "Contractor will perform the Services");
+    // w:firstLine="216": the number 0.15" in, the text wrapping to the margin
+    expect(clause.style.textIndent).toBe("10.8pt");
+    expect(clause.style.marginLeft).toBe("");
+    const again = await saved(doc);
+    expect(
+      para(again, "Contractor will perform the Services").style.textIndent,
+    ).toBe("10.8pt");
+  });
+
+  test("a style's indents count: Intense Quote is indented on both sides", async () => {
+    const minutes = await open(await Bun.file(MINUTES).arrayBuffer());
+    const quote = para(minutes, "Carried:");
+    expect(quote.style.marginLeft).toBe("46.8pt");
+    expect(quote.style.marginRight).toBe("46.8pt");
+    // with the style's space above and below kept beside them
+    expect(quote.style.marginTop).toBe("10pt");
+    expect(quote.style.marginBottom).toBe("14pt");
+    const again = await saved(minutes);
+    expect(para(again, "Carried:").style.marginLeft).toBe("46.8pt");
+    expect(para(again, "Carried:").style.marginRight).toBe("46.8pt");
+  });
+
+  test("the tax cases' title is indented as Word sets it", async () => {
+    const tax = await open(await Bun.file(TAX).arrayBuffer());
+    const title = para(tax, "ILLUSTRATIVE CASES");
+    // w:left="1440" w:firstLine="720"
+    expect(title.style.marginLeft).toBe("72pt");
+    expect(title.style.textIndent).toBe("36pt");
+  });
+
+  test("a hanging indent stops at the margin, and saves as Word's hanging", async () => {
+    const styles = readStyles(
+      `<w:styles ${W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`,
+    );
+    const xml = tidyDocumentXml(
+      `<w:document ${W}><w:body><w:p><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:r><w:t>Term</w:t></w:r></w:p></w:body></w:document>`,
+      styles,
+      readNumbering(""),
+    );
+    expect(xml).toContain(";i36:0:-18\uE003");
+    const doc = new DOMParser().parseFromString(
+      '<body><p style="margin-left: 36pt; text-indent: -18pt">Term</p></body>',
+      "text/html",
+    );
+    const again = await saved(doc);
+    expect(para(again, "Term").style.marginLeft).toBe("36pt");
+    expect(para(again, "Term").style.textIndent).toBe("-18pt");
   });
 });

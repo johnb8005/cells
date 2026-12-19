@@ -43,13 +43,28 @@ const ALLOWED_STYLES = new Set([
   "background-color",
   "font-weight",
   "font-style",
+  // Capitals a Word style sets (w:caps, w:smallCaps)
+  "text-transform",
+  "font-variant",
+  "font-variant-caps",
   "text-decoration",
   "text-decoration-line",
   "font-size",
   "font-family",
   "text-align",
   "line-height",
+  // Word's own line spacing for a paragraph from a .docx ("276 auto")
+  "--word-line",
+  // A table cell's margins from a .docx
+  "padding",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
   "margin-left",
+  // Word's right and first-line indents
+  "margin-right",
+  "text-indent",
   "margin-top",
   "margin-bottom",
   // A paragraph's own tab stop (Word's forms)

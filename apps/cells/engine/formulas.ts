@@ -16,6 +16,17 @@ import {
   isDateFormat,
   parseDateInput,
 } from "./dates";
+import {
+  absoluteFormula,
+  areasOf,
+  change,
+  loopBreakers,
+  type LoopCell,
+} from "./iterate";
+
+/** Where the scratch copies of circular formulas are worked out (0-based). */
+const SCRATCH_COL = 16_382;
+const SCRATCH_LAST_ROW = 1_048_575;
 
 class FormulaEngine {
   private model: Model | null = null;
@@ -23,6 +34,8 @@ class FormulaEngine {
   private initPromise: Promise<void> | null = null;
   // Formula cells whose result IronCalc formats as a date (TODAY(), DATE()...)
   private dateKinds = new Map<string, DateKind>();
+  // Circular formulas' values from the last iteration (iterative workbooks)
+  private circular = new Map<string, string | number | null>();
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
@@ -242,6 +255,7 @@ class FormulaEngine {
 
   updateAllComputedValues(): void {
     if (!this.model) return;
+    this.solveCircular();
 
     store.getWorkbook().sheets.forEach((sheet) => {
       sheet.cells.forEach((cell, key) => {
@@ -277,6 +291,14 @@ class FormulaEngine {
 
       // Check if it's an error value
       if (formatted.startsWith("#")) {
+        // A circular formula in a workbook that iterates: its last value
+        const key = this.dateKey(row, col, sheetId);
+        if (
+          formatted === "#CIRC!" &&
+          store.getWorkbook().iterativeCalc &&
+          this.circular.has(key)
+        )
+          return this.circular.get(key)!;
         return formatted; // Return error string as-is
       }
 
@@ -306,6 +328,160 @@ class FormulaEngine {
       console.error(`Error getting cell value (${row}, ${col}):`, error);
       return "#ERROR!";
     }
+  }
+
+  /**
+   * A formula's value as the file last saved it: where iterating its
+   * circular formulas starts, as Excel does when it opens the file.
+   */
+  seedValue(sheetId: string, row: number, col: number, value: number): void {
+    this.circular.set(this.dateKey(row, col, sheetId), value);
+  }
+
+  /**
+   * Work out the workbook's circular formulas the way Excel's iterative
+   * calculation does (iterate.ts), when the workbook turns it on. The
+   * engine is left as it was; the results are kept for getComputedValue.
+   */
+  private solveCircular(): void {
+    const model = this.model;
+    const calc = store.getWorkbook().iterativeCalc;
+    // Not iterating (yet: a file being opened sets it once all its sheets
+    // are in): keep the values the file saved for when it does
+    if (!model || !calc) return;
+    type Loop = LoopCell & {
+      key: string;
+      formula: string;
+      /** Scratch row of a held cell's formula copy */
+      scratch?: number;
+      value: string | number | null;
+    };
+    const tabs = store.getWorkbook().sheets;
+    const sheetIndex = (name: string) => {
+      const i = tabs.findIndex(
+        (t) => t.name.toLowerCase() === name.toLowerCase(),
+      );
+      return i < 0 ? undefined : i;
+    };
+    const isLoop = (l: { sheet: number; row: number; col: number }) =>
+      model.getFormattedCellValue(l.sheet, l.row + 1, l.col + 1) === "#CIRC!";
+    const loops: Loop[] = [];
+    tabs.forEach((tab, sheet) => {
+      tab.cells.forEach((cell, cellKey) => {
+        if (!cell.formula) return;
+        const { row, col } = parseCellKey(cellKey);
+        if (!isLoop({ sheet, row, col })) return;
+        const key = this.dateKey(row, col, tab.id);
+        const previous = this.circular.get(key);
+        const formula = model.getCellContent(sheet, row + 1, col + 1);
+        loops.push({
+          key,
+          sheet,
+          row,
+          col,
+          formula,
+          areas: areasOf(this.getFormulaTokens(formula), sheet, sheetIndex),
+          value: typeof previous === "number" ? previous : 0,
+        });
+      });
+    });
+    this.circular.clear();
+    if (!loops.length) return;
+
+    const input = (v: string | number | null) =>
+      v === null ? "" : typeof v === "number" ? String(v) : v;
+    const scratchRows = new Map<number, number>();
+    const set = (sheet: number, row: number, col: number, text: string) =>
+      model.setUserInput(sheet, row + 1, col + 1, text);
+    const held: Loop[] = [];
+    // Hold a cell at its value, its formula worked out in a scratch cell
+    const hold = (loop: Loop) => {
+      const copy = absoluteFormula(
+        loop.formula,
+        this.getFormulaTokens(loop.formula),
+      );
+      if (!copy || loop.scratch !== undefined) return;
+      const used = scratchRows.get(loop.sheet) ?? 0;
+      scratchRows.set(loop.sheet, used + 1);
+      loop.scratch = SCRATCH_LAST_ROW - used;
+      set(loop.sheet, loop.scratch, SCRATCH_COL, copy);
+      set(loop.sheet, loop.row, loop.col, input(loop.value));
+      held.push(loop);
+    };
+    // Each input would recalculate the workbook: only evaluate() does here
+    model.pauseEvaluation();
+    try {
+      for (const i of loopBreakers(loops)) hold(loops[i]!);
+      model.evaluate();
+      // Loops the references didn't show (through names): hold those too
+      for (let round = 0; round < 5; round++) {
+        const left = loops.filter((l) => l.scratch === undefined && isLoop(l));
+        if (!left.length) break;
+        const before = held.length;
+        for (const i of loopBreakers(left)) hold(left[i]!);
+        if (held.length === before) left.forEach(hold);
+        if (held.length === before) break;
+        model.evaluate();
+      }
+      for (let pass = 0; pass < calc.count; pass++) {
+        let moved = 0;
+        for (const loop of held) {
+          const next = this.readRaw(loop.sheet, loop.scratch!, SCRATCH_COL);
+          moved = Math.max(moved, change(loop.value, next));
+          loop.value = next;
+          set(loop.sheet, loop.row, loop.col, input(next));
+        }
+        model.evaluate();
+        if (moved <= calc.delta) break;
+      }
+      // The held cells' values, and the rest of the loops worked out from them
+      for (const loop of loops) {
+        const value =
+          loop.scratch !== undefined
+            ? loop.value
+            : this.readRaw(loop.sheet, loop.row, loop.col);
+        this.circular.set(loop.key, value);
+      }
+    } catch (error) {
+      console.error("Iterative calculation failed:", error);
+    } finally {
+      // Put the formulas back and clear the scratch cells
+      for (const loop of held) {
+        try {
+          set(loop.sheet, loop.row, loop.col, loop.formula);
+        } catch {
+          // Leave the cell as it is
+        }
+      }
+      for (const [sheet, count] of scratchRows)
+        model.rangeClearContents(
+          sheet,
+          SCRATCH_LAST_ROW - count + 2,
+          SCRATCH_COL + 1,
+          SCRATCH_LAST_ROW + 1,
+          SCRATCH_COL + 1,
+        );
+      model.resumeEvaluation();
+      model.evaluate();
+    }
+  }
+
+  /** A cell's value as a number when it is one (dates as serials). */
+  private readRaw(
+    sheet: number,
+    row: number,
+    col: number,
+  ): string | number | null {
+    const model = this.model!;
+    const formatted = model.getFormattedCellValue(sheet, row + 1, col + 1);
+    if (!formatted) return null;
+    if (model.getCellType(sheet, row + 1, col + 1) !== 1) return formatted;
+    const asDate = /\d[/:]/.test(formatted)
+      ? parseDateInput(formatted, "en-US")
+      : null;
+    if (asDate) return asDate.serial;
+    const n = Number(formatted);
+    return Number.isNaN(n) ? formatted : n;
   }
 
   // Check if a value is a formula error

@@ -33,6 +33,7 @@
 //
 // Only document.xml is rewritten.
 
+import { readTableStyles, styleTables } from "./tableStyles";
 import JSZip from "jszip";
 
 const ON = (val: string | undefined) =>
@@ -62,6 +63,21 @@ function boldOf(rPr: string | undefined): boolean | undefined {
   return b ? ON(val(b)) : undefined;
 }
 
+/** Italic (true/false) as a run's properties set it, or undefined. */
+function italicOf(rPr: string | undefined): boolean | undefined {
+  const i = rPr && first(rPr, "i");
+  return i ? ON(val(i)) : undefined;
+}
+
+/** Capitals as a run's properties set them: all, small, none or undefined. */
+function capsOf(rPr: string | undefined): "all" | "small" | "none" | undefined {
+  const caps = rPr && first(rPr, "caps");
+  if (caps && ON(val(caps))) return "all";
+  const small = rPr && first(rPr, "smallCaps");
+  if (small && ON(val(small))) return "small";
+  return caps || small ? "none" : undefined;
+}
+
 /** Font size in half-points as a run's properties set it, or undefined. */
 function sizeOf(rPr: string | undefined): number | undefined {
   const sz = rPr && first(rPr, "sz");
@@ -84,7 +100,9 @@ export interface ThemeFonts {
 /** The theme's Latin fonts, from word/theme/theme1.xml. */
 export function readThemeFonts(xml: string): ThemeFonts {
   const latin = (tag: string) => {
-    const font = inner(xml, `a:${tag}`);
+    const font = new RegExp(`<a:${tag}\\b[^>]*>([\\s\\S]*?)</a:${tag}>`).exec(
+      xml,
+    )?.[1];
     const face = font && /<a:latin\b[^>]*\btypeface="([^"]*)"/.exec(font)?.[1];
     return face || undefined;
   };
@@ -115,6 +133,9 @@ interface Style {
   name: string;
   basedOn?: string;
   bold?: boolean;
+  italic?: boolean;
+  /** Capitals (w:caps, w:smallCaps) */
+  caps?: "all" | "small" | "none";
   size?: number;
   /** Text colour, RRGGBB (w:color) */
   color?: string;
@@ -129,11 +150,37 @@ interface Style {
   /** Space before and after the paragraph, twips */
   before?: number;
   after?: number;
+  /** Line spacing (w:line, in 240ths of a line or twips) and its rule */
+  line?: number;
+  lineRule?: string;
   /** No space between paragraphs of this style (w:contextualSpacing) */
   contextual?: boolean;
+  /** Indents (w:ind), twips */
+  indLeft?: number;
+  indRight?: number;
+  indFirst?: number;
   paragraph: boolean;
   /** A table style's borders: drawn (true), all off (false), or not set. */
   borders?: boolean;
+  /** A table style's cell margins (w:tblCellMar), twips. */
+  cellMargins?: Margins;
+}
+
+/** Cell margins, twips; a side left out isn't set. */
+type Margins = Partial<Record<"top" | "right" | "bottom" | "left", number>>;
+
+/** The margins a w:tblCellMar or w:tcMar element sets, twips. */
+export function marginsOf(xml: string | undefined): Margins {
+  const out: Margins = {};
+  if (!xml) return out;
+  for (const m of xml.matchAll(/<w:(\w+)\b[^>]*\/?>/g)) {
+    const side = CELL_SIDES[m[1]!] as keyof Margins | undefined;
+    if (!side) continue;
+    const w = Number(attrOf(m[0], "w:w"));
+    const type = attrOf(m[0], "w:type") ?? "dxa";
+    if (type === "dxa" && Number.isFinite(w) && w >= 0) out[side] = w;
+  }
+  return out;
 }
 
 export interface Styles {
@@ -147,6 +194,8 @@ export interface Styles {
   /** Document default space before and after paragraphs, twips. */
   defaultBefore: number;
   defaultAfter: number;
+  defaultLine?: number;
+  defaultLineRule?: string;
   /** The table style tables without one use ("TableNormal"). */
   defaultTable?: string;
 }
@@ -168,6 +217,8 @@ export function bordersOf(tblPr: string | undefined): boolean | undefined {
 function spacingOf(pPr: string | undefined): {
   before?: number;
   after?: number;
+  line?: number;
+  lineRule?: string;
 } {
   const spacing = pPr && first(pPr, "spacing");
   if (!spacing) return {};
@@ -175,7 +226,42 @@ function spacingOf(pPr: string | undefined): {
     const v = attrOf(spacing, `w:${name}`);
     return v !== undefined && /^-?\d+$/.test(v) ? Number(v) : undefined;
   };
-  return { before: twips("before"), after: twips("after") };
+  const line = twips("line");
+  return {
+    before: twips("before"),
+    after: twips("after"),
+    line: line !== undefined && line > 0 ? line : undefined,
+    lineRule:
+      line !== undefined && line > 0
+        ? (attrOf(spacing, "w:lineRule") ?? "auto")
+        : undefined,
+  };
+}
+
+/** A paragraph's indents as its properties set them (twips). */
+interface Indent {
+  left?: number;
+  right?: number;
+  /** First line: positive indents it, negative hangs it */
+  first?: number;
+}
+
+function indentOf(pPr: string | undefined): Indent {
+  const ind = pPr && first(pPr, "ind");
+  if (!ind) return {};
+  const twips = (...names: string[]) => {
+    for (const name of names) {
+      const v = attrOf(ind, `w:${name}`);
+      if (v !== undefined && /^-?\d+$/.test(v)) return Number(v);
+    }
+    return undefined;
+  };
+  const hanging = twips("hanging");
+  return {
+    left: twips("left", "start"),
+    right: twips("right", "end"),
+    first: hanging !== undefined ? -hanging : twips("firstLine"),
+  };
 }
 
 function contextualOf(pPr: string | undefined): boolean | undefined {
@@ -205,6 +291,8 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
       name: val(first(body, "name")) ?? id,
       basedOn: val(first(body, "basedOn")),
       bold: boldOf(rPr),
+      italic: italicOf(rPr),
+      caps: capsOf(rPr),
       size: sizeOf(rPr),
       color: colorOf(rPr),
       font: fontOf(rPr, theme),
@@ -217,8 +305,13 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
       align: val(first(pPr, "jc")),
       ...spacingOf(pPr),
       contextual: contextualOf(pPr),
+      ...(() => {
+        const ind = indentOf(pPr);
+        return { indLeft: ind.left, indRight: ind.right, indFirst: ind.first };
+      })(),
       paragraph: attrOf(tag, "w:type") === "paragraph",
       borders: bordersOf(inner(body, "tblPr")),
+      cellMargins: marginsOf(inner(inner(body, "tblPr") ?? "", "tblCellMar")),
     });
   }
   const defaults = inner(xml, "rPrDefault");
@@ -230,6 +323,8 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
     defaultFont: fontOf(defaults, theme),
     defaultBefore: pDefaults.before ?? 0,
     defaultAfter: pDefaults.after ?? 0,
+    defaultLine: pDefaults.line,
+    defaultLineRule: pDefaults.lineRule,
     defaultTable,
   };
 }
@@ -526,9 +621,13 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
  * list items keep; other list items stay as close as Letter's. ";t" gives
  * the paragraph's own left tab stop in points and its leader (dot, hyphen,
  * underscore): forms line their fields up on one, "Patient ........ Jane".
+ * ";l<line>:<rule>:<single>" gives Word's line spacing (w:line and its
+ * rule: auto, exact or atleast) and how tall a single line of the
+ * paragraph's font is, as a multiple of its size. ";i<left>:<right>:<first>"
+ * gives its indents in points (first negative for a hanging indent).
  */
 export const PARAGRAPH_MARK =
-  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;b([0-9A-F]{6}):([\d.]+))?\uE003/;
+  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?(?:;b([0-9A-F]{6}):([\d.]+))?(?:;i(-?[\d.]+):(-?[\d.]+):(-?[\d.]+))?\uE003/;
 
 /**
  * A line under the paragraph (w:pBdr bottom, a letterhead's rule) as
@@ -543,6 +642,36 @@ function ruleMark(pPr: string): string {
     color && /^[0-9A-Fa-f]{6}$/.test(color) ? color.toUpperCase() : "000000";
   const eighths = Number(attrOf(bottom, "w:sz") ?? 4);
   return `;b${hex}:${Math.max(0.25, eighths / 8)}`;
+}
+
+/**
+ * How tall a single line of each font is in Word, as a multiple of its
+ * size (the font's ascent, descent and line gap). Word's "single" and
+ * "1.15" lines are multiples of this, not of the font size.
+ */
+const FONT_LINES: Record<string, number> = {
+  calibri: 1.22,
+  carlito: 1.22,
+  "calibri light": 1.22,
+  aptos: 1.2,
+  arial: 1.15,
+  helvetica: 1.15,
+  "liberation sans": 1.15,
+  "times new roman": 1.15,
+  "liberation serif": 1.15,
+  cambria: 1.17,
+  caladea: 1.17,
+  georgia: 1.14,
+  verdana: 1.22,
+  tahoma: 1.21,
+  "segoe ui": 1.33,
+  "courier new": 1.13,
+  garamond: 1.12,
+};
+
+/** A font's single line in Word, as a multiple of its size. */
+export function fontLine(font: string | undefined): number {
+  return FONT_LINES[(font ?? "").trim().toLowerCase()] ?? 1.15;
 }
 
 const LEADERS: Record<string, string> = {
@@ -590,6 +719,8 @@ function paragraphMark(
   styleId: string | undefined,
   styles: Styles,
   tableStyle?: string,
+  font?: string,
+  letterMade = false,
 ): string {
   const own = spacingOf(pPr);
   const id = styleId ?? styles.normal;
@@ -605,13 +736,45 @@ function paragraphMark(
     (key === "before" ? styles.defaultBefore : styles.defaultAfter);
   const before = spacing("before");
   const after = spacing("after");
+  // Line spacing: the paragraph's, its style's, the table style's, Normal's
+  // or the document's, with the font a single line is measured in
+  const ownLine = own.line !== undefined ? own : undefined;
+  const fromStyle = (sid: string | undefined) => {
+    const line = sid ? inherited(styles, sid, "line") : undefined;
+    return line !== undefined
+      ? { line, lineRule: inherited(styles, sid, "lineRule") }
+      : undefined;
+  };
+  // Letter's own files: only a paragraph's own spacing, in Letter's lines
+  const lineOf = letterMade
+    ? ownLine
+    : (ownLine ??
+      (id !== styles.normal ? fromStyle(id) : undefined) ??
+      fromStyle(tableStyle) ??
+      fromStyle(styles.normal) ??
+      (styles.defaultLine !== undefined
+        ? { line: styles.defaultLine, lineRule: styles.defaultLineRule }
+        : { line: 240, lineRule: "auto" })); // Word's single lines
+  const face = font ?? inherited(styles, id, "font") ?? styles.defaultFont;
+  const lineMark = lineOf?.line
+    ? `;l${lineOf.line}:${/^(exact|atLeast)$/.test(lineOf.lineRule ?? "") ? lineOf.lineRule!.toLowerCase() : "auto"}:${letterMade ? 1 : fontLine(face)}`
+    : "";
   // Space the paragraph sets itself, unless List Paragraph's "don't add
   // space between paragraphs of the same style" takes it away
   const contextual =
     contextualOf(pPr) ?? inherited(styles, id, "contextual") ?? false;
   const ownSpacing =
     (own.before !== undefined || own.after !== undefined) && !contextual;
-  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${ruleMark(pPr)}\uE003`;
+  // Indents: the paragraph's own, else its style's (each side on its own)
+  const ownInd = indentOf(pPr);
+  const left = ownInd.left ?? inherited(styles, id, "indLeft") ?? 0;
+  const right = ownInd.right ?? inherited(styles, id, "indRight") ?? 0;
+  const firstLine = ownInd.first ?? inherited(styles, id, "indFirst") ?? 0;
+  const indentMark =
+    left || right || firstLine
+      ? `;i${left / 20}:${right / 20}:${firstLine / 20}`
+      : "";
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}${ruleMark(pPr)}${indentMark}\uE003`;
 }
 
 /**
@@ -658,6 +821,7 @@ export function tidyDocumentXml(
   numbering: Numbering,
   headings: Map<string, "title" | number> = new Map(),
   theme: ThemeFonts = {},
+  letterMade = false,
 ): string {
   const headingKind = (id: string | undefined): HeadingKind | undefined => {
     if (!id) return undefined;
@@ -681,15 +845,24 @@ export function tidyDocumentXml(
       const pPr = inner(p, "pPr") ?? "";
       const styleId = val(first(pPr, "pStyle"));
       const table = layout.tableAt(offset);
-      const mark = paragraphMark(pPr, styleId, styles, table?.style);
+      const firstRun = /<w:r(?=[\s>])[^>]*>([\s\S]*?)<\/w:r>/.exec(
+        p.slice(p.indexOf("</w:pPr>") + 1),
+      )?.[1];
+      const mark = paragraphMark(
+        pPr,
+        styleId,
+        styles,
+        table?.style,
+        fontOf(inner(firstRun ?? "", "rPr"), theme),
+        letterMade,
+      );
+      const tidied = tidyParagraph(p, pPr, styleId);
+      // A heading made body text has body text's look to set against
+      const heading = /<w:pStyle\b/.test(tidied)
+        ? headingKind(styleId)
+        : undefined;
       let fixed = prepend(
-        markRunFormats(
-          tidyParagraph(p, pPr, styleId),
-          styles,
-          styleId,
-          headingKind(styleId),
-          theme,
-        ),
+        markRunFormats(tidied, styles, styleId, heading, theme),
         mark,
       );
       // The first paragraph of a cell carries the cell's fill, and of a
@@ -697,6 +870,10 @@ export function tidyDocumentXml(
       const cell = layout.cellAt(offset);
       if (cell?.firstParagraph === offset) {
         if (cell.fill) fixed = prepend(fixed, cellMark("fill", cell.fill));
+        if (cell.pad && !letterMade)
+          fixed = prepend(fixed, cellMark("pad", cell.pad));
+        if (cell.rowHeight)
+          fixed = prepend(fixed, cellMark("height", cell.rowHeight));
         for (const border of cell.borders ?? [])
           fixed = prepend(fixed, cellMark("border", border));
         if (cell.first && table && !table.borders)
@@ -762,16 +939,21 @@ export function tidyDocumentXml(
 
 /**
  * Run colours, sizes and fonts, which mammoth drops, around each run's
- * text: \uE006color;size;font\uE007 text \uE008 (color RRGGBB or empty,
- * size in points or empty, font family or empty). Only what differs from
- * Letter's own body text (Arial 11pt, black) is marked: the colour, size
- * and font from the run, its paragraph style or the document's defaults.
- * A heading's colour and size count against Letter's own heading look
- * instead, so Word's blue 13pt Heading 2 shows as in Word, and Letter's own
- * files keep their headings as they are.
+ * text: \uE006color;size;font;looks\uE007 text \uE008 (color RRGGBB or
+ * empty, size in points or empty, font family or empty). Only what differs
+ * from Letter's own body text (Arial 11pt, black) is marked: the colour,
+ * size and font from the run, its paragraph style or the document's
+ * defaults. A heading's colour and size count against Letter's own heading
+ * look instead, so Word's blue 13pt Heading 2 shows as in Word, and
+ * Letter's own files keep their headings as they are.
+ *
+ * "looks" are what the paragraph style sets and mammoth doesn't read (it
+ * reads only a run's own bold and italic): b bold, n not bold (a heading
+ * Word doesn't make bold, which Letter's would be), i italic, c all
+ * capitals, s small capitals.
  */
 export const RUN_START =
-  /\uE006([0-9A-F]{6})?;([\d.]*)(?:;([^;\uE007]*))?\uE007/;
+  /\uE006([0-9A-F]{6})?;([\d.]*)(?:;([^;\uE007]*))?(?:;([bnics]*))?\uE007/;
 export const RUN_END = "\uE008";
 
 /** Letter's body text, half-points and font (DocumentEditor.css). */
@@ -808,16 +990,23 @@ function markRunFormats(
     inherited(styles, id, "font") ??
     inherited(styles, styles.normal, "font") ??
     styles.defaultFont;
+  // Letter's headings are bold, its titles and body text aren't
+  const letterBold = typeof heading === "number";
+  const styleBold = inherited(styles, id, "bold") ?? false;
+  const styleItalic = inherited(styles, id, "italic") ?? false;
+  const styleCaps = inherited(styles, id, "caps");
   return paragraph.replace(/<w:r(?=[\s>])[^>]*>[\s\S]*?<\/w:r>/g, (run) => {
     const rPr = inner(run, "rPr") ?? "";
     const ownColor = colorOf(rPr);
-    const colored = ownColor ?? bodyColor;
-    // Black is Letter's own text colour (#202124)
+    // A heading whose style sets no colour is black in Word, not Letter's
+    // grey for small headings. Black is Letter's own text colour (#202124).
+    const colored = (
+      ownColor ??
+      bodyColor ??
+      (look ? "202124" : undefined)
+    )?.replace(/^000000$/, "202124");
     const own = look?.color ?? "202124";
-    const color =
-      colored && colored !== own && !(colored === "000000" && own === "202124")
-        ? colored
-        : "";
+    const color = colored && colored !== own ? colored : "";
     const sz = sizeOf(rPr) ?? bodySize;
     const size = sz !== (look?.size ?? LETTER_SIZE) ? String(sz / 2) : "";
     const face = fontOf(rPr, theme) ?? bodyFont;
@@ -825,7 +1014,16 @@ function markRunFormats(
       face && face.toLowerCase() !== LETTER_FONT.toLowerCase()
         ? face.replace(/[^\w .&'-]/g, "")
         : "";
-    if (!color && !size && !font) return run;
+    let looks = "";
+    const ownBold = boldOf(rPr);
+    const bold = ownBold ?? styleBold;
+    if (letterBold && !bold) looks += "n";
+    else if (!letterBold && bold && ownBold === undefined) looks += "b";
+    if (italicOf(rPr) === undefined && styleItalic) looks += "i";
+    const caps = capsOf(rPr) ?? styleCaps;
+    if (caps === "all") looks += "c";
+    else if (caps === "small") looks += "s";
+    if (!color && !size && !font && !looks) return run;
     const texts = Array.from(run.matchAll(/<w:t(?=[\s>])[^>]*>/g));
     if (!texts.length) return run;
     const open = texts[0]!;
@@ -835,7 +1033,7 @@ function markRunFormats(
     const at = open.index! + open[0].length;
     return (
       run.slice(0, at) +
-      `\uE006${color};${size}${font ? `;${font}` : ""}\uE007` +
+      `\uE006${color};${size}${font || looks ? `;${font}` : ""}${looks ? `;${looks}` : ""}\uE007` +
       run.slice(at, close) +
       RUN_END +
       run.slice(close)
@@ -853,6 +1051,8 @@ interface TableInfo {
   end: number;
   style?: string;
   borders: boolean;
+  /** Its cells' margins (its own, its style's, Word's), twips */
+  margins: Required<Margins>;
 }
 
 interface CellInfo {
@@ -865,6 +1065,10 @@ interface CellInfo {
   first: boolean;
   /** Where its first paragraph starts. */
   firstParagraph?: number;
+  /** Its margins, "top-right-bottom-left" in twips */
+  pad?: string;
+  /** Its row's height, "twips-rule" (atLeast or exact) */
+  rowHeight?: string;
 }
 
 const CELL_SIDES: Record<string, string> = {
@@ -877,8 +1081,9 @@ const CELL_SIDES: Record<string, string> = {
 };
 
 /**
- * A cell's own lines (w:tcBorders), as "side-RRGGBB": an invoice's rule
- * under each line, say. Automatic colour is black.
+ * A cell's own lines (w:tcBorders), as "side-RRGGBB-style-size" (Word's
+ * line style, size in eighths of a point): an invoice's rule under each
+ * line, say. Automatic colour is black.
  */
 export function cellBorders(tcPr: string): string[] {
   const borders = inner(tcPr, "tcBorders");
@@ -890,7 +1095,9 @@ export function cellBorders(tcPr: string): string[] {
     const color = attrOf(m[0], "w:color");
     const hex =
       color && /^[0-9A-Fa-f]{6}$/.test(color) ? color.toUpperCase() : "000000";
-    out.push(`${side}-${hex}`);
+    const kind = (val(m[0]) ?? "single").replace(/[^A-Za-z]/g, "");
+    const size = Number(attrOf(m[0], "w:sz") ?? 4) || 4;
+    out.push(`${side}-${hex}-${kind}-${size}`);
   }
   return out;
 }
@@ -906,13 +1113,27 @@ function tableLayout(xml: string, styles: Styles) {
   const tableStack: TableInfo[] = [];
   const cellStack: CellInfo[] = [];
   const cellsSeen = new Map<TableInfo, number>();
-  const re = /<(\/?)w:(tbl|tc|p)(?=[\s>])[^>]*>/g;
+  const re = /<(\/?)w:(tbl|tr|tc|p)(?=[\s>])[^>]*>/g;
+  let rowHeight: string | undefined;
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     const [tag, close, name] = m;
     if (name === "p") {
       const cell = cellStack[cellStack.length - 1];
       if (!close && cell && cell.firstParagraph === undefined)
         cell.firstParagraph = m.index;
+      continue;
+    }
+    if (name === "tr") {
+      if (close) continue;
+      const rest = xml.slice(m.index + tag!.length, m.index + 2000);
+      const trPr = /^\s*<w:trPr>([\s\S]*?)<\/w:trPr>/.exec(rest)?.[1];
+      const h = trPr && first(trPr, "trHeight");
+      const twips = h ? Number(attrOf(h, "w:val")) : 0;
+      const rule = (h && attrOf(h, "w:hRule")) ?? "atLeast";
+      rowHeight =
+        twips > 0 && rule !== "auto"
+          ? `${twips}-${rule.toLowerCase()}`
+          : undefined;
       continue;
     }
     if (close) {
@@ -926,11 +1147,29 @@ function tableLayout(xml: string, styles: Styles) {
       const style = val(first(tblPr ?? "", "tblStyle")) ?? styles.defaultTable;
       const borders =
         bordersOf(tblPr) ?? inherited(styles, style, "borders") ?? false;
+      // Word's cells have 0.19 cm either side and nothing above or below
+      const fromStyle = (sid: string | undefined, depth = 0): Margins => {
+        const st = sid ? styles.byId.get(sid) : undefined;
+        if (!st || depth > 10) return {};
+        return {
+          ...fromStyle(st.basedOn, depth + 1),
+          ...st.cellMargins,
+        };
+      };
+      const margins = {
+        top: 0,
+        right: 108,
+        bottom: 0,
+        left: 108,
+        ...fromStyle(style),
+        ...marginsOf(inner(tblPr ?? "", "tblCellMar")),
+      };
       const table: TableInfo = {
         start: m.index,
         end: xml.length,
         style,
         borders,
+        margins,
       };
       tables.push(table);
       tableStack.push(table);
@@ -939,6 +1178,12 @@ function tableLayout(xml: string, styles: Styles) {
       const tcPr = /^\s*<w:tcPr>([\s\S]*?)<\/w:tcPr>/.exec(rest)?.[1] ?? "";
       const fill = attrOf(first(tcPr, "shd") ?? "", "w:fill");
       const borders = cellBorders(tcPr);
+      const own = marginsOf(inner(tcPr, "tcMar"));
+      const pad = table
+        ? (["top", "right", "bottom", "left"] as const)
+            .map((side) => own[side] ?? table.margins[side])
+            .join("-")
+        : undefined;
       const n = table ? (cellsSeen.get(table) ?? 0) : 0;
       if (table) cellsSeen.set(table, n + 1);
       const cell: CellInfo = {
@@ -951,6 +1196,8 @@ function tableLayout(xml: string, styles: Styles) {
           ? { fill: fill.toUpperCase() }
           : {}),
         ...(borders.length && { borders }),
+        ...(pad && { pad }),
+        ...(rowHeight && { rowHeight }),
       };
       cells.push(cell);
       cellStack.push(cell);
@@ -988,16 +1235,29 @@ export async function tidyDocx(
   const theme = readThemeFonts(
     (await zip.file("word/theme/theme1.xml")?.async("string")) ?? "",
   );
-  const styles = readStyles(
-    (await zip.file("word/styles.xml")?.async("string")) ?? "",
-    theme,
-  );
+  const stylesXml = (await zip.file("word/styles.xml")?.async("string")) ?? "";
+  const styles = readStyles(stylesXml, theme);
   const numbering = readNumbering(
     (await zip.file("word/numbering.xml")?.async("string")) ?? "",
   );
   const styleMap = houseStyleMap(styles);
   const headings = houseStyles(styles);
-  const fixed = tidyDocumentXml(main, styles, numbering, headings, theme);
+  // A file Letter saved: its lines are Letter's, not measured in the font
+  const letterMade =
+    /<dc:creator>Letters<\/dc:creator>/.test(
+      (await zip.file("docProps/core.xml")?.async("string")) ?? "",
+    ) &&
+    !/name="LetterWordLines"/.test(
+      (await zip.file("docProps/custom.xml")?.async("string")) ?? "",
+    );
+  const fixed = tidyDocumentXml(
+    styleTables(main, readTableStyles(stylesXml), styles.defaultTable),
+    styles,
+    numbering,
+    headings,
+    theme,
+    letterMade,
+  );
   if (fixed === main) return { data, styleMap };
   zip.file("word/document.xml", fixed);
   return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };

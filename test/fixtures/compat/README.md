@@ -105,6 +105,9 @@ The file is a Google Docs export, and Letter tests it with
 - Every table row marked `<w:tblHeader w:val="0"/>`. Before the fix every
   cell of every table was bold, as a header.
 - Yellow highlighted fields to fill in, which came in unhighlighted.
+- Each clause's first line indented 0.15" (w:firstLine), with the text
+  wrapping back to the margin, as in Word. Before the fix the indent was
+  lost. It survives saving as Word.
 
 ## employment-offer-letter.docx
 
@@ -129,6 +132,15 @@ covers:
   Before the fix every clause was numbered "1.".
 - The header's teal rule and small teal bold text, laid out as in Word.
   Before the fix it was one grey line of text.
+- Line spacing: the standard terms are set at 1.42 lines. Before the fix
+  Letter showed every line at its own 1.15, so the clauses sat closer
+  together than in Word. Signature rows keep their least height (0.4").
+  Both survive saving as Word.
+- Each clause's text half an inch in, under its heading's text, as the
+  paragraphs set it. Before the fix the text started at the margin, under
+  the clause number. It survives saving as Word.
+- The signature block's "EMPLOYER" and "EMPLOYEE" are in capitals, as
+  their style sets them (Word's "All caps"), not as typed ("Employer").
 - Not yet: each section's own header (Letter shows the last section's,
   "Signature Page", on every page, where Word starts with "Cover Terms"),
   and small capitals.
@@ -161,6 +173,11 @@ covers:
   column came out the same width.
 - A Title style set to 10pt bold, used for "(V) ILLUSTRATIVE CASES".
   Before the fix it became a 26pt title.
+- Paragraph indents: the title 1" in with its first line 1.5" in, and the
+  first lines of the notes indented. Before the fix every paragraph started
+  at the margin.
+- Not yet: the tables' own indent from the margin (Word's "Indent from
+  left"), so Letter's tables start at the margin.
 
 ## city-population-table.xlsx
 
@@ -224,8 +241,18 @@ covers:
   the fix each cell had 10pt below its text, doubling the rows' height.
 - Empty paragraphs written as `<w:p/>`. Before the fix these blank lines
   were dropped.
+- "Table Grid" now draws its black lines from the style, as Word does,
+  instead of Letter's grey grid.
+- Word's cell margins (0.19 cm either side, none above or below) instead
+  of Letter's padding. Before the fix each table row was a few points taller
+  than Word's, pushing the letter onto a longer page.
+- Calibri on machines without it (Macs and phones without Office): Letter
+  ships Carlito, a free font with Calibri's widths, and uses it under
+  Calibri's name, so lines wrap where Word wraps them. Before the fix the
+  browser's own stand-in made the letter run onto more lines.
 - Not yet: the header sits at Letter's 1.25 cm from the top, not the
-  file's own header distance, and the page number in a first-page footer.
+  file's own header distance, heading colours set by the style, and the
+  page number in a first-page footer.
 
 ## invoice-template.xlsx
 
@@ -282,6 +309,8 @@ What it checks:
   with the page number on the right (Word's frame), laid out as in Word.
   Page 1 shows neither, as in Word ("Different first page" with no
   first-page header).
+- "At least 1pt" line spacing on every paragraph shows as single lines,
+  and saves back as the same "at least" spacing.
 
 ## offboarding-checklist.xlsx
 
@@ -335,7 +364,7 @@ What it checks:
   lost, and the table showed as borderless guides. Each cell now keeps its
   own lines in their colour, and they save back to Word.
 - Not yet: with no styles part Word falls back to its built-in font, which
-  Letter shows as Arial; table rows are a little taller than Word's.
+  Letter shows as Arial.
 
 ## clinic-rota.xlsx
 
@@ -393,6 +422,12 @@ What it checks:
   restarts the clause as "15." under a stray bullet.
 - The 12pt space each clause sets after itself now shows between list
   items (List Paragraph items, which ask for no space, stay close).
+- Single lines in Calibri, the theme's body font (Word's "Calibri
+  (Body)"). Before the fix the theme was never read, so the font and its
+  line height fell back to Letter's.
+- Its fonts keep their widths on machines without them (Tinos and Carlito
+  stand in for Times New Roman and Calibri). With the browser's own
+  stand-in the agreement ran about a fifth longer, a few pages more.
 - Not yet: Word's clause indents (the number at 0.5", the text wrapping
   back to the margin) show as Letter's hanging indent, and the theme font
   (Calibri) shows in Letter's default font.
@@ -429,6 +464,38 @@ What it checks:
   edited, and saving as .xlsx doesn't write them back (they stay in Cells'
   own copy of the workbook).
 
+## startup-cap-table.xlsx
+
+The Debt-Equity Model: the cap table a startup law firm keeps for a
+client before its Series A. Ten sheets track founders' stock and
+vesting, options, SAFEs and convertible notes, the Series A pro forma, the
+post-money cap table and exit waterfalls. The notes convert at a price
+that depends on how many shares they convert into, so the model's
+formulas go round in a loop, and the file turns on Excel's iterative
+calculation to work them out. From Blue Heron Ventures' open-sourced model,
+used at the startup law firm O&A, P.C.
+(https://github.com/ikoniaris/debtequitymodel, `oa_debt_equity_model.xlsx`,
+CC0 1.0). The holders are placeholders ("Founder #1", "Note Holder #1")
+and the contact sheets are empty. The only change is a person's name in
+the file properties (last modified by), replaced with "Blue Heron
+Ventures".
+
+What it checks:
+
+- The circular formulas are iterated as Excel does (up to 100 times, until
+  nothing moves more than 0.001), starting from the values the file saved,
+  instead of showing #CIRC!. The Series A price is $1.76, and the two SAFEs
+  convert into 75,687 and 454,122 shares, as in Excel. Changing the new
+  money works the loop out again. The setting and the formulas' last
+  results survive saving.
+- Zero amounts in accounting formats show Excel's dash, not "-0".
+- "Today" (=NOW()) shows its date and time, not "12/12/26 h:12" (ExcelJS
+  reads Excel's built-in date-and-time format with a literal h).
+- Not yet: Cells has no setting of its own to turn iteration on or off. It
+  follows the file, and a workbook that doesn't ask for it still shows
+  #CIRC!. The fill characters of accounting formats ("$" at the left of
+  the cell, the amount at the right) aren't drawn, so "$-" sits together.
+
 ## visa-application-form.docx
 
 The Consulate General of Brazil in San Francisco's visa application form,
@@ -450,9 +517,18 @@ What it checks:
 - Every column keeps Word's width, also when the first row joins columns:
   "Father's:" sits in a column as wide as Word's, not squeezed to three
   letters a line. The widths survive saving as Word.
-- Not yet: rows are taller than Word's (Letter's cell padding and blank
-  spacer lines), paragraphs in heading styles ("Attach photo here") keep
-  Letter's heading look, and the footnote mark shows in the letterhead.
+- Cell margins (Word's 0.19 cm either side, none above or below) and row
+  heights. Before the fix Letter's own cell padding made the form half as
+  long again as Word's; it is now within a third.
+- Times New Roman and Arial keep their widths on machines without them
+  (Tinos and Arimo stand in). With the browser's own stand-ins the form
+  ran about a tenth longer.
+- Paragraphs in heading styles ("VISA APPLICATION FORM", "Attach photo
+  here") are black, as their styles leave them, not Letter's grey for
+  small headings.
+- Not yet: rows are still taller than Word's where the form joins cells
+  down a column (section 11 against 12 to 16), and the footnote mark shows
+  in the letterhead.
 
 ## clinic-report.docx
 
@@ -481,7 +557,77 @@ What it checks:
   both header lines, the teal rule under them, and the footer's two lines
   with "Page X of Y" on the right. Before the fix Letter showed one grey
   line of text. They survive saving as Word.
-- Not yet: the table style's banded rows and bold first column, centre and
-  right tab stops, Word's tighter space above headings, and printing or
-  saving as PDF, which still prints the header and footer as one line of
-  text.
+- The results table's style ("Light Grid Accent 1"): blue lines, a bold
+  header row and first column, and shaded banded rows. Before the fix it
+  showed as a plain grey grid.
+- Word's spacing: 24pt above the title and 10pt above each heading with
+  nothing below, as the template sets, and Normal's 1.15 lines measured in
+  Calibri's own line height (1.22 times its size), so the page runs the
+  same length as in Word. Before the fix Letter used its own heading
+  spacing and 1.15 times the font size. The results table's cells have
+  Word's margins (0.19 cm either side, none above or below) and its style's
+  single lines. All of it survives saving as Word.
+- Calibri and Cambria (the theme's fonts) keep their widths on machines
+  without them: Letter falls back to Carlito and Caladea, free fonts made
+  to the same widths, instead of the browser's own sans-serif.
+- Not yet: centre and right tab stops, and printing or saving as PDF,
+  which still prints the header and footer as one line of text.
+  LibreOffice gives the table cells Normal's 1.15 lines; Word, like Letter,
+  uses the table style's single lines.
+
+## financial-summary.docx
+
+An accountant's quarterly summary for a small company client: a profit and
+loss table, the bank balances, the VAT return boxes and a list of actions,
+each in one of Word's built-in table styles. No such file with a licence
+that allows keeping a copy was found (LibreOffice's table style tests are
+synthetic), so `make_financial_summary.py` builds it with python-docx, from
+the table styles in python-docx's default template, which come from Word.
+The bakery, the firm and the figures are made up. Run it with
+`python3 test/fixtures/compat/make_financial_summary.py`.
+
+What it checks:
+
+- Table styles read from styles.xml: the header row's fill, white bold
+  text, banded rows, a bold first column and total row, and the style's
+  coloured lines, only on the sides the style draws. Which parts apply
+  comes from each table's tblLook ("Header row", "Banded rows", "First
+  column"). Before the fix every styled table showed as a plain grey grid
+  with no fills and no bold.
+- A style based on another one (Word's `basedOn`), and tables inside cells.
+- A cell's own lines over its style's: a double line under the VAT total
+  and a thick blue rule under the actions header. Before the fix both were
+  thin lines. Fills, lines and their styles survive saving as Word.
+- Cell margins and row heights from the table and its style (Word's 0.19
+  cm either side) since the spacing daily.
+- Not yet: the style's paragraph spacing and fonts in its parts, and
+  diagonal lines.
+
+## board-minutes.docx
+
+A charity's board meeting minutes, written on Word's own template: the
+kind of file a trustee or office administrator keeps for every meeting. No
+minutes .docx with a licence that allows keeping a copy was reachable in
+the public corpora the daily job can download from, so
+`make_board_minutes.py` builds it with python-docx, whose default template
+carries Word's built-in styles. All the look comes from the styles, as it
+does when someone picks a style from Word's gallery: Title, Subtitle
+(italic), Heading 1 to 3 (bold blue), Heading 4 (bold italic), Heading 5
+and 6 (not bold, Heading 6 italic), Quote (italic) and Intense Quote (bold
+italic) for the resolution, and two house styles, "Motion" in bold small
+capitals and "Attendees" in capitals. The charity and the people are made
+up. Run it with `python3 test/fixtures/compat/make_board_minutes.py` (it
+needs python-docx).
+
+What it checks:
+
+- Bold, italic, capitals and small capitals that a paragraph style sets
+  show as in Word: the subtitle and quotes in italic, the motion in bold
+  small capitals, the attendees in capitals. A heading whose style isn't
+  bold isn't bold in Letter (Letter's own headings are). All of it
+  survives saving as Word.
+- Intense Quote's indents from its style (0.65" on both sides), beside its
+  space above and below. Before the fix it ran the full width. They survive
+  saving as Word.
+- Not yet: the line under the title and under Intense Quote (a style's
+  border).

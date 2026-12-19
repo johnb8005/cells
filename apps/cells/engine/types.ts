@@ -208,10 +208,24 @@ export interface SheetFilter {
   hiddenRows: number[];
 }
 
+/**
+ * Excel's "Enable iterative calculation" (File > Options > Formulas): a
+ * model whose formulas refer to each other in a loop (interest on a note
+ * that converts into shares priced by the same note) is worked out by
+ * recalculating up to `count` times, until no value moves more than
+ * `delta`.
+ */
+export interface IterativeCalc {
+  count: number;
+  delta: number;
+}
+
 export interface Workbook {
   id: string;
   sheets: Sheet[];
   activeSheetId: string;
+  /** Circular formulas are iterated (set by the file), not errors. */
+  iterativeCalc?: IterativeCalc;
 }
 
 // Generate a UUID

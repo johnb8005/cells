@@ -174,6 +174,8 @@ export const LINE_SPACINGS = [
 export function setLineHeight(blocks: HTMLElement[], value: string | null) {
   for (const el of blocks) {
     el.style.lineHeight = value ?? "";
+    // Word's spacing from an opened file no longer applies
+    el.style.removeProperty("--word-line");
     if (!el.getAttribute("style")) el.removeAttribute("style");
   }
 }

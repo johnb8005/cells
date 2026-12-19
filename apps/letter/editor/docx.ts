@@ -34,6 +34,8 @@ import {
   Table,
   TableCell,
   TableRow,
+  HeightRule,
+  LineRuleType,
   TabStopType,
   TextRun,
   WidthType,
@@ -94,6 +96,9 @@ type Block = Paragraph | Table;
 interface RunFormat {
   bold?: boolean;
   italics?: boolean;
+  /** Capitals (text-transform: uppercase) and small capitals */
+  allCaps?: boolean;
+  smallCaps?: boolean;
   underline?: boolean;
   strike?: boolean;
   color?: string;
@@ -109,7 +114,11 @@ interface ParagraphProps {
   heading?: (typeof HeadingLevel)[keyof typeof HeadingLevel];
   alignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
   indentLeft?: number; // twips
+  indentRight?: number; // twips
+  /** First line: positive indents it, negative hangs it (twips) */
+  indentFirst?: number;
   lineSpacing?: number; // 240 = single
+  lineRule?: "auto" | "exact" | "atleast";
   spaceBefore?: number; // twips
   spaceAfter?: number; // twips
   /** The paragraph's own left tab stop and its leader */
@@ -280,6 +289,11 @@ function inlineFormat(el: Element, base: RunFormat): RunFormat {
     f.bold = weight === "bold" || weight === "bolder" || Number(weight) >= 600;
   const fontStyle = styleOf(el, "font-style");
   if (fontStyle) f.italics = fontStyle === "italic" || fontStyle === "oblique";
+  const transform = styleOf(el, "text-transform");
+  if (transform) f.allCaps = transform === "uppercase";
+  const variant =
+    styleOf(el, "font-variant-caps") || styleOf(el, "font-variant");
+  if (variant) f.smallCaps = variant.includes("small-caps");
   const deco =
     styleOf(el, "text-decoration-line") || styleOf(el, "text-decoration");
   if (deco) {
@@ -301,6 +315,8 @@ function runOptions(f: RunFormat): IRunOptions {
   return {
     bold: f.bold,
     italics: f.italics,
+    allCaps: f.allCaps,
+    smallCaps: f.smallCaps,
     underline: f.underline ? {} : undefined,
     strike: f.strike,
     color: f.color ?? (f.link ? "1155CC" : undefined),
@@ -782,8 +798,26 @@ class Builder {
       const px = parseFloat(margin) * (margin.endsWith("pt") ? 4 / 3 : 1);
       if (px > 0) p.indentLeft = (p.indentLeft ?? 0) + Math.round(px * 15);
     }
+    const marginRight = styleOf(el, "margin-right");
+    if (marginRight) {
+      const twips = cssTwips(marginRight);
+      if (twips > 0) p.indentRight = twips;
+    }
+    const textIndent = styleOf(el, "text-indent");
+    if (textIndent) {
+      const twips = cssTwips(textIndent);
+      if (twips) p.indentFirst = twips;
+    }
     const lh = styleOf(el, "line-height");
-    if (lh && /^[\d.]+$/.test(lh))
+    // Word's own spacing, kept from the import while the line height is
+    // the one the import set
+    const word = /^(\d+) (auto|exact|atleast)$/.exec(
+      styleOf(el, "--word-line")?.trim() ?? "",
+    );
+    if (word) {
+      p.lineSpacing = Number(word[1]);
+      p.lineRule = word[2] as ParagraphProps["lineRule"];
+    } else if (lh && /^[\d.]+$/.test(lh))
       p.lineSpacing = Math.round(parseFloat(lh) * 240);
     const twips = (value: string) =>
       Math.round(parseFloat(value) * (value.endsWith("px") ? 15 : 20));
@@ -828,7 +862,15 @@ class Builder {
       children,
       heading: p.heading,
       alignment: p.alignment,
-      indent: p.indentLeft ? { left: p.indentLeft } : undefined,
+      indent:
+        p.indentLeft || p.indentRight || p.indentFirst
+          ? {
+              left: p.indentLeft || undefined,
+              right: p.indentRight || undefined,
+              ...(p.indentFirst! > 0 ? { firstLine: p.indentFirst } : {}),
+              ...(p.indentFirst! < 0 ? { hanging: -p.indentFirst! } : {}),
+            }
+          : undefined,
       tabStops: p.tabStop
         ? [{ type: TabStopType.LEFT, ...p.tabStop }]
         : undefined,
@@ -838,6 +880,14 @@ class Builder {
         p.spaceAfter !== undefined
           ? {
               ...(p.lineSpacing ? { line: p.lineSpacing } : {}),
+              ...(p.lineRule && p.lineRule !== "auto"
+                ? {
+                    lineRule:
+                      p.lineRule === "exact"
+                        ? LineRuleType.EXACT
+                        : LineRuleType.AT_LEAST,
+                  }
+                : {}),
               ...(p.spaceBefore !== undefined ? { before: p.spaceBefore } : {}),
               ...(p.spaceAfter !== undefined ? { after: p.spaceAfter } : {}),
             }
@@ -1173,7 +1223,7 @@ class Builder {
               ? { type: ShadingType.CLEAR, fill: bg, color: "auto" }
               : undefined,
             borders: cellBordersOf(cell as HTMLElement),
-            margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            margins: cellMarginsOf(cell as HTMLElement),
             width:
               pct > 0
                 ? { size: `${pct}%`, type: WidthType.PERCENTAGE }
@@ -1181,9 +1231,22 @@ class Builder {
           }),
         );
       }
+      // The row is as tall as its tallest cell's height says
+      const height = Math.max(
+        0,
+        ...Array.from(tr.children).map((c) =>
+          cssTwips(styleOf(c, "height") ?? ""),
+        ),
+      );
       if (cells.length)
         rows.push(
-          new TableRow({ children: cells, tableHeader: isHeader || undefined }),
+          new TableRow({
+            children: cells,
+            tableHeader: isHeader || undefined,
+            ...(height > 0 && {
+              height: { value: height, rule: HeightRule.ATLEAST },
+            }),
+          }),
         );
     }
     if (rows.length)
@@ -1226,6 +1289,11 @@ export async function htmlToDocx(
     footnotes: builder.footnotes,
     comments: { children: builder.comments },
     creator: "Letters",
+    // Lines kept from a Word file are measured in the font, as Word does;
+    // this tells the next import so (Letter's own lines are not)
+    ...(/--word-line/.test(html) && {
+      customProperties: [{ name: WORD_LINES, value: "font" }],
+    }),
     // Same look as the editor (DocumentEditor.css): Arial 11pt, 1.15 lines
     styles: {
       default: {
@@ -1362,17 +1430,30 @@ function importCellMarks(root: Element) {
   for (const text of marked) {
     for (const [, kind, value] of text.data.matchAll(CELL_MARK)) {
       const cell = text.parentElement?.closest<HTMLElement>("td, th");
-      if (kind === "fill" && cell) cell.style.backgroundColor = `#${value}`;
-      const border = /^(top|bottom|left|right)-([0-9A-F]{6})$/.exec(value);
-      if (kind === "border" && cell && border) {
-        // As written, not through cell.style: some DOMs split the
-        // shorthand into longhands the sanitizer doesn't keep
-        const style = cell.getAttribute("style")?.replace(/;?\s*$/, "; ") ?? "";
-        cell.setAttribute(
-          "style",
-          `${style}border-${border[1]}: 1px solid #${border[2]}`,
+      if (kind === "fill" && cell)
+        addStyle(cell, `background-color: #${value}`);
+      const border =
+        /^(top|bottom|left|right)-([0-9A-F]{6})(?:-([A-Za-z]+)-(\d+))?$/.exec(
+          value,
         );
-      }
+      if (kind === "border" && cell && border)
+        addStyle(
+          cell,
+          `border-${border[1]}: ${cssLine(border[3], Number(border[4] ?? 4))} #${border[2]}`,
+        );
+      const pad = /^(\d+)-(\d+)-(\d+)-(\d+)$/.exec(value);
+      if (kind === "pad" && cell && pad)
+        addStyle(
+          cell,
+          `padding: ${pad
+            .slice(1)
+            .map((t) => `${Number(t) / 20}pt`)
+            .join(" ")}`,
+        );
+      const height = /^(\d+)-(atleast|exact)$/.exec(value);
+      // A cell's height is its row's least height
+      if (kind === "height" && cell && height)
+        addStyle(cell, `height: ${Number(height[1]) / 20}pt`);
       if (kind === "borders" && value === "none")
         cell?.closest("table")?.setAttribute("data-borders", "none");
     }
@@ -1392,6 +1473,76 @@ function importCellMarks(root: Element) {
   }
 }
 
+/** A CSS length in pt, px or cm as twips (0 when it isn't one). */
+function cssTwips(value: string): number {
+  const m = /^(-?[\d.]+)(pt|px|cm)$/.exec(value.trim());
+  if (!m) return 0;
+  const n = parseFloat(m[1]!);
+  return Math.round(m[2] === "pt" ? n * 20 : m[2] === "px" ? n * 15 : n * 567);
+}
+
+/**
+ * A cell's margins for Word, twips: its padding from a Word file, or what
+ * Letter's cells have (DocumentEditor.css).
+ */
+function cellMarginsOf(cell: HTMLElement) {
+  const side = (name: string) => {
+    const v = styleOf(cell, `padding-${name}`);
+    return v ? cssTwips(v) : undefined;
+  };
+  const top = side("top");
+  if (top === undefined) return { top: 60, bottom: 60, left: 100, right: 100 };
+  return {
+    top,
+    right: side("right") ?? 0,
+    bottom: side("bottom") ?? 0,
+    left: side("left") ?? 0,
+  };
+}
+
+/**
+ * One declaration added to an element's style as written, not through
+ * el.style: DOMs split shorthands (border-top) into longhands there, which
+ * the sanitizer doesn't keep. A property already set is replaced.
+ */
+function addStyle(el: Element, declaration: string) {
+  const name = declaration.slice(0, declaration.indexOf(":")).trim();
+  const kept = (el.getAttribute("style") ?? "")
+    .split(";")
+    .map((d) => d.trim())
+    .filter((d) => d && d.slice(0, d.indexOf(":")).trim() !== name);
+  el.setAttribute("style", [...kept, declaration].join("; "));
+}
+
+/** Word's line styles as CSS ones (thin and thick lines, doubles, dots). */
+const CSS_LINES: Record<string, string> = {
+  double: "double",
+  triple: "double",
+  thinThickSmallGap: "double",
+  thickThinSmallGap: "double",
+  thinThickMediumGap: "double",
+  thickThinMediumGap: "double",
+  thinThickLargeGap: "double",
+  thickThinLargeGap: "double",
+  dotted: "dotted",
+  dashed: "dashed",
+  dashSmallGap: "dashed",
+  dotDash: "dashed",
+  dotDotDash: "dashed",
+};
+
+/**
+ * A Word cell line (style, size in eighths of a point) as a CSS width and
+ * style. A double line needs room for its two lines and the gap.
+ */
+function cssLine(kind: string | undefined, eighths: number): string {
+  const style = CSS_LINES[kind ?? ""] ?? "solid";
+  const pt = Math.max(0.5, eighths / 8);
+  return style === "double"
+    ? `${Math.max(2.25, 3 * pt)}pt double`
+    : `${style === "solid" && pt <= 0.75 ? "1px" : `${pt}pt`} ${style}`;
+}
+
 /**
  * Run colours and sizes, marked around each run's text before mammoth read
  * the file, as styled spans. A run's text can be cut into several text
@@ -1404,7 +1555,7 @@ function importRunFormats(root: Element) {
   for (let n = walker.nextNode(); n; n = walker.nextNode())
     texts.push(n as Text);
   if (!texts.some((t) => t.data.includes("\uE006"))) return;
-  type RunStyle = { color: string; size: string; font: string };
+  type RunStyle = { color: string; size: string; font: string; looks: string };
   let style: RunStyle | null = null;
   const wrap = (node: Text, s: RunStyle) => {
     if (!node.data) return;
@@ -1412,6 +1563,12 @@ function importRunFormats(root: Element) {
     if (s.color && s.color !== "000000") span.style.color = `#${s.color}`;
     if (s.size) span.style.fontSize = `${s.size}pt`;
     if (s.font) span.style.fontFamily = cssFontFamily(s.font);
+    // What the paragraph style sets: bold, not bold, italic, capitals
+    if (s.looks.includes("b")) span.style.fontWeight = "700";
+    if (s.looks.includes("n")) span.style.fontWeight = "400";
+    if (s.looks.includes("i")) span.style.fontStyle = "italic";
+    if (s.looks.includes("c")) span.style.textTransform = "uppercase";
+    if (s.looks.includes("s")) span.style.fontVariant = "small-caps";
     if (!span.getAttribute("style")) return;
     node.parentNode?.insertBefore(span, node);
     span.appendChild(node);
@@ -1438,7 +1595,12 @@ function importRunFormats(root: Element) {
       if (!m) break;
       const inside = node.splitText(m.index);
       inside.data = inside.data.slice(m[0].length);
-      style = { color: m[1] ?? "", size: m[2] ?? "", font: m[3] ?? "" };
+      style = {
+        color: m[1] ?? "",
+        size: m[2] ?? "",
+        font: m[3] ?? "",
+        looks: m[4] ?? "",
+      };
       rest = inside;
     }
   }
@@ -1470,9 +1632,32 @@ function cellBordersOf(cell: HTMLElement) {
       written?.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgb\([^)]*\)/i)?.[0] ??
         cell.style.getPropertyValue(`border-${side}-color`),
     );
+    // Width and style: "1.5pt double", or the longhands
+    const width =
+      written?.match(/([\d.]+)(pt|px)/) ??
+      cell.style
+        .getPropertyValue(`border-${side}-width`)
+        .match(/([\d.]+)(pt|px)/);
+    const pt = width
+      ? parseFloat(width[1]!) * (width[2] === "px" ? 0.75 : 1)
+      : 0.75;
+    const kind = /\b(double|dotted|dashed)\b/.exec(lineStyle)?.[1];
     out[side] = {
-      style: BorderStyle.SINGLE,
-      size: 4,
+      style:
+        kind === "double"
+          ? BorderStyle.DOUBLE
+          : kind === "dotted"
+            ? BorderStyle.DOTTED
+            : kind === "dashed"
+              ? BorderStyle.DASHED
+              : BorderStyle.SINGLE,
+      // 1px (Letter's own thin line) is Word's ½ pt
+      size:
+        kind === "double"
+          ? Math.max(2, Math.round((pt / 3) * 8))
+          : pt <= 0.75
+            ? 4
+            : Math.round(pt * 8),
       color: color ?? "000000",
     };
   }
@@ -1524,6 +1709,61 @@ function importTabStop(block: HTMLElement, points: number, leader?: string) {
   }
 }
 
+/**
+ * Word's paragraph indents in points: left and right as margins, the first
+ * line as text-indent (negative for a hanging indent). Word lets a
+ * paragraph reach into the page margin with a negative indent; Letter's page
+ * doesn't, so those stop at the margin.
+ */
+function importIndent(
+  block: HTMLElement,
+  left: number,
+  right: number,
+  firstLine: number,
+) {
+  if (left > 0) addStyle(block, `margin-left: ${left}pt`);
+  if (right > 0) addStyle(block, `margin-right: ${right}pt`);
+  // A hanging indent can't hang past the margin either
+  const first = Math.max(firstLine, -Math.max(0, left));
+  if (first) addStyle(block, `text-indent: ${first}pt`);
+}
+
+/**
+ * Word's line spacing on a paragraph. Word measures "single" and "1.15" in
+ * the font's own line (taller than its size: 1.22 for Calibri), so the CSS
+ * line height is the multiple times that. Word's value stays beside it in
+ * --word-line, so saving back writes the same spacing.
+ */
+function importLineSpacing(
+  block: HTMLElement,
+  line: number,
+  rule: string,
+  font: number,
+) {
+  const single = font > 0 ? font : 1.15;
+  let css: string;
+  if (rule === "exact") css = `${line / 20}pt`;
+  else if (rule === "atleast")
+    // At least this tall: a small minimum leaves single lines
+    css = line / 20 >= 14 ? `${line / 20}pt` : `${single}`;
+  else css = `${Math.round((line / 240) * single * 1000) / 1000}`;
+  block.style.setProperty("line-height", css);
+  block.style.setProperty("--word-line", `${line} ${rule}`);
+}
+
+/** A custom property saying a Letter file's lines are Word's (see tidyDocx). */
+export const WORD_LINES = "LetterWordLines";
+
+/** Letter's own space above and below each heading (DocumentEditor.css), points. */
+const HEADING_SPACING: Record<string, [number, number]> = {
+  H1: [20, 6],
+  H2: [18, 6],
+  H3: [16, 4],
+  H4: [14, 4],
+  H5: [14, 4],
+  H6: [14, 4],
+};
+
 /** Letter's own space after a paragraph (DocumentEditor.css), points. */
 const PARAGRAPH_AFTER_PT = 8;
 
@@ -1543,13 +1783,30 @@ function importParagraphFormats(root: Element) {
   for (const text of marked) {
     const m = PARAGRAPH_MARK.exec(text.data);
     if (!m) continue;
-    const [all, align, before, after, ownSpacing, tab, leader, rule, width] = m;
+    const [
+      all,
+      align,
+      before,
+      after,
+      ownSpacing,
+      tab,
+      leader,
+      line,
+      lineRule,
+      font,
+      rule,
+      width,
+      indLeft,
+      indRight,
+      indFirst,
+    ] = m;
     text.data = text.data.replace(all, "");
     const block = text.parentElement?.closest<HTMLElement>(
       "p, h1, h2, h3, h4, h5, h6, li",
     );
     if (!block) continue;
     if (align) block.style.textAlign = align;
+    if (line) importLineSpacing(block, Number(line), lineRule!, Number(font));
     if (tab && (block.tagName === "P" || block.tagName === "LI"))
       importTabStop(block, Number(tab), leader);
     // A line under the paragraph (a letterhead's rule)
@@ -1561,6 +1818,16 @@ function importParagraphFormats(root: Element) {
       if (top > 0) block.style.marginTop = `${top}pt`;
       if (bottom !== PARAGRAPH_AFTER_PT)
         block.style.marginBottom = `${Math.max(0, bottom)}pt`;
+    } else if (/^H[1-6]$/.test(block.tagName)) {
+      // Headings get Word's space above and below, unless it is Letter's
+      // own (the spacing Letter saves its headings with)
+      const top = Math.max(0, Number(before));
+      const bottom = Math.max(0, Number(after));
+      const own = HEADING_SPACING[block.tagName]!;
+      if (top !== own[0] || bottom !== own[1]) {
+        block.style.marginTop = `${top}pt`;
+        block.style.marginBottom = `${bottom}pt`;
+      }
     } else if (block.tagName === "LI" && ownSpacing) {
       // A numbered clause keeps the space it sets; other items stay close
       const top = Number(before);
@@ -1573,6 +1840,11 @@ function importParagraphFormats(root: Element) {
       ) as HTMLElement | undefined;
       if (inner && bottom > 0) inner.style.marginTop = `${bottom}pt`;
     }
+    // Word's indents, on paragraphs and headings (list items keep
+    // Letter's list layout). Last, and written as text: set through the
+    // CSSOM with the margins above they'd become one "margin" shorthand
+    if (indLeft !== undefined && block.tagName !== "LI")
+      importIndent(block, Number(indLeft), Number(indRight), Number(indFirst));
     // A paragraph that only held the mark: Word's blank line
     if (!text.data) {
       const parent = text.parentElement;
@@ -1607,7 +1879,7 @@ function importColumnWidths(root: Element, widths: number[][]) {
     cells.forEach((cell, j) => {
       const pct = grid.slice(col, col + spans[j]!).reduce((a, b) => a + b, 0);
       col += spans[j]!;
-      cell.style.width = `${Math.round(pct * 10) / 10}%`;
+      addStyle(cell, `width: ${Math.round(pct * 10) / 10}%`);
     });
     if (spans.some((n) => n > 1)) {
       const doc = table.ownerDocument;

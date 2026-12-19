@@ -23,6 +23,7 @@ import {
   type SheetDrawing,
 } from "./xlsxCharts";
 import JSZip from "jszip";
+import type { IterativeCalc } from "./types";
 import {
   OFFICE_THEME,
   parseThemeColors,
@@ -234,6 +235,56 @@ export interface PackageInfo {
   defaultFont: DefaultFont;
   /** Each sheet's charts and text boxes, by sheet name. */
   drawings: Map<string, SheetDrawing[]>;
+  /** Iterative calculation, when the workbook turns it on. */
+  iterativeCalc?: IterativeCalc;
+}
+
+/**
+ * Iterative calculation from workbook.xml's <calcPr iterate="1">, with
+ * Excel's defaults (100 times, 0.001) for what it leaves out.
+ */
+export function parseIterativeCalc(
+  workbookXml: string,
+): IterativeCalc | undefined {
+  const tag = /<(?:\w+:)?calcPr\b[^>]*>/.exec(workbookXml)?.[0];
+  const iterate = tag && attr(tag, "iterate");
+  if (!iterate || !/^(1|true)$/i.test(iterate)) return undefined;
+  const count = Number(attr(tag, "iterateCount") ?? 100);
+  const delta = Number(attr(tag, "iterateDelta") ?? 0.001);
+  return {
+    count: Number.isFinite(count) && count > 0 ? Math.min(count, 32767) : 100,
+    delta: Number.isFinite(delta) && delta >= 0 ? delta : 0.001,
+  };
+}
+
+/** A saved .xlsx with iterative calculation turned on in its workbook.xml. */
+export async function writeIterativeCalc(
+  data: ArrayBuffer | Uint8Array,
+  calc: IterativeCalc,
+): Promise<ArrayBuffer> {
+  const zip = await JSZip.loadAsync(data);
+  const xml = await zip.file("xl/workbook.xml")?.async("string");
+  if (xml) zip.file("xl/workbook.xml", withIterativeCalc(xml, calc));
+  return zip.generateAsync({ type: "arraybuffer" });
+}
+
+/** Turn iterative calculation on in a workbook.xml, as Excel writes it. */
+export function withIterativeCalc(
+  workbookXml: string,
+  calc: IterativeCalc,
+): string {
+  const attrs = `iterate="1" iterateCount="${calc.count}" iterateDelta="${calc.delta}"`;
+  const tag = /<calcPr\b[^>]*?(\/?)>/.exec(workbookXml);
+  if (tag) {
+    const kept = tag[0]
+      .replace(/\s(iterate|iterateCount|iterateDelta)="[^"]*"/g, "")
+      .replace(/\s*\/?>$/, "");
+    return workbookXml.replace(tag[0], `${kept} ${attrs}${tag[1]}>`);
+  }
+  return workbookXml.replace(
+    /<\/workbook>\s*$/,
+    `<calcPr ${attrs}/></workbook>`,
+  );
 }
 
 const unescapeXml = (s: string) =>
@@ -429,5 +480,6 @@ export async function readPackageInfo(data: ArrayBuffer): Promise<PackageInfo> {
     theme: themeXml ? parseThemeColors(themeXml) : OFFICE_THEME,
     defaultFont: stylesXml ? parseDefaultFont(stylesXml) : {},
     drawings,
+    iterativeCalc: parseIterativeCalc(workbookXml),
   };
 }
