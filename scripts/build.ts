@@ -6,6 +6,7 @@
 //                                dist-desktop/: WASM included, no service worker)
 import { rm, mkdir, readdir, copyFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   PWA_APPS,
   buildManifest,
@@ -19,7 +20,8 @@ import {
 } from "../packages/platform/pwa/precache";
 import { WASM_CDN } from "../packages/platform/config";
 
-const root = new URL("..", import.meta.url).pathname;
+// fileURLToPath, not .pathname: on Windows that gives "/D:/a/…", not a path
+const root = fileURLToPath(new URL("..", import.meta.url));
 const desktop = process.argv.includes("--desktop");
 // --outdir=<dir> builds elsewhere (the tests build into a temporary folder)
 const outArg = process.argv.find((a) => a.startsWith("--outdir="));
