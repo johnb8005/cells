@@ -8,6 +8,7 @@ import {
   FolderInput,
   FolderPlus,
   HardDrive,
+  Copy,
   Loader2,
   Lock,
   MoreVertical,
@@ -19,6 +20,7 @@ import {
   Trash2,
   Upload,
   X,
+  Users,
 } from "lucide-react";
 import { drawersStore, TRASH_DAYS } from "./drawersStore";
 import { useDrawers } from "./useDrawers";
@@ -123,8 +125,12 @@ function FileItem({
 }: FileItemProps) {
   const ui = useDrawersUi();
   const inTrash = drawersStore.isTrashView();
+  const readOnly = inTrash || drawersStore.isSharedView();
   const drop = useFolderDrop(file.type === "folder" ? file.id : null);
-  const dropProps = file.type === "folder" && !inTrash ? drop.props : {};
+  const dropProps = file.type === "folder" && !readOnly ? drop.props : {};
+  const location = file.sharedBy
+    ? `From ${file.sharedBy}`
+    : drawersStore.getLocation(file) || "My Drawers";
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -154,7 +160,7 @@ function FileItem({
     role: "option",
     "aria-selected": isSelected,
     tabIndex: 0,
-    draggable: !isRenaming && !inTrash,
+    draggable: !isRenaming && !readOnly,
     "data-file-id": file.id,
     onClick: handleClick,
     onDoubleClick: () => !isRenaming && ui.openFile(file),
@@ -232,11 +238,7 @@ function FileItem({
             </div>
           </>
         )}
-        {showLocation && (
-          <div className="dr-tile-location">
-            {drawersStore.getLocation(file) || "My Drawers"}
-          </div>
-        )}
+        {showLocation && <div className="dr-tile-location">{location}</div>}
       </div>
     );
   }
@@ -248,11 +250,7 @@ function FileItem({
         {name}
         <SyncBadge file={file} />
       </span>
-      {showLocation && (
-        <span className="dr-col-location">
-          {drawersStore.getLocation(file) || "My Drawers"}
-        </span>
-      )}
+      {showLocation && <span className="dr-col-location">{location}</span>}
       <span className="dr-col-date">
         {formatDate(
           inTrash ? (file.trashedAt ?? file.updatedAt) : file.updatedAt,
@@ -324,6 +322,37 @@ function SelectionBar() {
   const items = drawersStore.getSelectedItems();
   if (items.length === 0) return null;
   const ids = items.map((f) => f.id);
+  if (drawersStore.isSharedView()) {
+    return (
+      <div
+        className="dr-selection-bar"
+        role="toolbar"
+        aria-label="Selection actions"
+      >
+        <button
+          className="dr-icon-btn"
+          onClick={() => drawersStore.clearSelection()}
+          aria-label="Clear selection"
+        >
+          <X size={16} />
+        </button>
+        <span className="dr-selection-count">{items.length} selected</span>
+        <button className="dr-ghost-btn" onClick={() => downloadFiles(items)}>
+          <Download size={16} aria-hidden />
+          <span className="dr-hide-mobile">Download</span>
+        </button>
+        <button
+          className="dr-ghost-btn"
+          onClick={() => {
+            for (const id of ids) void drawersStore.saveSharedCopy(id);
+          }}
+        >
+          <Copy size={16} aria-hidden />
+          <span className="dr-hide-mobile">Save a copy</span>
+        </button>
+      </div>
+    );
+  }
   if (drawersStore.isTrashView()) {
     return (
       <div
@@ -412,7 +441,8 @@ export function DrawersFileList() {
   const status = drawersStore.getStatus();
   const offline = drawersStore.isOffline();
   const inTrash = drawersStore.isTrashView();
-  const showLocation = searching || inTrash;
+  const inShared = drawersStore.isSharedView();
+  const showLocation = searching || inTrash || inShared;
 
   const renderItems = (items: DriveFile[]) =>
     items.map((file) => (
@@ -431,7 +461,7 @@ export function DrawersFileList() {
       className="dr-content"
       onClick={() => drawersStore.clearSelection()}
       onContextMenu={(e) => {
-        if (searching || inTrash) return;
+        if (searching || inTrash || inShared) return;
         drawersStore.clearSelection();
         ui.openContextMenu(e, null);
       }}
@@ -439,6 +469,8 @@ export function DrawersFileList() {
       <div className="dr-content-header">
         {inTrash && !searching ? (
           <h1 className="dr-search-title">Trash</h1>
+        ) : inShared && !searching ? (
+          <h1 className="dr-search-title">Shared with me</h1>
         ) : searching ? (
           <h1 className="dr-search-title">
             {files.length} {files.length === 1 ? "result" : "results"} for “
@@ -500,6 +532,27 @@ export function DrawersFileList() {
         )}
       {status !== "ready" ? (
         <StorageState status={status} />
+      ) : inShared &&
+        files.length === 0 &&
+        drawersStore.getSharedStatus() === "loading" ? (
+        <div className="dr-empty" role="status">
+          <Loader2
+            size={36}
+            strokeWidth={1.5}
+            className="dr-spin"
+            aria-hidden
+          />
+          <p>Looking for files shared with you…</p>
+        </div>
+      ) : files.length === 0 && inShared && !searching ? (
+        <div className="dr-empty">
+          <Users size={40} strokeWidth={1.5} aria-hidden />
+          <p>Nothing shared with you yet</p>
+          <span>
+            When someone sends you a Desk link to a file and you open it, the
+            file shows up here, still end-to-end encrypted.
+          </span>
+        </div>
       ) : files.length === 0 && inTrash && !searching ? (
         <div className="dr-empty">
           <Trash2 size={40} strokeWidth={1.5} aria-hidden />
@@ -600,12 +653,12 @@ export function DrawersFileList() {
             <SortHeader id="name" label="Name" className="dr-col-name" />
             {showLocation && (
               <span className="dr-col-location">
-                {inTrash ? "Was in" : "Location"}
+                {inTrash ? "Was in" : inShared ? "Shared by" : "Location"}
               </span>
             )}
             <SortHeader
               id="date"
-              label={inTrash ? "Deleted" : "Modified"}
+              label={inTrash ? "Deleted" : inShared ? "Added" : "Modified"}
               className="dr-col-date"
             />
             <SortHeader id="size" label="Size" className="dr-col-size" />

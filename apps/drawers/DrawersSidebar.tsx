@@ -9,6 +9,7 @@ import {
   Lock,
   ShieldCheck,
   Trash2,
+  Users,
   WifiOff,
 } from "lucide-react";
 import { useZkState } from "@desk/zk/ui/VaultConnect";
@@ -90,7 +91,7 @@ function FolderTreeItem({
   const isActive =
     currentFolderId === folder.id &&
     !drawersStore.isSearching() &&
-    !drawersStore.isTrashView();
+    drawersStore.getView() === "files";
 
   return (
     <li
@@ -179,7 +180,7 @@ export function DrawersSidebar({
   const isRoot =
     currentFolderId === null &&
     !drawersStore.isSearching() &&
-    !drawersStore.isTrashView();
+    drawersStore.getView() === "files";
   const kind = drawersStore.getStorageKind();
   const ready = drawersStore.isReady();
 
@@ -210,6 +211,7 @@ export function DrawersSidebar({
             />
           ))}
         </ul>
+        {drawersStore.hasShared() && <SharedRow onNavigated={onNavigated} />}
         <TrashRow onNavigated={onNavigated} />
       </div>
 
@@ -247,6 +249,25 @@ export function DrawersSidebar({
         )}
       </div>
     </nav>
+  );
+}
+
+/** Files other vaults shared with this one. */
+function SharedRow({ onNavigated }: { onNavigated: () => void }) {
+  const active = drawersStore.isSharedView();
+  return (
+    <div className={`dr-tree-row dr-shared-row ${active ? "active" : ""}`}>
+      <button
+        className="dr-tree-label"
+        onClick={() => {
+          void drawersStore.openShared();
+          onNavigated();
+        }}
+      >
+        <Users size={18} aria-hidden />
+        <span>Shared with me</span>
+      </button>
+    </div>
   );
 }
 

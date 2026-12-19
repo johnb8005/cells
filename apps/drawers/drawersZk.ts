@@ -7,10 +7,15 @@
 // Changes pause until the server is reachable again.
 import {
   deleteBlob,
+  downloadSharedFile,
+  joinedShareKey,
+  leaveShare,
   loadTree,
+  openJoinedShare,
   putBlob,
   syncOwnedShares,
   updateTree,
+  type ShareManifest,
   type Tree,
 } from "@nexys/zk-store";
 import {
@@ -25,6 +30,7 @@ import {
 import { ZkCache, type ZkCacheStore } from "@desk/zk/zkCache";
 import { readBody, readTree } from "@desk/zk/zkFiles";
 import { isNetworkError } from "@desk/zk/zkSession";
+import { parseSharedFileId, sharedFileId } from "@desk/zk/zkShares";
 import type { DrawersPersistence } from "./drawersStore";
 import { resolveMimeType } from "./drawersUtils";
 import type { DriveFile } from "./types";
@@ -70,6 +76,34 @@ export function zkPersistence(
     });
 
   const offlineError = () => new Error(OFFLINE_MESSAGE);
+
+  /** Shared with me as last listed: each file's share and manifest. */
+  let shared = new Map<
+    string,
+    { shareId: string; uuid: string; manifest: ShareManifest; file: DriveFile }
+  >();
+
+  const sharedBody = async (id: string): Promise<Blob | null> => {
+    const ids = parseSharedFileId(id);
+    if (!ids) return null;
+    if (offline) throw offlineError();
+    const tree = await loadTree(userKey);
+    const share = tree.sharedWithMe?.[ids.shareId];
+    if (!share) return null;
+    const key = await joinedShareKey(share, userKey);
+    // The manifest as listed, or the latest when the list is older
+    let manifest = shared.get(id)?.manifest;
+    if (!manifest?.files[ids.uuid])
+      manifest = (await openJoinedShare(userKey, share, ids.shareId)).manifest;
+    const { data } = await downloadSharedFile(
+      ids.shareId,
+      key,
+      ids.uuid,
+      manifest,
+    );
+    const file = shared.get(id)?.file;
+    return new Blob([data], { type: file ? resolveMimeType(file) : "" });
+  };
 
   return {
     kind: "zk",
@@ -120,7 +154,60 @@ export function zkPersistence(
       await cache.saveBody(id, ciphertext);
     },
 
+    async loadShared() {
+      if (offline) throw offlineError();
+      const tree = await loadTree(userKey);
+      const next = new Map<
+        string,
+        {
+          shareId: string;
+          uuid: string;
+          manifest: ShareManifest;
+          file: DriveFile;
+        }
+      >();
+      await Promise.all(
+        Object.entries(tree.sharedWithMe ?? {}).map(async ([shareId, s]) => {
+          let manifest: ShareManifest;
+          try {
+            manifest = (await openJoinedShare(userKey, s, shareId)).manifest;
+          } catch (e) {
+            // Removed by the owner, or the share was stopped: leave it out
+            if (isNetworkError(e)) throw e;
+            return;
+          }
+          for (const [uuid, f] of Object.entries(manifest.files)) {
+            const id = sharedFileId(shareId, uuid);
+            const file: DriveFile = {
+              id,
+              name: f.name,
+              type: "file",
+              mimeType: resolveMimeType({ name: f.name }),
+              size: f.size,
+              parentId: null,
+              createdAt: f.uploaded,
+              updatedAt: f.uploaded,
+              sharedBy: manifest.ownerName || s.ownerName || "Someone",
+            };
+            next.set(id, { shareId, uuid, manifest, file });
+          }
+        }),
+      );
+      shared = next;
+      return [...next.values()].map((v) => ({ ...v.file }));
+    },
+
+    async leaveShared(id) {
+      if (offline) throw offlineError();
+      const ids = parseSharedFileId(id);
+      if (!ids) return;
+      const tree = await loadTree(userKey);
+      const share = tree.sharedWithMe?.[ids.shareId];
+      if (share) await leaveShare(userKey, ids.shareId, share);
+    },
+
     async getBlob(id) {
+      if (parseSharedFileId(id)) return sharedBody(id);
       let wrapped = keys.get(id);
       if (!wrapped && !offline) {
         keys = new Map([...keys, ...wrappedKeys(await loadTree(userKey))]);

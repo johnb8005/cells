@@ -26,6 +26,19 @@ export interface DrawersUi {
   openVault(): void;
   /** Scan paper with the camera into a PDF in the current folder. */
   openScanner(): void;
+  /** Share a vault file by link (or say why it can't be). */
+  shareFile(file: DriveFile): void;
+}
+
+/** Whether "Share…" applies to this item: one of this vault's own files. */
+export function canShare(file: DriveFile): boolean {
+  return (
+    file.type === "file" &&
+    !file.sharedBy &&
+    !file.trashedAt &&
+    !drawersStore.isTrashView() &&
+    !drawersStore.isSharedView()
+  );
 }
 
 export const DrawersUiContext = createContext<DrawersUi | null>(null);
