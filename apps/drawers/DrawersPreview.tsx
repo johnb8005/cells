@@ -1,8 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, X, WifiOff } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Share2,
+  X,
+  WifiOff,
+} from "lucide-react";
 import { drawersStore } from "./drawersStore";
 import { useObjectUrl } from "./useDrawers";
-import { downloadFiles } from "./drawersActions";
+import { canShare, downloadFiles, useDrawersUi } from "./drawersActions";
 import { OpenWithButton } from "./OpenWithButton";
 import { PdfPages, hasPdfViewer } from "./PdfPages";
 import { FileIcon } from "./fileIcons";
@@ -204,7 +211,7 @@ function NoPreview({ file, message }: { file: DriveFile; message: string }) {
     <div className="dr-preview-none">
       <FileIcon file={file} size={56} />
       <p>{message}</p>
-      {openWithApp(file) ? (
+      {openWithApp(file) && !file.sharedBy ? (
         <OpenWithButton className="dr-primary-btn" file={file} />
       ) : (
         <button
@@ -228,6 +235,7 @@ export function DrawersPreview({
   onNavigate: (id: string) => void;
   onClose: () => void;
 }) {
+  const ui = useDrawersUi();
   const file = drawersStore.getFile(fileId);
   const siblings = drawersStore
     .getVisibleFiles()
@@ -271,14 +279,25 @@ export function DrawersPreview({
         <div className="dr-preview-title">
           <strong>{file.name}</strong>
           <span>
-            {formatSize(file.size)} · Modified {formatDate(file.updatedAt)}
+            {formatSize(file.size)} ·{" "}
+            {file.sharedBy
+              ? `Shared by ${file.sharedBy}`
+              : `Modified ${formatDate(file.updatedAt)}`}
           </span>
         </div>
-        <OpenWithButton
-          className="dr-ghost-btn"
-          file={file}
-          hideLabelOnMobile
-        />
+        {!file.sharedBy && (
+          <OpenWithButton
+            className="dr-ghost-btn"
+            file={file}
+            hideLabelOnMobile
+          />
+        )}
+        {canShare(file) && (
+          <button className="dr-ghost-btn" onClick={() => ui.shareFile(file)}>
+            <Share2 size={16} aria-hidden />
+            <span className="dr-hide-mobile">Share</span>
+          </button>
+        )}
         <button className="dr-ghost-btn" onClick={() => downloadFiles([file])}>
           <Download size={16} aria-hidden />
           <span className="dr-hide-mobile">Download</span>

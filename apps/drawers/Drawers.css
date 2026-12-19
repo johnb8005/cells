@@ -427,11 +427,17 @@
   padding-left: 10px;
 }
 
-.dr-trash-row {
+.dr-trash-row,
+.dr-shared-row {
   margin-top: 8px;
 }
 
-.dr-trash-row .dr-tree-label {
+.dr-shared-row + .dr-trash-row {
+  margin-top: 0;
+}
+
+.dr-trash-row .dr-tree-label,
+.dr-shared-row .dr-tree-label {
   padding-left: 10px;
 }
 

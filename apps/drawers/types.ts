@@ -9,6 +9,8 @@ export interface DriveFile {
   updatedAt: number;
   /** When it went to the Trash. Only the item deleted is marked; what's inside goes with it. */
   trashedAt?: number;
+  /** Shared with this vault by someone else: their name (Shared with me). */
+  sharedBy?: string;
   /** Legacy inline content from before file bodies moved to IndexedDB. */
   content?: string;
 }
@@ -43,5 +45,5 @@ export interface DrawersNotice {
   action?: { label: string; run: () => void };
 }
 
-/** What the main view lists: a folder (or search results), or the Trash. */
-export type DrawersView = "files" | "trash";
+/** What the main view lists: a folder (or search results), the Trash, or files other vaults shared with this one. */
+export type DrawersView = "files" | "trash" | "shared";

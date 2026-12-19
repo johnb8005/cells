@@ -33,6 +33,8 @@ import {
   useVaultDialogOpen,
   useZkState,
 } from "@desk/zk/ui/VaultConnect";
+import { ShareDialog, ShareLinkDialog } from "@desk/zk/ui/ShareDialog";
+import { publicAppUrl } from "@desk/platform/shareLink";
 import "./Drawers.css";
 
 export function DrawersApp() {
@@ -47,6 +49,7 @@ export function DrawersApp() {
   } | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<DriveFile | null>(null);
   const vaultOpen = useVaultDialogOpen();
   const vaultError = useZkState().error;
 
@@ -68,7 +71,12 @@ export function DrawersApp() {
       openFile(file: DriveFile) {
         if (file.type !== "folder") {
           // Markdown opens in Notes; a file in the Trash only previews
-          if (opensInApp(file) && !drawersStore.isTrashView()) openWith(file);
+          if (
+            opensInApp(file) &&
+            !drawersStore.isTrashView() &&
+            !drawersStore.isSharedView()
+          )
+            openWith(file);
           else setPreviewId(file.id);
         } else if (drawersStore.isTrashView())
           drawersStore.showNotice("error", `Restore “${file.name}” to open it`);
@@ -91,6 +99,16 @@ export function DrawersApp() {
         drawersStore.isReady() && folderInputRef.current?.click(),
       openVault: () => openVault("Drawers"),
       openScanner: () => drawersStore.canEdit() && setScanOpen(true),
+      shareFile(file) {
+        if (drawersStore.getStorageKind() !== "zk") {
+          drawersStore.showNotice(
+            "error",
+            `Sync “${file.name}” to your vault to share it: sharing works on vault files`,
+          );
+          return;
+        }
+        if (drawersStore.canEdit()) setShareTarget(file);
+      },
     }),
     [],
   );
@@ -115,7 +133,8 @@ export function DrawersApp() {
     deleteIds ||
     moveIds ||
     vaultOpen ||
-    scanOpen
+    scanOpen ||
+    shareTarget
   );
 
   // Keyboard shortcuts for the file view
@@ -126,6 +145,8 @@ export function DrawersApp() {
       if (target.closest("input, textarea, select, [contenteditable]")) return;
       const mod = e.metaKey || e.ctrlKey;
       const selected = drawersStore.getSelectedItems();
+      // Shared with me is read-only: only opening, selecting and downloading
+      const shared = drawersStore.isSharedView();
 
       if (mod && e.key.toLowerCase() === "a") {
         e.preventDefault();
@@ -135,29 +156,36 @@ export function DrawersApp() {
         else drawersStore.clearSelection();
       } else if (
         (e.key === "Delete" || (e.key === "Backspace" && mod)) &&
-        selected.length
+        selected.length &&
+        !shared
       ) {
         e.preventDefault();
         ui.requestDelete(selected.map((f) => f.id));
       } else if (
         e.key === "F2" &&
         selected.length === 1 &&
-        !drawersStore.isTrashView()
+        !drawersStore.isTrashView() &&
+        !shared
       ) {
         e.preventDefault();
         drawersStore.startRename(selected[0].id);
       } else if (e.key === "Enter" && selected.length === 1) {
         e.preventDefault();
         ui.openFile(selected[0]);
-      } else if (e.key === "Backspace" && !mod) {
+      } else if (e.key === "Backspace" && !mod && !shared) {
         const folder = drawersStore.getCurrentFolder();
         if (drawersStore.isTrashView())
           drawersStore.setCurrentFolder(drawersStore.getCurrentFolderId());
         else if (folder) drawersStore.setCurrentFolder(folder.parentId);
-      } else if (e.key === "N" && e.shiftKey && !mod) {
+      } else if (e.key === "N" && e.shiftKey && !mod && !shared) {
         e.preventDefault();
         drawersStore.createFolder();
-      } else if (e.key.toLowerCase() === "u" && !mod && !e.shiftKey) {
+      } else if (
+        e.key.toLowerCase() === "u" &&
+        !mod &&
+        !e.shiftKey &&
+        !shared
+      ) {
         e.preventDefault();
         ui.pickUpload();
       } else if (mod && e.key.toLowerCase() === "s" && selected.length) {
@@ -190,7 +218,7 @@ export function DrawersApp() {
   // Folder tiles, the sidebar and breadcrumbs handle their own drops first.
   const dropHandlers = {
     onDragEnter: (e: React.DragEvent) => {
-      if (!hasExternalFiles(e)) return;
+      if (!hasExternalFiles(e) || drawersStore.isSharedView()) return;
       dragDepth.current++;
       setDropActive(true);
     },
@@ -207,7 +235,7 @@ export function DrawersApp() {
     onDrop: (e: React.DragEvent) => {
       dragDepth.current = 0;
       setDropActive(false);
-      if (!hasExternalFiles(e)) return;
+      if (!hasExternalFiles(e) || drawersStore.isSharedView()) return;
       e.preventDefault();
       void readDroppedItems(e.dataTransfer).then((items) =>
         drawersStore.uploadFiles(items),
@@ -294,6 +322,25 @@ export function DrawersApp() {
           />
         )}
         {scanOpen && <ScanDialog onClose={() => setScanOpen(false)} />}
+        {shareTarget && (
+          <ShareDialog
+            doc={shareTarget}
+            appUrl={publicAppUrl("drawers")}
+            // Drawers has no editor: people it's sent to view and download
+            defaultRole="viewer"
+            onClose={() => setShareTarget(null)}
+          />
+        )}
+        <ShareLinkDialog
+          appName="Drawers"
+          noun="file"
+          onOpen={(fileId) =>
+            void drawersStore.openShared().then(() => {
+              if (drawersStore.getFile(fileId)) setPreviewId(fileId);
+            })
+          }
+          onOpenFolder={() => void drawersStore.openShared()}
+        />
         <DrawersToasts />
       </div>
     </DrawersUiContext.Provider>
@@ -355,18 +402,25 @@ function useFolderUrl() {
   useEffect(() => {
     const read = () => {
       const params = new URLSearchParams(window.location.search);
-      return { trash: params.has("trash"), folder: params.get("folder") };
+      return {
+        trash: params.has("trash"),
+        shared: params.has("shared"),
+        folder: params.get("folder"),
+      };
     };
     const urlFor = () => {
       const params = new URLSearchParams(window.location.search);
       params.delete("folder");
       params.delete("trash");
+      params.delete("shared");
       const folderId = drawersStore.getCurrentFolderId();
       const own = drawersStore.isTrashView()
         ? "trash"
-        : folderId
-          ? `folder=${encodeURIComponent(folderId)}`
-          : "";
+        : drawersStore.isSharedView()
+          ? "shared"
+          : folderId
+            ? `folder=${encodeURIComponent(folderId)}`
+            : "";
       const query = [params.toString(), own].filter(Boolean).join("&");
       return (
         window.location.pathname +
@@ -380,8 +434,10 @@ function useFolderUrl() {
     // Open what the address asks for once the files are there
     let applied = false;
     const applyUrl = () => {
-      const { trash, folder } = read();
+      const { trash, shared, folder } = read();
       if (trash) drawersStore.openTrash();
+      else if (shared && drawersStore.hasShared())
+        void drawersStore.openShared();
       else drawersStore.setCurrentFolder(folder);
     };
     let lastView = "";

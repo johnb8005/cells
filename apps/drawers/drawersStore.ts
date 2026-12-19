@@ -47,6 +47,13 @@ export interface DrawersPersistence {
   putBlob(id: string, blob: Blob): Promise<unknown>;
   getBlob(id: string): Promise<Blob | null>;
   deleteBlobs(ids: string[]): Promise<unknown>;
+  /**
+   * Files other vaults shared with this one (Shared with me). Their bodies
+   * come from `getBlob` too. Vaults only.
+   */
+  loadShared?(): Promise<DriveFile[]>;
+  /** Take a share off Shared with me (the owner can share it again). */
+  leaveShared?(id: string): Promise<void>;
 }
 
 export type DrawersStatus = "ready" | "loading" | "locked" | "error";
@@ -115,6 +122,9 @@ export class DrawersStore {
   private files: DriveFile[] = [];
   private currentFolderId: string | null = null;
   private view: DrawersView = "files";
+  /** Shared with me, as last loaded. */
+  private sharedFiles: DriveFile[] = [];
+  private sharedStatus: "idle" | "loading" | "error" = "idle";
   /** Ids in the Trash, or inside a folder that is. Rebuilt after every change. */
   private hiddenCache: Set<string> | null = null;
   private selectedFiles: Set<string> = new Set();
@@ -154,6 +164,8 @@ export class DrawersStore {
   setPersistence(persistence: DrawersPersistence | null): Promise<void> {
     this.persistence = persistence;
     this.files = [];
+    this.sharedFiles = [];
+    this.sharedStatus = "idle";
     this.currentFolderId = null;
     this.view = "files";
     this.searchQuery = "";
@@ -393,6 +405,23 @@ export class DrawersStore {
     return this.view === "trash";
   }
 
+  isSharedView(): boolean {
+    return this.view === "shared";
+  }
+
+  /** Whether Shared with me is there to show: vaults only. */
+  hasShared(): boolean {
+    return !!this.persistence?.loadShared;
+  }
+
+  getSharedFiles(): DriveFile[] {
+    return this.sharedFiles;
+  }
+
+  getSharedStatus(): "idle" | "loading" | "error" {
+    return this.sharedStatus;
+  }
+
   /** Files shown in the main view: the current folder, search results across all folders, or the Trash. */
   getVisibleFiles(): DriveFile[] {
     const query = this.searchQuery.trim().toLowerCase();
@@ -400,6 +429,8 @@ export class DrawersStore {
     let files: DriveFile[];
     if (this.view === "trash")
       files = this.getTrashedFiles().filter((f) => !query || matches(f));
+    else if (this.view === "shared")
+      files = this.sharedFiles.filter((f) => !query || matches(f));
     else if (query) files = this.liveFiles().filter(matches);
     else files = this.getChildren(this.currentFolderId);
     return sortFiles(files, this.sortBy, this.sortOrder);
@@ -414,7 +445,8 @@ export class DrawersStore {
   }
 
   getSelectedItems(): DriveFile[] {
-    return this.files.filter((f) => this.selectedFiles.has(f.id));
+    const source = this.view === "shared" ? this.sharedFiles : this.files;
+    return source.filter((f) => this.selectedFiles.has(f.id));
   }
 
   getRenamingId(): string | null {
@@ -442,7 +474,10 @@ export class DrawersStore {
   }
 
   getFile(id: string): DriveFile | undefined {
-    return this.files.find((f) => f.id === id);
+    return (
+      this.files.find((f) => f.id === id) ??
+      this.sharedFiles.find((f) => f.id === id)
+    );
   }
 
   getCurrentFolder(): DriveFile | null {
@@ -536,6 +571,77 @@ export class DrawersStore {
     this.selectionAnchor = null;
     this.renamingId = null;
     this.notify();
+  }
+
+  /** Show the files other vaults shared with this one, fresh from the vault. */
+  openShared(): Promise<void> {
+    this.view = "shared";
+    this.searchQuery = "";
+    this.selectedFiles.clear();
+    this.selectionAnchor = null;
+    this.renamingId = null;
+    this.notify();
+    return this.loadShared();
+  }
+
+  /** Read Shared with me again (after joining a link, say). */
+  async loadShared(): Promise<void> {
+    const persistence = this.persistence;
+    if (!persistence?.loadShared) return;
+    this.sharedStatus = "loading";
+    this.notify();
+    try {
+      const files = await persistence.loadShared();
+      if (persistence !== this.persistence) return;
+      this.sharedFiles = files;
+      this.sharedStatus = "idle";
+    } catch (e) {
+      if (persistence !== this.persistence) return;
+      this.sharedStatus = "error";
+      this.noticeError(
+        `Couldn't load files shared with you: ${e instanceof Error ? e.message : e}`,
+      );
+    }
+    this.notify();
+  }
+
+  /** Keep a copy of a shared file in My Drawers. */
+  async saveSharedCopy(id: string): Promise<DriveFile | null> {
+    const file = this.sharedFiles.find((f) => f.id === id);
+    if (!file || !this.canEdit()) return null;
+    const blob = await this.getBlob(id).catch(() => null);
+    if (!blob) {
+      this.noticeError(`Couldn't download “${file.name}”`);
+      return null;
+    }
+    const body = new File([blob], file.name, {
+      type: blob.type || file.mimeType || "",
+    });
+    const view = this.view;
+    const [copy] = await this.uploadFiles([body], null);
+    // Uploading shows where files went; stay on Shared with me
+    if (view === "shared" && this.view === "files") {
+      this.view = "shared";
+      this.notify();
+    }
+    if (copy) this.showNotice("success", `Saved “${copy.name}” to My Drawers`);
+    return copy ?? null;
+  }
+
+  /** Take a shared file off Shared with me. */
+  async leaveShared(id: string): Promise<void> {
+    const persistence = this.persistence;
+    const file = this.sharedFiles.find((f) => f.id === id);
+    if (!file || !persistence?.leaveShared || !this.canEdit()) return;
+    try {
+      await persistence.leaveShared(id);
+      this.showNotice("success", `Removed “${file.name}” from Shared with me`);
+    } catch (e) {
+      this.noticeError(
+        `Couldn't remove “${file.name}”: ${e instanceof Error ? e.message : e}`,
+      );
+    }
+    await this.loadShared();
   }
 
   setViewMode(mode: ViewMode): void {

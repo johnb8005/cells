@@ -12,11 +12,13 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
+  Share2,
   Trash2,
   Upload,
+  UserMinus,
 } from "lucide-react";
 import { drawersStore } from "./drawersStore";
-import { downloadFiles, useDrawersUi } from "./drawersActions";
+import { canShare, downloadFiles, useDrawersUi } from "./drawersActions";
 import { OpenWithButton } from "./OpenWithButton";
 import { opensInApp } from "./drawersUtils";
 import {
@@ -121,6 +123,42 @@ export function DrawersContextMenu({
             Upload folder
           </button>
         </>
+      ) : drawersStore.isSharedView() ? (
+        <>
+          {!multiple && (
+            <button role="menuitem" onClick={run(() => ui.previewFile(file))}>
+              <Eye size={16} aria-hidden />
+              Preview
+              <kbd>Enter</kbd>
+            </button>
+          )}
+          <button role="menuitem" onClick={run(() => downloadFiles(targets))}>
+            <Download size={16} aria-hidden />
+            {`Download${multiple ? ` ${targets.length} items` : ""}`}
+          </button>
+          <button
+            role="menuitem"
+            onClick={run(() => {
+              for (const f of targets) void drawersStore.saveSharedCopy(f.id);
+            })}
+          >
+            <Copy size={16} aria-hidden />
+            Save a copy to My Drawers
+          </button>
+          {!multiple && (
+            <>
+              <div className="dr-dropdown-divider" />
+              <button
+                role="menuitem"
+                className="danger"
+                onClick={run(() => void drawersStore.leaveShared(file.id))}
+              >
+                <UserMinus size={16} aria-hidden />
+                Remove from Shared with me
+              </button>
+            </>
+          )}
+        </>
       ) : drawersStore.isTrashView() ? (
         <>
           {!multiple && file.type === "file" && (
@@ -176,6 +214,12 @@ export function DrawersContextMenu({
               onBeforeOpen={onClose}
               shortcut={opensInApp(file) ? "Enter" : undefined}
             />
+          )}
+          {!multiple && canShare(file) && (
+            <button role="menuitem" onClick={run(() => ui.shareFile(file))}>
+              <Share2 size={16} aria-hidden />
+              Share…
+            </button>
           )}
           <button role="menuitem" onClick={run(() => downloadFiles(targets))}>
             <Download size={16} aria-hidden />
