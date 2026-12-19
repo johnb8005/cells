@@ -114,6 +114,9 @@ interface ParagraphProps {
   heading?: (typeof HeadingLevel)[keyof typeof HeadingLevel];
   alignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
   indentLeft?: number; // twips
+  indentRight?: number; // twips
+  /** First line: positive indents it, negative hangs it (twips) */
+  indentFirst?: number;
   lineSpacing?: number; // 240 = single
   lineRule?: "auto" | "exact" | "atleast";
   spaceBefore?: number; // twips
@@ -795,6 +798,16 @@ class Builder {
       const px = parseFloat(margin) * (margin.endsWith("pt") ? 4 / 3 : 1);
       if (px > 0) p.indentLeft = (p.indentLeft ?? 0) + Math.round(px * 15);
     }
+    const marginRight = styleOf(el, "margin-right");
+    if (marginRight) {
+      const twips = cssTwips(marginRight);
+      if (twips > 0) p.indentRight = twips;
+    }
+    const textIndent = styleOf(el, "text-indent");
+    if (textIndent) {
+      const twips = cssTwips(textIndent);
+      if (twips) p.indentFirst = twips;
+    }
     const lh = styleOf(el, "line-height");
     // Word's own spacing, kept from the import while the line height is
     // the one the import set
@@ -849,7 +862,15 @@ class Builder {
       children,
       heading: p.heading,
       alignment: p.alignment,
-      indent: p.indentLeft ? { left: p.indentLeft } : undefined,
+      indent:
+        p.indentLeft || p.indentRight || p.indentFirst
+          ? {
+              left: p.indentLeft || undefined,
+              right: p.indentRight || undefined,
+              ...(p.indentFirst! > 0 ? { firstLine: p.indentFirst } : {}),
+              ...(p.indentFirst! < 0 ? { hanging: -p.indentFirst! } : {}),
+            }
+          : undefined,
       tabStops: p.tabStop
         ? [{ type: TabStopType.LEFT, ...p.tabStop }]
         : undefined,
@@ -1689,6 +1710,25 @@ function importTabStop(block: HTMLElement, points: number, leader?: string) {
 }
 
 /**
+ * Word's paragraph indents in points: left and right as margins, the first
+ * line as text-indent (negative for a hanging indent). Word lets a
+ * paragraph reach into the page margin with a negative indent; Letter's page
+ * doesn't, so those stop at the margin.
+ */
+function importIndent(
+  block: HTMLElement,
+  left: number,
+  right: number,
+  firstLine: number,
+) {
+  if (left > 0) addStyle(block, `margin-left: ${left}pt`);
+  if (right > 0) addStyle(block, `margin-right: ${right}pt`);
+  // A hanging indent can't hang past the margin either
+  const first = Math.max(firstLine, -Math.max(0, left));
+  if (first) addStyle(block, `text-indent: ${first}pt`);
+}
+
+/**
  * Word's line spacing on a paragraph. Word measures "single" and "1.15" in
  * the font's own line (taller than its size: 1.22 for Calibri), so the CSS
  * line height is the multiple times that. Word's value stays beside it in
@@ -1756,6 +1796,9 @@ function importParagraphFormats(root: Element) {
       font,
       rule,
       width,
+      indLeft,
+      indRight,
+      indFirst,
     ] = m;
     text.data = text.data.replace(all, "");
     const block = text.parentElement?.closest<HTMLElement>(
@@ -1797,6 +1840,11 @@ function importParagraphFormats(root: Element) {
       ) as HTMLElement | undefined;
       if (inner && bottom > 0) inner.style.marginTop = `${bottom}pt`;
     }
+    // Word's indents, on paragraphs and headings (list items keep
+    // Letter's list layout). Last, and written as text: set through the
+    // CSSOM with the margins above they'd become one "margin" shorthand
+    if (indLeft !== undefined && block.tagName !== "LI")
+      importIndent(block, Number(indLeft), Number(indRight), Number(indFirst));
     // A paragraph that only held the mark: Word's blank line
     if (!text.data) {
       const parent = text.parentElement;

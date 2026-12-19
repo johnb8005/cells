@@ -155,6 +155,10 @@ interface Style {
   lineRule?: string;
   /** No space between paragraphs of this style (w:contextualSpacing) */
   contextual?: boolean;
+  /** Indents (w:ind), twips */
+  indLeft?: number;
+  indRight?: number;
+  indFirst?: number;
   paragraph: boolean;
   /** A table style's borders: drawn (true), all off (false), or not set. */
   borders?: boolean;
@@ -234,6 +238,32 @@ function spacingOf(pPr: string | undefined): {
   };
 }
 
+/** A paragraph's indents as its properties set them (twips). */
+interface Indent {
+  left?: number;
+  right?: number;
+  /** First line: positive indents it, negative hangs it */
+  first?: number;
+}
+
+function indentOf(pPr: string | undefined): Indent {
+  const ind = pPr && first(pPr, "ind");
+  if (!ind) return {};
+  const twips = (...names: string[]) => {
+    for (const name of names) {
+      const v = attrOf(ind, `w:${name}`);
+      if (v !== undefined && /^-?\d+$/.test(v)) return Number(v);
+    }
+    return undefined;
+  };
+  const hanging = twips("hanging");
+  return {
+    left: twips("left", "start"),
+    right: twips("right", "end"),
+    first: hanging !== undefined ? -hanging : twips("firstLine"),
+  };
+}
+
 function contextualOf(pPr: string | undefined): boolean | undefined {
   const tag = pPr && first(pPr, "contextualSpacing");
   return tag ? ON(val(tag) ?? "1") : undefined;
@@ -275,6 +305,10 @@ export function readStyles(xml: string, theme: ThemeFonts = {}): Styles {
       align: val(first(pPr, "jc")),
       ...spacingOf(pPr),
       contextual: contextualOf(pPr),
+      ...(() => {
+        const ind = indentOf(pPr);
+        return { indLeft: ind.left, indRight: ind.right, indFirst: ind.first };
+      })(),
       paragraph: attrOf(tag, "w:type") === "paragraph",
       borders: bordersOf(inner(body, "tblPr")),
       cellMargins: marginsOf(inner(inner(body, "tblPr") ?? "", "tblCellMar")),
@@ -589,10 +623,11 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
  * underscore): forms line their fields up on one, "Patient ........ Jane".
  * ";l<line>:<rule>:<single>" gives Word's line spacing (w:line and its
  * rule: auto, exact or atleast) and how tall a single line of the
- * paragraph's font is, as a multiple of its size.
+ * paragraph's font is, as a multiple of its size. ";i<left>:<right>:<first>"
+ * gives its indents in points (first negative for a hanging indent).
  */
 export const PARAGRAPH_MARK =
-  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?(?:;b([0-9A-F]{6}):([\d.]+))?\uE003/;
+  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?(?:;b([0-9A-F]{6}):([\d.]+))?(?:;i(-?[\d.]+):(-?[\d.]+):(-?[\d.]+))?\uE003/;
 
 /**
  * A line under the paragraph (w:pBdr bottom, a letterhead's rule) as
@@ -730,7 +765,16 @@ function paragraphMark(
     contextualOf(pPr) ?? inherited(styles, id, "contextual") ?? false;
   const ownSpacing =
     (own.before !== undefined || own.after !== undefined) && !contextual;
-  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}${ruleMark(pPr)}\uE003`;
+  // Indents: the paragraph's own, else its style's (each side on its own)
+  const ownInd = indentOf(pPr);
+  const left = ownInd.left ?? inherited(styles, id, "indLeft") ?? 0;
+  const right = ownInd.right ?? inherited(styles, id, "indRight") ?? 0;
+  const firstLine = ownInd.first ?? inherited(styles, id, "indFirst") ?? 0;
+  const indentMark =
+    left || right || firstLine
+      ? `;i${left / 20}:${right / 20}:${firstLine / 20}`
+      : "";
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}${ruleMark(pPr)}${indentMark}\uE003`;
 }
 
 /**

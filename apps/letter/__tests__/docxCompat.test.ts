@@ -1386,3 +1386,92 @@ describe("Word's styles: bold, italic and capitals", () => {
     expect(italic(at(again, "Carried:"))).toBe(true);
   });
 });
+
+describe("Word's paragraph indents", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      `<body>${await docxToHtml(data)}</body>`,
+      "text/html",
+    );
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  // The paragraph holding a piece of text
+  const para = (d: Document, text: string) =>
+    Array.from(d.querySelectorAll<HTMLElement>("p")).find((p) =>
+      p.textContent!.includes(text),
+    )!;
+  const saved = async (d: Document) =>
+    open(
+      bytes(
+        await Packer.toBuffer(
+          await htmlToDocx(d.body.innerHTML, "Indents", EMPTY_HEADER_FOOTER),
+        ),
+      ),
+    );
+
+  test("the offer letter's clause text sits under its heading, half an inch in", async () => {
+    const offer = await open(await Bun.file(OFFER).arrayBuffer());
+    const clause = para(offer, "If Employee accepts this offer");
+    expect(clause.style.marginLeft).toBe("36pt");
+    expect(clause.style.textIndent).toBe("");
+    const again = await saved(offer);
+    expect(para(again, "If Employee accepts this offer").style.marginLeft).toBe(
+      "36pt",
+    );
+  });
+
+  test("the contractor agreement's clauses indent their first line", async () => {
+    const doc = await open(await Bun.file(FIXTURE).arrayBuffer());
+    const clause = para(doc, "Contractor will perform the Services");
+    // w:firstLine="216": the number 0.15" in, the text wrapping to the margin
+    expect(clause.style.textIndent).toBe("10.8pt");
+    expect(clause.style.marginLeft).toBe("");
+    const again = await saved(doc);
+    expect(
+      para(again, "Contractor will perform the Services").style.textIndent,
+    ).toBe("10.8pt");
+  });
+
+  test("a style's indents count: Intense Quote is indented on both sides", async () => {
+    const minutes = await open(await Bun.file(MINUTES).arrayBuffer());
+    const quote = para(minutes, "Carried:");
+    expect(quote.style.marginLeft).toBe("46.8pt");
+    expect(quote.style.marginRight).toBe("46.8pt");
+    // with the style's space above and below kept beside them
+    expect(quote.style.marginTop).toBe("10pt");
+    expect(quote.style.marginBottom).toBe("14pt");
+    const again = await saved(minutes);
+    expect(para(again, "Carried:").style.marginLeft).toBe("46.8pt");
+    expect(para(again, "Carried:").style.marginRight).toBe("46.8pt");
+  });
+
+  test("the tax cases' title is indented as Word sets it", async () => {
+    const tax = await open(await Bun.file(TAX).arrayBuffer());
+    const title = para(tax, "ILLUSTRATIVE CASES");
+    // w:left="1440" w:firstLine="720"
+    expect(title.style.marginLeft).toBe("72pt");
+    expect(title.style.textIndent).toBe("36pt");
+  });
+
+  test("a hanging indent stops at the margin, and saves as Word's hanging", async () => {
+    const styles = readStyles(
+      `<w:styles ${W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`,
+    );
+    const xml = tidyDocumentXml(
+      `<w:document ${W}><w:body><w:p><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:r><w:t>Term</w:t></w:r></w:p></w:body></w:document>`,
+      styles,
+      readNumbering(""),
+    );
+    expect(xml).toContain(";i36:0:-18\uE003");
+    const doc = new DOMParser().parseFromString(
+      '<body><p style="margin-left: 36pt; text-indent: -18pt">Term</p></body>',
+      "text/html",
+    );
+    const again = await saved(doc);
+    expect(para(again, "Term").style.marginLeft).toBe("36pt");
+    expect(para(again, "Term").style.textIndent).toBe("-18pt");
+  });
+});

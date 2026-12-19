@@ -62,6 +62,9 @@ const ALLOWED_STYLES = new Set([
   "padding-bottom",
   "padding-left",
   "margin-left",
+  // Word's right and first-line indents
+  "margin-right",
+  "text-indent",
   "margin-top",
   "margin-bottom",
   // A paragraph's own tab stop (Word's forms)

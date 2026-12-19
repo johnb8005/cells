@@ -105,6 +105,9 @@ The file is a Google Docs export, and Letter tests it with
 - Every table row marked `<w:tblHeader w:val="0"/>`. Before the fix every
   cell of every table was bold, as a header.
 - Yellow highlighted fields to fill in, which came in unhighlighted.
+- Each clause's first line indented 0.15" (w:firstLine), with the text
+  wrapping back to the margin, as in Word. Before the fix the indent was
+  lost. It survives saving as Word.
 
 ## employment-offer-letter.docx
 
@@ -133,6 +136,9 @@ covers:
   Letter showed every line at its own 1.15, so the clauses sat closer
   together than in Word. Signature rows keep their least height (0.4").
   Both survive saving as Word.
+- Each clause's text half an inch in, under its heading's text, as the
+  paragraphs set it. Before the fix the text started at the margin, under
+  the clause number. It survives saving as Word.
 - The signature block's "EMPLOYER" and "EMPLOYEE" are in capitals, as
   their style sets them (Word's "All caps"), not as typed ("Employer").
 - Not yet: each section's own header (Letter shows the last section's,
@@ -167,6 +173,11 @@ covers:
   column came out the same width.
 - A Title style set to 10pt bold, used for "(V) ILLUSTRATIVE CASES".
   Before the fix it became a 26pt title.
+- Paragraph indents: the title 1" in with its first line 1.5" in, and the
+  first lines of the notes indented. Before the fix every paragraph started
+  at the margin.
+- Not yet: the tables' own indent from the margin (Word's "Indent from
+  left"), so Letter's tables start at the margin.
 
 ## city-population-table.xlsx
 
@@ -615,6 +626,8 @@ What it checks:
   small capitals, the attendees in capitals. A heading whose style isn't
   bold isn't bold in Letter (Letter's own headings are). All of it
   survives saving as Word.
-- Not yet: the body font is Cambria (the template's), which Letter shows
-  in Arial on a machine without it, the line under the title and Intense
-  Quote's border and indent.
+- Intense Quote's indents from its style (0.65" on both sides), beside its
+  space above and below. Before the fix it ran the full width. They survive
+  saving as Word.
+- Not yet: the line under the title and under Intense Quote (a style's
+  border).
