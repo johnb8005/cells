@@ -261,12 +261,19 @@ jobs:
           diff <(head -c 2000 live.html) <(head -c 2000 dist/index.html) || true
           exit 1
 
-  # Desktop app (Tauri, src-tauri/) for Ubuntu: a .deb. Every run uploads it as
-  # a workflow artifact; a release also attaches it to the GitHub Release for
-  # its tag. Built on Ubuntu 22.04 so the package installs on 22.04 and later.
-  desktop-linux:
-    name: Desktop (Linux)
-    runs-on: ubuntu-22.04
+  # Desktop app (Tauri, src-tauri/), one installer per system:
+  #   Linux:   a .deb, built on Ubuntu 22.04 so it installs on 22.04 and later
+  #   macOS:   a universal .dmg (Apple silicon and Intel), macOS 10.15 and later
+  #   Windows: an NSIS setup .exe (per-user, no admin rights) and an .msi
+  # Every run uploads them as workflow artifacts (desk-linux, desk-macos,
+  # desk-windows); a release also attaches them to the GitHub Release for its
+  # tag, where the download page and the in-app update check link to them
+  # (apps/desk/router/downloads.ts, packages/platform/desktopUpdate.ts).
+  # The Mac and Windows builds are not signed with a developer certificate yet,
+  # so the first launch shows the system's warning (see README).
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
     needs: [check, test, build, release]
     if: >-
       always() &&
@@ -276,6 +283,33 @@ jobs:
       needs.release.result != 'failure'
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            artifact: desk-linux
+            runner: ubuntu-22.04
+            rust-targets: ""
+            args: --bundles deb
+            files: src-tauri/target/release/bundle/deb/*.deb
+          - name: macOS
+            artifact: desk-macos
+            runner: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles dmg
+            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - name: Windows
+            artifact: desk-windows
+            runner: windows-latest
+            rust-targets: ""
+            args: --bundles nsis,msi
+            files: |
+              src-tauri/target/release/bundle/nsis/*-setup.exe
+              src-tauri/target/release/bundle/msi/*.msi
+    defaults:
+      run:
+        shell: bash
     env:
       RELEASE_TAG: ${{ needs.release.outputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
     steps:
@@ -288,6 +322,8 @@ jobs:
           bun-version-file: package.json
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
 
       # Cargo registry, git deps and src-tauri/target, keyed on Cargo.lock
       - uses: Swatinem/rust-cache@v2
@@ -301,6 +337,7 @@ jobs:
           restore-keys: bun-${{ runner.os }}-
 
       - name: Install system libraries
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
@@ -318,19 +355,22 @@ jobs:
 
       # Runs bun run build:desktop first (beforeBuildCommand), then bundles
       - name: Build desktop app
-        run: bun run tauri build
+        run: bun run tauri build ${{ matrix.args }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: desk-linux
-          path: src-tauri/target/release/bundle/deb/*.deb
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
           if-no-files-found: error
 
       - name: Attach to GitHub Release
         if: env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          FILES: ${{ matrix.files }}
         run: |
+          # The three systems finish in any order: whichever is first creates the release
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || \
-            gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes --verify-tag
-          gh release upload "$RELEASE_TAG" --clobber src-tauri/target/release/bundle/deb/*.deb
+            gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes --verify-tag || \
+            gh release view "$RELEASE_TAG" >/dev/null
+          gh release upload "$RELEASE_TAG" --clobber $FILES
