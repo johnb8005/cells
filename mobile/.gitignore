@@ -42,3 +42,4 @@ yarn-error.*
 
 # the web build copied in by scripts/bundle-web.ts
 /modules/desk-server/android/src/main/assets/
+/modules/desk-server/ios/desk-web/

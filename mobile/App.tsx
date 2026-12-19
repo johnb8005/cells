@@ -3,6 +3,7 @@ import {
   BackHandler,
   Image,
   Linking,
+  Platform,
   Share,
   StyleSheet,
   Text,
@@ -19,7 +20,7 @@ import {
 } from "expo-notifications";
 
 import { shellUrl } from "./apps";
-import { startDeskServer } from "./modules/desk-server";
+import { shareDownload, startDeskServer } from "./modules/desk-server";
 import { handleNotificationMessage, pathOf } from "./notifications/bridge";
 
 // Development fallback for Expo Go, which has no bundled server
@@ -27,6 +28,11 @@ const DEV_DESK_URL: string = Constants.expoConfig?.extra?.deskUrl ?? "";
 const VERSION = Constants.expoConfig?.version ?? "0.0.0";
 // Test builds only (DESK_WEBVIEW_DEBUG=1): lets the emulator test inspect the WebView
 const WEBVIEW_DEBUG = Constants.expoConfig?.extra?.webviewDebug === true;
+// Set before the page loads. __DESK_ANDROID__ is what the pages check for
+// "in the phone app" (sign-in through the browser, notifications, saving
+// files through the local server), on iOS too; __DESK_IOS__ marks where iOS
+// differs (a saved file opens the share sheet: there is no Downloads).
+const INJECTED = `window.__DESK_ANDROID__ = true; window.__DESK_IOS__ = ${Platform.OS === "ios"}; true;`;
 
 // The app is one web view on the Desk shell: its new tab page lists the apps,
 // each app opens in a tab and the bottom bar switches between them. Every
@@ -112,7 +118,7 @@ export default function App() {
             // Tells Desk it runs in the app, so "Continue with ZK Store"
             // signs in through the phone's browser (no passkeys in here).
             // The tabs borrow it from the shell page.
-            injectedJavaScriptBeforeContentLoaded="window.__DESK_ANDROID__ = true; true;"
+            injectedJavaScriptBeforeContentLoaded={INJECTED}
             // Desk asks to open a page in the phone's browser (ZK Store sign-in)
             onMessage={(event) => {
               try {
@@ -121,6 +127,13 @@ export default function App() {
                 const msg = JSON.parse(event.nativeEvent.data);
                 if (msg?.type === "open-url" && /^https?:\/\//.test(msg.url))
                   Linking.openURL(msg.url).catch(() => {});
+                // iOS: a file a page saved (packages/platform/saveFile.ts)
+                else if (
+                  msg?.type === "share-file" &&
+                  typeof msg.path === "string" &&
+                  msg.path.startsWith("/download/")
+                )
+                  shareDownload(msg.path).catch(() => {});
                 // A share link to send: the phone's share sheet (WhatsApp…)
                 else if (msg?.type === "share" && /^https:\/\//.test(msg.url))
                   Share.share({
@@ -143,6 +156,11 @@ export default function App() {
             }}
             onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
             onLoadEnd={() => setPageLoaded(true)}
+            // iOS may end the web view's process while Desk is in the
+            // background; reload rather than show a blank screen
+            onContentProcessDidTerminate={() => webview.current?.reload()}
+            // iOS: swipe from the edge to go back in the open tab
+            allowsBackForwardNavigationGestures
             style={styles.web}
             webviewDebuggingEnabled={WEBVIEW_DEBUG}
             domStorageEnabled

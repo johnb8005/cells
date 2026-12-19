@@ -61,6 +61,7 @@ export const IN_SHELL = shellApi() !== null;
 const INHERITED = [
   "__TAURI_INTERNALS__",
   "__DESK_ANDROID__",
+  "__DESK_IOS__",
   "ReactNativeWebView",
 ] as const;
 

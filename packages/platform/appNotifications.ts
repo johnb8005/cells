@@ -46,9 +46,15 @@ function bridge(): Bridge | null {
     : null;
 }
 
-/** Whether this page runs in the Android app, which can notify. */
+/** Whether this page runs in the phone app (Android or iOS), which can notify. */
 export function inAndroidApp(): boolean {
   return bridge() !== null;
+}
+
+/** Whether this page runs in the iOS app (mobile/App.tsx sets __DESK_IOS__). */
+export function inIosApp(): boolean {
+  const top = topWindow() as (Window & { __DESK_IOS__?: boolean }) | null;
+  return bridge() !== null && top?.__DESK_IOS__ === true;
 }
 
 /** Tell the app something; no answer expected. */

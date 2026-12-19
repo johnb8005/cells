@@ -5,14 +5,18 @@
 // which only fetches http(s) addresses, so the link did nothing there. In the
 // app the bytes go to its local server first (mobile/modules/desk-server),
 // and the link points at the address it gives them: DownloadManager saves
-// that to Downloads and says so in the notification shade.
-import { inAndroidApp } from "./appNotifications";
+// that to Downloads and says so in the notification shade. iOS has no
+// Downloads: there the app opens the share sheet for that address instead
+// (Save to Files, AirDrop, Mail…).
+import { inAndroidApp, inIosApp, tellApp } from "./appNotifications";
 
 /** Saves `blob` as `name` (in Downloads, or wherever the browser asks). */
 export async function saveBlob(blob: Blob, name: string): Promise<void> {
   if (inAndroidApp()) {
     try {
-      clickDownload(await handToApp(blob, name), name);
+      const path = await handToApp(blob, name);
+      if (inIosApp()) tellApp({ type: "share-file", path });
+      else clickDownload(path, name);
       return;
     } catch {
       // No local server (Expo Go during development): try the browser's way

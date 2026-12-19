@@ -1,10 +1,10 @@
-# Desk for Android
+# Desk for Android and iOS
 
 An [Expo](https://docs.expo.dev) app (SDK 58) that opens the Desk shell in a WebView: the
 apps in tabs, with a bottom bar to switch between them. The web build ships inside the APK: `scripts/bundle-web.ts` copies the
 desktop bundle (WASM included) into `modules/desk-server`, whose small native server
 serves it on `http://127.0.0.1:8735`. The only network the apps need is the ZK Store
-server (and a mail server for Mail). Android only for now.
+server (and a mail server for Mail). The same app builds for iOS (see [iOS](#ios) below).
 
 It is its own project, outside the Bun workspace, with its own `bun.lock` and
 `tsconfig.json`, so React Native's dependencies stay out of the web build.
@@ -16,6 +16,40 @@ bun run start       # Expo dev server; open in Expo Go or an emulator
 bun run typecheck
 bun run build:apk   # needs the Android SDK, JDK 17 and `bun install` at the repo root; APK lands in android/app/build/outputs/apk/release/
 ```
+
+## iOS
+
+The iOS build is the same app: `modules/desk-server/ios` is the Swift twin of the
+Android server (same port, same routes), and the web build is copied into it as the
+pod's `desk-web/` folder, which lands in the app bundle.
+
+```bash
+cd mobile
+bun run build:ios           # macOS with Xcode and CocoaPods: Simulator app in ios/build/Desk.app
+bun run build:ios device    # unsigned device build: ios/build/Desk.ipa
+bun run ios                 # or build and run it on a Simulator or plugged-in iPhone
+```
+
+Nothing is signed yet, since there is no Apple developer account behind it. The unsigned
+`.ipa` installs on an iPhone once re-signed: Sideloadly or AltStore with any Apple ID
+(free ones expire after 7 days), or open `ios/Desk.xcworkspace` in Xcode, pick a team
+and run. TestFlight and the App Store need a paid developer account, a distribution
+certificate and an App Store Connect app for `com.johnb8005.desk`.
+
+What differs from Android:
+
+- **Saving a file** (a Drawers file, an export) opens the share sheet (Save to Files,
+  AirDrop, Mail…), since iOS has no Downloads folder. The page still hands the bytes to
+  the local server; `__DESK_IOS__` tells it to ask the app to share them.
+- **Mail in the background** isn't there yet: `desk-mail-watch` is Android's WorkManager
+  job, and iOS would need a `BGAppRefreshTask` port. Notifications while Desk is open
+  work (expo-notifications, local only: no push entitlement).
+- iOS takes the server's socket back while Desk is suspended; it listens again whenever
+  Desk returns to the foreground, and the web view reloads if iOS ended its process.
+
+CI (`.github/workflows/ios.yml`, on a macOS runner): pull requests that touch `mobile/`
+build the Simulator app, open it in a Simulator and check it serves the apps (app and
+screenshot are workflow artifacts); each release attaches `desk-vX.Y.Z-unsigned.ipa`.
 
 ## Notifications
 

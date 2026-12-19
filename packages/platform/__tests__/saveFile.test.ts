@@ -10,6 +10,7 @@ afterAll(() => {
 
 type AndroidWindow = Window & {
   __DESK_ANDROID__?: boolean;
+  __DESK_IOS__?: boolean;
   ReactNativeWebView?: { postMessage(m: string): void };
 };
 const win = window as AndroidWindow;
@@ -29,6 +30,7 @@ afterEach(() => {
   HTMLAnchorElement.prototype.click = realClick;
   globalThis.fetch = realFetch;
   delete win.__DESK_ANDROID__;
+  delete win.__DESK_IOS__;
   delete win.ReactNativeWebView;
 });
 
@@ -72,4 +74,21 @@ test("in the Android app without its server, falls back to a blob: link", async 
     new Response("", { status: 404 })) as unknown as typeof fetch;
   await saveBlob(new Blob(["x"]), "b.txt");
   expect(clicked[0]!.href).toStartWith("blob:");
+});
+
+test("in the iOS app, the app's server keeps the file and the app shares it", async () => {
+  win.__DESK_ANDROID__ = true;
+  win.__DESK_IOS__ = true;
+  const posted: string[] = [];
+  win.ReactNativeWebView = { postMessage: (m) => posted.push(m) };
+  const id = "fedcba9876543210fedcba9876543210";
+  globalThis.fetch = (async () => new Response(id)) as unknown as typeof fetch;
+  await saveBlob(new Blob(["x"], { type: "text/csv" }), "Sheet 1.csv");
+  expect(clicked).toEqual([]);
+  expect(posted.map((m) => JSON.parse(m))).toEqual([
+    {
+      type: "share-file",
+      path: `/download/${id}/${encodeURIComponent("Sheet 1.csv")}`,
+    },
+  ]);
 });
