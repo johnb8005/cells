@@ -19,6 +19,7 @@ import {
   type Sheet,
   type SheetPageSetup,
 } from "./types";
+import { borderStyleFromExcel } from "./borders";
 import { parseHeaderFooter, writeHeaderFooter } from "./pageSetup";
 import { fitRowsToWrappedText } from "./wrapText";
 import {
@@ -194,7 +195,7 @@ export function writeWorksheet(
         const color = cell.format[key];
         if (color)
           border[side] = {
-            style: "thin",
+            style: cell.format[`${key}Style`] ?? "thin",
             color: { argb: "FF" + color.replace("#", "").toUpperCase() },
           };
       }
@@ -544,7 +545,8 @@ export function importWorksheet(
 
   // Import cells with formatting
   const sizedRows = new Set<number>();
-  worksheet.eachRow((row, rowNumber) => {
+  // Rows with no values too: a box's empty top row still has its border
+  worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
     const r = rowNumber - 1; // Convert to 0-indexed
 
     // Import row height
@@ -670,11 +672,14 @@ export function importWorksheet(
         }
       }
 
-      // Borders (Cells draws each as a thin line in its colour)
+      // Borders: each side's colour, and its line style unless thin
       const theme = context?.theme ?? OFFICE_THEME;
       for (const [side, key] of BORDER_SIDES) {
         const color = borderColorFromExcel(cell.border?.[side], theme);
-        if (color) format[key] = color;
+        if (!color) continue;
+        format[key] = color;
+        const style = borderStyleFromExcel(cell.border?.[side]?.style);
+        if (style) format[`${key}Style`] = style;
       }
 
       // Alignment

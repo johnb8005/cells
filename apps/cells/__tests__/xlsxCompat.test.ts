@@ -61,6 +61,7 @@ import { applyCellData } from "../engine/cellOps";
 import { absoluteFormula } from "../engine/iterate";
 import { parseIterativeCalc, withIterativeCalc } from "../engine/xlsxPackage";
 import { excelJsNumFmt } from "../engine/xlsx";
+import { borderCss, borderPen, borderStyleFromExcel } from "../engine/borders";
 import { parseChartXml, parseDrawingXml } from "../engine/xlsxCharts";
 import { chartRows, parseChartRange } from "../charts/excelChartData";
 import { drawingBox } from "../charts/SheetDrawings";
@@ -791,6 +792,92 @@ describe("Excel border colours", () => {
       "#000000",
     );
     expect(borderColorFromExcel({}, OFFICE_THEME)).toBeUndefined();
+  });
+});
+
+describe("Excel border styles", () => {
+  // A cell's format, by A1 address, on a tab of the open workbook
+  const format = (tab: string, address: string) => {
+    const sheet = store.getWorkbook().sheets.find((s) => s.name === tab)!;
+    store.setActiveSheet(sheet.id);
+    const { row, col } = parseCellAddress(address)!;
+    return store.getCell(row, col)?.format;
+  };
+  const open = async (url: URL) => {
+    await formulaEngine.initialize();
+    store.reset();
+    history.clear();
+    await importXlsxData(await Bun.file(url).arrayBuffer());
+  };
+  const saved = (tab: string, address: string) => {
+    format(tab, address);
+    const ws = new ExcelJS.Workbook().addWorksheet(tab);
+    writeWorksheet(ws, store.getActiveSheet());
+    return ws.getCell(address).border;
+  };
+
+  test("the cash flow's double line under Cash at end of period", async () => {
+    await open(CASH_FLOW);
+    expect(format("Cash Flow", "C37")).toMatchObject({
+      borderBottom: "#000000",
+      borderBottomStyle: "double",
+    });
+    // Its thin line above stays thin, with no style kept
+    expect(format("Cash Flow", "C37")?.borderTopStyle).toBeUndefined();
+    expect(saved("Cash Flow", "C37")?.bottom?.style).toBe("double");
+    const html = buildPrintHtml(DEFAULT_PRINT_OPTIONS)!;
+    expect(html).toContain("border-bottom:3px double #000000");
+  });
+
+  test("the cap table's medium boxes", async () => {
+    await open(CAP_TABLE);
+    expect(format("Post Money Cap Table", "A5")).toMatchObject({
+      borderTopStyle: "medium",
+      borderLeftStyle: "medium",
+    });
+    expect(format("Post Money Cap Table", "D9")?.borderRightStyle).toBe(
+      "medium",
+    );
+    expect(format("Common", "K9")).toMatchObject({
+      borderTopStyle: "medium",
+      borderBottomStyle: "medium",
+      borderLeftStyle: "medium",
+      borderRightStyle: "medium",
+    });
+    const border = saved("Pro Forma - Series A Inputs", "F18");
+    expect(border?.left?.style).toBe("medium");
+    expect(border?.right?.style).toBe("medium");
+  });
+
+  test("the conditional formatting samples' double box", async () => {
+    await open(SAMPLES);
+    const f = format("Products2", "F2");
+    for (const side of ["Top", "Right", "Bottom", "Left"] as const)
+      expect(f?.[`border${side}Style`]).toBe("double");
+    expect(saved("Products2", "F5")?.top?.style).toBe("double");
+  });
+
+  test("thin borders keep no style and save as thin", async () => {
+    await open(INVOICE);
+    expect(format("Invoice", "B10")?.borderTopStyle).toBeUndefined();
+    expect(saved("Invoice", "B10")?.top?.style).toBe("thin");
+  });
+
+  test("how each style is drawn and printed", () => {
+    expect(borderStyleFromExcel("thin")).toBeUndefined();
+    expect(borderStyleFromExcel("bogus")).toBeUndefined();
+    expect(borderStyleFromExcel("thick")).toBe("thick");
+    expect(borderPen("thin")).toEqual({ width: 1, dash: [], double: false });
+    expect(borderPen("medium").width).toBe(2);
+    expect(borderPen("thick").width).toBe(3);
+    expect(borderPen("double").double).toBe(true);
+    expect(borderPen("dashed").dash.length).toBeGreaterThan(0);
+    expect(borderCss("thin")).toBe("1px solid");
+    expect(borderCss("thick")).toBe("3px solid");
+    expect(borderCss("double")).toBe("3px double");
+    expect(borderCss("dotted")).toBe("1px dotted");
+    expect(borderCss("hair")).toBe("1px dotted");
+    expect(borderCss("mediumDashed")).toBe("2px dashed");
   });
 });
 

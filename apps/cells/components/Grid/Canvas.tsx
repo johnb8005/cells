@@ -79,6 +79,43 @@ import { barWidth } from "../../engine/conditionalFormat";
 import { activeSheetValidator, validationAt } from "../../engine/validationOps";
 import { isListCriteria } from "../../engine/validation";
 import { ValidationMenu } from "../ValidationMenu";
+import { borderLine, borderPen, type BorderLine } from "../../engine/borders";
+
+/**
+ * One cell border along the grid line at (x, y): across when horizontal,
+ * else down, `length` pixels long. A line wider than 1px is centred on the
+ * grid line; a double one is two 1px lines either side of it.
+ */
+function drawBorder(
+  ctx: CanvasRenderingContext2D,
+  line: BorderLine,
+  x: number,
+  y: number,
+  length: number,
+  horizontal: boolean,
+) {
+  const pen = borderPen(line.style);
+  ctx.strokeStyle = line.color;
+  ctx.setLineDash(pen.dash);
+  const stroke = (offset: number, width: number) => {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    if (horizontal) {
+      ctx.moveTo(x, y + offset);
+      ctx.lineTo(x + length, y + offset);
+    } else {
+      ctx.moveTo(x + offset, y);
+      ctx.lineTo(x + offset, y + length);
+    }
+    ctx.stroke();
+  };
+  if (pen.double) {
+    stroke(-0.5, 1);
+    stroke(1.5, 1);
+  } else stroke(pen.width % 2 ? 0.5 : 0, pen.width);
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+}
 import { NoteBubble, NoteEditorPopup } from "../CellNote";
 import {
   clearNotesIn,
@@ -1138,30 +1175,20 @@ export function CanvasGrid({
       ctx.lineWidth = 1;
       ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth, cellHeight);
 
-      // Cell borders, 1px on the grid line like Excel's thin borders. Each
-      // cell draws its top and left edges (the cells after it paint over
-      // its right and bottom ones), taking the border of the cell above
-      // or to the left where it has none of its own
+      // Cell borders on the grid line, in Excel's widths (thin 1px, medium
+      // 2px, thick 3px, double two lines) and dashes. Each cell draws its
+      // top and left edges (the cells after it paint over its right and
+      // bottom ones), taking the border of the cell above or to the left
+      // where it has none of its own
       const fmt = cell?.format;
-      const top = fmt?.borderTop ?? cellAt(row - 1, col)?.format?.borderBottom;
-      const left = fmt?.borderLeft ?? cellAt(row, col - 1)?.format?.borderRight;
-      if (top || left) {
-        ctx.lineWidth = 1;
-        if (top) {
-          ctx.strokeStyle = top;
-          ctx.beginPath();
-          ctx.moveTo(cellX, cellY + 0.5);
-          ctx.lineTo(cellX + cellWidth + 1, cellY + 0.5);
-          ctx.stroke();
-        }
-        if (left) {
-          ctx.strokeStyle = left;
-          ctx.beginPath();
-          ctx.moveTo(cellX + 0.5, cellY);
-          ctx.lineTo(cellX + 0.5, cellY + cellHeight + 1);
-          ctx.stroke();
-        }
-      }
+      const top =
+        borderLine(fmt, "Top") ??
+        borderLine(cellAt(row - 1, col)?.format, "Bottom");
+      const left =
+        borderLine(fmt, "Left") ??
+        borderLine(cellAt(row, col - 1)?.format, "Right");
+      if (top) drawBorder(ctx, top, cellX, cellY, cellWidth + 1, true);
+      if (left) drawBorder(ctx, left, cellX, cellY, cellHeight + 1, false);
 
       if (cell) {
         // Text goes on after every cell's background and grid lines, so

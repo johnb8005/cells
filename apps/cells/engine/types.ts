@@ -1,4 +1,5 @@
 import type { SheetDrawing } from "./xlsxCharts";
+import type { BorderStyle } from "./borders";
 
 export interface CellFormat {
   bold?: boolean;
@@ -15,6 +16,11 @@ export interface CellFormat {
   borderRight?: string;
   borderBottom?: string;
   borderLeft?: string;
+  /** Each side's Excel line style, when it isn't thin (borders.ts) */
+  borderTopStyle?: BorderStyle;
+  borderRightStyle?: BorderStyle;
+  borderBottomStyle?: BorderStyle;
+  borderLeftStyle?: BorderStyle;
   /** Wrap long text onto more lines (Format > Wrapping > Wrap) */
   wrap?: boolean;
   /** Insert > Link: a web page, email address or "#Sheet!A1" (links.ts) */

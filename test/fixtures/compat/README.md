@@ -80,6 +80,8 @@ tests it with `apps/cells/__tests__/xlsxCompat.test.ts`. What it covers:
 - Data bars (sheet "Mountains"), with their empty and full points at the
   lowest and highest numbers, at percents, at percentiles and at a number.
   Before the fix Cells dropped them.
+- The double box round the top seller on "Products2" (F2 and F5), which
+  showed as a thin one. It now draws as two lines and saves back as double.
 
 ## independent-contractor-agreement.docx
 
@@ -279,8 +281,11 @@ no one's details. Cells tests it with
 - Printing text that runs over empty cells ("Your Company Name" in a
   narrow column A). Before the fix the printed page cut it at the cell
   edge ("Your C").
-- Not yet: border styles (dashed, double, thick all show as a thin line),
-  fonts without a name in the file, and the print area / page setup.
+- Its thin borders stay thin: Cells keeps a line style only for the other
+  Excel styles (see monthly-cash-flow.xlsx and startup-cap-table.xlsx),
+  and saves these back as thin.
+- Not yet: fonts without a name in the file, and the print area / page
+  setup.
 
 ## association-statutes.docx
 
@@ -460,6 +465,11 @@ What it checks:
   flow sheet moves the chart.
 - Text boxes. The note "Prepared from the client's QuickBooks Online
   records…" shows where the file puts it, in italic 9pt.
+- Border styles. Before the fix every border was a thin line, so the
+  double line under "Cash at end of period" showed as a single one. Cells
+  now keeps each side's Excel style and draws double as two lines, medium
+  as 2px, thick as 3px, and dashed, dotted and hair lines as dashes. They
+  print (3px double in CSS) and save back to .xlsx with their style.
 - Not yet: charts and text boxes are drawn but can't be selected, moved or
   edited, and saving as .xlsx doesn't write them back (they stay in Cells'
   own copy of the workbook).
@@ -491,6 +501,12 @@ What it checks:
 - Zero amounts in accounting formats show Excel's dash, not "-0".
 - "Today" (=NOW()) shows its date and time, not "12/12/26 h:12" (ExcelJS
   reads Excel's built-in date-and-time format with a literal h).
+- Medium borders. The boxes round the pre-money capitalization, the
+  inputs on the Series A tab and the waterfall cells were thin lines, and
+  a box whose top row has no values (Post Money Cap Table, row 5) lost its
+  top and sides there, because Cells skipped rows with no values (and their
+  heights: row 3's spacer is now as tall as in Excel). They now show at
+  Excel's 2px, print and save back as medium.
 - Not yet: Cells has no setting of its own to turn iteration on or off. It
   follows the file, and a workbook that doesn't ask for it still shows
   #CIRC!. The fill characters of accounting formats ("$" at the left of
