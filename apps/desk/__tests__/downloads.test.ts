@@ -60,13 +60,19 @@ describe("downloadsFor", () => {
     expect(byOs.linux).toBe(
       `${RELEASES_URL}/download/v0.13.1/Desk_0.13.1_amd64.deb`,
     );
+    expect(byOs.macos).toBe(
+      `${RELEASES_URL}/download/v0.13.1/Desk_0.13.1_universal.dmg`,
+    );
+    expect(byOs.windows).toBe(
+      `${RELEASES_URL}/download/v0.13.1/Desk_0.13.1_x64-setup.exe`,
+    );
   });
 
   test("platforms without a build are placeholders", () => {
     const missing = downloadsFor("v0.13.1")
       .filter((d) => d.href === null)
       .map((d) => d.platform);
-    expect(missing).toEqual(["ios", "macos", "windows"]);
+    expect(missing).toEqual(["ios"]);
   });
 
   test("a dev build points at the latest release", () => {

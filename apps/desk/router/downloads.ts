@@ -1,10 +1,11 @@
 // Where to get the native Desk apps, and which one fits the visitor's device.
 //
-// Every release tag gets the Android APK (android.yml) and the Ubuntu .deb
-// (ci.yml) attached to its GitHub release, named after the tag. A production
+// Every release tag gets the Android APK (android.yml) and the desktop
+// installers (ci.yml: the Ubuntu .deb, the macOS .dmg and the Windows setup
+// .exe) attached to its GitHub release, named after the tag. A production
 // build knows its own tag (APP_RELEASE), so it links straight to the files of
 // that release; a dev build links to the latest release page instead.
-// macOS, Windows and iOS have no build yet: those entries are placeholders.
+// iOS has no build yet: that entry is a placeholder.
 
 export type Platform = "android" | "ios" | "linux" | "macos" | "windows";
 
@@ -60,17 +61,17 @@ export function downloadsFor(release: string): Download[] {
       platform: "macos",
       os: "macOS",
       label: "Desktop app",
-      detail: ".dmg",
+      detail: ".dmg, Apple silicon and Intel",
       kind: "desktop",
-      href: null,
+      href: file(`Desk_${version}_universal.dmg`),
     },
     {
       platform: "windows",
       os: "Windows",
       label: "Desktop app",
-      detail: ".msi installer",
+      detail: ".exe installer",
       kind: "desktop",
-      href: null,
+      href: file(`Desk_${version}_x64-setup.exe`),
     },
   ];
 }

@@ -4,9 +4,11 @@ import {
   type UpdateSource,
   checkForDesktopUpdate,
   debUrl,
+  desktopOsFromUserAgent,
   dismissDesktopUpdate,
   downloadDesktopUpdate,
   getDesktopUpdateState,
+  installerUrl,
   isNewerVersion,
   parseSemver,
   resetDesktopUpdateForTests,
@@ -64,6 +66,38 @@ describe("semver", () => {
       "https://github.com/johnb8005/cells/releases/download/v0.14.20/Desk_0.14.20_amd64.deb",
     );
   });
+
+  test("the installer of a release for each system", () => {
+    const base =
+      "https://github.com/johnb8005/cells/releases/download/v0.14.20";
+    expect(installerUrl("v0.14.20", "linux")).toBe(
+      `${base}/Desk_0.14.20_amd64.deb`,
+    );
+    expect(installerUrl("v0.14.20", "macos")).toBe(
+      `${base}/Desk_0.14.20_universal.dmg`,
+    );
+    expect(installerUrl("v0.14.20", "windows")).toBe(
+      `${base}/Desk_0.14.20_x64-setup.exe`,
+    );
+  });
+
+  test("the system comes from the webview's user agent", () => {
+    expect(
+      desktopOsFromUserAgent(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0",
+      ),
+    ).toBe("windows");
+    expect(
+      desktopOsFromUserAgent(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+      ),
+    ).toBe("macos");
+    expect(
+      desktopOsFromUserAgent(
+        "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+      ),
+    ).toBe("linux");
+  });
 });
 
 describe("desktop update check", () => {
@@ -117,6 +151,16 @@ describe("desktop update check", () => {
     await checkForDesktopUpdate(fake.source);
     await downloadDesktopUpdate();
     expect(fake.opened).toEqual([debUrl("v0.14.20")]);
+  });
+
+  test("Mac and Windows are offered their own installer", async () => {
+    for (const os of ["macos", "windows"] as const) {
+      resetDesktopUpdateForTests();
+      const fake = fakeSource("0.14.13", health("v0.14.20"));
+      await checkForDesktopUpdate({ ...fake.source, os: () => os });
+      await downloadDesktopUpdate();
+      expect(fake.opened).toEqual([installerUrl("v0.14.20", os)]);
+    }
   });
 
   test("Later hides the offer", async () => {

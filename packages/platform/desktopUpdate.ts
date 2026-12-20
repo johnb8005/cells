@@ -2,8 +2,9 @@
 // https://desk.nexys.io/health.json (see ci.yml): the semver tag of the
 // release the site runs, its git sha and the deploy time. On launch the app
 // reads it and, when that release is newer than itself, offers to download
-// the new .deb. Installing it stays with the user (double-click or apt), then
-// Desk restarts on the new version.
+// the new installer for its own system: the .deb on Linux, the .dmg on macOS,
+// the setup .exe on Windows. Installing it stays with the user, then Desk
+// restarts on the new version.
 //
 // The fetch goes through Tauri's http plugin, since the site doesn't send
 // CORS headers to the app's own origin. The Tauri modules are loaded on first
@@ -33,9 +34,14 @@ export interface DesktopUpdateState {
   currentVersion: string | null;
 }
 
+/** The systems the desktop app is built for (ci.yml) */
+export type DesktopOs = "linux" | "macos" | "windows";
+
 export interface UpdateSource {
   /** The running app's version, "0.14.13" */
   currentVersion(): Promise<string>;
+  /** The system Desk runs on; Linux when left out */
+  os?(): DesktopOs;
   fetchHealth(): Promise<Health>;
   openInBrowser(url: string): Promise<void>;
 }
@@ -61,7 +67,29 @@ export function isNewerVersion(candidate: string, current: string): boolean {
 
 /** The Linux .deb of a release, as ci.yml attaches it to the GitHub release. */
 export function debUrl(tag: string): string {
-  return `${RELEASES_URL}/download/${tag}/Desk_${tag.replace(/^v/, "")}_amd64.deb`;
+  return installerUrl(tag, "linux");
+}
+
+/**
+ * The installer of a release for one system, as ci.yml attaches it to the
+ * GitHub release: Tauri's own file names for the .deb, the universal .dmg
+ * (Apple silicon and Intel) and the NSIS setup .exe.
+ */
+export function installerUrl(tag: string, os: DesktopOs): string {
+  const v = tag.replace(/^v/, "");
+  const file = {
+    linux: `Desk_${v}_amd64.deb`,
+    macos: `Desk_${v}_universal.dmg`,
+    windows: `Desk_${v}_x64-setup.exe`,
+  }[os];
+  return `${RELEASES_URL}/download/${tag}/${file}`;
+}
+
+/** The system a desktop webview runs on, from its user agent. */
+export function desktopOsFromUserAgent(ua: string): DesktopOs {
+  if (/windows/i.test(ua)) return "windows";
+  if (/mac os x|macintosh/i.test(ua)) return "macos";
+  return "linux";
 }
 
 // ---------- store ----------
@@ -101,6 +129,10 @@ export const tauriSource: UpdateSource = {
     const { getVersion } = await import("@tauri-apps/api/app");
     return getVersion();
   },
+  // WebView2 says Windows, WKWebView says Macintosh, WebKitGTK says X11/Linux
+  os() {
+    return desktopOsFromUserAgent(navigator.userAgent);
+  },
   async fetchHealth() {
     const { fetch } = await import("@tauri-apps/plugin-http");
     const res = await fetch(HEALTH_URL, { cache: "no-store" });
@@ -135,7 +167,7 @@ export function checkForDesktopUpdate(
         available: {
           version: tag.slice(1),
           tag,
-          downloadUrl: debUrl(tag),
+          downloadUrl: installerUrl(tag, using.os?.() ?? "linux"),
         },
       });
     } catch (e) {
@@ -145,7 +177,7 @@ export function checkForDesktopUpdate(
   return checking;
 }
 
-/** Opens the new .deb in the browser, which downloads it. */
+/** Opens the new installer in the browser, which downloads it. */
 export async function downloadDesktopUpdate(): Promise<void> {
   const offer = state.available;
   if (!offer || !source) return;
