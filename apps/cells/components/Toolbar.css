@@ -210,8 +210,36 @@
     padding-right: 8px !important;
   }
 
+  /* One row that scrolls sideways, so the grid keeps the screen */
   .cells-formatbar {
     padding: 2px 8px 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .cells-formatbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The scrolling row would clip its menus: hang them off the whole
+     toolbar instead, under the row, from the left edge of the screen */
+  .cells-toolbar {
+    position: relative;
+  }
+
+  .cells-formatbar .tb-menu,
+  .cells-formatbar .sheet-menu {
+    position: static !important;
+  }
+
+  .cells-formatbar .tb-menu > div,
+  .cells-formatbar .sheet-menu-dropdown {
+    left: 8px !important;
+    max-width: calc(100vw - 16px);
+    max-height: 60vh;
+    overflow-y: auto;
   }
 
   /* Room for the View and Data menus: no carets, snug menu buttons */
