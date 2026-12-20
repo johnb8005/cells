@@ -21,6 +21,7 @@ import { formulaEngine } from "./formulas";
 import { LINK_COLOR } from "./links";
 import { cellAlign } from "./align";
 import { isBlankCell } from "./overflow";
+import { borderCss, borderLine } from "./borders";
 
 export type PrintArea = "sheet" | "selection";
 export type PaperSize = "a4" | "letter";
@@ -135,9 +136,11 @@ function cellStyle(
   if (f.fontFamily) css.push(`font-family:${safeCss(f.fontFamily)}`);
   if (f.wrap) css.push("white-space:pre-wrap;overflow-wrap:anywhere");
   for (const side of ["Top", "Right", "Bottom", "Left"] as const) {
-    const border = f[`border${side}`];
-    if (border)
-      css.push(`border-${side.toLowerCase()}:1px solid ${safeCss(border)}`);
+    const line = borderLine(f, side);
+    if (line)
+      css.push(
+        `border-${side.toLowerCase()}:${borderCss(line.style)} ${safeCss(line.color)}`,
+      );
   }
   return css.join(";");
 }

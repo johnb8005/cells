@@ -43,6 +43,7 @@ import { openInShell } from "@desk/platform/shellHost";
 import { isMergedRange, setWrap, unmergeCells } from "../engine/mergeOps";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { DesktopFileMenu } from "./DesktopFileMenu";
+import type { BorderSide } from "../engine/borders";
 import {
   DataMenu,
   EditMenu,
@@ -401,6 +402,10 @@ export function Toolbar({
     store.setRangeFormat(range, format);
   };
 
+  // The toolbar draws thin lines: a side it sets loses any Excel style
+  const thinSides = (sides: BorderSide[]) =>
+    Object.fromEntries(sides.map((s) => [`border${s}Style`, undefined]));
+
   const applyBorder = (type: string) => {
     const color = borderColor;
     switch (type) {
@@ -410,6 +415,7 @@ export function Toolbar({
           borderBottom: color,
           borderLeft: color,
           borderRight: color,
+          ...thinSides(["Top", "Bottom", "Left", "Right"]),
         });
         break;
       case "outer":
@@ -421,11 +427,15 @@ export function Toolbar({
         const maxCol = Math.max(range.start.col, range.end.col);
         for (let r = minRow; r <= maxRow; r++) {
           for (let c = minCol; c <= maxCol; c++) {
-            const fmt: Record<string, string> = {};
-            if (r === minRow) fmt.borderTop = color;
-            if (r === maxRow) fmt.borderBottom = color;
-            if (c === minCol) fmt.borderLeft = color;
-            if (c === maxCol) fmt.borderRight = color;
+            const fmt: Record<string, string | undefined> = {};
+            const side = (s: BorderSide) => {
+              fmt[`border${s}`] = color;
+              fmt[`border${s}Style`] = undefined;
+            };
+            if (r === minRow) side("Top");
+            if (r === maxRow) side("Bottom");
+            if (c === minCol) side("Left");
+            if (c === maxCol) side("Right");
             if (Object.keys(fmt).length > 0) {
               store.setCellFormat(r, c, fmt);
             }
@@ -438,19 +448,20 @@ export function Toolbar({
           borderBottom: undefined,
           borderLeft: undefined,
           borderRight: undefined,
+          ...thinSides(["Top", "Bottom", "Left", "Right"]),
         });
         break;
       case "bottom":
-        applyFormat({ borderBottom: color });
+        applyFormat({ borderBottom: color, ...thinSides(["Bottom"]) });
         break;
       case "top":
-        applyFormat({ borderTop: color });
+        applyFormat({ borderTop: color, ...thinSides(["Top"]) });
         break;
       case "left":
-        applyFormat({ borderLeft: color });
+        applyFormat({ borderLeft: color, ...thinSides(["Left"]) });
         break;
       case "right":
-        applyFormat({ borderRight: color });
+        applyFormat({ borderRight: color, ...thinSides(["Right"]) });
         break;
     }
     setBorderMenuOpen(false);
