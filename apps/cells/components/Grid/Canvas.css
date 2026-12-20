@@ -9,6 +9,8 @@
 .canvas-grid {
   display: block;
   cursor: cell;
+  /* The grid pans itself on swipes (Canvas.tsx); keep pinch-zoom */
+  touch-action: pinch-zoom;
 }
 
 .canvas-grid:focus {

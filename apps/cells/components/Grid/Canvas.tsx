@@ -2183,6 +2183,105 @@ export function CanvasGrid({
     return () => canvas.removeEventListener("wheel", handleWheel);
   }, []);
 
+  // One-finger swipe pans the grid on touch screens, both ways, with a
+  // little momentum on release. A tap still selects (the browser's
+  // compatibility mouse events fire only when the finger didn't move).
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const SLOP = 6; // px before a touch counts as a swipe
+    let last: { x: number; y: number; t: number } | null = null;
+    let start: { x: number; y: number } | null = null;
+    let panning = false;
+    let lock: "x" | "y" | null = null;
+    let vx = 0;
+    let vy = 0;
+    let frame = 0;
+
+    const stopGlide = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    const panBy = (dx: number, dy: number) => {
+      if (dx) setScrollX((prev) => Math.max(0, prev + dx));
+      if (dy) setScrollY((prev) => Math.max(0, prev + dy));
+    };
+
+    const onStart = (e: TouchEvent) => {
+      stopGlide();
+      if (e.touches.length !== 1) {
+        last = start = null;
+        return;
+      }
+      const t = e.touches[0];
+      start = { x: t.clientX, y: t.clientY };
+      last = { ...start, t: e.timeStamp };
+      panning = false;
+      lock = null;
+      vx = vy = 0;
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (!last || !start || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (!panning) {
+        const ax = Math.abs(t.clientX - start.x);
+        const ay = Math.abs(t.clientY - start.y);
+        if (Math.max(ax, ay) < SLOP) return;
+        panning = true;
+        // A mostly straight swipe sticks to its axis, like native lists
+        lock = ax > ay * 2 ? "x" : ay > ax * 2 ? "y" : null;
+      }
+      e.preventDefault();
+      const dx = lock === "y" ? 0 : last.x - t.clientX;
+      const dy = lock === "x" ? 0 : last.y - t.clientY;
+      const dt = Math.max(1, e.timeStamp - last.t);
+      // Smoothed px per ms, for the glide on release
+      vx = 0.8 * (dx / dt) + 0.2 * vx;
+      vy = 0.8 * (dy / dt) + 0.2 * vy;
+      last = { x: t.clientX, y: t.clientY, t: e.timeStamp };
+      panBy(dx, dy);
+    };
+
+    const onEnd = (e: TouchEvent) => {
+      if (!panning || !last) {
+        last = start = null;
+        return;
+      }
+      // A finger that rested before lifting doesn't glide
+      if (e.timeStamp - last.t > 80) vx = vy = 0;
+      last = start = null;
+      panning = false;
+      let prev = performance.now();
+      const glide = (now: number) => {
+        const dt = Math.min(32, now - prev);
+        prev = now;
+        const decay = Math.pow(0.995, dt);
+        vx *= decay;
+        vy *= decay;
+        if (Math.abs(vx) < 0.02 && Math.abs(vy) < 0.02) {
+          frame = 0;
+          return;
+        }
+        panBy(vx * dt, vy * dt);
+        frame = requestAnimationFrame(glide);
+      };
+      frame = requestAnimationFrame(glide);
+    };
+
+    canvas.addEventListener("touchstart", onStart, { passive: true });
+    canvas.addEventListener("touchmove", onMove, { passive: false });
+    canvas.addEventListener("touchend", onEnd);
+    canvas.addEventListener("touchcancel", onEnd);
+    return () => {
+      stopGlide();
+      canvas.removeEventListener("touchstart", onStart);
+      canvas.removeEventListener("touchmove", onMove);
+      canvas.removeEventListener("touchend", onEnd);
+      canvas.removeEventListener("touchcancel", onEnd);
+    };
+  }, []);
+
   // Clipboard actions shared by keyboard shortcuts and the context menu
   const doCopy = useCallback((mode: "copy" | "cut") => {
     const tsv = clipboard.copy(mode);

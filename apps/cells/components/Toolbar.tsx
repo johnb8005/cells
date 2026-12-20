@@ -493,7 +493,7 @@ export function Toolbar({
   });
 
   return (
-    <div style={styles.toolbar}>
+    <div style={styles.toolbar} className="cells-toolbar">
       <div className="cells-appbar">
         <a
           className="cells-home-link"
@@ -1059,7 +1059,11 @@ export function Toolbar({
         <span style={styles.sep} />
 
         {/* Font Size Menu */}
-        <div style={styles.menuContainer} ref={fontSizeMenuRef}>
+        <div
+          style={styles.menuContainer}
+          ref={fontSizeMenuRef}
+          className="tb-menu"
+        >
           <button
             style={{
               ...styles.menuButton,
@@ -1117,7 +1121,7 @@ export function Toolbar({
         <div
           style={styles.menuContainer}
           ref={fontFamilyMenuRef}
-          className="tb-optional"
+          className="tb-menu tb-optional"
         >
           <button
             style={{
@@ -1181,7 +1185,11 @@ export function Toolbar({
         </div>
 
         {/* Border Menu */}
-        <div style={styles.menuContainer} ref={borderMenuRef}>
+        <div
+          style={styles.menuContainer}
+          ref={borderMenuRef}
+          className="tb-menu"
+        >
           <button
             style={{
               ...styles.button,
@@ -1358,7 +1366,11 @@ export function Toolbar({
         <span style={styles.sep} />
 
         {/* Number format menu (Automatic, Number, Currency, Date, Time...) */}
-        <div style={styles.menuContainer} ref={numberFormatMenuRef}>
+        <div
+          style={styles.menuContainer}
+          ref={numberFormatMenuRef}
+          className="tb-menu"
+        >
           <button
             style={{
               ...styles.menuButton,
