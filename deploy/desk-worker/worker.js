@@ -1,6 +1,9 @@
 // Serves the static Desk site from the R2 bucket bound as BUCKET.
 // PREFIX (optional) is prepended to every key. Unknown extensionless paths
-// fall back to index.html so client-side routes work.
+// fall back to index.html so client-side routes work. Every answer carries
+// the security headers in csp.js.
+import { SECURITY_HEADERS } from "./csp.js";
+
 const TYPES = {
   html: "text/html; charset=utf-8",
   js: "text/javascript; charset=utf-8",
@@ -62,6 +65,8 @@ export default {
       const headers = new Headers();
       obj.writeHttpMetadata(headers);
       headers.set("etag", obj.httpEtag);
+      for (const [name, value] of Object.entries(SECURITY_HEADERS))
+        headers.set(name, value);
       if (!headers.has("content-type"))
         headers.set("content-type", contentType(key));
       if (!headers.has("cache-control")) {
