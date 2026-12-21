@@ -75,7 +75,9 @@ export function isDefaultPageSetup(setup: PageSetup | undefined): boolean {
     !setup ||
     (setup.size === DEFAULT_PAGE_SETUP.size &&
       setup.orientation === DEFAULT_PAGE_SETUP.orientation &&
-      sameMargins(setup.margins, DEFAULT_PAGE_SETUP.margins))
+      sameMargins(setup.margins, DEFAULT_PAGE_SETUP.margins) &&
+      setup.headerDistance === undefined &&
+      setup.footerDistance === undefined)
   );
 }
 
@@ -128,6 +130,12 @@ export function pageStyle(setup: PageSetup): Record<string, string> {
     "--page-margin-bottom": `${px(m.bottom)}px`,
     "--page-margin-left": `${px(m.left)}px`,
     "--page-margin-right": `${px(m.right)}px`,
+    ...(setup.headerDistance !== undefined && {
+      "--page-header": `${px(setup.headerDistance)}px`,
+    }),
+    ...(setup.footerDistance !== undefined && {
+      "--page-footer": `${px(setup.footerDistance)}px`,
+    }),
   };
 }
 
@@ -159,7 +167,14 @@ export const twips = (cm: number) => Math.round(cm * TWIPS_PER_CM);
  */
 export function pageSetupFromTwips(
   size: { w?: number; h?: number; orient?: string | null },
-  margins: { top?: number; bottom?: number; left?: number; right?: number },
+  margins: {
+    top?: number;
+    bottom?: number;
+    left?: number;
+    right?: number;
+    header?: number;
+    footer?: number;
+  },
 ): PageSetup {
   const w = (size.w ?? twips(21)) / TWIPS_PER_CM;
   const h = (size.h ?? twips(29.7)) / TWIPS_PER_CM;
@@ -178,6 +193,15 @@ export function pageSetupFromTwips(
       ? fallback
       : Math.round((Math.abs(t) / TWIPS_PER_CM) * 100) / 100;
   const d = DEFAULT_PAGE_SETUP.margins;
+  // Word's default 1.25 cm (708 twips, which Letter writes too) is left
+  // out, so a document saved by Letter opens as it was
+  const distance = (t: number | undefined) => {
+    if (t === undefined || !Number.isFinite(t) || t < 0) return undefined;
+    const cm = Math.round((t / TWIPS_PER_CM) * 100) / 100;
+    return same(cm, 1.25) ? undefined : cm;
+  };
+  const headerDistance = distance(margins.header);
+  const footerDistance = distance(margins.footer);
   return {
     size: paper,
     orientation,
@@ -187,5 +211,7 @@ export function pageSetupFromTwips(
       left: round(margins.left, d.left),
       right: round(margins.right, d.right),
     },
+    ...(headerDistance !== undefined && { headerDistance }),
+    ...(footerDistance !== undefined && { footerDistance }),
   };
 }

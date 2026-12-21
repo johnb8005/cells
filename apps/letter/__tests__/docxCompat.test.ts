@@ -10,7 +10,9 @@ import {
   pictureSizes,
   readBand,
   readDocxHeaderFooter,
+  readDocxPageSetup,
 } from "../editor/docx";
+import { pageStyle } from "../editor/pageSetup";
 import { Packer } from "docx";
 import { htmlToDocx } from "../editor/docx";
 import { bandSlots, EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
@@ -1473,5 +1475,53 @@ describe("Word's paragraph indents", () => {
     const again = await saved(doc);
     expect(para(again, "Term").style.marginLeft).toBe("36pt");
     expect(para(again, "Term").style.textIndent).toBe("-18pt");
+  });
+});
+
+describe("Word's header and footer distance", () => {
+  const setup = async (url: URL) =>
+    (await readDocxPageSetup(await Bun.file(url).arrayBuffer()))!;
+
+  test("each file's own distance from the page edge, in cm", async () => {
+    // 0.25" header and 0.3" footer on the offer letter and the contractor
+    // agreement, 1 cm on the clinic report, 0.5" on the referral and MSA
+    for (const [url, header, footer] of [
+      [OFFER, 0.64, 0.76],
+      [FIXTURE, 0.64, 0.76],
+      [CLINIC, 1, 1.27],
+      [REFERRAL, 1.27, 1.27],
+      [MSA, 1.27, 0.76],
+      // Word's default, which Letter uses for a file's header anyway
+      [STATUTES, undefined, undefined],
+    ] as const) {
+      const page = await setup(url);
+      expect(page.headerDistance).toBe(header);
+      expect(page.footerDistance).toBe(footer);
+    }
+  });
+
+  test("the page view puts the header and footer there", async () => {
+    const style = pageStyle(await setup(OFFER));
+    expect(style["--page-header"]).toBe("24px");
+    expect(style["--page-footer"]).toBe("29px");
+    // Letter's own documents keep theirs in the middle of the margin
+    expect(
+      pageStyle({
+        size: "a4",
+        orientation: "portrait",
+        margins: { top: 2.5, bottom: 2.5, left: 2.5, right: 2.5 },
+      })["--page-header"],
+    ).toBeUndefined();
+  });
+
+  test("saving as Word keeps them", async () => {
+    const page = await setup(MSA);
+    const saved = await Packer.toBuffer(
+      await htmlToDocx("<p>Terms</p>", "MSA", EMPTY_HEADER_FOOTER, page),
+    );
+    const again = await readDocxPageSetup(saved.buffer as ArrayBuffer);
+    expect(again?.headerDistance).toBe(1.27);
+    expect(again?.footerDistance).toBe(0.76);
+    expect(again?.margins).toEqual(page.margins);
   });
 });
