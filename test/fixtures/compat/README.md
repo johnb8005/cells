@@ -110,6 +110,8 @@ The file is a Google Docs export, and Letter tests it with
 - Each clause's first line indented 0.15" (w:firstLine), with the text
   wrapping back to the margin, as in Word. Before the fix the indent was
   lost. It survives saving as Word.
+- The header and footer distance (0.25" and 0.3"), as in the offer
+  letter: Letter puts them there and saves them back.
 
 ## employment-offer-letter.docx
 
@@ -143,6 +145,9 @@ covers:
   the clause number. It survives saving as Word.
 - The signature block's "EMPLOYER" and "EMPLOYEE" are in capitals, as
   their style sets them (Word's "All caps"), not as typed ("Employer").
+- The header and footer distance (0.25" and 0.3" from the page edge).
+  Before the fix Letter put the header 4px from the edge and the footer 4px
+  from the bottom. Both now sit where Word puts them and save back.
 - Not yet: each section's own header (Letter shows the last section's,
   "Signature Page", on every page, where Word starts with "Cover Terms"),
   and small capitals.
@@ -252,9 +257,13 @@ covers:
   ships Carlito, a free font with Calibri's widths, and uses it under
   Calibri's name, so lines wrap where Word wraps them. Before the fix the
   browser's own stand-in made the letter run onto more lines.
-- Not yet: the header sits at Letter's 1.25 cm from the top, not the
-  file's own header distance, heading colours set by the style, and the
-  page number in a first-page footer.
+- The letterhead sits at the file's header distance, 0.5" from the top
+  of the page (Layout > Margins > Header). Before the fix Letter worked out
+  its own place from the top margin and put it 0.15 cm from the edge, so
+  the practice name sat high and the letter's text rose with it. The
+  footer sits at its 0.5" too, and both survive saving as Word.
+- Not yet: heading colours set by the style, and the page number in a
+  first-page footer.
 
 ## invoice-template.xlsx
 
@@ -433,6 +442,9 @@ What it checks:
 - Its fonts keep their widths on machines without them (Tinos and Carlito
   stand in for Times New Roman and Calibri). With the browser's own
   stand-in the agreement ran about a fifth longer, a few pages more.
+- The header and footer distance (0.5" and 0.3"): the page-number footer
+  sits 0.3" from the bottom, where Letter used to put it at 4px. Saving as
+  Word keeps both.
 - Not yet: Word's clause indents (the number at 0.5", the text wrapping
   back to the margin) show as Letter's hanging indent, and the theme font
   (Calibri) shows in Letter's default font.
@@ -586,6 +598,8 @@ What it checks:
 - Calibri and Cambria (the theme's fonts) keep their widths on machines
   without them: Letter falls back to Carlito and Caladea, free fonts made
   to the same widths, instead of the browser's own sans-serif.
+- The header distance, 1 cm: the logo and address band start where Word
+  starts them, not at Letter's 1.15 cm, and the footer sits at its 0.5".
 - Not yet: centre and right tab stops, and printing or saving as PDF,
   which still prints the header and footer as one line of text.
   LibreOffice gives the table cells Normal's 1.15 lines; Word, like Letter,

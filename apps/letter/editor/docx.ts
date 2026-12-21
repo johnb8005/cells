@@ -1362,6 +1362,10 @@ export async function htmlToDocx(
               bottom: twips(page.margins.bottom),
               left: twips(page.margins.left),
               right: twips(page.margins.right),
+              // Word's header and footer distance (its default, 1.25 cm,
+              // when the document has none of its own)
+              header: twips(page.headerDistance ?? 1.25),
+              footer: twips(page.footerDistance ?? 1.25),
             },
           },
           titlePage:
@@ -2615,6 +2619,8 @@ export async function readDocxPageSetup(
       bottom: num(pgMar, "bottom"),
       left: num(pgMar, "left"),
       right: num(pgMar, "right"),
+      header: num(pgMar, "header"),
+      footer: num(pgMar, "footer"),
     },
   );
   return isDefaultPageSetup(setup) || marginsError(setup) ? undefined : setup;

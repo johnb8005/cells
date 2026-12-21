@@ -26,6 +26,13 @@ export interface PageSetup {
   size: PaperSize;
   orientation: Orientation;
   margins: PageMargins;
+  /**
+   * Word's header and footer distance from the page edge, in cm (Layout >
+   * Margins > Header / Footer), when the file sets one. Without it the
+   * header and footer sit in the middle of the margin, as Letter's own do.
+   */
+  headerDistance?: number;
+  footerDistance?: number;
 }
 
 /** Where page numbers go, like Word's Insert > Page Number. */
