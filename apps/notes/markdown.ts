@@ -306,8 +306,13 @@ function mergeRuns(runs: Run[]): Run[] {
   return out;
 }
 
+// Quotes too: a code block's language goes into an attribute (data-lang)
 const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
 function inlineHtml(text: string): string {
   return parseInline(text)

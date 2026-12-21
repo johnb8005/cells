@@ -27,6 +27,41 @@ export function readBlocks(root: HTMLElement): Block[] {
   return blocks;
 }
 
+const ACTIVE_TAGS =
+  "script, iframe, frame, frameset, object, embed, link, meta, base, form, noscript, template";
+const URL_ATTRS = new Set([
+  "href",
+  "src",
+  "xlink:href",
+  "action",
+  "formaction",
+]);
+// Browsers ignore tabs, newlines and control characters in a scheme
+const UNSAFE_URL = /^(javascript|vbscript):|^data:text\/html/i;
+const unsafeUrl = (value: string) =>
+  UNSAFE_URL.test(value.replace(/[\s\u0000-\u001f]/g, ""));
+
+/**
+ * Remove what could run script from HTML another editor sent: script-like
+ * elements, inline event handlers and javascript: links. The page's CSP
+ * already refuses to run them; this keeps them out of the document too.
+ * Works on inert content (a <template>'s), before it goes on the page.
+ */
+export function stripActive(root: DocumentFragment | Element): void {
+  for (const el of Array.from(root.querySelectorAll(ACTIVE_TAGS))) el.remove();
+  for (const el of Array.from(root.querySelectorAll("*"))) {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (
+        name.startsWith("on") ||
+        name === "srcdoc" ||
+        (URL_ATTRS.has(name) && unsafeUrl(attr.value))
+      )
+        el.removeAttribute(attr.name);
+    }
+  }
+}
+
 /** A point in a block, as a count of characters from its start. */
 export function textOffset(block: Node, node: Node, offset: number): number {
   const range = document.createRange();
@@ -139,6 +174,8 @@ export function writeBlocks(root: HTMLElement, blocks: Block[]): void {
     const el = existing.get(b.id);
     if (el && el.outerHTML === b.html) return el;
     tpl.innerHTML = b.html;
+    // The HTML comes from other editors: nothing in it may run
+    stripActive(tpl.content);
     const made = tpl.content.firstElementChild ?? document.createElement("p");
     made.setAttribute(BLOCK_ATTR, b.id);
     // Someone else typed in the paragraph with the caret: keep it on the

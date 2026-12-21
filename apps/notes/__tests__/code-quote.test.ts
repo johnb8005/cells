@@ -175,3 +175,16 @@ describe("editing code and quotes", () => {
     root.remove();
   });
 });
+
+describe("a code block's language", () => {
+  test("can't break out of its attribute", () => {
+    const html = markdownToHtml('```x"onmouseover="alert(1)\ncode\n```');
+    expect(html).toContain('data-lang="x&quot;onmouseover=&quot;alert(1)"');
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    expect(box.querySelector("pre")!.getAttribute("onmouseover")).toBeNull();
+    expect(box.querySelector("pre")!.dataset.lang).toBe(
+      'x"onmouseover="alert(1)',
+    );
+  });
+});
