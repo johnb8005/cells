@@ -405,6 +405,8 @@ interface Level {
   text: string;
   suffix: string;
   rPr: string;
+  /** The level's indents (twips): where its text and number sit */
+  indent: Indent;
 }
 
 export interface Numbering {
@@ -430,6 +432,7 @@ export function readNumbering(xml: string): Numbering {
         text: val(first(body, "lvlText")) ?? "",
         suffix: val(first(body, "suff")) ?? "tab",
         rPr: inner(body, "rPr") ?? "",
+        indent: indentOf(inner(body, "pPr")),
       };
     }
     abstracts.set(id, levels);
@@ -525,6 +528,7 @@ export class ListCounter {
     value: number;
     format: string;
     pattern: string;
+    indent: Indent;
   } | null {
     const num = this.numbering.nums.get(numId);
     const levels = num && this.numbering.abstracts.get(num.abstract);
@@ -545,6 +549,7 @@ export class ListCounter {
       value,
       format: level.format,
       pattern: level.text,
+      indent: level.indent,
     };
     if (level.format === "bullet") return { text: level.text, ...info };
     const text = level.text.replace(/%(\d)/g, (_, d: string) => {
@@ -560,12 +565,20 @@ export class ListCounter {
 
 /**
  * Marks a list paragraph's number for the import:
- * \uE000value;format;text\uE001, as in \uE0002;decimal;2.\uE001.
+ * \uE000value;format(;i left:first)?;text\uE001, as in
+ * \uE0002;decimal;i36:-18;2.\uE001, with Word's indents in points (where
+ * the text wraps, and the first line from there: negative hangs it).
  */
-export const LIST_MARK = /\uE000(\d+);([A-Za-z]*);([^\uE001]*)\uE001/;
+export const LIST_MARK =
+  /\uE000(\d+);([A-Za-z]*)(?:;i(-?[\d.]+):(-?[\d.]+))?;([^\uE001]*)\uE001/;
 
-const listMark = (value: number, format: string, text: string) =>
-  `\uE000${value};${format};${text.replace(/[\uE000\uE001]/g, "").trim()}\uE001`;
+const listMark = (
+  value: number,
+  format: string,
+  text: string,
+  indent?: { left: number; first: number },
+) =>
+  `\uE000${value};${format}${indent ? `;i${indent.left / 20}:${indent.first / 20}` : ""};${text.replace(/[\uE000\uE001]/g, "").trim()}\uE001`;
 
 const escapeText = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -903,7 +916,15 @@ export function tidyDocumentXml(
     if (!styleId || !(TITLED.test(styleName) || headings.has(styleId))) {
       // A list item: its number, for the import to number the list from
       if (!number || number.format === "bullet") return p;
-      const run = `<w:r><w:t xml:space="preserve">${escapeText(listMark(number.value, number.format, number.text))}</w:t></w:r>`;
+      // Where Word puts it: the paragraph's own indents, else its level's
+      const own = indentOf(pPr);
+      const left = own.left ?? number.indent.left;
+      const firstLine = own.first ?? number.indent.first;
+      const indent =
+        left !== undefined || firstLine !== undefined
+          ? { left: left ?? 0, first: firstLine ?? 0 }
+          : undefined;
+      const run = `<w:r><w:t xml:space="preserve">${escapeText(listMark(number.value, number.format, number.text, indent))}</w:t></w:r>`;
       return /<\/w:pPr>/.test(p)
         ? p.replace(/<\/w:pPr>/, `</w:pPr>${run}`)
         : p.replace(/^<w:p(?=[\s>])[^>]*>/, (open) => open + run);

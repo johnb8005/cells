@@ -440,7 +440,11 @@ type NumberingLevel = {
   text: string;
   start?: number;
   alignment: (typeof AlignmentType)[keyof typeof AlignmentType];
-  style: { paragraph: { indent: { left: number; hanging: number } } };
+  style: {
+    paragraph: {
+      indent: { left: number; hanging?: number; firstLine?: number };
+    };
+  };
 };
 
 // Each style's Word number format and the text around the number
@@ -480,9 +484,18 @@ export function numberingLevels(
   style: ListStyle | null,
   start: number,
   prefix = "",
+  wordIndent?: { left: number; first: number },
 ): NumberingLevel[] {
   return Array.from({ length: 9 }, (_, l) => {
-    const indent = { left: 720 * (l + 1), hanging: 360 };
+    const indent: NumberingLevel["style"]["paragraph"]["indent"] =
+      l === level && wordIndent
+        ? {
+            left: wordIndent.left,
+            ...(wordIndent.first < 0
+              ? { hanging: -wordIndent.first }
+              : { firstLine: wordIndent.first }),
+          }
+        : { left: 720 * (l + 1), hanging: 360 };
     if (!ordered) {
       const own = l === level && style ? (style as BulletStyle) : null;
       const glyph = own
@@ -1127,13 +1140,21 @@ class Builder {
   private listReference(listEl: Element, level: number): string | undefined {
     const style = listStyleOf(listEl);
     const start = listEl.tagName === "OL" ? listStart(listEl) : 1;
-    if (!style && start === 1) return undefined;
+    const indent = listWordIndent(listEl);
+    if (!style && start === 1 && !indent) return undefined;
     const prefix = style === "outline" ? outlinePrefix(listEl) : "";
-    const key = `letter-list-${listEl.tagName}-${style ?? "default"}-${level}-${start}-${prefix}`;
+    const key = `letter-list-${listEl.tagName}-${style ?? "default"}-${level}-${start}-${prefix}-${indent ? `${indent.left}:${indent.first}` : ""}`;
     if (!this.numberingConfigs.has(key))
       this.numberingConfigs.set(
         key,
-        numberingLevels(listEl.tagName === "OL", level, style, start, prefix),
+        numberingLevels(
+          listEl.tagName === "OL",
+          level,
+          style,
+          start,
+          prefix,
+          indent,
+        ),
       );
     return key;
   }
@@ -1143,6 +1164,8 @@ class Builder {
     const task = listEl.classList.contains("task-list");
     const instance = ++this.listInstance;
     const reference = task ? undefined : this.listReference(listEl, level);
+    // Paragraphs after an item's first line up with its text
+    const wordIndent = task ? undefined : listWordIndent(listEl);
     for (const li of Array.from(listEl.children)) {
       if (li.tagName !== "LI") continue;
       const itemProps: ParagraphProps = {
@@ -1170,7 +1193,9 @@ class Builder {
               ...itemProps,
               bullet: undefined,
               numbering: undefined,
-              indentLeft: (itemProps.indentLeft ?? 0) + 720 * (level + 1),
+              indentLeft:
+                (itemProps.indentLeft ?? 0) +
+                (wordIndent?.left ?? 720 * (level + 1)),
             };
         this.blocks.push(this.makeParagraph(children, props));
         first = false;
@@ -1925,6 +1950,70 @@ function listStyleFromWord(
   return LIST_FORMATS[format];
 }
 
+/** Points per CSS pixel */
+const PT_PER_PX = 0.75;
+
+/**
+ * Where a list's text starts, in points from the page margin: Letter's
+ * 36px for each list it sits in, or the Word indent the list was given.
+ */
+function listLeft(list: Element | null): number {
+  let left = 0;
+  for (let el = list; el; el = el.parentElement) {
+    if (el.tagName !== "OL" && el.tagName !== "UL") continue;
+    const own = (el as HTMLElement).style?.paddingLeft;
+    left += own ? cssPoints(own) : 36 * PT_PER_PX;
+  }
+  return left;
+}
+
+/** A CSS length (pt or px) in points */
+function cssPoints(value: string): number {
+  const n = parseFloat(value);
+  if (!Number.isFinite(n)) return 0;
+  return value.endsWith("px") ? n * PT_PER_PX : n;
+}
+
+/**
+ * A Word list's own indents (points): its text `left` of the margin, its
+ * first line `first` further (negative: the number hangs out into the
+ * gap). A hanging number sits outside the text, as Letter's do; a number
+ * indented past the text (clause numbers at 0.5" whose lines wrap back to
+ * the margin) goes inside the first line.
+ */
+function importListIndent(list: Element, left: number, first: number) {
+  const parent = list.parentElement?.closest("ol, ul") ?? null;
+  const padding = Math.max(0, left - listLeft(parent));
+  addStyle(list, `padding-left: ${padding}pt`);
+  if (first >= 0) {
+    addStyle(list, "list-style-position: inside");
+    addStyle(list, `text-indent: ${first}pt`);
+  } else {
+    addStyle(list, "text-indent: 0pt");
+    // How far the number hangs, kept for saving as Word
+    addStyle(list, `--word-hanging: ${-first}pt`);
+  }
+}
+
+/**
+ * A list's Word indents (twips), when it has its own (a Word file's), or
+ * undefined for Letter's: where its text starts, and its first line
+ * (negative when the number hangs).
+ */
+export function listWordIndent(
+  list: Element,
+): { left: number; first: number } | undefined {
+  const style = (list as HTMLElement).style;
+  if (!style?.paddingLeft) return undefined;
+  const inside = style.getPropertyValue("list-style-position") === "inside";
+  const hanging = cssPoints(style.getPropertyValue("--word-hanging") || "0");
+  const first = inside ? cssPoints(style.textIndent || "0") : -hanging;
+  return {
+    left: Math.round(listLeft(list) * 20),
+    first: Math.round(first * 20),
+  };
+}
+
 /**
  * Word's list numbers, marked on each list paragraph before mammoth read
  * the file, as each list's start and marker style: a list that carries on
@@ -1941,7 +2030,7 @@ function importListNumbers(root: Element) {
   for (const text of marked) {
     const m = LIST_MARK.exec(text.data);
     if (!m) continue;
-    const [all, value, format, shown] = m;
+    const [all, value, format, left, firstLine, shown] = m;
     const li = text.parentElement?.closest("li");
     const list = li?.parentElement;
     const first = li && list?.tagName === "OL" && list.firstElementChild === li;
@@ -1953,6 +2042,8 @@ function importListNumbers(root: Element) {
         if (Number(value) !== 1) list.setAttribute("start", value!);
         const style = listStyleFromWord(format!, shown!);
         if (style) list.setAttribute("data-style", style);
+        if (left !== undefined)
+          importListIndent(list, Number(left), Number(firstLine));
       }
     } else {
       // Not a list item after all: the number as Word shows it

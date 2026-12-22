@@ -112,6 +112,9 @@ The file is a Google Docs export, and Letter tests it with
   lost. It survives saving as Word.
 - The header and footer distance (0.25" and 0.3"), as in the offer
   letter: Letter puts them there and saves them back.
+- The numbered steps under "How to set up an agreement" keep Word's list
+  indent: text at 0.5", the number hanging 0.25" before it, where Letter
+  used its own 36px. Saving as Word keeps it.
 
 ## employment-offer-letter.docx
 
@@ -445,9 +448,15 @@ What it checks:
 - The header and footer distance (0.5" and 0.3"): the page-number footer
   sits 0.3" from the bottom, where Letter used to put it at 4px. Saving as
   Word keeps both.
-- Not yet: Word's clause indents (the number at 0.5", the text wrapping
-  back to the margin) show as Letter's hanging indent, and the theme font
-  (Calibri) shows in Letter's default font.
+- Word's clause indents. The numbering puts "1." at the margin and each
+  "1.1" half an inch in, with the text wrapping back to the margin. Before
+  the fix every clause showed in Letter's hanging indent, numbers in the
+  gap and the text in a column 0.5" in, so each clause ran a line or two
+  longer. They now follow the numbering's own indents and save back to
+  Word with them.
+- Not yet: the gap after a clause number is a space, not Word's tab to the
+  next 0.5" stop, and the theme font (Calibri) shows in Letter's default
+  font.
 
 ## monthly-cash-flow.xlsx
 

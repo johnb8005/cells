@@ -55,6 +55,7 @@ const ALLOWED_STYLES = new Set([
   "line-height",
   // Word's own line spacing for a paragraph from a .docx ("276 auto")
   "--word-line",
+  "--word-hanging",
   // A table cell's margins from a .docx
   "padding",
   "padding-top",
@@ -65,6 +66,7 @@ const ALLOWED_STYLES = new Set([
   // Word's right and first-line indents
   "margin-right",
   "text-indent",
+  "list-style-position",
   "margin-top",
   "margin-bottom",
   // A paragraph's own tab stop (Word's forms)
