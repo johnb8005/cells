@@ -11,6 +11,7 @@ import {
   readBand,
   readDocxHeaderFooter,
   readDocxPageSetup,
+  listWordIndent,
 } from "../editor/docx";
 import { pageStyle } from "../editor/pageSetup";
 import { Packer } from "docx";
@@ -1523,5 +1524,68 @@ describe("Word's header and footer distance", () => {
     expect(again?.headerDistance).toBe(1.27);
     expect(again?.footerDistance).toBe(0.76);
     expect(again?.margins).toEqual(page.margins);
+  });
+});
+
+describe("Word's list indents", () => {
+  const open = async (url: URL) =>
+    new DOMParser().parseFromString(
+      sanitizeHtml(await docxToHtml(await Bun.file(url).arrayBuffer())),
+      "text/html",
+    );
+  const lists = (doc: Document) =>
+    Array.from(doc.querySelectorAll<HTMLElement>("ol"));
+
+  test("the MSA's clause numbers sit at 0.5\" and wrap to the margin", async () => {
+    const [clauses, definitions] = lists(await open(MSA));
+    // "1." at the margin, its lines from the margin too
+    expect(clauses!.style.paddingLeft).toBe("0pt");
+    expect(clauses!.style.textIndent).toBe("0pt");
+    expect(clauses!.style.getPropertyValue("list-style-position")).toBe(
+      "inside",
+    );
+    // "1.1" half an inch in, its lines back at the margin
+    expect(definitions!.getAttribute("data-style")).toBe("outline");
+    expect(definitions!.style.paddingLeft).toBe("0pt");
+    expect(definitions!.style.textIndent).toBe("36pt");
+    expect(definitions!.style.getPropertyValue("list-style-position")).toBe(
+      "inside",
+    );
+  });
+
+  test("a hanging list keeps Word's text position", async () => {
+    // "How to set up an agreement": text at 0.5", number hanging 0.25"
+    const steps = lists(await open(FIXTURE))[0]!;
+    expect(steps.style.paddingLeft).toBe("36pt");
+    expect(steps.style.getPropertyValue("--word-hanging")).toBe("18pt");
+    expect(steps.style.getPropertyValue("list-style-position")).toBe("");
+  });
+
+  test("saving as Word writes the indents into the numbering", async () => {
+    const doc = await open(MSA);
+    const saved = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "MSA", EMPTY_HEADER_FOOTER),
+    );
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(saved);
+    const numbering = await zip.file("word/numbering.xml")!.async("string");
+    expect(numbering).toMatch(/<w:ind w:left="0" w:firstLine="720"\/>/);
+    expect(numbering).toMatch(/<w:ind w:left="0" w:firstLine="0"\/>/);
+    // And open the same again
+    const again = new DOMParser().parseFromString(
+      sanitizeHtml(await docxToHtml(saved.buffer as ArrayBuffer)),
+      "text/html",
+    );
+    const reopened = lists(again)[1]!;
+    expect(reopened.style.textIndent).toBe("36pt");
+    expect(reopened.style.paddingLeft).toBe("0pt");
+  });
+
+  test("Letter's own lists keep Letter's indent", () => {
+    const doc = new DOMParser().parseFromString(
+      "<ol><li>One</li></ol>",
+      "text/html",
+    );
+    expect(listWordIndent(doc.querySelector("ol")!)).toBeUndefined();
   });
 });

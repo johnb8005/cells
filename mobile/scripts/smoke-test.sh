@@ -23,10 +23,16 @@ diagnose() {
 }
 
 # 1. The bundled server answers on the phone (a cold first start on the
-# emulator can take longer than the 15 s above)
+# emulator can take longer than the 15 s above, and right after install the
+# first launch can be dropped without a word: launch again while the app's
+# process isn't up, or the server never starts)
 adb forward tcp:8735 tcp:8735
-for _ in $(seq 1 60); do
+for i in $(seq 1 60); do
   [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8735/)" = 200 ] && break
+  if [ $((i % 10)) = 0 ] && [ -z "$(adb shell pidof "$PKG")" ]; then
+    echo "  (the app isn't running before its server answered, launching again)"
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  fi
   sleep 1
 done
 for route in "" apps notes calendar messages contacts mail cells wasm_bg.wasm; do
