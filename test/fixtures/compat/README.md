@@ -151,6 +151,12 @@ covers:
 - The header and footer distance (0.25" and 0.3" from the page edge).
   Before the fix Letter put the header 4px from the edge and the footer 4px
   from the bottom. Both now sit where Word puts them and save back.
+- The footer's page number on its right tab stop. Before the fix Letter
+  put pieces after a tab into its left, centre and right slots in turn, so
+  "Page 1 of 5" sat in the middle and cut the footer text short ("(v…").
+  Each tab now goes to the paragraph's own stops, on top of its style's
+  (Word's Footer style has a centre and a right stop): the page number
+  sits right, the text runs on, and both save back to Word.
 - Not yet: each section's own header (Letter shows the last section's,
   "Signature Page", on every page, where Word starts with "Cover Terms"),
   and small capitals.
@@ -454,9 +460,13 @@ What it checks:
   gap and the text in a column 0.5" in, so each clause ran a line or two
   longer. They now follow the numbering's own indents and save back to
   Word with them.
-- Not yet: the gap after a clause number is a space, not Word's tab to the
-  next 0.5" stop, and the theme font (Calibri) shows in Letter's default
-  font.
+- The tab after each clause number. Before the fix Letter put a space
+  after "1.1", so the defined term started right after the number. It now
+  tabs to Word's next 0.5" stop, as in Word ("1." at the margin, its text
+  at 0.5"; "1.1" at 0.5", its text at 1").
+- Not yet: the clause numbers aren't bold as Word's are (their format
+  comes from the numbering level), and the theme font (Calibri) shows in
+  Letter's default font.
 
 ## monthly-cash-flow.xlsx
 

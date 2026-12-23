@@ -12,6 +12,7 @@ import {
   readDocxHeaderFooter,
   readDocxPageSetup,
   listWordIndent,
+  readStyleTabs,
 } from "../editor/docx";
 import { pageStyle } from "../editor/pageSetup";
 import { Packer } from "docx";
@@ -1587,5 +1588,57 @@ describe("Word's list indents", () => {
       "text/html",
     );
     expect(listWordIndent(doc.querySelector("ol")!)).toBeUndefined();
+  });
+});
+
+describe("Word's tab stops", () => {
+  test("a footer's page number on a right tab stop goes right", async () => {
+    // "OpenAgreements … CC BY 4.0 <tab> Page X of Y", the stop at 7"
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(OFFER).arrayBuffer(),
+    ))!;
+    expect(hf.pageNumbers).toBe("footer");
+    expect(hf.pageNumberAlign).toBe("right");
+    expect(hf.pageNumberFormat).toBe("pageOfTotal");
+    expect(hf.footer).toContain("Free to use under CC BY 4.0");
+    // Saving as Word and opening again keeps it on the right
+    const saved = await Packer.toBuffer(
+      await htmlToDocx("<p>Offer</p>", "Offer", hf),
+    );
+    const again = await readDocxHeaderFooter(saved.buffer as ArrayBuffer);
+    expect(again?.pageNumberAlign).toBe("right");
+  });
+
+  test("tabs follow the stops the paragraph and its style set", () => {
+    const band = (tabs: string) =>
+      `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:pStyle w:val="Footer"/>${tabs}</w:pPr><w:r><w:t>Terms</w:t></w:r><w:r><w:tab/></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:hdr>`;
+    const styles = readStyleTabs(
+      `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Footer"><w:pPr><w:tabs><w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr></w:style></w:styles>`,
+    );
+    expect(styles.get("Footer")).toEqual([
+      { kind: "center", pos: 4680 },
+      { kind: "right", pos: 9360 },
+    ]);
+    // The style's first stop is its centre one
+    expect(readBand(band(""), styles).pageNumber?.align).toBe("center");
+    // The paragraph clears it: the tab goes to the right stop
+    expect(
+      readBand(
+        band(`<w:tabs><w:tab w:val="clear" w:pos="4680"/></w:tabs>`),
+        styles,
+      ).pageNumber?.align,
+    ).toBe("right");
+    // With no stops anywhere, Letter's slots in turn
+    expect(readBand(band("")).pageNumber?.align).toBe("center");
+  });
+
+  test('a clause number is followed by a tab to the next 0.5" stop', async () => {
+    const css = await Bun.file(
+      new URL("../DocumentEditor.css", import.meta.url),
+    ).text();
+    expect(css).toMatch(
+      /ol\[style\*="list-style-position: inside"\] \{\s*tab-size: 36pt;/,
+    );
+    expect(css).toContain('content: counters(list-item, ".") "\\9";');
   });
 });

@@ -51,6 +51,12 @@
   text-overflow: ellipsis;
 }
 
+/* Nothing in the middle (a footer's text, then a page number on Word's
+   right tab stop): the text takes the room up to the right slot */
+.doc-band:has(> .doc-band-slot.center:empty) {
+  grid-template-columns: 1fr 0 auto;
+}
+
 .doc-band-slot.center {
   text-align: center;
 }
