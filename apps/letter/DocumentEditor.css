@@ -259,6 +259,65 @@
   content: "(" counter(list-item, lower-roman) ")  ";
 }
 
+/* A Word list whose number sits inside the first line (clause numbers at
+   0.5" whose lines wrap back to the margin, from docx.ts): Word puts a tab
+   after the number, to the next 0.5" stop, not a space */
+.wysiwyg-editor ol[style*="list-style-position: inside"] {
+  tab-size: 36pt;
+}
+
+.wysiwyg-editor ol[style*="list-style-position: inside"] > li::marker {
+  content: counter(list-item) ".\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="outline"]
+  > li::marker {
+  content: counters(list-item, ".") "\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="decimal-paren"]
+  > li::marker {
+  content: counter(list-item) ")\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="lower-alpha-parens"]
+  > li::marker {
+  content: "(" counter(list-item, lower-alpha) ")\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="lower-roman-parens"]
+  > li::marker {
+  content: "(" counter(list-item, lower-roman) ")\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="lower-alpha"]
+  > li::marker {
+  content: counter(list-item, lower-alpha) ".\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="upper-alpha"]
+  > li::marker {
+  content: counter(list-item, upper-alpha) ".\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="lower-roman"]
+  > li::marker {
+  content: counter(list-item, lower-roman) ".\9";
+}
+
+.wysiwyg-editor
+  ol[style*="list-style-position: inside"][data-style="upper-roman"]
+  > li::marker {
+  content: counter(list-item, upper-roman) ".\9";
+}
+
 .wysiwyg-editor ol[data-style="lower-alpha"] > li {
   list-style-type: lower-alpha;
 }

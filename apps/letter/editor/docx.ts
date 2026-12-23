@@ -2347,8 +2347,77 @@ function parseXml(xml: string): XMLDocument {
   );
 }
 
+/** A tab stop: its kind (left, center, right …) and position in twips */
+export interface TabStop {
+  kind: string;
+  pos: number;
+}
+
+/** The tab stops in a w:tabs element (cleared ones too, to take away) */
+function tabStopsIn(parent: Element | undefined): TabStop[] {
+  if (!parent) return [];
+  const tabs = elements(parent, "tabs")[0];
+  if (!tabs) return [];
+  return elements(tabs, "tab").flatMap((t) => {
+    const pos = Number(wAttr(t, "pos"));
+    const kind = wAttr(t, "val") ?? "left";
+    return Number.isFinite(pos) ? [{ kind, pos }] : [];
+  });
+}
+
+/**
+ * Each paragraph style's tab stops (styles.xml), with the ones it inherits
+ * through w:basedOn: Word's Header and Footer styles put a centre stop in
+ * the middle and a right stop at the margin.
+ */
+export function readStyleTabs(stylesXml: string): Map<string, TabStop[]> {
+  const out = new Map<string, TabStop[]>();
+  if (!stylesXml) return out;
+  const doc = parseXml(stylesXml);
+  const own = new Map<string, { stops: TabStop[]; basedOn?: string }>();
+  for (const style of elements(doc, "style")) {
+    const id = wAttr(style, "styleId");
+    if (!id) continue;
+    const pPr = Array.from(style.children).find((c) => c.localName === "pPr");
+    const based = elements(style, "basedOn")[0];
+    own.set(id, {
+      stops: tabStopsIn(pPr),
+      basedOn: (based && wAttr(based, "val")) ?? undefined,
+    });
+  }
+  const resolve = (id: string, depth = 0): TabStop[] => {
+    const style = own.get(id);
+    if (!style || depth > 10) return [];
+    const inherited = style.basedOn ? resolve(style.basedOn, depth + 1) : [];
+    return mergeTabStops(inherited, style.stops);
+  };
+  for (const id of own.keys()) out.set(id, resolve(id));
+  return out;
+}
+
+/** Stops set on top of inherited ones: same place replaces, clear removes */
+function mergeTabStops(base: TabStop[], over: TabStop[]): TabStop[] {
+  const at = new Map(base.map((s) => [s.pos, s]));
+  for (const s of over) {
+    if (s.kind === "clear") at.delete(s.pos);
+    else at.set(s.pos, s);
+  }
+  return [...at.values()].sort((a, b) => a.pos - b.pos);
+}
+
+/** Where a tab stop's kind puts the text after it */
+const stopAlign = (kind: string): PageNumberAlign =>
+  kind === "center"
+    ? "center"
+    : kind === "right" || kind === "end"
+      ? "right"
+      : "left";
+
 /** Read a header or footer part (header1.xml…): text, and where PAGE is. */
-export function readBand(xml: string): BandContent {
+export function readBand(
+  xml: string,
+  styleTabs: Map<string, TabStop[]> = new Map(),
+): BandContent {
   const doc = parseXml(xml);
   const texts: string[] = [];
   let pageNumber: BandContent["pageNumber"];
@@ -2408,10 +2477,24 @@ export function readBand(xml: string): BandContent {
           ? "right"
           : "left";
     const tabbed = pieces.length > 1;
+    // Each tab goes to the next stop: the paragraph's own on its style's.
+    // With none, Letter's left, centre and right slots in turn
+    const pPr = Array.from(p.children).find((c) => c.localName === "pPr");
+    const styleEl = pPr && elements(pPr, "pStyle")[0];
+    const styleId = styleEl && wAttr(styleEl, "val");
+    const stops = mergeTabStops(
+      (styleId && styleTabs.get(styleId)) || [],
+      tabStopsIn(pPr),
+    ).filter((s) => s.kind !== "bar" && s.kind !== "clear");
     pieces.forEach((piece, i) => {
-      const align: PageNumberAlign = tabbed
-        ? (["left", "center", "right"] as const)[Math.min(i, 2)]
-        : paragraphAlign;
+      const stop = i > 0 ? stops[i - 1] : undefined;
+      const align: PageNumberAlign = !tabbed
+        ? paragraphAlign
+        : i === 0
+          ? "left"
+          : stop
+            ? stopAlign(stop.kind)
+            : (["left", "center", "right"] as const)[Math.min(i, 2)];
       if (piece.page) {
         pageNumber = { align, ofTotal: piece.total };
       } else if (piece.text.trim()) {
@@ -2626,10 +2709,13 @@ export async function readDocxHeaderFooter(
     const target = ref && targets.get(attr(ref, R, "r", "id"));
     return target ? "word/" + target.replace(/^\/?(word\/)?/, "") : undefined;
   };
+  const styleTabs = readStyleTabs(
+    (await zip.file("word/styles.xml")?.async("string")) ?? "",
+  );
   const read = async (tag: string): Promise<BandContent | undefined> => {
     const path = partPath(tag, "default");
     const xml = path && (await zip.file(path)?.async("string"));
-    return xml ? readBand(xml) : undefined;
+    return xml ? readBand(xml, styleTabs) : undefined;
   };
   // Word's layout of a band, when one line of text can't show it
   const layout = async (tag: string, type: string, always = false) => {
