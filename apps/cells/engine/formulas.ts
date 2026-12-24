@@ -683,9 +683,12 @@ class FormulaEngine {
   }
 
   // Format a value for display
+  // With `fill`, an Excel format's "*x" leaves a fill mark (FILL_MARK) for
+  // the grid to spread the text across the cell
   formatValue(
     value: string | number | null | undefined,
     numberFormat?: string,
+    options: { fill?: boolean } = {},
   ): string {
     if (value === null || value === undefined) return "";
     if (typeof value === "object" && "value" in value) {
@@ -702,6 +705,7 @@ class FormulaEngine {
           value,
           excelCode(numberFormat!),
           localeStore.getLocale(),
+          options,
         );
       }
       // Apply number format if specified

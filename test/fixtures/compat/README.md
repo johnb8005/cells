@@ -538,10 +538,16 @@ What it checks:
   top and sides there, because Cells skipped rows with no values (and their
   heights: row 3's spacer is now as tall as in Excel). They now show at
   Excel's 2px, print and save back as medium.
+- Accounting formats (`_("$"* #,##0_)`): the "*" fill spreads the text
+  across the cell, so "$" sits at the cell's left and the amount (or the
+  zero dash) at its right, as in Excel, on screen and in print. Before,
+  "$-" and "$20,000" sat together. It works in the notes' Principal
+  column too, which the file sets to left-aligned and wrapped, as Excel
+  ignores both for a fill. Find, copy and filters still see one line
+  ("$20,000"), and the format code saves back unchanged.
 - Not yet: Cells has no setting of its own to turn iteration on or off. It
   follows the file, and a workbook that doesn't ask for it still shows
-  #CIRC!. The fill characters of accounting formats ("$" at the left of
-  the cell, the amount at the right) aren't drawn, so "$-" sits together.
+  #CIRC!.
 
 ## visa-application-form.docx
 

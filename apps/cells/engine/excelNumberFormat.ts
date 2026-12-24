@@ -54,7 +54,33 @@ export function sections(code: string): string[] {
   return out;
 }
 
-type Piece = { literal: string } | { number: true };
+type Piece = { literal: string } | { number: true } | { fill: string };
+
+/**
+ * Marks where a format's "*x" repeats x to fill the cell, followed by x:
+ * Excel's accounting formats put "$" at the cell's left and the amount at
+ * its right this way. Only kept when asked for (the grid and printing).
+ */
+export const FILL_MARK = "\u001F";
+
+/** Text split at its fill mark: what goes left, the fill character, and what goes right. */
+export function splitFill(
+  text: string,
+): { before: string; fill: string; after: string } | null {
+  const at = text.indexOf(FILL_MARK);
+  if (at < 0) return null;
+  return {
+    before: text.slice(0, at),
+    fill: text[at + 1] ?? " ",
+    after: text.slice(at + 2).replaceAll(FILL_MARK, ""),
+  };
+}
+
+/** Text without its fill mark, for places that show it on one line. */
+export function withoutFill(text: string): string {
+  const parts = splitFill(text);
+  return parts ? parts.before + parts.after : text;
+}
 
 /**
  * One section's parts: the literal text around the number, and the
@@ -84,7 +110,10 @@ function parseSection(section: string) {
       literal += " ";
       i++;
     } else if (ch === "*") {
-      // Repeat to fill the cell: nothing on a single line
+      // Repeat the next character to fill the cell
+      flush();
+      if (!pieces.some((p) => "fill" in p))
+        pieces.push({ fill: section[i + 1] ?? " " });
       i++;
     } else if (ch === "[") {
       const end = section.indexOf("]", i);
@@ -160,6 +189,7 @@ export function formatExcelNumber(
   value: number,
   code: string,
   locale = "en-US",
+  options: { fill?: boolean } = {},
 ): string {
   const parts = sections(code);
   // Which section: positive;negative;zero;text
@@ -181,14 +211,19 @@ export function formatExcelNumber(
   const { pieces, pattern, percent } = parseSection(section);
   let n = abs ? Math.abs(value) : value;
   n *= 100 ** percent;
+  const text = (p: Piece, digits: string) =>
+    "literal" in p
+      ? p.literal
+      : "fill" in p
+        ? options.fill
+          ? FILL_MARK + p.fill
+          : ""
+        : digits;
   if (!pattern) {
     // A section of only text ("-" for zero, say)
-    return pieces.map((p) => ("literal" in p ? p.literal : "")).join("");
+    return pieces.map((p) => text(p, "")).join("");
   }
   const digits = layoutNumber(Math.abs(n), pattern, locale);
   const negative = n < 0 && /[1-9]/.test(digits);
-  return (
-    (negative ? "-" : "") +
-    pieces.map((p) => ("literal" in p ? p.literal : digits)).join("")
-  );
+  return (negative ? "-" : "") + pieces.map((p) => text(p, digits)).join("");
 }

@@ -19,6 +19,7 @@ import { cellDisplayText, cellSortValue } from "./dataOps";
 import { activeSheetFormatter } from "./conditionalFormatOps";
 import { formulaEngine } from "./formulas";
 import { LINK_COLOR } from "./links";
+import { splitFill, withoutFill } from "./excelNumberFormat";
 import { cellAlign } from "./align";
 import { isBlankCell } from "./overflow";
 import { borderCss, borderLine } from "./borders";
@@ -254,7 +255,9 @@ export function buildPrintHtml(options: PrintOptions): string | null {
       const format = style ? { ...cell?.format, ...style } : cell?.format;
       const value = cellSortValue(r, c);
       const error = formulaEngine.isErrorValue(value);
-      const text = cell ? cellDisplayText(r, c) : "";
+      const filled = cell ? cellDisplayText(r, c, { fill: true }) : "";
+      const fillParts = splitFill(filled);
+      const text = withoutFill(filled);
       const span = spans.get(key);
       const attrs = [
         span && span.rows > 1 ? ` rowspan="${span.rows}"` : "",
@@ -262,6 +265,9 @@ export function buildPrintHtml(options: PrintOptions): string | null {
       ].join("");
       let css = cellStyle(format, error, value);
       let content = escapeHtml(text);
+      // An accounting format: "$" at the cell's left, the amount at its right
+      if (fillParts)
+        content = `<div class="fill"><span>${escapeHtml(fillParts.before)}</span><span>${escapeHtml(fillParts.after)}</span></div>`;
       // Text runs on over the empty cells to its right, as on screen (a
       // company name in A1), stopping at the next cell with a value
       const room = runOnWidth(r, c, cols, value, error, format, !!span);
@@ -324,6 +330,7 @@ ${marginBoxes(sheet.name, sheet.pageSetup)}
   tr { break-inside: avoid; }
   th { background: #f1f3f4; color: #5f6368; font-weight: normal; border: 1px solid #c4c7c5; text-align: center; }
   thead { display: table-header-group; }
+  .fill { display: flex; justify-content: space-between; white-space: pre; }
 </style>
 </head>
 <body>
