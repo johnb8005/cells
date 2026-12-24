@@ -22,6 +22,13 @@ describe("sign in through the system browser", () => {
     expect(parsed?.origin).toBe(ORIGIN);
     expect(parsed?.returnTo).toBe(`${ORIGIN}/connect-return`);
     expect(parsed?.appName).toBe("Desk");
+    // A "Link a device" request: ZK Store gives the whole vault only to
+    // Desk's own addresses, of which 127.0.0.1 is one
+    const sent = JSON.parse(
+      Buffer.from(new URL(req.url).hash.slice(9), "base64url").toString(),
+    );
+    expect(sent.device).toBe(true);
+    expect(sent.access).toBeUndefined();
 
     const key = crypto.getRandomValues(new Uint8Array(32));
     const returned = await approve(req.url, key);

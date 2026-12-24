@@ -113,6 +113,10 @@ describe("Sign in with ZK Store", () => {
     expect(request.origin).toBe("https://desk.example");
     expect(request.returnTo).toBe("https://desk.example/desk/drawers");
     expect(request.appName).toBe("Desk");
+    const sent = JSON.parse(
+      Buffer.from(new URL(wentTo!).hash.slice(9), "base64url").toString(),
+    );
+    expect(sent.device).toBe(true);
     // ZK Store's web app answers; the page loads again with it
     page.hash = new URL(await connectAnswerUrl(request, answer)).hash;
     return { back: bed.device(local, session), local, session };
@@ -144,10 +148,10 @@ describe("Sign in with ZK Store", () => {
   test("an answer meant for another tab is refused", async () => {
     const a = bed.device();
     await a.create();
-    const { back } = await roundTrip({
+    const { back, session } = await roundTrip({
       userKeyRaw: a.getVault()!.exportKey(),
     });
-    (g.sessionStorage as Storage).clear();
+    session.clear();
     expect(await back.restore()).toBe(false);
     expect(back.getState().error).toBeTruthy();
   });
