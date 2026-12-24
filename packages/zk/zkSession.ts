@@ -31,15 +31,16 @@ import {
   unlockWithRecoveryPhrase,
   type Vault,
   type WasmSource,
-  handleSignInRedirect,
-  signInWithZkStore,
 } from "@nexys/zk-store";
 import { assetPath } from "@desk/platform/config";
 import { decodeBase64 } from "./zkTree";
 import {
+  finishRedirectSignIn,
+  hasRedirectAnswer,
   inAppShell,
   shellHandoff,
   signInThroughBrowser,
+  startRedirectSignIn,
 } from "./zkBrowserSignIn";
 import { shellApi } from "@desk/platform/shellHost";
 import {
@@ -58,8 +59,6 @@ const SERVER_KEY = "zk-server";
 const KEY_STORAGE = "zk-vault-key";
 /** "Keep unlocked" chosen before going to ZK Store to sign in. */
 const CONNECT_REMEMBER = "zk-connect-remember";
-/** What ZK Store puts in the URL fragment when it sends the user back. */
-const CONNECT_ANSWER = "#zk-store:";
 /** The channel Desk pages on this origin share the session on. */
 export const SESSION_CHANNEL = "desk-zk-session";
 /** How long a page that opens locked waits for another page to answer. */
@@ -377,10 +376,7 @@ export class ZkSession {
 
   /** Whether this page was just opened by ZK Store sending the user back. */
   hasSignInAnswer(): boolean {
-    return (
-      typeof location !== "undefined" &&
-      location.hash.startsWith(CONNECT_ANSWER)
-    );
+    return hasRedirectAnswer();
   }
 
   /**
@@ -425,7 +421,7 @@ export class ZkSession {
         }
         return;
       }
-      await signInWithZkStore({ appName });
+      await startRedirectSignIn(this.state.server, appName, this.env.session);
     });
   }
 
@@ -446,8 +442,8 @@ export class ZkSession {
     this.remove(this.env.session, CONNECT_REMEMBER);
     try {
       await this.run(async () => {
-        const vault = await handleSignInRedirect();
-        if (vault) this.opened(vault, remember);
+        const userKeyRaw = await finishRedirectSignIn(this.env.session);
+        if (userKeyRaw) this.opened(await unlockWithKey(userKeyRaw), remember);
       });
     } catch {
       // Declined or not for this tab: shown from state.error
