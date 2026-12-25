@@ -432,6 +432,29 @@
   user-select: none;
 }
 
+/* A Word section break: the next section's own header shows under it,
+   where its first page starts (its text comes from HeaderFooter.tsx) */
+.wysiwyg-editor .page-break[data-section] {
+  margin-bottom: 48px;
+}
+
+.wysiwyg-editor .page-break[data-section]::before {
+  position: absolute;
+  top: 14px;
+  left: var(--page-margin-left, 94px);
+  right: var(--page-margin-right, 94px);
+  font:
+    9pt Arial,
+    Helvetica,
+    sans-serif;
+  color: #5f6368;
+  white-space: pre;
+}
+
+.wysiwyg-editor .page-break[data-section]::after {
+  content: "Section break";
+}
+
 .wysiwyg-editor .page-break::after {
   content: "Page break";
   position: absolute;
@@ -633,13 +656,15 @@
     min-height: 0;
   }
 
-  .wysiwyg-editor .page-break {
+  .wysiwyg-editor .page-break,
+  .wysiwyg-editor .page-break[data-section] {
     break-after: page;
     border: none;
     margin: 0;
   }
 
-  .wysiwyg-editor .page-break::after {
+  .wysiwyg-editor .page-break::after,
+  .wysiwyg-editor .page-break::before {
     display: none;
   }
 

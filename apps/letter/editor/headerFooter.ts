@@ -37,7 +37,8 @@ export function isEmptyHeaderFooter(hf: HeaderFooter | undefined): boolean {
       !hf.headerHtml &&
       !hf.footerHtml &&
       !hf.firstHeaderHtml &&
-      !hf.firstFooterHtml)
+      !hf.firstFooterHtml &&
+      !hf.sections?.length)
   );
 }
 
@@ -123,12 +124,25 @@ const BOX = {
   },
 } as const;
 
-/**
- * Print CSS for a header and footer: the browser draws them in the page
- * margins (@page margin boxes) with real page numbers. Empty for none.
- */
-export function printCss(hf: HeaderFooter | undefined): string {
-  if (!hf || isEmptyHeaderFooter(hf)) return "";
+/** The bands a later section shows: its own, with the document's page numbers. */
+export function sectionHeaderFooter(
+  hf: HeaderFooter,
+  index: number,
+): HeaderFooter | undefined {
+  const own = hf.sections?.[index - 1];
+  if (!own) return undefined;
+  const {
+    headerAlign: _h,
+    footerAlign: _f,
+    headerHtml: _hh,
+    footerHtml: _fh,
+    ...rest
+  } = hf;
+  return { ...rest, ...own, differentFirstPage: false, sections: undefined };
+}
+
+/** The @page margin boxes for a header and footer, and which boxes they fill. */
+function marginBoxes(hf: HeaderFooter): { boxes: string[]; used: string[] } {
   const pageNumber =
     hf.pageNumberFormat === "pageOfTotal"
       ? `"Page " counter(page) " of " counter(pages)`
@@ -150,9 +164,49 @@ export function printCss(hf: HeaderFooter | undefined): string {
       );
     }
   }
+  return { boxes, used };
+}
+
+const ALL_BOXES = [...Object.values(BOX.header), ...Object.values(BOX.footer)];
+
+/**
+ * Print CSS for a header and footer: the browser draws them in the page
+ * margins (@page margin boxes) with real page numbers. Empty for none.
+ * A Word file's later sections print on named pages of their own, from
+ * their section break on.
+ */
+export function printCss(hf: HeaderFooter | undefined): string {
+  if (!hf || isEmptyHeaderFooter(hf)) return "";
+  const { boxes, used } = marginBoxes(hf);
   let css = `@page {\n${boxes.join("\n")}\n}\n`;
   if (hf.differentFirstPage) {
     css += `@page :first {\n${used.map((b) => `  @${b} { content: none; }`).join("\n")}\n}\n`;
   }
+  hf.sections?.forEach((_, i) => {
+    const section = sectionHeaderFooter(hf, i + 1)!;
+    const own = marginBoxes(section);
+    const empty = ALL_BOXES.filter((b) => !own.used.includes(b)).map(
+      (b) => `  @${b} { content: none; }`,
+    );
+    css += `@page letter-section-${i + 1} {\n${[...own.boxes, ...empty].join("\n")}\n}\n`;
+    css += `.wysiwyg-editor .page-break[data-section="${i + 1}"] ~ * { page: letter-section-${i + 1}; }\n`;
+  });
   return css;
+}
+
+/**
+ * Screen CSS for a Word file's later sections: each section break shows
+ * the section's header under it, where the new page starts.
+ */
+export function sectionScreenCss(hf: HeaderFooter | undefined): string {
+  if (!hf?.sections?.length) return "";
+  return hf.sections
+    .map((own, i) => {
+      const text = own.header.trim();
+      if (!text) return "";
+      const align = own.headerAlign ?? "left";
+      return `.wysiwyg-editor .page-break[data-section="${i + 1}"]::before { content: ${cssString(text)}; text-align: ${align}; }`;
+    })
+    .filter(Boolean)
+    .join("\n");
 }

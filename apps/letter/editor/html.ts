@@ -367,6 +367,10 @@ function cleanAttributes(el: Element) {
         // Commented text and the comments themselves
         keep = (tag === "SPAN" || tag === "DIV") && /^[\w-]+$/.test(value);
         break;
+      case "data-section":
+        // A Word section break: the section it starts (HeaderFooter.sections)
+        keep = tag === "DIV" && /^\d{1,3}$/.test(value);
+        break;
       case "data-resolved":
         keep = tag === "DIV" && value === "true";
         break;
