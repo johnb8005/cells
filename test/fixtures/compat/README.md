@@ -115,6 +115,12 @@ The file is a Google Docs export, and Letter tests it with
 - The numbered steps under "How to set up an agreement" keep Word's list
   indent: text at 0.5", the number hanging 0.25" before it, where Letter
   used its own 36px. Saving as Word keeps it.
+- Its two sections: the statement of work, headed "SOW", and the terms,
+  headed "TERMS AND CONDITIONS", which has no footer of its own and keeps
+  the first section's, as in Word. Before the fix Letter showed "TERMS AND
+  CONDITIONS" from page 1. It now starts the terms on a new page with their
+  own header, on screen, in print and when saved as Word. Not yet: the
+  terms restart their page numbers at 1.
 
 ## employment-offer-letter.docx
 
@@ -157,9 +163,16 @@ covers:
   Each tab now goes to the paragraph's own stops, on top of its style's
   (Word's Footer style has a centre and a right stop): the page number
   sits right, the text runs on, and both save back to Word.
-- Not yet: each section's own header (Letter shows the last section's,
-  "Signature Page", on every page, where Word starts with "Cover Terms"),
-  and small capitals.
+- Each section's own header and footer. The letter has three sections
+  (cover terms, standard terms, signature page), each starting on a new
+  page with its own header. Before the fix Letter showed the last
+  section's, "Signature Page", on page 1. Page 1 now shows "Cover Terms",
+  each section break shows as a page break with the next section's header
+  under it, printing gives each section's pages their own header and
+  footer, and saving as Word writes the three sections back.
+- Not yet: a later section's header shows on screen as one grey line, not
+  in Word's teal capitals with its rule (page 1's does), and printing
+  shows every header as one line of text. Small capitals.
 
 ## tax-illustrative-cases.docx
 
@@ -544,6 +557,13 @@ What it checks:
   top and sides there, because Cells skipped rows with no values (and their
   heights: row 3's spacer is now as tall as in Excel). They now show at
   Excel's 2px, print and save back as medium.
+- Accounting formats (`_("$"* #,##0_)`): the "*" fill spreads the text
+  across the cell, so "$" sits at the cell's left and the amount (or the
+  zero dash) at its right, as in Excel, on screen and in print. Before,
+  "$-" and "$20,000" sat together. It works in the notes' Principal
+  column too, which the file sets to left-aligned and wrapped, as Excel
+  ignores both for a fill. Find, copy and filters still see one line
+  ("$20,000"), and the format code saves back unchanged.
 - Print setup. "SAFEs & Notes" prints its print area (A1:Q32) fitted on
   one page with its 0.25" side margins. Before, Cells printed every column
   up to W, the helper columns too, at a smaller size. Sheets set to "Adjust
@@ -554,8 +574,7 @@ What it checks:
   fit on one.
 - Not yet: Cells has no setting of its own to turn iteration on or off. It
   follows the file, and a workbook that doesn't ask for it still shows
-  #CIRC!. The fill characters of accounting formats ("$" at the left of
-  the cell, the amount at the right) aren't drawn, so "$-" sits together.
+  #CIRC!.
 
 ## visa-application-form.docx
 

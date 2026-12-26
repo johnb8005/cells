@@ -8,6 +8,7 @@ import {
   formatExcelNumber,
   numberFormatFromExcel,
   sections,
+  splitFill,
 } from "../engine/excelNumberFormat";
 import { isBlankCell, textOverflow } from "../engine/overflow";
 import {
@@ -137,6 +138,23 @@ describe("Excel number formats", () => {
     expect(formatExcelNumber(1234.5, "#,##0")).toBe("1,235");
     expect(formatExcelNumber(1234.5, "0.0")).toBe("1234.5");
     expect(formatExcelNumber(3, "[$€-407] #,##0.00")).toBe("€ 3.00");
+  });
+
+  test("a fill (*) marks where the text spreads across the cell", () => {
+    const code = '_("$"* #,##0.00_);_("$"* \\(#,##0.00\\);_("$"* "-"??_);_(@_)';
+    // One line where there is no cell to fill (find, copy, charts)
+    expect(formatExcelNumber(1234.5, code)).toBe(" $1,234.50 ");
+    expect(
+      splitFill(formatExcelNumber(-1234.5, code, "en-US", { fill: true })),
+    ).toEqual({ before: " $", fill: " ", after: "(1,234.50)" });
+    expect(
+      splitFill(formatExcelNumber(0, code, "en-US", { fill: true })),
+    ).toEqual({ before: " $", fill: " ", after: "-   " });
+    // A visible fill character, such as dots up to the number
+    expect(
+      splitFill(formatExcelNumber(42, "*.0", "en-US", { fill: true })),
+    ).toEqual({ before: "", fill: ".", after: "42" });
+    expect(splitFill("no fill")).toBeNull();
   });
 
   test("percentages multiply by 100, like Excel", () => {
@@ -1329,6 +1347,43 @@ describe("the startup cap table", () => {
     expect(at("Common", "D12").text).toBe(" -   ");
     expect(sheetNamed("Common").cells.get("3,2")?.format?.numberFormat).toBe(
       "datetime",
+    );
+  });
+
+  test("accounting formats put the $ at the left and the amount at the right", () => {
+    const fill = (tab: string, address: string) => {
+      store.setActiveSheet(sheetNamed(tab).id);
+      const col = address.charCodeAt(0) - 65;
+      const row = Number(address.slice(1)) - 1;
+      return splitFill(cellDisplayText(row, col, { fill: true }));
+    };
+    // Principal, left-aligned in the file: the fill still spreads it
+    expect(fill(NOTES, "E5")).toEqual({
+      before: " $",
+      fill: " ",
+      after: "20,000 ",
+    });
+    expect(fill(NOTES, "E7")).toEqual({ before: " $", fill: " ", after: "- " });
+    expect(fill(NOTES, "H5")).toEqual({
+      before: " $",
+      fill: " ",
+      after: "20,000.00 ",
+    });
+    // Shares with no currency still keep the dash at the right
+    expect(fill("Common", "D12")).toEqual({
+      before: " ",
+      fill: " ",
+      after: "-   ",
+    });
+    // Elsewhere (find, copy, filters) the text stays on one line
+    expect(at(NOTES, "E5").text).toBe(" $20,000 ");
+  });
+
+  test("printing spreads accounting formats too", () => {
+    store.setActiveSheet(sheetNamed(NOTES).id);
+    const html = buildPrintHtml(DEFAULT_PRINT_OPTIONS)!;
+    expect(html).toContain(
+      '<div class="fill"><span> $</span><span>20,000 </span></div>',
     );
   });
 
