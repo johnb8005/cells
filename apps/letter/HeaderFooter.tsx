@@ -14,6 +14,7 @@ import {
   isEmptyHeaderFooter,
   pageNumberText,
   printCss,
+  sectionScreenCss,
   withDefaults,
 } from "./editor/headerFooter";
 import type {
@@ -103,7 +104,7 @@ export function HeaderFooterBand({
 /** The @page rules that print the header, footer and page numbers. */
 export function PrintHeaderFooter() {
   const hf = useHeaderFooter();
-  const css = printCss(hf);
+  const css = printCss(hf) + sectionScreenCss(hf);
   return css ? <style data-letter="header-footer">{css}</style> : null;
 }
 

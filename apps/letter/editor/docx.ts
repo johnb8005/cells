@@ -26,6 +26,8 @@ import {
   LeaderType,
   LevelFormat,
   PageBreak,
+  SectionType,
+  type ISectionOptions,
   PageNumber,
   PageOrientation,
   Paragraph,
@@ -67,6 +69,7 @@ import {
 } from "./comments";
 import {
   CELL_MARK,
+  SECTION_MARK,
   LIST_MARK,
   RUN_END,
   RUN_START,
@@ -74,7 +77,12 @@ import {
   tableColumnWidths,
   tidyDocx,
 } from "./docxPackage";
-import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
+import type {
+  HeaderFooter,
+  PageNumberAlign,
+  PageSetup,
+  SectionBands,
+} from "../types";
 import {
   isDefaultPageSetup,
   marginsError,
@@ -89,6 +97,7 @@ import {
   EMPTY_HEADER_FOOTER,
   bandSlots,
   isEmptyHeaderFooter,
+  sectionHeaderFooter,
 } from "./headerFooter";
 
 type Block = Paragraph | Table;
@@ -583,6 +592,8 @@ function columnWidthsOf(
 
 class Builder {
   blocks: Block[] = [];
+  /** Where each Word section after the first starts in `blocks`, by section */
+  sectionStarts: { index: number; at: number }[] = [];
   /** Word footnotes by number, and the number of each footnote mark */
   footnotes: Record<number, { children: Paragraph[] }> = {};
   private footnoteNumbers = new Map<string, number>();
@@ -1065,7 +1076,12 @@ class Builder {
           return;
         }
         if (el.classList.contains("page-break")) {
-          this.blocks.push(new Paragraph({ children: [new PageBreak()] }));
+          // A Word section break starts a section of its own (its header
+          // and footer); a page break is a break in the text
+          const section = Number(el.getAttribute("data-section"));
+          if (section > 0 && el.parentElement?.tagName === "BODY")
+            this.sectionStarts.push({ index: section, at: this.blocks.length });
+          else this.blocks.push(new Paragraph({ children: [new PageBreak()] }));
           return;
         }
         if (this.hasBlockChildren(el)) this.walk(el, p);
@@ -1369,7 +1385,7 @@ export async function htmlToDocx(
         },
       ],
     },
-    sections: [
+    sections: await documentSections(builder, headerFooter, page, (bands) => [
       {
         properties: {
           page: {
@@ -1397,13 +1413,52 @@ export async function htmlToDocx(
             !!headerFooter?.differentFirstPage &&
             !isEmptyHeaderFooter(headerFooter),
         },
-        ...(await docxHeaderFooter(headerFooter, twips(textWidth(page)))),
-        children: builder.blocks.length
-          ? builder.blocks
-          : [new Paragraph({ children: [] })],
+        ...bands,
       },
-    ],
+    ]),
   });
+}
+
+/**
+ * The document's Word sections: one, or one per section break kept from a
+ * Word file, each with its own header and footer and the same page.
+ */
+async function documentSections(
+  builder: Builder,
+  hf: HeaderFooter | undefined,
+  page: ReturnType<typeof withPageDefaults>,
+  section: (
+    bands: Awaited<ReturnType<typeof docxHeaderFooter>> & {
+      children: Block[];
+    },
+  ) => ISectionOptions[],
+): Promise<ISectionOptions[]> {
+  const width = twips(textWidth(page));
+  const children = (from: number, to?: number) => {
+    const blocks = builder.blocks.slice(from, to);
+    return blocks.length ? blocks : [new Paragraph({ children: [] })];
+  };
+  const starts = builder.sectionStarts;
+  const out = section({
+    ...(await docxHeaderFooter(hf, width)),
+    children: children(0, starts[0]?.at),
+  });
+  for (const [i, start] of starts.entries()) {
+    const own = hf && sectionHeaderFooter(hf, start.index);
+    const [next] = section({
+      ...(await docxHeaderFooter(own ?? hf, width)),
+      children: children(start.at, starts[i + 1]?.at),
+    });
+    out.push({
+      ...next!,
+      properties: {
+        ...next!.properties,
+        type: SectionType.NEXT_PAGE,
+        titlePage: false,
+      },
+    });
+  }
+  return out;
 }
 
 /** Who wrote each Word comment, when, and on which text. */
@@ -1443,6 +1498,22 @@ function importHighlights(root: Element) {
     const color = HIGHLIGHTS[span.className.slice("docx-hl-".length)];
     span.removeAttribute("class");
     if (color) span.style.backgroundColor = color;
+  }
+}
+
+/**
+ * Word's section breaks, marked as paragraphs of their own before mammoth
+ * read the file: each becomes a page break that starts the section, which
+ * shows, prints and saves with its own header and footer.
+ */
+function importSectionBreaks(root: Element) {
+  for (const p of Array.from(root.querySelectorAll("p"))) {
+    const m = SECTION_MARK.exec((p.textContent ?? "").trim());
+    if (!m) continue;
+    const brk = root.ownerDocument.createElement("div");
+    brk.className = "page-break";
+    brk.setAttribute("data-section", m[1]!);
+    p.replaceWith(brk);
   }
 }
 
@@ -2149,6 +2220,7 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   );
   importMammothFootnotes(parsed.body);
   importHighlights(parsed.body);
+  importSectionBreaks(parsed.body);
   importCellMarks(parsed.body);
   importRunFormats(parsed.body);
   importParagraphFormats(parsed.body);
@@ -2680,8 +2752,10 @@ function isRichBand(html: string): boolean {
 }
 
 /**
- * The header and footer of a Word file (its last section's default ones),
- * or undefined when it has none Letter can show.
+ * The header and footer of a Word file: its first section's (what page 1
+ * shows), and each later section's own in `sections`, or undefined when it
+ * has none Letter can show. A section without a header or footer of its
+ * own carries on with the one before it, as in Word.
  */
 export async function readDocxHeaderFooter(
   arrayBuffer: ArrayBuffer,
@@ -2692,9 +2766,10 @@ export async function readDocxHeaderFooter(
   const rels = await zip.file("word/_rels/document.xml.rels")?.async("string");
   if (!main || !rels) return undefined;
   const doc = parseXml(main);
-  const sections = elements(doc, "sectPr");
-  const section = sections[sections.length - 1];
-  if (!section) return undefined;
+  const sections = elements(doc, "sectPr").filter(
+    (s) => s.parentElement?.localName !== "pPrChange",
+  );
+  if (!sections.length) return undefined;
   const relDoc = parseXml(rels);
   const targets = new Map(
     Array.from(relDoc.getElementsByTagName("Relationship")).map((r) => [
@@ -2702,64 +2777,90 @@ export async function readDocxHeaderFooter(
       r.getAttribute("Target"),
     ]),
   );
-  const partPath = (tag: string, type: string) => {
-    const ref = elements(section, tag).find(
-      (el) => (wAttr(el, "type") ?? "default") === type,
-    );
-    const target = ref && targets.get(attr(ref, R, "r", "id"));
-    return target ? "word/" + target.replace(/^\/?(word\/)?/, "") : undefined;
-  };
+  // Each section's parts by "tag/type", carried on from the section before
+  let carried = new Map<string, string>();
+  const parts = sections.map((section) => {
+    const own = new Map(carried);
+    for (const tag of ["headerReference", "footerReference"])
+      for (const ref of elements(section, tag)) {
+        const target = targets.get(attr(ref, R, "r", "id"));
+        if (target)
+          own.set(
+            `${tag}/${wAttr(ref, "type") ?? "default"}`,
+            "word/" + target.replace(/^\/?(word\/)?/, ""),
+          );
+      }
+    carried = own;
+    return own;
+  });
   const styleTabs = readStyleTabs(
     (await zip.file("word/styles.xml")?.async("string")) ?? "",
   );
-  const read = async (tag: string): Promise<BandContent | undefined> => {
-    const path = partPath(tag, "default");
-    const xml = path && (await zip.file(path)?.async("string"));
-    return xml ? readBand(xml, styleTabs) : undefined;
+  const bandsOf = async (index: number) => {
+    const partPath = (tag: string, type: string) =>
+      parts[index]!.get(`${tag}/${type}`);
+    const read = async (tag: string): Promise<BandContent | undefined> => {
+      const path = partPath(tag, "default");
+      const xml = path && (await zip.file(path)?.async("string"));
+      return xml ? readBand(xml, styleTabs) : undefined;
+    };
+    // Word's layout of a band, when one line of text can't show it
+    const layout = async (tag: string, type: string, always = false) => {
+      const path = partPath(tag, type);
+      if (!path) return undefined;
+      const html = await bandPartHtml(arrayBuffer, path).catch((e) => {
+        console.error("Couldn't read a header or footer:", e);
+        return "";
+      });
+      return html && (always || isRichBand(html)) ? html : undefined;
+    };
+    return {
+      header: await read("headerReference"),
+      footer: await read("footerReference"),
+      headerHtml: await layout("headerReference", "default"),
+      footerHtml: await layout("footerReference", "default"),
+      layout,
+    };
   };
-  // Word's layout of a band, when one line of text can't show it
-  const layout = async (tag: string, type: string, always = false) => {
-    const path = partPath(tag, type);
-    if (!path) return undefined;
-    const html = await bandPartHtml(arrayBuffer, path).catch((e) => {
-      console.error("Couldn't read a header or footer:", e);
-      return "";
-    });
-    return html && (always || isRichBand(html)) ? html : undefined;
-  };
-  const header = await read("headerReference");
-  const footer = await read("footerReference");
+  const bands = (b: Awaited<ReturnType<typeof bandsOf>>): SectionBands => ({
+    header: b.header?.text ?? "",
+    footer: b.footer?.text ?? "",
+    ...(b.header?.text &&
+      b.header.textAlign !== "left" && { headerAlign: b.header.textAlign }),
+    ...(b.footer?.text &&
+      b.footer.textAlign !== "left" && { footerAlign: b.footer.textAlign }),
+    ...(b.headerHtml && { headerHtml: b.headerHtml }),
+    ...(b.footerHtml && { footerHtml: b.footerHtml }),
+  });
+  const first = await bandsOf(0);
+  const { header, footer } = first;
   const number = header?.pageNumber
     ? { where: "header" as const, ...header.pageNumber }
     : footer?.pageNumber
       ? { where: "footer" as const, ...footer.pageNumber }
       : undefined;
-  const titlePage = elements(section, "titlePg")[0];
+  const titlePage = elements(sections[0]!, "titlePg")[0];
   const hf: HeaderFooter = {
     ...EMPTY_HEADER_FOOTER,
-    header: header?.text ?? "",
-    footer: footer?.text ?? "",
-    ...(header?.text &&
-      header.textAlign !== "left" && { headerAlign: header.textAlign }),
-    ...(footer?.text &&
-      footer.textAlign !== "left" && { footerAlign: footer.textAlign }),
+    ...bands(first),
     pageNumbers: number?.where ?? "none",
     pageNumberAlign: number?.align ?? "right",
     pageNumberFormat: number?.ofTotal ? "pageOfTotal" : "number",
     differentFirstPage:
       !!titlePage && !/^(0|false)$/.test(wAttr(titlePage, "val") ?? ""),
   };
-  const headerHtml = await layout("headerReference", "default");
-  const footerHtml = await layout("footerReference", "default");
-  if (headerHtml) hf.headerHtml = headerHtml;
-  if (footerHtml) hf.footerHtml = footerHtml;
   if (hf.differentFirstPage) {
     // Page 1's own band (a letterhead), as Word laid it out
-    const firstHeader = await layout("headerReference", "first", true);
-    const firstFooter = await layout("footerReference", "first", true);
+    const firstHeader = await first.layout("headerReference", "first", true);
+    const firstFooter = await first.layout("footerReference", "first", true);
     if (firstHeader) hf.firstHeaderHtml = firstHeader;
     if (firstFooter) hf.firstFooterHtml = firstFooter;
   }
+  // Later sections (an offer letter's standard terms and signature page)
+  const later: SectionBands[] = [];
+  for (let i = 1; i < sections.length; i++) later.push(bands(await bandsOf(i)));
+  if (later.some((b) => b.header || b.footer || b.headerHtml || b.footerHtml))
+    hf.sections = later;
   return isEmptyHeaderFooter(hf) ? undefined : hf;
 }
 

@@ -17,7 +17,12 @@ import {
 import { pageStyle } from "../editor/pageSetup";
 import { Packer } from "docx";
 import { htmlToDocx } from "../editor/docx";
-import { bandSlots, EMPTY_HEADER_FOOTER } from "../editor/headerFooter";
+import {
+  bandSlots,
+  EMPTY_HEADER_FOOTER,
+  printCss,
+  sectionScreenCss,
+} from "../editor/headerFooter";
 import {
   cellBorders,
   houseStyleMap,
@@ -530,6 +535,95 @@ describe("the GP referral letter", () => {
     expect(cellOf("Patient").style.backgroundColor).toBe("#DCE6F1");
     expect(cellOf("Test").querySelector<HTMLElement>("span")!.style.color).toBe(
       "#FFFFFF",
+    );
+  });
+});
+
+describe("each Word section's own header and footer", () => {
+  const bytes = (buffer: Buffer) =>
+    buffer.buffer.slice(
+      buffer.byteOffset,
+      buffer.byteOffset + buffer.byteLength,
+    ) as ArrayBuffer;
+  const breaks = (html: string) => {
+    const body = new DOMParser().parseFromString(
+      `<body>${html}</body>`,
+      "text/html",
+    ).body;
+    return Array.from(
+      body.querySelectorAll<HTMLElement>(".page-break[data-section]"),
+    ).map((b) => ({
+      section: b.getAttribute("data-section"),
+      next: b.nextElementSibling?.textContent?.trim().slice(0, 30),
+    }));
+  };
+
+  test("the offer letter starts with its cover terms, then its standard terms and signature page", async () => {
+    const data = await Bun.file(OFFER).arrayBuffer();
+    const hf = (await readDocxHeaderFooter(data))!;
+    // Page 1 shows the first section's header, not the last one's
+    expect(hf.header).toBe("Cover Terms (California)");
+    expect(hf.sections?.map((s) => s.header)).toEqual([
+      "Standard Terms (California)",
+      "Signature Page (California)",
+    ]);
+    // Each section has its own footer, with the page number
+    expect(hf.pageNumbers).toBe("footer");
+    expect(hf.sections?.[1]?.footer).toContain("OpenAgreements");
+    // The section breaks start the next section on a new page
+    const html = await docxToHtml(data);
+    expect(breaks(html).map((b) => b.section)).toEqual(["1", "2"]);
+    expect(html).not.toMatch(/[\uE004\uE005]/);
+  });
+
+  test("the contractor agreement's terms carry on with the first section's footer", async () => {
+    const data = await Bun.file(FIXTURE).arrayBuffer();
+    const hf = (await readDocxHeaderFooter(data))!;
+    expect(hf.header).toBe("SOW");
+    expect(hf.sections).toHaveLength(1);
+    expect(hf.sections![0]!.header).toBe("TERMS AND CONDITIONS");
+    // Section 2 has no footer of its own: Word keeps section 1's
+    expect(hf.sections![0]!.footer).toBe(hf.footer);
+    expect(hf.footer).toContain("Common Paper");
+    expect(breaks(await docxToHtml(data)).map((b) => b.section)).toEqual(["1"]);
+  });
+
+  test("printing puts each section's header on its own pages", async () => {
+    const hf = (await readDocxHeaderFooter(
+      await Bun.file(OFFER).arrayBuffer(),
+    ))!;
+    const css = printCss(hf);
+    expect(css).toContain('"Cover Terms (California)"');
+    expect(css).toMatch(
+      /@page letter-section-2 \{[^}]*"Signature Page \(California\)"/,
+    );
+    expect(css).toContain(
+      '.page-break[data-section="2"] ~ * { page: letter-section-2; }',
+    );
+    // On screen each section break shows the header of the page it starts
+    expect(sectionScreenCss(hf)).toContain(
+      '.page-break[data-section="1"]::before { content: "Standard Terms (California)"',
+    );
+  });
+
+  test("sections, their headers and their footers survive saving as Word", async () => {
+    const data = await Bun.file(OFFER).arrayBuffer();
+    const hf = (await readDocxHeaderFooter(data))!;
+    const html = await docxToHtml(data);
+    const buffer = await Packer.toBuffer(
+      await htmlToDocx(html, "Offer letter", hf),
+    );
+    const again = (await readDocxHeaderFooter(bytes(buffer)))!;
+    expect(again.header).toBe("Cover Terms (California)");
+    expect(again.sections?.map((s) => s.header)).toEqual([
+      "Standard Terms (California)",
+      "Signature Page (California)",
+    ]);
+    expect(again.sections?.[1]?.footer).toBe(hf.sections?.[1]?.footer);
+    const reopened = breaks(await docxToHtml(bytes(buffer)));
+    expect(reopened.map((b) => b.section)).toEqual(["1", "2"]);
+    expect(reopened.map((b) => b.next)).toEqual(
+      breaks(html).map((b) => b.next),
     );
   });
 });

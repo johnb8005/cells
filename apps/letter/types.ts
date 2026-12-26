@@ -68,6 +68,22 @@ export interface HeaderFooter {
   firstHeaderHtml?: string;
   /** Page 1's own footer with "Different first page" */
   firstFooterHtml?: string;
+  /**
+   * A Word file's later sections, each starting on a new page at its
+   * section break (<div class="page-break" data-section="1">): their own
+   * header and footer. The fields above are the first section's.
+   */
+  sections?: SectionBands[];
+}
+
+/** One section's own header and footer (see HeaderFooter.sections). */
+export interface SectionBands {
+  header: string;
+  footer: string;
+  headerAlign?: PageNumberAlign;
+  footerAlign?: PageNumberAlign;
+  headerHtml?: string;
+  footerHtml?: string;
 }
 
 export interface DocumentMetadata {

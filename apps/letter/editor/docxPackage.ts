@@ -851,51 +851,68 @@ export function tidyDocumentXml(
     // An empty paragraph written <w:p/> is still a blank line
     .replace(/<w:p(\s[^>]*)?\/>/g, (_, attrs = "") => `<w:p${attrs}></w:p>`);
   const layout = tableLayout(out, styles);
+  let sections = 0;
   out = out.replace(
     /<w:p(?=[\s>])[^>]*>[\s\S]*?<\/w:p>/g,
     (p, offset: number) => {
       if (p.includes("<w:txbxContent")) return p;
       const pPr = inner(p, "pPr") ?? "";
-      const styleId = val(first(pPr, "pStyle"));
-      const table = layout.tableAt(offset);
-      const firstRun = /<w:r(?=[\s>])[^>]*>([\s\S]*?)<\/w:r>/.exec(
-        p.slice(p.indexOf("</w:pPr>") + 1),
-      )?.[1];
-      const mark = paragraphMark(
-        pPr,
-        styleId,
-        styles,
-        table?.style,
-        fontOf(inner(firstRun ?? "", "rPr"), theme),
-        letterMade,
+      // A section break ends its paragraph: the next section starts on a
+      // new page with its own header and footer
+      const sectPr = inner(
+        pPr.replace(/<w:pPrChange\b[\s\S]*?<\/w:pPrChange>/g, ""),
+        "sectPr",
       );
-      const tidied = tidyParagraph(p, pPr, styleId);
-      // A heading made body text has body text's look to set against
-      const heading = /<w:pStyle\b/.test(tidied)
-        ? headingKind(styleId)
-        : undefined;
-      let fixed = prepend(
-        markRunFormats(tidied, styles, styleId, heading, theme),
-        mark,
-      );
-      // The first paragraph of a cell carries the cell's fill, and of a
-      // table's first cell whether the table has borders
-      const cell = layout.cellAt(offset);
-      if (cell?.firstParagraph === offset) {
-        if (cell.fill) fixed = prepend(fixed, cellMark("fill", cell.fill));
-        if (cell.pad && !letterMade)
-          fixed = prepend(fixed, cellMark("pad", cell.pad));
-        if (cell.rowHeight)
-          fixed = prepend(fixed, cellMark("height", cell.rowHeight));
-        for (const border of cell.borders ?? [])
-          fixed = prepend(fixed, cellMark("border", border));
-        if (cell.first && table && !table.borders)
-          fixed = prepend(fixed, cellMark("borders", "none"));
+      if (sectPr !== undefined) {
+        sections++;
+        const kind = val(first(sectPr, "type")) ?? "nextPage";
+        if (kind !== "continuous")
+          return tidy(p, pPr, offset) + sectionMark(sections);
       }
-      return fixed;
+      return tidy(p, pPr, offset);
     },
   );
   return out;
+
+  function tidy(p: string, pPr: string, offset: number): string {
+    const styleId = val(first(pPr, "pStyle"));
+    const table = layout.tableAt(offset);
+    const firstRun = /<w:r(?=[\s>])[^>]*>([\s\S]*?)<\/w:r>/.exec(
+      p.slice(p.indexOf("</w:pPr>") + 1),
+    )?.[1];
+    const mark = paragraphMark(
+      pPr,
+      styleId,
+      styles,
+      table?.style,
+      fontOf(inner(firstRun ?? "", "rPr"), theme),
+      letterMade,
+    );
+    const tidied = tidyParagraph(p, pPr, styleId);
+    // A heading made body text has body text's look to set against
+    const heading = /<w:pStyle\b/.test(tidied)
+      ? headingKind(styleId)
+      : undefined;
+    let fixed = prepend(
+      markRunFormats(tidied, styles, styleId, heading, theme),
+      mark,
+    );
+    // The first paragraph of a cell carries the cell's fill, and of a
+    // table's first cell whether the table has borders
+    const cell = layout.cellAt(offset);
+    if (cell?.firstParagraph === offset) {
+      if (cell.fill) fixed = prepend(fixed, cellMark("fill", cell.fill));
+      if (cell.pad && !letterMade)
+        fixed = prepend(fixed, cellMark("pad", cell.pad));
+      if (cell.rowHeight)
+        fixed = prepend(fixed, cellMark("height", cell.rowHeight));
+      for (const border of cell.borders ?? [])
+        fixed = prepend(fixed, cellMark("border", border));
+      if (cell.first && table && !table.borders)
+        fixed = prepend(fixed, cellMark("borders", "none"));
+    }
+    return fixed;
+  }
 
   function tidyParagraph(
     p: string,
@@ -1061,6 +1078,14 @@ function markRunFormats(
     );
   });
 }
+
+/**
+ * The paragraph a section break leaves after its section's last one, for
+ * the import to turn into a page break that starts section `index`.
+ */
+export const SECTION_MARK = /^\uE004section:(\d+)\uE005$/;
+const sectionMark = (index: number) =>
+  `<w:p><w:r><w:t>${cellMark("section", String(index))}</w:t></w:r></w:p>`;
 
 /** A mark mammoth carries through as text: \uE004kind:value\uE005. */
 export const CELL_MARK = /\uE004(\w+):([\w-]*)\uE005/g;
