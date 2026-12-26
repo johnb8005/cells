@@ -124,6 +124,7 @@ import {
   noteEditor,
 } from "../../engine/noteOps";
 import { LINK_COLOR } from "../../engine/links";
+import { splitFill, withoutFill } from "../../engine/excelNumberFormat";
 import {
   hasLinksIn,
   linkAt,
@@ -926,10 +927,15 @@ export function CanvasGrid({
         cell.formula && cell.computedValue !== undefined
           ? cell.computedValue
           : cell.value;
-      const displayValue = formulaEngine.formatValue(
+      const filled = formulaEngine.formatValue(
         rawValue,
         displayFormat(cell, row, col),
+        { fill: true },
       );
+      // An accounting format spreads its text across the cell ("$" at the
+      // left, the amount at the right)
+      const fillParts = splitFill(filled);
+      const displayValue = withoutFill(filled);
       if (!displayValue) return;
       const isError = formulaEngine.isErrorValue(rawValue);
 
@@ -1010,7 +1016,9 @@ export function CanvasGrid({
         }
       }
       clipTo(clipX, cellY, clipW, cellHeight);
-      if (cell.format?.wrap) {
+      // A number with a fill doesn't wrap (Excel spreads it even in a
+      // wrapped cell)
+      if (cell.format?.wrap && !fillParts) {
         // Wrapped: as many lines as it takes, the block aligned as a whole
         const lines = wrapLines(
           displayValue,
@@ -1031,6 +1039,24 @@ export function CanvasGrid({
           if (underline)
             drawUnderline(line, alignX, y + lineHeight / 2, fontSize);
           y += lineHeight;
+        }
+      } else if (fillParts) {
+        const left = cellX + 4;
+        const right = cellX + cellWidth - 4;
+        ctx.textAlign = "left";
+        ctx.fillText(fillParts.before, left, alignY);
+        ctx.textAlign = "right";
+        ctx.fillText(fillParts.after, right, alignY);
+        if (fillParts.fill.trim()) {
+          // A visible fill character repeats in the gap between them
+          const from = left + ctx.measureText(fillParts.before).width;
+          const to = right - ctx.measureText(fillParts.after).width;
+          const step = ctx.measureText(fillParts.fill).width;
+          const count = step > 0 ? Math.floor((to - from) / step) : 0;
+          if (count > 0) {
+            ctx.textAlign = "left";
+            ctx.fillText(fillParts.fill.repeat(count), from, alignY);
+          }
         }
       } else {
         ctx.fillText(displayValue, alignX, alignY);

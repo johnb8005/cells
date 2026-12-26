@@ -40,13 +40,21 @@ export function cellSortValue(row: number, col: number): SortValue {
 }
 
 /** The text a cell shows on screen. */
-export function cellDisplayText(row: number, col: number): string {
+export function cellDisplayText(
+  row: number,
+  col: number,
+  options: { fill?: boolean } = {},
+): string {
   const cell = store.getCell(row, col);
   if (!cell) return "";
   const format =
     cell.format?.numberFormat ??
     (cell.formula ? formulaEngine.getDateKind(row, col) : undefined);
-  return formulaEngine.formatValue(cellSortValue(row, col) ?? null, format);
+  return formulaEngine.formatValue(
+    cellSortValue(row, col) ?? null,
+    format,
+    options,
+  );
 }
 
 function filterCell(row: number, col: number): FilterCell {
