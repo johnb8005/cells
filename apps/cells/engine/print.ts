@@ -36,6 +36,34 @@ export interface PrintOptions {
   gridlines: boolean;
   /** Row numbers and column letters */
   headings: boolean;
+  /** With fitWidth, shrink to fit the page height too (Excel's "Fit sheet on one page") */
+  fitHeight?: boolean;
+  /** Without fitWidth, Excel's "Adjust to" percentage (100 when absent) */
+  scale?: number;
+}
+
+/**
+ * The print options a sheet's Excel page setup asks for, over the ones the
+ * person last used: its paper, orientation, and scale to fit or percentage.
+ */
+export function sheetPrintOptions(
+  setup: SheetPageSetup | undefined,
+  base: PrintOptions,
+): PrintOptions {
+  const out: PrintOptions = { ...base };
+  if (!setup) return out;
+  if (setup.orientation) out.orientation = setup.orientation;
+  if (setup.paper) out.paper = setup.paper;
+  if (setup.fit) {
+    out.fitWidth = setup.fit.width >= 1;
+    out.fitHeight = setup.fit.height >= 1;
+    delete out.scale;
+  } else if (setup.scale) {
+    out.fitWidth = false;
+    out.fitHeight = false;
+    out.scale = setup.scale;
+  }
+  return out;
 }
 
 export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
@@ -55,17 +83,46 @@ const PAPER = {
 const MARGIN_CM = 1.5;
 const PX_PER_CM = 96 / 2.54;
 
+const CM_PER_INCH = 2.54;
+
+/** The page margins in cm: the sheet's own from Excel, else Cells' 1.5 cm. */
+function marginsCm(setup?: SheetPageSetup) {
+  const m = setup?.margins;
+  return m
+    ? {
+        top: m.top * CM_PER_INCH,
+        right: m.right * CM_PER_INCH,
+        bottom: m.bottom * CM_PER_INCH,
+        left: m.left * CM_PER_INCH,
+      }
+    : { top: MARGIN_CM, right: MARGIN_CM, bottom: MARGIN_CM, left: MARGIN_CM };
+}
+
 /** Width the table can take on the page, in CSS pixels. */
-export function printableWidth(options: PrintOptions): number {
+export function printableWidth(
+  options: PrintOptions,
+  setup?: SheetPageSetup,
+): number {
   const paper = PAPER[options.paper];
   const width =
     options.orientation === "landscape" ? paper.height : paper.width;
-  return (width - 2 * MARGIN_CM) * PX_PER_CM;
+  const m = marginsCm(setup);
+  return (width - m.left - m.right) * PX_PER_CM;
+}
+
+/** Height the table can take on the page, in CSS pixels. */
+function printableHeight(options: PrintOptions, setup?: SheetPageSetup) {
+  const paper = PAPER[options.paper];
+  const height =
+    options.orientation === "landscape" ? paper.width : paper.height;
+  const m = marginsCm(setup);
+  return (height - m.top - m.bottom) * PX_PER_CM;
 }
 
 /**
- * The cells to print: everything with content or a look on the active
- * sheet (A1 to the last such row and column), or the selection.
+ * The cells to print: the sheet's print area from Excel, else everything
+ * with content or a look on the active sheet (A1 to the last such row and
+ * column), or the selection.
  */
 export function printRange(area: PrintArea): CellRange | null {
   if (area === "selection") {
@@ -75,6 +132,9 @@ export function printRange(area: PrintArea): CellRange | null {
       end: { row: r.maxRow, col: r.maxCol },
     };
   }
+  // The sheet's print area from Excel prints instead of the whole sheet
+  const printArea = store.getActiveSheet().pageSetup?.printArea;
+  if (printArea) return printArea;
   let maxRow = -1;
   let maxCol = -1;
   store.getAllCells().forEach((cell, key) => {
@@ -240,9 +300,17 @@ export function buildPrintHtml(options: PrintOptions): string | null {
   const widths = cols.map((c) => store.getColumnWidth(c));
   const headingWidth = options.headings ? 40 : 0;
   const tableWidth = widths.reduce((a, b) => a + b, 0) + headingWidth;
+  const setup = sheet.pageSetup;
+  const tableHeight = rows.reduce((h, r) => h + store.getRowHeight(r), 0);
   const scale = options.fitWidth
-    ? Math.min(1, printableWidth(options) / tableWidth)
-    : 1;
+    ? Math.min(
+        1,
+        printableWidth(options, setup) / tableWidth,
+        options.fitHeight
+          ? printableHeight(options, setup) / tableHeight
+          : Infinity,
+      )
+    : (options.scale ?? 100) / 100;
 
   const row = (r: number) => {
     const cells: string[] = [];
@@ -283,10 +351,16 @@ export function buildPrintHtml(options: PrintOptions): string | null {
     return `<tr style="height:${height}px">${cells.join("")}</tr>`;
   };
 
-  // Frozen rows inside the printed range repeat on every page
+  // Excel's rows to repeat at top, else frozen rows inside the printed
+  // range, repeat on every page
+  const titles = setup?.titleRows;
   const frozen = store.getFrozen().rows;
-  const headRows = rows.filter((r) => r < frozen);
-  const bodyRows = rows.filter((r) => r >= frozen);
+  const isHead = (r: number) =>
+    titles ? r >= titles.start && r <= titles.end : r < frozen;
+  const headRows = rows.filter(isHead);
+  // Rows above Excel's title rows print once, before them (a sheet's title)
+  const leadRows = titles ? rows.filter((r) => r < titles.start) : [];
+  const bodyRows = rows.filter((r) => !isHead(r) && !leadRows.includes(r));
   const letters = options.headings
     ? `<tr class="ch"><th></th>${cols.map((c) => `<th>${colToLetter(c)}</th>`).join("")}</tr>`
     : "";
@@ -297,6 +371,11 @@ export function buildPrintHtml(options: PrintOptions): string | null {
       ? [paper.height, paper.width]
       : [paper.width, paper.height];
   const grid = options.gridlines ? "#d0d0d0" : "transparent";
+  const colgroup = `<colgroup>${options.headings ? `<col style="width:${headingWidth}px">` : ""}${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup>`;
+  const m = marginsCm(setup);
+  const pageMargins = [m.top, m.right, m.bottom, m.left]
+    .map((v) => `${Number(v.toFixed(3))}cm`)
+    .join(" ");
   const title = escapeHtml(sheet.name);
 
   return `<!DOCTYPE html>
@@ -307,7 +386,7 @@ export function buildPrintHtml(options: PrintOptions): string | null {
 <style>
   @page {
     size: ${pw}cm ${ph}cm;
-    margin: ${MARGIN_CM}cm;
+    margin: ${pageMargins};
 ${marginBoxes(sheet.name, sheet.pageSetup)}
   }
   html, body { margin: 0; background: #fff; }
@@ -334,8 +413,8 @@ ${marginBoxes(sheet.name, sheet.pageSetup)}
 </style>
 </head>
 <body>
-<table>
-<colgroup>${options.headings ? `<col style="width:${headingWidth}px">` : ""}${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup>
+${leadRows.length ? `<table class="lead">\n${colgroup}\n<tbody>${leadRows.map(row).join("")}</tbody>\n</table>\n` : ""}<table>
+${colgroup}
 ${letters || headRows.length ? `<thead>${letters}${headRows.map(row).join("")}</thead>` : ""}
 <tbody>${bodyRows.map(row).join("")}</tbody>
 </table>

@@ -4,6 +4,7 @@ import {
   DEFAULT_PRINT_OPTIONS,
   type PrintOptions,
   buildPrintHtml,
+  sheetPrintOptions,
 } from "../engine/print";
 import { selection } from "../engine/selection";
 import { store } from "../engine/store";
@@ -40,14 +41,13 @@ export const printDialog = new PrintDialogState();
 function savedOptions(): PrintOptions {
   try {
     const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "null");
-    // A sheet laid out in landscape in Excel prints that way
-    const orientation = store.getActiveSheet().pageSetup?.orientation;
-    return {
+    // A sheet laid out in Excel prints that way: its paper, orientation,
+    // and scale to fit or percentage
+    return sheetPrintOptions(store.getActiveSheet().pageSetup, {
       ...DEFAULT_PRINT_OPTIONS,
       ...saved,
-      ...(orientation && { orientation }),
       area: "sheet",
-    };
+    });
   } catch {
     return DEFAULT_PRINT_OPTIONS;
   }

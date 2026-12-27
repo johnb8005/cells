@@ -20,7 +20,13 @@ import {
   type SheetPageSetup,
 } from "./types";
 import { borderStyleFromExcel } from "./borders";
-import { parseHeaderFooter, writeHeaderFooter } from "./pageSetup";
+import {
+  parseHeaderFooter,
+  printSetupFromExcel,
+  printSetupToExcel,
+  writeHeaderFooter,
+  type ExcelPageSetup,
+} from "./pageSetup";
 import { fitRowsToWrappedText } from "./wrapText";
 import {
   dateKindFromExcelFormat,
@@ -232,6 +238,8 @@ export function writeWorksheet(
   // Page layout: orientation, and the printed header and footer
   const setup = sheet.pageSetup;
   if (setup?.orientation) worksheet.pageSetup.orientation = setup.orientation;
+  // Print area, rows to repeat, scale to fit, paper and margins
+  Object.assign(worksheet.pageSetup, printSetupToExcel(setup));
   const header = writeHeaderFooter(setup?.header);
   const footer = writeHeaderFooter(setup?.footer);
   if (header) worksheet.headerFooter.oddHeader = header;
@@ -460,6 +468,10 @@ export function importWorksheet(
   const footer = parseHeaderFooter(worksheet.headerFooter?.oddFooter);
   if (Object.keys(header).length) pageSetup.header = header;
   if (Object.keys(footer).length) pageSetup.footer = footer;
+  Object.assign(
+    pageSetup,
+    printSetupFromExcel(worksheet.pageSetup as ExcelPageSetup),
+  );
   store.getActiveSheet().pageSetup = Object.keys(pageSetup).length
     ? pageSetup
     : undefined;

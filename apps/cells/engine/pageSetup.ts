@@ -2,7 +2,8 @@
 // header and footer printed on every page (Insert > Header & Footer).
 // Cells keeps them from the .xlsx file, prints them and saves them back.
 
-import type { HeaderFooterParts } from "./types";
+import type { CellRange, HeaderFooterParts, SheetPageSetup } from "./types";
+import { colToLetter, parseCellAddress } from "./types";
 
 const SECTIONS = { L: "left", C: "center", R: "right" } as const;
 
@@ -120,4 +121,90 @@ export function headerFooterCss(
   }
   if (literal || !out.length) out.push(cssString(literal));
   return out.join(" ");
+}
+
+/** What ExcelJS reads of a sheet's page setup (worksheet.pageSetup). */
+export interface ExcelPageSetup {
+  orientation?: string;
+  paperSize?: number;
+  fitToPage?: boolean;
+  fitToWidth?: number;
+  fitToHeight?: number;
+  scale?: number;
+  printArea?: string;
+  printTitlesRow?: string;
+  margins?: {
+    top?: number;
+    right?: number;
+    bottom?: number;
+    left?: number;
+  };
+}
+
+const PAPER_SIZES: Record<number, "letter" | "a4"> = { 1: "letter", 9: "a4" };
+
+/** "A1:Q32" (or "$A$1:$Q$32", the first of several areas) as a range. */
+function rangeFromA1(text: string | undefined): CellRange | null {
+  const first = text?.split(/&&|,/)[0]?.replace(/\$/g, "").replace(/^.*!/, "");
+  const [a, b] = (first ?? "").split(":");
+  const start = a ? parseCellAddress(a.trim()) : null;
+  const end = b ? parseCellAddress(b.trim()) : start;
+  return start && end ? { start, end } : null;
+}
+
+/**
+ * The print settings a sheet keeps from Excel: paper, print area, rows to
+ * repeat, scale to fit or a percentage, and margins.
+ */
+export function printSetupFromExcel(
+  ps: ExcelPageSetup | undefined,
+): Partial<SheetPageSetup> {
+  if (!ps) return {};
+  const out: Partial<SheetPageSetup> = {};
+  const paper = ps.paperSize && PAPER_SIZES[ps.paperSize];
+  if (paper) out.paper = paper;
+  const area = rangeFromA1(ps.printArea);
+  if (area) out.printArea = area;
+  const titles = /^\$?(\d+):\$?(\d+)$/.exec(ps.printTitlesRow?.trim() ?? "");
+  if (titles)
+    out.titleRows = {
+      start: Number(titles[1]) - 1,
+      end: Number(titles[2]) - 1,
+    };
+  if (ps.fitToPage)
+    out.fit = { width: ps.fitToWidth ?? 1, height: ps.fitToHeight ?? 1 };
+  else if (ps.scale && ps.scale !== 100) out.scale = ps.scale;
+  const m = ps.margins;
+  if (
+    m &&
+    [m.top, m.right, m.bottom, m.left].every((v) => typeof v === "number")
+  )
+    out.margins = {
+      top: m.top!,
+      right: m.right!,
+      bottom: m.bottom!,
+      left: m.left!,
+    };
+  return out;
+}
+
+/** The print settings to write back to Excel (worksheet.pageSetup). */
+export function printSetupToExcel(setup: SheetPageSetup | undefined) {
+  const out: Record<string, unknown> = {};
+  if (!setup) return out;
+  if (setup.paper) out.paperSize = setup.paper === "letter" ? 1 : 9;
+  if (setup.printArea) {
+    const { start, end } = setup.printArea;
+    out.printArea = `${colToLetter(start.col)}${start.row + 1}:${colToLetter(end.col)}${end.row + 1}`;
+  }
+  if (setup.titleRows)
+    out.printTitlesRow = `${setup.titleRows.start + 1}:${setup.titleRows.end + 1}`;
+  if (setup.fit) {
+    out.fitToPage = true;
+    out.fitToWidth = setup.fit.width;
+    out.fitToHeight = setup.fit.height;
+  } else if (setup.scale) out.scale = setup.scale;
+  if (setup.margins)
+    out.margins = { ...setup.margins, header: 0.3, footer: 0.3 };
+  return out;
 }

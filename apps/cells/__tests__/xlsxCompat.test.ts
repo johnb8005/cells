@@ -31,7 +31,12 @@ import {
   tableBox,
   type TableBox,
 } from "../engine/xlsxFormulas";
-import { buildPrintHtml, DEFAULT_PRINT_OPTIONS } from "../engine/print";
+import {
+  buildPrintHtml,
+  DEFAULT_PRINT_OPTIONS,
+  printRange,
+  sheetPrintOptions,
+} from "../engine/print";
 import {
   alignmentFromExcel,
   borderColorFromExcel,
@@ -933,13 +938,16 @@ describe("the employee offboarding checklist", () => {
     expect(checklist.rowHeights.get(2)).toBe(43);
   });
 
-  test("keeps the landscape page and the footer", () => {
+  test("keeps the landscape page, the footer, fit to width and the margins", () => {
     expect(sheetNamed("Checklist").pageSetup).toEqual({
       orientation: "landscape",
       footer: {
         left: "[Company name]  |  Employee Offboarding Checklist",
         right: "Page &P of &N",
       },
+      // "Fit all columns on one page", and Excel's normal margins
+      fit: { width: 1, height: 0 },
+      margins: { top: 0.75, right: 0.7, bottom: 0.75, left: 0.7 },
     });
   });
 
@@ -989,6 +997,93 @@ describe("Excel headers and footers", () => {
     ).toBe('"Q1: page " counter(page) " of " counter(pages)');
     expect(headerFooterCss("A && B", { sheet: "", file: "" })).toBe('"A & B"');
   });
+});
+
+describe("Excel's print setup", () => {
+  const sheetNamed = (name: string) =>
+    store.getWorkbook().sheets.find((s) => s.name === name)!;
+  const open = async (data: ArrayBuffer) => {
+    store.reset();
+    history.clear();
+    await importXlsxData(data);
+  };
+  const printed = (name: string) => {
+    store.setActiveSheet(sheetNamed(name).id);
+    const setup = sheetNamed(name).pageSetup;
+    return buildPrintHtml(sheetPrintOptions(setup, DEFAULT_PRINT_OPTIONS))!;
+  };
+  const NOTES = "SAFEs & Notes";
+  const POST = "Post Money Cap Table";
+
+  beforeAll(async () => {
+    await formulaEngine.initialize();
+  });
+
+  test("the cap table's print area, fit to one page, percentage and margins", async () => {
+    await open(await Bun.file(CAP_TABLE).arrayBuffer());
+    expect(sheetNamed(NOTES).pageSetup).toMatchObject({
+      orientation: "landscape",
+      printArea: { start: { row: 0, col: 0 }, end: { row: 31, col: 16 } },
+      fit: { width: 1, height: 1 },
+      margins: { top: 0.75, right: 0.25, bottom: 0.75, left: 0.25 },
+    });
+    // Not scaled to fit: Excel's "Adjust to 85%"
+    expect(sheetNamed(POST).pageSetup).toMatchObject({ scale: 85 });
+    expect(sheetNamed(POST).pageSetup?.fit).toBeUndefined();
+  });
+
+  test("printing follows it", () => {
+    // Only the print area prints: the helper columns past Q stay off the page
+    store.setActiveSheet(sheetNamed(NOTES).id);
+    expect(printRange("sheet")).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 31, col: 16 },
+    });
+    const notes = printed(NOTES);
+    expect(notes).toContain("margin: 1.905cm 0.635cm 1.905cm 0.635cm;");
+    // Fit on one page: shrunk to the page's height as well as its width
+    const zoom = Number(/zoom: ([\d.]+)/.exec(notes)![1]);
+    expect(zoom).toBeLessThan(1);
+    expect(printed(POST)).toContain("zoom: 0.85;");
+    expect(
+      sheetPrintOptions(sheetNamed(POST).pageSetup, DEFAULT_PRINT_OPTIONS),
+    ).toMatchObject({ fitWidth: false, scale: 85, orientation: "portrait" });
+  });
+
+  test("the rota repeats its header row on every page, after its title", async () => {
+    await open(await Bun.file(CLINIC_ROTA).arrayBuffer());
+    expect(sheetNamed("Rota").pageSetup?.titleRows).toEqual({
+      start: 3,
+      end: 3,
+    });
+    const html = printed("Rota");
+    const head = /<thead>([\s\S]*?)<\/thead>/.exec(html)![1]!;
+    expect(head.match(/<tr /g)).toHaveLength(1);
+    // The title above it prints once, before the table with the header
+    expect(html.indexOf('<table class="lead">')).toBeGreaterThan(0);
+    expect(html.indexOf('<table class="lead">')).toBeLessThan(
+      html.indexOf("<thead>"),
+    );
+  });
+
+  test("it all survives saving back to Excel", async () => {
+    await open(await Bun.file(CAP_TABLE).arrayBuffer());
+    const notes = sheetNamed(NOTES).pageSetup;
+    const post = sheetNamed(POST).pageSetup;
+    await open(await (await workbookToXlsx()).arrayBuffer());
+    expect(sheetNamed(NOTES).pageSetup).toMatchObject({
+      printArea: notes!.printArea!,
+      fit: notes!.fit!,
+      margins: notes!.margins!,
+    });
+    expect(sheetNamed(POST).pageSetup?.scale).toBe(post!.scale!);
+    await open(await Bun.file(CLINIC_ROTA).arrayBuffer());
+    await open(await (await workbookToXlsx()).arrayBuffer());
+    expect(sheetNamed("Rota").pageSetup?.titleRows).toEqual({
+      start: 3,
+      end: 3,
+    });
+  }, 30_000);
 });
 
 describe("the clinic rota and fridge log", () => {

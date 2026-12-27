@@ -315,8 +315,10 @@ no one's details. Cells tests it with
 - Its thin borders stay thin: Cells keeps a line style only for the other
   Excel styles (see monthly-cash-flow.xlsx and startup-cap-table.xlsx),
   and saves these back as thin.
-- Not yet: fonts without a name in the file, and the print area / page
-  setup.
+- Its page margins (0.75" at the sides, 1" top and bottom) print as in
+  Excel, where Cells used its own 1.5 cm, and save back. The file sets no
+  print area or scale.
+- Not yet: fonts without a name in the file.
 
 ## association-statutes.docx
 
@@ -373,9 +375,10 @@ What it checks:
   landscape orientation and its footer ("[Company name] | Employee
   Offboarding Checklist" on the left, "Page &P of &N" on the right),
   prints them and saves them back.
-- Not yet: Excel's "Fit to 1 page wide" scale is not read (Cells' own fit
-  to width gives the same result here), nor fonts, colours and pictures in
-  headers and footers.
+- Excel's "Fit to 1 page wide" and the sheet's margins (0.7" and 0.75")
+  are read, printed and saved back. Before, Cells used its own fit to
+  width and 1.5 cm margins whatever the file said.
+- Not yet: fonts, colours and pictures in headers and footers.
 
 ## consulting-invoice.docx
 
@@ -429,6 +432,9 @@ What it checks:
   day/month order, 24-hour or AM/PM clock, elapsed [h]:mm) and saves it
   back. Excel's built-in locale formats (m/d/yyyy, mm-dd-yy) still follow
   the reader's locale.
+- The rota's "Rows to repeat at top" (row 4, the day headers) repeats on
+  every printed page, with the title rows above it printed once, before
+  it. Before, Cells repeated only frozen rows. The setting survives saving.
 - Not yet: the dropdown arrow shows on every validated cell, not only the
   selected one.
 
@@ -558,6 +564,14 @@ What it checks:
   column too, which the file sets to left-aligned and wrapped, as Excel
   ignores both for a fill. Find, copy and filters still see one line
   ("$20,000"), and the format code saves back unchanged.
+- Print setup. "SAFEs & Notes" prints its print area (A1:Q32) fitted on
+  one page with its 0.25" side margins. Before, Cells printed every column
+  up to W, the helper columns too, at a smaller size. Sheets set to "Adjust
+  to" a percentage (Post Money Cap Table at 85%) print at it, and "Fit to 1
+  page wide" sheets fit the width. All of it saves back to Excel. Not yet:
+  Cells never splits columns across pages. Excel prints Post Money's columns
+  E to H on a second page at 85%, but Cells' text is smaller, so they all
+  fit on one.
 - Not yet: Cells has no setting of its own to turn iteration on or off. It
   follows the file, and a workbook that doesn't ask for it still shows
   #CIRC!.

@@ -85,6 +85,21 @@ export interface HeaderFooterParts {
 /** Excel's Page Layout, kept from the file for printing and saving back. */
 export interface SheetPageSetup {
   orientation?: "portrait" | "landscape";
+  /** Paper the sheet is laid out on (Excel's paperSize 1 and 9) */
+  paper?: "a4" | "letter";
+  /** Page Layout > Print Area: what prints instead of the whole sheet */
+  printArea?: CellRange;
+  /** Print Titles > Rows to repeat at top, 0-based and inclusive */
+  titleRows?: { start: number; end: number };
+  /**
+   * Scale to fit: pages wide by pages tall (0 = as many as it takes).
+   * Excel's "Fit all columns on one page" is { width: 1, height: 0 }.
+   */
+  fit?: { width: number; height: number };
+  /** Adjust to: a percentage, when the sheet isn't scaled to fit */
+  scale?: number;
+  /** Page margins in inches */
+  margins?: { top: number; right: number; bottom: number; left: number };
   header?: HeaderFooterParts;
   footer?: HeaderFooterParts;
 }
