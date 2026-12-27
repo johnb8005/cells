@@ -230,6 +230,28 @@
   list-style-type: lower-roman;
 }
 
+/* A Word list number's own look, set on its list (docx.ts numberLookCss):
+   each list sets its own, so a list inside one doesn't take its numbers'
+   look, and a number with none set looks like its item's text */
+.wysiwyg-editor ol,
+.wysiwyg-editor ul {
+  --number-weight: initial;
+  --number-style: initial;
+  --number-caps: initial;
+  --number-size: initial;
+  --number-color: initial;
+  --number-font: initial;
+}
+
+.wysiwyg-editor li::marker {
+  font-weight: var(--number-weight);
+  font-style: var(--number-style);
+  font-variant-caps: var(--number-caps);
+  font-size: var(--number-size);
+  color: var(--number-color);
+  font-family: var(--number-font);
+}
+
 /* Format > Bullets and numbering (editor/listStyles.ts) */
 .wysiwyg-editor ol[data-style="decimal"] > li,
 .wysiwyg-editor ol[data-style="decimal-paren"] > li {

@@ -1736,3 +1736,71 @@ describe("Word's tab stops", () => {
     expect(css).toContain('content: counters(list-item, ".") "\\9";');
   });
 });
+
+describe("Word list numbers' own look", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      sanitizeHtml(await docxToHtml(data)),
+      "text/html",
+    );
+  const lists = (doc: Document) =>
+    Array.from(doc.querySelectorAll<HTMLElement>("ol"));
+  const prop = (list: HTMLElement, name: string) =>
+    list.style.getPropertyValue(name).trim();
+
+  test("the MSA's clause numbers are bold, as its numbering level sets", async () => {
+    const [clauses, definitions] = lists(
+      await open(await Bun.file(MSA).arrayBuffer()),
+    );
+    // "1." bold small capitals, "1.1" bold, both 11pt Calibri
+    expect(prop(clauses!, "--number-weight")).toBe("bold");
+    expect(prop(clauses!, "--number-caps")).toBe("small-caps");
+    expect(prop(definitions!, "--number-weight")).toBe("bold");
+    expect(prop(definitions!, "--number-caps")).toBe("normal");
+    expect(prop(definitions!, "--number-size")).toBe("11pt");
+    expect(prop(definitions!, "--number-font")).toMatch(/^Calibri/);
+  });
+
+  test("the contractor agreement's clause numbers are 8pt Arial", async () => {
+    const terms = lists(await open(await Bun.file(FIXTURE).arrayBuffer())).find(
+      (ol) => prop(ol, "--number-size") === "8pt",
+    );
+    expect(terms).toBeDefined();
+    expect(prop(terms!, "--number-font")).toMatch(/^Arial/);
+    expect(prop(terms!, "--number-weight")).toBe("normal");
+  });
+
+  test("the numbers' look saves into Word's numbering and opens again", async () => {
+    const doc = await open(await Bun.file(MSA).arrayBuffer());
+    const saved = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "MSA", EMPTY_HEADER_FOOTER),
+    );
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(saved);
+    const numbering = await zip.file("word/numbering.xml")!.async("string");
+    const level =
+      /<w:lvl w:ilvl="0"[^>]*>(?:(?!<\/w:lvl>)[\s\S])*?<w:lvlText w:val="%1\."\/>[\s\S]*?<\/w:lvl>/.exec(
+        numbering,
+      )![0];
+    expect(level).toContain("<w:b/>");
+    expect(level).toContain("<w:smallCaps/>");
+    expect(level).toContain('<w:sz w:val="22"/>');
+    const [clauses, definitions] = lists(
+      await open(saved.buffer as ArrayBuffer),
+    );
+    expect(prop(clauses!, "--number-weight")).toBe("bold");
+    expect(prop(clauses!, "--number-caps")).toBe("small-caps");
+    expect(prop(definitions!, "--number-weight")).toBe("bold");
+  }, 30_000);
+
+  test("a number with no look of its own looks like its item", async () => {
+    const css = await Bun.file(
+      new URL("../DocumentEditor.css", import.meta.url),
+    ).text();
+    // each list resets the look, so a list inside one doesn't take it
+    expect(css).toMatch(
+      /\.wysiwyg-editor ol,\s*\.wysiwyg-editor ul \{\s*--number-weight: initial;/,
+    );
+    expect(css).toContain("font-weight: var(--number-weight);");
+  });
+});

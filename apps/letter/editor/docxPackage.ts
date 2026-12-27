@@ -565,20 +565,91 @@ export class ListCounter {
 
 /**
  * Marks a list paragraph's number for the import:
- * \uE000value;format(;i left:first)?;text\uE001, as in
- * \uE0002;decimal;i36:-18;2.\uE001, with Word's indents in points (where
- * the text wraps, and the first line from there: negative hangs it).
+ * \uE000value;format(;i left:first)?(;r look)?;text\uE001, as in
+ * \uE0002;decimal;i36:-18;rb1|z22;2.\uE001, with Word's indents in points
+ * (where the text wraps, and the first line from there: negative hangs it)
+ * and the number's own look (see numberLook).
  */
 export const LIST_MARK =
-  /\uE000(\d+);([A-Za-z]*)(?:;i(-?[\d.]+):(-?[\d.]+))?;([^\uE001]*)\uE001/;
+  /\uE000(\d+);([A-Za-z]*)(?:;i(-?[\d.]+):(-?[\d.]+))?(?:;r([^;\uE001]*))?;([^\uE001]*)\uE001/;
 
 const listMark = (
   value: number,
   format: string,
   text: string,
   indent?: { left: number; first: number },
+  look = "",
 ) =>
-  `\uE000${value};${format}${indent ? `;i${indent.left / 20}:${indent.first / 20}` : ""};${text.replace(/[\uE000\uE001]/g, "").trim()}\uE001`;
+  `\uE000${value};${format}${indent ? `;i${indent.left / 20}:${indent.first / 20}` : ""}${look ? `;r${look}` : ""};${text.replace(/[\uE000\uE001]/g, "").trim()}\uE001`;
+
+/** How a list's number looks in Word, as far as it sets it. */
+export interface NumberLook {
+  bold?: boolean;
+  italic?: boolean;
+  caps?: "all" | "small" | "none";
+  /** Half-points */
+  size?: number;
+  /** RRGGBB */
+  color?: string;
+  font?: string;
+}
+
+/**
+ * A number's look, written short for the list mark: Word formats the
+ * number like the paragraph mark (`mark`), then as its level sets
+ * (`level`), as in "b1|ks|z22|fCalibri". Empty when neither sets anything.
+ */
+export function numberLook(
+  level: string,
+  mark: string,
+  theme: ThemeFonts = {},
+): string {
+  const pick = <T>(of: (rPr: string) => T | undefined) => of(level) ?? of(mark);
+  const look: NumberLook = {
+    bold: pick(boldOf),
+    italic: pick(italicOf),
+    caps: pick(capsOf),
+    size: pick(sizeOf),
+    color: pick(colorOf),
+    font: pick((rPr) => fontOf(rPr, theme)),
+  };
+  const parts: string[] = [];
+  if (look.bold !== undefined) parts.push(`b${look.bold ? 1 : 0}`);
+  if (look.italic !== undefined) parts.push(`i${look.italic ? 1 : 0}`);
+  if (look.caps) parts.push(`k${look.caps[0]}`);
+  if (look.size) parts.push(`z${look.size}`);
+  if (look.color) parts.push(`c${look.color}`);
+  if (look.font) parts.push(`f${look.font.replace(/[|;\uE000\uE001]/g, "")}`);
+  return parts.join("|");
+}
+
+/** A number's look back from its short form (numberLook). */
+export function readNumberLook(short: string): NumberLook {
+  const look: NumberLook = {};
+  for (const part of short.split("|")) {
+    const v = part.slice(1);
+    switch (part[0]) {
+      case "b":
+        look.bold = v === "1";
+        break;
+      case "i":
+        look.italic = v === "1";
+        break;
+      case "k":
+        look.caps = v === "a" ? "all" : v === "s" ? "small" : "none";
+        break;
+      case "z":
+        if (Number(v) > 0) look.size = Number(v);
+        break;
+      case "c":
+        if (/^[0-9A-F]{6}$/i.test(v)) look.color = v.toUpperCase();
+        break;
+      case "f":
+        if (v) look.font = v;
+    }
+  }
+  return look;
+}
 
 const escapeText = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -941,7 +1012,7 @@ export function tidyDocumentXml(
         left !== undefined || firstLine !== undefined
           ? { left: left ?? 0, first: firstLine ?? 0 }
           : undefined;
-      const run = `<w:r><w:t xml:space="preserve">${escapeText(listMark(number.value, number.format, number.text, indent))}</w:t></w:r>`;
+      const run = `<w:r><w:t xml:space="preserve">${escapeText(listMark(number.value, number.format, number.text, indent, numberLook(number.rPr, inner(pPr, "rPr") ?? "", theme)))}</w:t></w:r>`;
       return /<\/w:pPr>/.test(p)
         ? p.replace(/<\/w:pPr>/, `</w:pPr>${run}`)
         : p.replace(/^<w:p(?=[\s>])[^>]*>/, (open) => open + run);
