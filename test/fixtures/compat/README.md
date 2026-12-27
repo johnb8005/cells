@@ -121,6 +121,9 @@ The file is a Google Docs export, and Letter tests it with
   CONDITIONS" from page 1. It now starts the terms on a new page with their
   own header, on screen, in print and when saved as Word. Not yet: the
   terms restart their page numbers at 1.
+- The terms' clause numbers in 8pt Arial, as their numbering level sets,
+  next to 8pt text. Before the fix they took the list's default size. They
+  save back to Word the same way.
 
 ## employment-offer-letter.docx
 
@@ -483,9 +486,12 @@ What it checks:
   after "1.1", so the defined term started right after the number. It now
   tabs to Word's next 0.5" stop, as in Word ("1." at the margin, its text
   at 0.5"; "1.1" at 0.5", its text at 1").
-- Not yet: the clause numbers aren't bold as Word's are (their format
-  comes from the numbering level), and the theme font (Calibri) shows in
-  Letter's default font.
+- The clause numbers' own look. The numbering level makes "1." bold small
+  capitals and "1.1" and "(a)" bold, in 11pt Calibri. Before the fix every
+  number showed in the item's plain text. Each list now carries its
+  numbers' weight, capitals, font, size and colour, and saving as Word
+  writes them back into the numbering.
+- Not yet: the theme font (Calibri) shows in Letter's default font.
 
 ## monthly-cash-flow.xlsx
 

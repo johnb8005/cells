@@ -56,6 +56,13 @@ const ALLOWED_STYLES = new Set([
   // Word's own line spacing for a paragraph from a .docx ("276 auto")
   "--word-line",
   "--word-hanging",
+  // A Word list number's own look (bold, its font and size)
+  "--number-weight",
+  "--number-style",
+  "--number-caps",
+  "--number-size",
+  "--number-color",
+  "--number-font",
   // A table cell's margins from a .docx
   "padding",
   "padding-top",

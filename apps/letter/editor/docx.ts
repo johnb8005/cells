@@ -74,8 +74,10 @@ import {
   RUN_END,
   RUN_START,
   PARAGRAPH_MARK,
+  readNumberLook,
   tableColumnWidths,
   tidyDocx,
+  type NumberLook,
 } from "./docxPackage";
 import type {
   HeaderFooter,
@@ -453,8 +455,34 @@ type NumberingLevel = {
     paragraph: {
       indent: { left: number; hanging?: number; firstLine?: number };
     };
+    run?: NumberRun;
   };
 };
+
+/** A Word level's number formatting (its w:rPr), as docx writes it. */
+type NumberRun = {
+  bold?: boolean;
+  italics?: boolean;
+  smallCaps?: boolean;
+  allCaps?: boolean;
+  size?: number;
+  color?: string;
+  font?: string;
+};
+
+/** A list number's look as a Word level's run properties. */
+export function numberRun(look: NumberLook): NumberRun {
+  const run: NumberRun = {};
+  if (look.bold !== undefined) run.bold = look.bold;
+  if (look.italic !== undefined) run.italics = look.italic;
+  if (look.caps === "small") run.smallCaps = true;
+  else if (look.caps === "all") run.allCaps = true;
+  else if (look.caps === "none") run.smallCaps = false;
+  if (look.size) run.size = look.size;
+  if (look.color) run.color = look.color;
+  if (look.font) run.font = look.font;
+  return run;
+}
 
 // Each style's Word number format and the text around the number
 const NUMBER_FORMATS: Record<
@@ -494,7 +522,9 @@ export function numberingLevels(
   start: number,
   prefix = "",
   wordIndent?: { left: number; first: number },
+  look?: NumberLook,
 ): NumberingLevel[] {
+  const run = look ? numberRun(look) : undefined;
   return Array.from({ length: 9 }, (_, l) => {
     const indent: NumberingLevel["style"]["paragraph"]["indent"] =
       l === level && wordIndent
@@ -515,7 +545,10 @@ export function numberingLevels(
         format: LevelFormat.BULLET,
         text: glyph,
         alignment: AlignmentType.START,
-        style: { paragraph: { indent } },
+        style: {
+          paragraph: { indent },
+          ...(l === level && run ? { run } : {}),
+        },
       };
     }
     const numberStyle =
@@ -528,7 +561,7 @@ export function numberingLevels(
       text: `${outer}${before}%${l + 1}${after}`,
       ...(l === level && start > 1 ? { start } : {}),
       alignment: AlignmentType.START,
-      style: { paragraph: { indent } },
+      style: { paragraph: { indent }, ...(l === level && run ? { run } : {}) },
     };
   });
 }
@@ -1157,9 +1190,17 @@ class Builder {
     const style = listStyleOf(listEl);
     const start = listEl.tagName === "OL" ? listStart(listEl) : 1;
     const indent = listWordIndent(listEl);
-    if (!style && start === 1 && !indent) return undefined;
+    const look = listNumberLook(listEl);
+    if (!style && start === 1 && !indent && !look) return undefined;
     const prefix = style === "outline" ? outlinePrefix(listEl) : "";
-    const key = `letter-list-${listEl.tagName}-${style ?? "default"}-${level}-${start}-${prefix}-${indent ? `${indent.left}:${indent.first}` : ""}`;
+    const key = `letter-list-${listEl.tagName}-${style ?? "default"}-${level}-${start}-${prefix}-${indent ? `${indent.left}:${indent.first}` : ""}-${
+      look
+        ? Object.entries(look)
+            .map(([k, v]) => `${k}${v}`)
+            .join(":")
+            .replace(/[^\w:]/g, "")
+        : ""
+    }`;
     if (!this.numberingConfigs.has(key))
       this.numberingConfigs.set(
         key,
@@ -1170,6 +1211,7 @@ class Builder {
           start,
           prefix,
           indent,
+          look,
         ),
       );
     return key;
@@ -2091,6 +2133,46 @@ export function listWordIndent(
  * after body text starts at 2, 3 … instead of 1 again. A mark that didn't
  * end up at the start of a list item is written out as the number.
  */
+/**
+ * A list number's own look as the list's CSS (the ::marker of its items
+ * reads these, DocumentEditor.css): bold clause numbers, an 8pt Arial
+ * number before 11pt text.
+ */
+export function numberLookCss(look: NumberLook): string[] {
+  const css: string[] = [];
+  if (look.bold !== undefined)
+    css.push(`--number-weight: ${look.bold ? "bold" : "normal"}`);
+  if (look.italic !== undefined)
+    css.push(`--number-style: ${look.italic ? "italic" : "normal"}`);
+  if (look.caps === "small") css.push("--number-caps: small-caps");
+  else if (look.caps === "none") css.push("--number-caps: normal");
+  if (look.size) css.push(`--number-size: ${look.size / 2}pt`);
+  if (look.color) css.push(`--number-color: #${look.color.toLowerCase()}`);
+  if (look.font) css.push(`--number-font: ${cssFontFamily(look.font)}`);
+  return css;
+}
+
+/** The look a list's CSS gives its numbers (numberLookCss), for saving. */
+export function listNumberLook(list: Element): NumberLook | undefined {
+  const style = (list as HTMLElement).style;
+  if (!style) return undefined;
+  const get = (name: string) => style.getPropertyValue(name).trim();
+  const look: NumberLook = {};
+  const weight = get("--number-weight");
+  if (weight) look.bold = weight === "bold";
+  const italic = get("--number-style");
+  if (italic) look.italic = italic === "italic";
+  const caps = get("--number-caps");
+  if (caps) look.caps = caps === "small-caps" ? "small" : "none";
+  const size = get("--number-size");
+  if (size) look.size = Math.round(cssPoints(size) * 2);
+  const color = /^#([0-9a-f]{6})$/i.exec(get("--number-color"))?.[1];
+  if (color) look.color = color.toUpperCase();
+  const font = firstFont(get("--number-font"));
+  if (font) look.font = font;
+  return Object.keys(look).length ? look : undefined;
+}
+
 function importListNumbers(root: Element) {
   const doc = root.ownerDocument;
   const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
@@ -2101,7 +2183,7 @@ function importListNumbers(root: Element) {
   for (const text of marked) {
     const m = LIST_MARK.exec(text.data);
     if (!m) continue;
-    const [all, value, format, left, firstLine, shown] = m;
+    const [all, value, format, left, firstLine, look, shown] = m;
     const li = text.parentElement?.closest("li");
     const list = li?.parentElement;
     const first = li && list?.tagName === "OL" && list.firstElementChild === li;
@@ -2115,6 +2197,9 @@ function importListNumbers(root: Element) {
         if (style) list.setAttribute("data-style", style);
         if (left !== undefined)
           importListIndent(list, Number(left), Number(firstLine));
+        if (look)
+          for (const declaration of numberLookCss(readNumberLook(look)))
+            addStyle(list, declaration);
       }
     } else {
       // Not a list item after all: the number as Word shows it
