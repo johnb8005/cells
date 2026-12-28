@@ -77,7 +77,8 @@ export function isDefaultPageSetup(setup: PageSetup | undefined): boolean {
       setup.orientation === DEFAULT_PAGE_SETUP.orientation &&
       sameMargins(setup.margins, DEFAULT_PAGE_SETUP.margins) &&
       setup.headerDistance === undefined &&
-      setup.footerDistance === undefined)
+      setup.footerDistance === undefined &&
+      setup.font === undefined)
   );
 }
 
@@ -136,7 +137,46 @@ export function pageStyle(setup: PageSetup): Record<string, string> {
     ...(setup.footerDistance !== undefined && {
       "--page-footer": `${px(setup.footerDistance)}px`,
     }),
+    ...(setup.font && { "--page-font": pageFontFamily(setup.font) }),
   };
+}
+
+/** Letter's own body font, which a document needn't keep. */
+export const LETTER_BODY_FONT = "Arial";
+
+/** A Word font name as a CSS font-family, with a fallback of its kind. */
+export function cssFontFamily(name: string): string {
+  const quoted = /^[\w-]+$/.test(name) ? name : `"${name.replace(/"/g, "")}"`;
+  return `${quoted}, ${SERIF_FONTS.test(name) ? "serif" : "sans-serif"}`;
+}
+
+/**
+ * A document's body font as CSS. A font the machine lacks falls back to
+ * Times New Roman or Arial, which always have a stand-in of the same widths
+ * (fonts/wordFonts.ts), so lines measure as they did in Letter's Arial.
+ */
+function pageFontFamily(name: string): string {
+  return cssFontFamily(name).replace(
+    /, (sans-serif|serif)$/,
+    (_, kind: string) =>
+      kind === "serif" ? ', "Times New Roman", serif' : ", Arial, sans-serif",
+  );
+}
+
+/** Word fonts with serifs, so a missing one falls back to a serif face. */
+const SERIF_FONTS =
+  /times|georgia|garamond|cambria|book antiqua|palatino|bookman|century|baskerville|constantia|perpetua/i;
+
+/**
+ * A page setup with a Word file's body font, left out where it is
+ * Letter's own.
+ */
+export function withDocumentFont(
+  setup: PageSetup,
+  font: string | undefined,
+): PageSetup {
+  const own = font && font.toLowerCase() !== LETTER_BODY_FONT.toLowerCase();
+  return { ...setup, ...(own && { font }) };
 }
 
 const cm = (n: number) => `${Number(n.toFixed(2))}cm`;

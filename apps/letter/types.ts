@@ -33,6 +33,12 @@ export interface PageSetup {
    */
   headerDistance?: number;
   footerDistance?: number;
+  /**
+   * The font body text takes when nothing else sets one: a Word file's own
+   * (its Normal style or document defaults, such as the theme's Calibri).
+   * Without it, Letter's Arial.
+   */
+  font?: string;
 }
 
 /** Where page numbers go, like Word's Insert > Page Number. */
