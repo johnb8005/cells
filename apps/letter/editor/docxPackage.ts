@@ -344,6 +344,21 @@ function inherited<K extends keyof Style>(
   return undefined;
 }
 
+/**
+ * The font body text takes in Word when a run sets none: the Normal
+ * style's, else the document defaults' (a theme font looked up in the
+ * theme), or undefined when the file sets none. A file with no styles
+ * part gets Word's built-in Calibri.
+ */
+export function documentFont(
+  stylesXml: string | undefined,
+  theme: ThemeFonts = {},
+): string | undefined {
+  if (stylesXml === undefined) return "Calibri";
+  const styles = readStyles(stylesXml, theme);
+  return inherited(styles, styles.normal, "font") ?? styles.defaultFont;
+}
+
 const HEADING = /^heading [1-6]$/i;
 /** Styles Letter maps to headings and titles (mammoth drops their numbers). */
 const TITLED = /^(heading [1-9]|title|subtitle)$/i;

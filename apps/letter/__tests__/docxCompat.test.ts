@@ -15,6 +15,7 @@ import {
   readStyleTabs,
 } from "../editor/docx";
 import { pageStyle } from "../editor/pageSetup";
+import { documentFont as wordBodyFont } from "../editor/docxPackage";
 import { Packer } from "docx";
 import { htmlToDocx } from "../editor/docx";
 import {
@@ -1802,5 +1803,77 @@ describe("Word list numbers' own look", () => {
       /\.wysiwyg-editor ol,\s*\.wysiwyg-editor ul \{\s*--number-weight: initial;/,
     );
     expect(css).toContain("font-weight: var(--number-weight);");
+  });
+});
+
+describe("Word's default font", () => {
+  const setup = async (url: URL) =>
+    readDocxPageSetup(await Bun.file(url).arrayBuffer());
+
+  test("each file's body font comes from its Normal style or defaults", async () => {
+    // Normal in Times New Roman, under the theme's Calibri defaults
+    expect((await setup(MSA))?.font).toBe("Times New Roman");
+    // The theme's body font (minorHAnsi)
+    expect((await setup(MINUTES))?.font).toBe("Cambria");
+    expect((await setup(SUMMARY))?.font).toBe("Calibri");
+    expect((await setup(TAX))?.font).toBe("Perpetua");
+    // No styles part: Word's own Calibri, not Letter's Arial
+    expect((await setup(INVOICE))?.font).toBe("Calibri");
+    // A Google Docs export in Arial keeps Letter's own
+    expect((await setup(FIXTURE))?.font).toBeUndefined();
+  });
+
+  test("the Normal style wins over the document defaults", () => {
+    const styles = (normal: string) => `<w:styles ${W}>
+      <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/></w:rPr></w:rPrDefault></w:docDefaults>
+      <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>${normal}</w:style>
+    </w:styles>`;
+    expect(wordBodyFont(styles(""))).toBe("Georgia");
+    expect(
+      wordBodyFont(
+        styles(
+          '<w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/></w:rPr>',
+        ),
+      ),
+    ).toBe("Garamond");
+    expect(wordBodyFont(undefined)).toBe("Calibri");
+    expect(wordBodyFont(`<w:styles ${W}/>`)).toBeUndefined();
+  });
+
+  test("the page shows it, falling back to a font of the same widths", async () => {
+    const style = pageStyle((await setup(INVOICE))!);
+    expect(style["--page-font"]).toBe("Calibri, Arial, sans-serif");
+    // Perpetua is rarely installed: Times New Roman's widths stand in
+    expect(pageStyle((await setup(TAX))!)["--page-font"]).toBe(
+      'Perpetua, "Times New Roman", serif',
+    );
+    const css = await Bun.file(
+      new URL("../DocumentEditor.css", import.meta.url),
+    ).text();
+    expect(css).toContain(
+      "font-family: var(--page-font, Arial, Helvetica, sans-serif);",
+    );
+  });
+
+  test("it saves as Word's default font and opens again", async () => {
+    const page = (await setup(MINUTES))!;
+    const saved = await Packer.toBuffer(
+      await htmlToDocx("<p>Minutes</p>", "Minutes", EMPTY_HEADER_FOOTER, page),
+    );
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(saved);
+    const styles = await zip.file("word/styles.xml")!.async("string");
+    expect(styles).toMatch(
+      /<w:rPrDefault><w:rPr><w:rFonts w:ascii="Cambria"[^>]*\/>/,
+    );
+    const again = await readDocxPageSetup(saved.buffer as ArrayBuffer);
+    expect(again?.font).toBe("Cambria");
+    // and a document in Letter's own font saves none of its own
+    const plain = await Packer.toBuffer(
+      await htmlToDocx("<p>Notes</p>", "Notes", EMPTY_HEADER_FOOTER),
+    );
+    expect(
+      (await readDocxPageSetup(plain.buffer as ArrayBuffer))?.font,
+    ).toBeUndefined();
   });
 });

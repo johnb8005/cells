@@ -208,6 +208,8 @@ covers:
 - Paragraph indents: the title 1" in with its first line 1.5" in, and the
   first lines of the notes indented. Before the fix every paragraph started
   at the margin.
+- Its Normal style's Perpetua as the document's font. Where the machine
+  has no Perpetua, Times New Roman's widths stand in, as before.
 - Not yet: the tables' own indent from the margin (Word's "Indent from
   left"), so Letter's tables start at the margin.
 
@@ -405,8 +407,10 @@ What it checks:
 - Cell lines (w:tcBorders). The rule under each line of the table was
   lost, and the table showed as borderless guides. Each cell now keeps its
   own lines in their colour, and they save back to Word.
-- Not yet: with no styles part Word falls back to its built-in font, which
-  Letter shows as Arial.
+- Its body font. With no styles part Word falls back to its built-in
+  Calibri, but Letter used its own Arial, so the labels and empty lines
+  were in Arial. Letter now takes Calibri as the document's font (since the
+  default font daily) and saves it as the file's default.
 
 ## clinic-rota.xlsx
 
@@ -491,7 +495,12 @@ What it checks:
   number showed in the item's plain text. Each list now carries its
   numbers' weight, capitals, font, size and colour, and saving as Word
   writes them back into the numbering.
-- Not yet: the theme font (Calibri) shows in Letter's default font.
+- The document's own font. Its Normal style is Times New Roman 12pt, set
+  over the theme's Calibri; text with no font of its own (empty lines, new
+  typing) was in Letter's Arial. It now takes Times New Roman, and saving
+  as Word writes it as the default font.
+- Not yet: the document's default size (12pt). Letter keeps its own 11pt
+  for text with no size of its own, so empty lines are a little short.
 
 ## monthly-cash-flow.xlsx
 
@@ -688,6 +697,8 @@ What it checks:
   thin lines. Fills, lines and their styles survive saving as Word.
 - Cell margins and row heights from the table and its style (Word's 0.19
   cm either side) since the spacing daily.
+- Calibri, its Normal style's font, for text with no font of its own,
+  where Letter used Arial.
 - Not yet: the style's paragraph spacing and fonts in its parts, and
   diagonal lines.
 
@@ -717,5 +728,7 @@ What it checks:
 - Intense Quote's indents from its style (0.65" on both sides), beside its
   space above and below. Before the fix it ran the full width. They survive
   saving as Word.
+- Body text with no font of its own in Cambria, the theme's body font, as
+  in Word, where Letter used Arial. It saves back as the default font.
 - Not yet: the line under the title and under Intense Quote (a style's
   border).

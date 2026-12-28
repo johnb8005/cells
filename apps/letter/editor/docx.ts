@@ -74,7 +74,9 @@ import {
   RUN_END,
   RUN_START,
   PARAGRAPH_MARK,
+  documentFont,
   readNumberLook,
+  readThemeFonts,
   tableColumnWidths,
   tidyDocx,
   type NumberLook,
@@ -86,12 +88,15 @@ import type {
   SectionBands,
 } from "../types";
 import {
+  cssFontFamily,
   isDefaultPageSetup,
+  LETTER_BODY_FONT,
   marginsError,
   PAPER,
   pageSetupFromTwips,
   textWidth,
   twips,
+  withDocumentFont,
   withPageDefaults,
 } from "./pageSetup";
 import {
@@ -224,16 +229,6 @@ export function cssSizeToPt(
   if (!m) return undefined;
   const n = parseFloat(m[1]!);
   return m[2] === "pt" ? n : Math.round(n * 0.75 * 2) / 2;
-}
-
-/** Word fonts with serifs, so a missing one falls back to a serif face. */
-const SERIF_FONTS =
-  /times|georgia|garamond|cambria|book antiqua|palatino|bookman|century|baskerville|constantia/i;
-
-/** A Word font name as a CSS font-family, with a fallback of its kind. */
-export function cssFontFamily(name: string): string {
-  const quoted = /^[\w-]+$/.test(name) ? name : `"${name}"`;
-  return `${quoted}, ${SERIF_FONTS.test(name) ? "serif" : "sans-serif"}`;
 }
 
 function firstFont(value: string): string | undefined {
@@ -1381,7 +1376,13 @@ export async function htmlToDocx(
     styles: {
       default: {
         document: {
-          run: { font: "Arial", size: 22, color: "202124" },
+          // Body text in the document's own font (a Word file's), else
+          // Letter's Arial
+          run: {
+            font: page.font ?? LETTER_BODY_FONT,
+            size: 22,
+            color: "202124",
+          },
           paragraph: { spacing: { after: 160, line: 276 } },
         },
         title: { run: { font: "Arial", size: 52, color: "202124" } },
@@ -2963,30 +2964,38 @@ export async function readDocxPageSetup(
   const doc = parseXml(main);
   const sections = elements(doc, "sectPr");
   const section = sections[sections.length - 1];
-  if (!section) return undefined;
-  const pgSz = elements(section, "pgSz")[0];
-  const pgMar = elements(section, "pgMar")[0];
-  if (!pgSz && !pgMar) return undefined;
+  const pgSz = section && elements(section, "pgSz")[0];
+  const pgMar = section && elements(section, "pgMar")[0];
   const num = (el: Element | undefined, name: string) => {
     const v = el && wAttr(el, name);
     return v ? Number(v) : undefined;
   };
-  const setup = pageSetupFromTwips(
-    {
-      w: num(pgSz, "w"),
-      h: num(pgSz, "h"),
-      orient: pgSz && wAttr(pgSz, "orient"),
-    },
-    {
-      top: num(pgMar, "top"),
-      bottom: num(pgMar, "bottom"),
-      left: num(pgMar, "left"),
-      right: num(pgMar, "right"),
-      header: num(pgMar, "header"),
-      footer: num(pgMar, "footer"),
-    },
+  let setup = withPageDefaults(undefined);
+  if (pgSz || pgMar) {
+    const fromFile = pageSetupFromTwips(
+      {
+        w: num(pgSz, "w"),
+        h: num(pgSz, "h"),
+        orient: pgSz && wAttr(pgSz, "orient"),
+      },
+      {
+        top: num(pgMar, "top"),
+        bottom: num(pgMar, "bottom"),
+        left: num(pgMar, "left"),
+        right: num(pgMar, "right"),
+        header: num(pgMar, "header"),
+        footer: num(pgMar, "footer"),
+      },
+    );
+    if (!marginsError(fromFile)) setup = fromFile;
+  }
+  // The font body text takes where a run sets none
+  const theme = readThemeFonts(
+    (await zip.file("word/theme/theme1.xml")?.async("string")) ?? "",
   );
-  return isDefaultPageSetup(setup) || marginsError(setup) ? undefined : setup;
+  const stylesXml = await zip.file("word/styles.xml")?.async("string");
+  setup = withDocumentFont(setup, documentFont(stylesXml, theme));
+  return isDefaultPageSetup(setup) ? undefined : setup;
 }
 
 /** What Letter keeps of a Word file besides its text. */
