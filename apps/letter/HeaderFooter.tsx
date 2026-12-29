@@ -14,7 +14,10 @@ import {
   isEmptyHeaderFooter,
   pageNumberText,
   printCss,
+  printedBands,
+  printSheets,
   sectionScreenCss,
+  sheetsPageCss,
   withDefaults,
 } from "./editor/headerFooter";
 import type {
@@ -24,6 +27,8 @@ import type {
   PageNumberPosition,
 } from "./types";
 import { sanitizeHtml } from "./editor/html";
+import { pageStyle } from "./editor/pageSetup";
+import { usePageSetup } from "./PageSetup";
 import "./HeaderFooter.css";
 
 function useHeaderFooter(): HeaderFooter | undefined {
@@ -104,8 +109,69 @@ export function HeaderFooterBand({
 /** The @page rules that print the header, footer and page numbers. */
 export function PrintHeaderFooter() {
   const hf = useHeaderFooter();
-  const css = printCss(hf) + sectionScreenCss(hf);
+  const setup = usePageSetup();
+  const css =
+    printCss(hf) +
+    sectionScreenCss(hf) +
+    sheetsPageCss(setup, printedBands(hf));
   return css ? <style data-letter="header-footer">{css}</style> : null;
+}
+
+/**
+ * The document as printed sheets, when its header or footer prints as Word
+ * laid it out (a logo, several lines, a rule): filled in from the editor
+ * just before the browser prints, and emptied after. On screen it is
+ * hidden; in print it stands in for the page.
+ */
+export function PrintSheets({
+  editor,
+}: {
+  editor: React.RefObject<HTMLElement | null>;
+}) {
+  const hf = useHeaderFooter();
+  const setup = usePageSetup();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const before = () => {
+      const holder = ref.current;
+      const content = editor.current?.innerHTML;
+      if (!holder || content === undefined) return;
+      const clean = hf && {
+        ...hf,
+        headerHtml: hf.headerHtml && sanitizeHtml(hf.headerHtml),
+        footerHtml: hf.footerHtml && sanitizeHtml(hf.footerHtml),
+        sections: hf.sections?.map((s) => ({
+          ...s,
+          headerHtml: s.headerHtml && sanitizeHtml(s.headerHtml),
+          footerHtml: s.footerHtml && sanitizeHtml(s.footerHtml),
+        })),
+      };
+      const sheets = printSheets(content, clean, document);
+      if (!sheets) return;
+      holder.innerHTML = sheets;
+      root.classList.add("letter-print-sheets");
+    };
+    const after = () => {
+      root.classList.remove("letter-print-sheets");
+      if (ref.current) ref.current.innerHTML = "";
+    };
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+      after();
+    };
+  }, [hf, editor]);
+  return (
+    <div
+      ref={ref}
+      className="print-sheets"
+      aria-hidden="true"
+      style={pageStyle(setup) as React.CSSProperties}
+    />
+  );
 }
 
 /** Insert > Header & footer / Page numbers: like Word's header and page number options. */

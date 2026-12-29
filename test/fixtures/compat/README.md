@@ -173,9 +173,12 @@ covers:
   each section break shows as a page break with the next section's header
   under it, printing gives each section's pages their own header and
   footer, and saving as Word writes the three sections back.
+- Printing and saving as PDF: each section's header prints on every page
+  of that section in Word's teal capitals with its rule, as in Word. Before
+  the fix printing showed no header at all, only the footer line.
 - Not yet: a later section's header shows on screen as one grey line, not
-  in Word's teal capitals with its rule (page 1's does), and printing
-  shows every header as one line of text. Small capitals.
+  in Word's teal capitals with its rule (page 1's does). The footer with
+  "Page X of Y" prints as one line of text. Small capitals.
 
 ## tax-illustrative-cases.docx
 
@@ -667,8 +670,12 @@ What it checks:
   to the same widths, instead of the browser's own sans-serif.
 - The header distance, 1 cm: the logo and address band start where Word
   starts them, not at Letter's 1.15 cm, and the footer sits at its 0.5".
-- Not yet: centre and right tab stops, and printing or saving as PDF,
-  which still prints the header and footer as one line of text.
+- Printing and saving as PDF: the letterhead (logo, both lines, the teal
+  rule) prints at the top of every page as in Word, from the 1 cm header
+  distance, where Letter printed one grey line of text. The report still
+  fits on one page.
+- Not yet: centre and right tab stops, and the footer still prints as one
+  line of text, since only the page margins can count "Page X of Y".
   LibreOffice gives the table cells Normal's 1.15 lines; Word, like Letter,
   uses the table style's single lines.
 

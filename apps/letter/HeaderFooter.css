@@ -90,6 +90,63 @@
   }
 }
 
+/* The document as printed sheets (PrintSheets): each Word section a table
+   whose head and foot, its header and footer as Word laid them out, the
+   browser repeats on every page. The page margins are the header and footer
+   distances (headerFooter.ts sheetsPageCss). */
+.print-sheets {
+  display: none;
+}
+
+@media print {
+  html.letter-print-sheets .doc-scroll {
+    display: none !important;
+  }
+
+  html.letter-print-sheets .print-sheets {
+    display: block;
+  }
+
+  .print-sheet {
+    width: 100%;
+    border-collapse: collapse;
+    break-after: page;
+  }
+
+  .print-sheet:last-child {
+    break-after: auto;
+  }
+
+  .print-sheet > * > tr > td {
+    padding: 0;
+    border: none;
+    vertical-align: top;
+  }
+
+  .print-sheet > tbody > tr > td.wysiwyg-editor {
+    min-height: 0;
+  }
+
+  .print-band {
+    box-sizing: border-box;
+    font:
+      11pt Arial,
+      Helvetica,
+      sans-serif;
+    line-height: 1.15;
+    color: #202124;
+    white-space: pre-wrap;
+    tab-size: 1.27cm;
+  }
+
+  /* the footer's last line ends at the footer distance from the edge */
+  .print-footer {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+}
+
 .hf-dialog {
   width: 460px;
 }

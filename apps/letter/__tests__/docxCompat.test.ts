@@ -22,6 +22,9 @@ import {
   bandSlots,
   EMPTY_HEADER_FOOTER,
   printCss,
+  printedBands,
+  printSheets,
+  sheetsPageCss,
   sectionScreenCss,
 } from "../editor/headerFooter";
 import {
@@ -593,7 +596,12 @@ describe("each Word section's own header and footer", () => {
     const hf = (await readDocxHeaderFooter(
       await Bun.file(OFFER).arrayBuffer(),
     ))!;
-    const css = printCss(hf);
+    // Headers as one line of text (Word's layout prints in sheets, below)
+    const css = printCss({
+      ...hf,
+      headerHtml: undefined,
+      sections: hf.sections?.map((s) => ({ ...s, headerHtml: undefined })),
+    });
     expect(css).toContain('"Cover Terms (California)"');
     expect(css).toMatch(
       /@page letter-section-2 \{[^}]*"Signature Page \(California\)"/,
@@ -1874,6 +1882,100 @@ describe("Word's default font", () => {
     );
     expect(
       (await readDocxPageSetup(plain.buffer as ArrayBuffer))?.font,
+    ).toBeUndefined();
+  });
+});
+
+describe("printing Word's headers and footers as laid out", () => {
+  const bands = async (url: URL) =>
+    (await readDocxHeaderFooter(await Bun.file(url).arrayBuffer()))!;
+  const html = async (url: URL) =>
+    sanitizeHtml(await docxToHtml(await Bun.file(url).arrayBuffer()));
+  const sheetsOf = (markup: string) =>
+    Array.from(
+      new DOMParser()
+        .parseFromString(`<body>${markup}</body>`, "text/html")
+        .querySelectorAll<HTMLTableElement>("table.print-sheet"),
+    );
+
+  test("the clinic report prints its letterhead, its footer counts pages", async () => {
+    const hf = await bands(CLINIC);
+    // The footer has "Page X of Y": only the page margins can count pages
+    expect(printedBands(hf)).toEqual({ header: true, footer: false });
+    const [sheet, ...rest] = sheetsOf(
+      printSheets(await html(CLINIC), hf, document)!,
+    );
+    expect(rest).toHaveLength(0);
+    const head = sheet!.tHead!;
+    expect(head.querySelector("img")).not.toBeNull();
+    expect(head.textContent).toContain("Northgate Hospital");
+    expect(sheet!.tFoot).toBeNull();
+    expect(sheet!.tBodies[0]!.textContent).toContain(
+      "Outpatient Clinic Report",
+    );
+    // The header isn't also printed as a line of text in the margin
+    const css = printCss(hf);
+    expect(css).not.toContain("@top-");
+    expect(css).toContain("@bottom-right");
+  });
+
+  test("the offer letter prints each section with its own header", async () => {
+    const hf = await bands(OFFER);
+    expect(printedBands(hf).header).toBe(true);
+    const sheets = sheetsOf(printSheets(await html(OFFER), hf, document)!);
+    expect(
+      sheets.map((s) => s.tHead!.textContent!.trim().toLowerCase()),
+    ).toEqual([
+      "cover terms (california)",
+      "standard terms (california)",
+      "signature page (california)",
+    ]);
+    expect(sheets[0]!.tBodies[0]!.textContent).toContain(
+      "Employment Offer Letter",
+    );
+    expect(sheets[2]!.getAttribute("data-section")).toBe("2");
+    // each section's sheet prints on its section's named page
+    expect(printCss(hf)).toContain(
+      '.print-sheet[data-section="2"] { page: letter-section-2; }',
+    );
+  });
+
+  test("the page margin is Word's header distance, the band takes the rest", () => {
+    const css = sheetsPageCss(
+      {
+        size: "a4",
+        orientation: "portrait",
+        margins: { top: 3, bottom: 2.54, left: 2.2, right: 2.2 },
+        headerDistance: 1,
+      },
+      { header: true, footer: false },
+    );
+    expect(css).toContain("@page { margin-top: 1cm; }");
+    expect(css).toContain(".print-header { min-height: 2cm; }");
+    expect(
+      sheetsPageCss(
+        {
+          size: "a4",
+          orientation: "portrait",
+          margins: { top: 2.5, bottom: 2.5, left: 2.5, right: 2.5 },
+        },
+        { header: false, footer: false },
+      ),
+    ).toBe("");
+  });
+
+  test("a different first page, or Letter's own line, prints in the margins", async () => {
+    const hf = await bands(CLINIC);
+    expect(printedBands({ ...hf, differentFirstPage: true })).toEqual({
+      header: false,
+      footer: false,
+    });
+    expect(
+      printSheets(
+        "<p>Hi</p>",
+        { ...EMPTY_HEADER_FOOTER, header: "Acme" },
+        document,
+      ),
     ).toBeUndefined();
   });
 });
