@@ -311,6 +311,23 @@
   list-style: decimal;
 }
 
+/* Nested lists: hollow then square bullets, letters then roman numerals */
+.notes-body :is(ul, ol) ul {
+  list-style: circle;
+}
+
+.notes-body :is(ul, ol) :is(ul, ol) ul {
+  list-style: square;
+}
+
+.notes-body :is(ul, ol) ol {
+  list-style: lower-alpha;
+}
+
+.notes-body :is(ul, ol) :is(ul, ol) ol {
+  list-style: lower-roman;
+}
+
 .notes-body li::marker {
   color: var(--notes-accent);
 }

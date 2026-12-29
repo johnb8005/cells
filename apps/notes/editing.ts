@@ -393,3 +393,173 @@ export function paragraphAfter(table: HTMLElement): HTMLElement {
   table.after(p);
   return p;
 }
+
+// ---- Nested lists ----
+//
+// A nested list sits right after the item it's in, inside the same list:
+// <ul><li>a</li><ul><li>b</li></ul></ul>. That's what the browser makes when
+// indenting, and it keeps every <li> a line of text. The nested list after
+// an item is that item's sub-list; indenting and outdenting take it along.
+
+const isList = (n: Node | null): n is HTMLElement =>
+  isEl(n) && (n.tagName === "UL" || n.tagName === "OL");
+
+/** How deep a list item is nested: 0 in a list that isn't in another. */
+export function depthOf(li: HTMLElement, root: HTMLElement): number {
+  let depth = -1;
+  for (let n = li.parentElement; n && n !== root; n = n.parentElement)
+    if (isList(n)) depth++;
+  return Math.max(0, depth);
+}
+
+/** The nested list right after an item: the items in it. */
+function subListOf(li: HTMLElement): HTMLElement | null {
+  const next = li.nextElementSibling;
+  return isList(next) ? next : null;
+}
+
+/**
+ * Runs `change` and puts the selection back where it was: moving nodes
+ * around takes a selection out of them.
+ */
+function keepingSelection<T>(root: HTMLElement, change: () => T): T {
+  const sel = root.ownerDocument.getSelection();
+  const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+  const at = r && {
+    start: r.startContainer,
+    startOffset: r.startOffset,
+    end: r.endContainer,
+    endOffset: r.endOffset,
+  };
+  const result = change();
+  if (at && sel && root.contains(at.start) && root.contains(at.end)) {
+    const range = root.ownerDocument.createRange();
+    range.setStart(at.start, at.startOffset);
+    range.setEnd(at.end, at.endOffset);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  return result;
+}
+
+/**
+ * Nests an item in the one before it, with its own sub-list. False for the
+ * first item of a list, which has nothing to go in.
+ */
+export function indentItem(li: HTMLElement): boolean {
+  const list = li.parentElement;
+  const prev = li.previousElementSibling;
+  if (!isList(list) || !prev) return false;
+  const sub = subListOf(li);
+  let into: HTMLElement;
+  if (isList(prev)) into = prev;
+  else {
+    into = li.ownerDocument.createElement(list.tagName.toLowerCase());
+    li.before(into);
+  }
+  into.appendChild(li);
+  if (sub) into.appendChild(sub);
+  return true;
+}
+
+/**
+ * Takes an item one level out, with its sub-list; the items after it in its
+ * list stay as deep as they were, so now they're in it. An item at the top
+ * leaves the list as a paragraph. Returns the line, as it now is.
+ */
+export function outdentItem(li: HTMLElement, root: HTMLElement): HTMLElement {
+  const list = li.parentElement;
+  if (!isList(list) || !isList(list.parentElement)) return liftLine(li, root);
+  const sub = subListOf(li);
+  const nested = li.ownerDocument.createElement(list.tagName.toLowerCase());
+  if (sub) {
+    while (sub.firstChild) nested.appendChild(sub.firstChild);
+    sub.remove();
+  }
+  while (li.nextSibling) nested.appendChild(li.nextSibling);
+  list.after(li);
+  if (nested.firstChild) li.after(nested);
+  if (!list.firstChild) list.remove();
+  return li;
+}
+
+/** The list items a selection touches, without those it nests in them. */
+function topItems(lines: HTMLElement[]): HTMLElement[] {
+  const items = lines.filter((l) => l.tagName === "LI");
+  const subs = items.map(subListOf).filter((s): s is HTMLElement => !!s);
+  return items.filter((li) => !subs.some((s) => s.contains(li)));
+}
+
+/**
+ * Tab and Shift+Tab: the selected items one level in or out. False when
+ * the selection isn't in a list.
+ */
+export function shiftItems(
+  range: Range,
+  root: HTMLElement,
+  out: boolean,
+): boolean {
+  const start = lineOf(range.startContainer, root);
+  if (start?.tagName !== "LI") return false;
+  const items = topItems(linesIn(range, root));
+  if (!items.length) return false;
+  keepingSelection(root, () => {
+    for (const li of items) {
+      if (out) outdentItem(li, root);
+      else indentItem(li);
+    }
+    tidyLists(root);
+  });
+  // A line made a paragraph again: the caret may have been in what it was
+  const sel = root.ownerDocument.getSelection();
+  if (sel && (!sel.rangeCount || !root.contains(sel.anchorNode))) {
+    const line = items[0]!.isConnected ? items[0]! : null;
+    if (line) caretIn(line);
+  }
+  return true;
+}
+
+/**
+ * Lists as the editor keeps them, after the browser or a move changed them:
+ * a list inside an <li> goes after it, a nested list with no item before it
+ * is no deeper than its neighbours, lists side by side of the same kind are
+ * one, and empty ones go.
+ */
+export function tidyLists(root: HTMLElement) {
+  keepingSelection(root, () => {
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const list of [...root.querySelectorAll("ul,ol")] as HTMLElement[]) {
+        if (!root.contains(list)) continue;
+        const parent = list.parentElement!;
+        if (parent.tagName === "LI" && isList(parent.parentElement)) {
+          // Pasted <li>a<ul>…</ul></li>: its lists right after the item
+          let at: Element = parent;
+          for (const inner of [...parent.children].filter(isList)) {
+            at.after(inner);
+            at = inner;
+          }
+          if (!parent.firstChild) parent.remove();
+          changed = true;
+        } else if (!list.firstElementChild) {
+          list.remove();
+          changed = true;
+        } else if (isList(parent) && !list.previousElementSibling) {
+          // Nothing to be nested in: its items one level out
+          while (list.firstChild) list.before(list.firstChild);
+          list.remove();
+          changed = true;
+        } else if (
+          isList(list.nextElementSibling) &&
+          list.nextElementSibling.tagName === list.tagName &&
+          isList(parent)
+        ) {
+          const next = list.nextElementSibling;
+          while (next.firstChild) list.appendChild(next.firstChild);
+          next.remove();
+          changed = true;
+        }
+      }
+    }
+  });
+}

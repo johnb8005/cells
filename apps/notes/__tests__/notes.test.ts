@@ -135,7 +135,10 @@ describe("markdown formatting", () => {
     expect(fromHtml("<ul><li>a</li><li><br></li></ul><p><br></p>")).toBe(
       "- a\n- \n",
     );
-    expect(fromHtml("<ul><li>a<ul><li>b</li></ul></li></ul>")).toBe("- a\n- b");
+    // A list inside an item is nested in it
+    expect(fromHtml("<ul><li>a<ul><li>b</li></ul></li></ul>")).toBe(
+      "- a\n  - b",
+    );
   });
 
   test("old notes (plain text, '- ' lists) open as they were", () => {
