@@ -15,7 +15,7 @@ import {
   sanitizeHtml,
   textStats,
 } from "./editor/html";
-import { HeaderFooterBand } from "./HeaderFooter";
+import { HeaderFooterBand, PrintSheets } from "./HeaderFooter";
 import { usePageSetup } from "./PageSetup";
 import { useZoom } from "./ZoomControl";
 import { zoomIn, zoomOut, zoomStore } from "./editor/zoom";
@@ -1506,6 +1506,7 @@ export const DocumentEditor = forwardRef<EditorApi, DocumentEditorProps>(
             />
           </div>
         </div>
+        <PrintSheets editor={editorRef} />
       </div>
     );
   },

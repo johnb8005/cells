@@ -2,7 +2,7 @@
 // and bottom of every page. Pure helpers shared by the page view, printing
 // (CSS @page margin boxes) and the Word export/import (docx.ts).
 
-import type { HeaderFooter, PageNumberAlign } from "../types";
+import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
 
 export const EMPTY_HEADER_FOOTER: HeaderFooter = {
   header: "",
@@ -141,8 +141,115 @@ export function sectionHeaderFooter(
   return { ...rest, ...own, differentFirstPage: false, sections: undefined };
 }
 
+/** Which bands print as Word laid them out (see printSheets). */
+export interface PrintedBands {
+  header: boolean;
+  footer: boolean;
+}
+
+const NO_BANDS: PrintedBands = { header: false, footer: false };
+
+/**
+ * Which bands print as Word laid them out, repeated on every page, rather
+ * than as a line of text in the page margins: a band with Word's layout
+ * (a logo, several lines, a rule) in every section, without page fields
+ * (only the margins can count pages) and without "Different first page"
+ * (a repeated band can't skip page 1).
+ */
+export function printedBands(hf: HeaderFooter | undefined): PrintedBands {
+  if (!hf || hf.differentFirstPage) return NO_BANDS;
+  const all = [hf, ...(hf.sections ?? [])];
+  const laidOut = (band: Band) =>
+    all.every((part) => {
+      const html = band === "header" ? part.headerHtml : part.footerHtml;
+      const text = band === "header" ? part.header : part.footer;
+      if (!html) return !text.trim();
+      return !/class="hf-pages?"/.test(html);
+    }) &&
+    all.some((part) => (band === "header" ? part.headerHtml : part.footerHtml));
+  return {
+    header: laidOut("header"),
+    footer: laidOut("footer") && hf.pageNumbers !== "footer",
+  };
+}
+
+/**
+ * The document as printed sheets: one table per Word section, its header
+ * in the table head and its footer in the table foot, which the browser
+ * repeats at the top and bottom of every printed page. Each section starts
+ * a new page with its own bands. Undefined when no band prints that way.
+ */
+export function printSheets(
+  content: string,
+  hf: HeaderFooter | undefined,
+  doc: Document,
+): string | undefined {
+  const bands = printedBands(hf);
+  if (!hf || (!bands.header && !bands.footer)) return undefined;
+  const holder = doc.createElement("div");
+  holder.innerHTML = content;
+  // The content of each section, split at its section breaks
+  const sections: string[][] = [[]];
+  for (const node of Array.from(holder.childNodes)) {
+    const el = node as Element;
+    if (el.nodeType === 1 && el.matches?.(".page-break[data-section]"))
+      sections.push([]);
+    else
+      sections[sections.length - 1]!.push(
+        el.nodeType === 1 ? el.outerHTML : (node.textContent ?? ""),
+      );
+  }
+  const part = (i: number) => (i === 0 ? hf : hf.sections?.[i - 1]);
+  const band = (i: number, which: Band) => {
+    const html = which === "header" ? part(i)?.headerHtml : part(i)?.footerHtml;
+    return `<div class="print-band print-${which}"><div class="doc-band-doc">${html ?? ""}</div></div>`;
+  };
+  return sections
+    .map((body, i) => {
+      const head = bands.header
+        ? `<thead><tr><td>${band(i, "header")}</td></tr></thead>`
+        : "";
+      const foot = bands.footer
+        ? `<tfoot><tr><td>${band(i, "footer")}</td></tr></tfoot>`
+        : "";
+      const named = i > 0 ? ` data-section="${i}"` : "";
+      return `<table class="print-sheet"${named}>${head}${foot}<tbody><tr><td class="wysiwyg-editor">${body.join("")}</td></tr></tbody></table>`;
+    })
+    .join("");
+}
+
+/**
+ * The page margins printed sheets need: a band printed in the sheet sits
+ * at Word's header (or footer) distance from the page edge, so the page's
+ * own margin is that distance, and the band takes up the rest of Word's
+ * margin (more when it is taller, pushing the text down as in Word).
+ */
+export function sheetsPageCss(setup: PageSetup, bands: PrintedBands): string {
+  if (!bands.header && !bands.footer) return "";
+  // Word's default distance when the file sets none
+  const top = Math.min(setup.headerDistance ?? 1.25, setup.margins.top);
+  const bottom = Math.min(setup.footerDistance ?? 1.25, setup.margins.bottom);
+  const cm = (n: number) => `${Number(n.toFixed(3))}cm`;
+  const rules: string[] = [];
+  const page: string[] = [];
+  if (bands.header) {
+    page.push(`margin-top: ${cm(top)};`);
+    rules.push(`.print-header { min-height: ${cm(setup.margins.top - top)}; }`);
+  }
+  if (bands.footer) {
+    page.push(`margin-bottom: ${cm(bottom)};`);
+    rules.push(
+      `.print-footer { min-height: ${cm(setup.margins.bottom - bottom)}; }`,
+    );
+  }
+  return `@page { ${page.join(" ")} }\n${rules.join("\n")}\n`;
+}
+
 /** The @page margin boxes for a header and footer, and which boxes they fill. */
-function marginBoxes(hf: HeaderFooter): { boxes: string[]; used: string[] } {
+function marginBoxes(
+  hf: HeaderFooter,
+  skip: PrintedBands = NO_BANDS,
+): { boxes: string[]; used: string[] } {
   const pageNumber =
     hf.pageNumberFormat === "pageOfTotal"
       ? `"Page " counter(page) " of " counter(pages)`
@@ -150,6 +257,8 @@ function marginBoxes(hf: HeaderFooter): { boxes: string[]; used: string[] } {
   const boxes: string[] = [];
   const used: string[] = [];
   for (const band of ["header", "footer"] as const) {
+    // A band printed as Word laid it out (printSheets) isn't in the margins
+    if (skip[band]) continue;
     const slots = bandSlots(hf, band);
     for (const align of ["left", "center", "right"] as const) {
       const parts = slots[align];
@@ -177,19 +286,21 @@ const ALL_BOXES = [...Object.values(BOX.header), ...Object.values(BOX.footer)];
  */
 export function printCss(hf: HeaderFooter | undefined): string {
   if (!hf || isEmptyHeaderFooter(hf)) return "";
-  const { boxes, used } = marginBoxes(hf);
+  const skip = printedBands(hf);
+  const { boxes, used } = marginBoxes(hf, skip);
   let css = `@page {\n${boxes.join("\n")}\n}\n`;
   if (hf.differentFirstPage) {
     css += `@page :first {\n${used.map((b) => `  @${b} { content: none; }`).join("\n")}\n}\n`;
   }
   hf.sections?.forEach((_, i) => {
     const section = sectionHeaderFooter(hf, i + 1)!;
-    const own = marginBoxes(section);
+    const own = marginBoxes(section, skip);
     const empty = ALL_BOXES.filter((b) => !own.used.includes(b)).map(
       (b) => `  @${b} { content: none; }`,
     );
     css += `@page letter-section-${i + 1} {\n${[...own.boxes, ...empty].join("\n")}\n}\n`;
     css += `.wysiwyg-editor .page-break[data-section="${i + 1}"] ~ * { page: letter-section-${i + 1}; }\n`;
+    css += `.print-sheet[data-section="${i + 1}"] { page: letter-section-${i + 1}; }\n`;
   });
   return css;
 }
