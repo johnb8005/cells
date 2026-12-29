@@ -6,6 +6,9 @@
 // Markdown instead, to paste in a .md file's contents or edit the source; back
 // in the formatted view, that Markdown is drawn formatted. Tables in the
 // Markdown show as tables: Tab and Enter move between cells and add rows.
+// In a list, Tab nests the item in the one above and Shift+Tab takes it back
+// out (the indent buttons do the same, for phones); Enter on an empty nested
+// item, or Backspace at its start, takes it one level out.
 import React, {
   forwardRef,
   useEffect,
@@ -19,6 +22,8 @@ import {
   Code,
   FileCode,
   Heading,
+  IndentDecrease,
+  IndentIncrease,
   Italic,
   List,
   ListOrdered,
@@ -34,12 +39,16 @@ import {
   cellOf,
   codeOf,
   containerOf,
+  depthOf,
   isEmptyLine,
   liftLine,
   lineOf,
   linesIn,
   nextCell,
+  outdentItem,
   paragraphAfter,
+  shiftItems,
+  tidyLists,
   unnestLists,
   selectLines,
   toggleContainer,
@@ -344,6 +353,7 @@ export const NoteBody = forwardRef<
           run("delete");
           apply(match[1], NONE, el);
           unnestLists(el);
+          tidyLists(el);
           done = true;
         }
       }
@@ -382,7 +392,12 @@ export const NoteBody = forwardRef<
     }
     if (!lift) return false;
     e.preventDefault();
-    if (pre && e.key === "Enter") {
+    if (item && depthOf(line, el) > 0) {
+      // A nested item goes one level out, not out of the list
+      const out = outdentItem(line, el);
+      tidyLists(el);
+      caretIn(out, !isEmptyLine(out) && e.key !== "Backspace");
+    } else if (pre && e.key === "Enter") {
       // Drop the empty line, and start a paragraph after the block
       const p = document.createElement("p");
       p.appendChild(document.createElement("br"));
@@ -468,9 +483,25 @@ export const NoteBody = forwardRef<
     return false;
   };
 
+  /** Items one level in or out: Tab, Shift+Tab and the indent buttons. */
+  const shift = (out: boolean): boolean => {
+    const el = ref.current;
+    const sel = window.getSelection();
+    if (!el || !sel?.rangeCount) return false;
+    if (!shiftItems(sel.getRangeAt(0), el, out)) return false;
+    commit();
+    return true;
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const mod = e.ctrlKey || e.metaKey;
     if (!mod && !e.altKey && tableKeys(e)) return;
+    if (e.key === "Tab" && !mod && !e.altKey && (active.ul || active.ol)) {
+      // In a list Tab nests; elsewhere it leaves the note, as usual
+      e.preventDefault();
+      shift(e.shiftKey);
+      return;
+    }
     if (!mod && !e.altKey && lineKeys(e)) return;
     // Ctrl+E inline code (as in Docs and Slack)
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
@@ -489,11 +520,13 @@ export const NoteBody = forwardRef<
       e.preventDefault();
       if (!active.codeBlock && !active.table)
         apply("ul", active, e.currentTarget);
+      tidyLists(e.currentTarget);
       commit();
     } else if (e.code === "Digit7") {
       e.preventDefault();
       if (!active.codeBlock && !active.table)
         apply("ol", active, e.currentTarget);
+      tidyLists(e.currentTarget);
       commit();
     } else if (e.code === "Digit9") {
       // Ctrl+Shift+9 quote
@@ -534,11 +567,37 @@ export const NoteBody = forwardRef<
         if (document.activeElement !== el) el.focus();
         apply(format, active, el);
         unnestLists(el);
+        tidyLists(el);
         commit();
       }}
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
       aria-pressed={active[format]}
+    >
+      <Icon size={18} />
+    </button>
+  );
+
+  const inList = active.ul || active.ol;
+  const indentButton = (
+    out: boolean,
+    label: string,
+    Icon: typeof Bold,
+    shortcut: string,
+  ) => (
+    <button
+      type="button"
+      className="notes-format-btn"
+      disabled={raw || !inList}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        const el = ref.current;
+        if (!el) return;
+        if (document.activeElement !== el) el.focus();
+        shift(out);
+      }}
+      title={`${label} (${shortcut})`}
+      aria-label={label}
     >
       <Icon size={18} />
     </button>
@@ -559,6 +618,8 @@ export const NoteBody = forwardRef<
         <span className="notes-format-sep" aria-hidden />
         {button("ul", "Bulleted list", List, `${mod}Shift+8`)}
         {button("ol", "Numbered list", ListOrdered, `${mod}Shift+7`)}
+        {indentButton(false, "Indent", IndentIncrease, "Tab")}
+        {indentButton(true, "Outdent", IndentDecrease, "Shift+Tab")}
         {button("quote", "Quote", TextQuote, `${mod}Shift+9`)}
         {button("codeBlock", "Code block", SquareCode)}
         <button

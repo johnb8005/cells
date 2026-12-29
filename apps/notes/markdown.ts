@@ -1,7 +1,9 @@
 // A note is Markdown, and only a small part of it: one line per block, where a
 // block is a paragraph, a heading ("# ", "## "), a bullet ("- "), a numbered
 // item ("1. ") or a quote ("> "), plus code blocks fenced by ``` lines and
-// tables (GitHub's pipe tables: a header row, a "| --- |" line, rows); text
+// tables (GitHub's pipe tables: a header row, a "| --- |" line, rows). A
+// bullet or numbered item indented under another one is nested in it, as
+// deep as you like ("- a" then "  - b"); text
 // in a line can be **bold**, *italic* or `code`. The editor shows it
 // formatted (markdownToHtml) and writes what's on screen back as Markdown
 // (domToMarkdown), so what's stored, synced and exported is plain Markdown.
@@ -24,6 +26,8 @@ export interface Block {
   rows?: string[][];
   /** A table's column alignments, from its "| :-- | --: |" line. */
   align?: Align[];
+  /** A list item's nesting: 0 at the top, 1 inside an item, and so on. */
+  depth?: number;
 }
 
 export interface Run {
@@ -46,10 +50,25 @@ const SPACE = /\s/;
 
 // ---- Reading Markdown ----
 
+/** Leading whitespace, a tab counting as four spaces. */
+function indentOf(line: string): number {
+  let width = 0;
+  for (const c of line) {
+    if (c === " ") width++;
+    else if (c === "\t") width += 4 - (width % 4);
+    else break;
+  }
+  return width;
+}
+
 export function parseBlocks(markdown: string): Block[] {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
+  /** The indents of the list items that the next one can be nested in. */
+  let parents: number[] = [];
   for (let i = 0; i < lines.length; i++) {
+    // Anything but a list item ends the list
+    if (!BULLET.test(lines[i]!) && !NUMBERED.test(lines[i]!)) parents = [];
     const fence = lines[i]!.match(FENCE);
     if (fence) {
       // Up to a closing fence at least as long, or the end of the note
@@ -70,7 +89,16 @@ export function parseBlocks(markdown: string): Block[] {
       i = table.end - 1;
       continue;
     }
-    blocks.push(parseLine(lines[i]!));
+    const block = parseLine(lines[i]!);
+    if (block.type === "ul" || block.type === "ol") {
+      // Two spaces past an item's own indent nest in it; less is a sibling
+      const indent = indentOf(lines[i]!);
+      while (parents.length && indent < parents[parents.length - 1]! + 2)
+        parents.pop();
+      if (parents.length) block.depth = parents.length;
+      parents.push(indent);
+    }
+    blocks.push(block);
   }
   return blocks;
 }
@@ -364,14 +392,47 @@ export function markdownToHtml(markdown: string): string {
       i--;
       html += "</blockquote>";
     } else if (block.type === "ul" || block.type === "ol") {
-      html += `<${block.type}>`;
-      for (; i < blocks.length && blocks[i]!.type === block.type; i++)
-        html += `<li>${inlineHtml(blocks[i]!.text) || "<br>"}</li>`;
+      const items: Block[] = [];
+      for (; i < blocks.length && isListItem(blocks[i]!); i++) {
+        // Nested in the item before, so at most one deeper than it
+        const item = blocks[i]!;
+        const depth = items.length
+          ? Math.min(item.depth ?? 0, (items[items.length - 1]!.depth ?? 0) + 1)
+          : 0;
+        if (depth === 0 && items.length && item.type !== items[0]!.type) break;
+        items.push({ ...item, depth });
+      }
       i--;
-      html += `</${block.type}>`;
+      html += listHtml(items);
     } else html += `<${block.type}>${content}</${block.type}>`;
   }
   return html || "<p><br></p>";
+}
+
+const isListItem = (b: Block) => b.type === "ul" || b.type === "ol";
+
+/**
+ * List items as the editor draws them: a nested list goes right after the
+ * item it's in ("<ul><li>a</li><ul><li>b</li></ul></ul>"), as the browser
+ * makes it when indenting, so that every <li> is one line of text.
+ */
+function listHtml(items: Block[]): string {
+  let html = "";
+  const open: string[] = [];
+  for (const item of items) {
+    const depth = item.depth ?? 0;
+    while (open.length > depth + 1) html += `</${open.pop()}>`;
+    // "1." under "-": a numbered list in the bulleted one
+    if (open.length === depth + 1 && open[depth] !== item.type)
+      html += `</${open.pop()}>`;
+    while (open.length < depth + 1) {
+      html += `<${item.type}>`;
+      open.push(item.type);
+    }
+    html += `<li>${inlineHtml(item.text) || "<br>"}</li>`;
+  }
+  while (open.length) html += `</${open.pop()}>`;
+  return html;
 }
 
 const plainInline = (text: string) =>
@@ -661,6 +722,53 @@ export function domToMarkdown(root: Node): string {
       lines.push(blockLine(type, inline, ++counter.n));
     }
   };
+  /**
+   * A list, its items indented by `indent`. A list nested in it, right after
+   * an item or inside one, is indented to that item's text.
+   */
+  const walkList = (list: HTMLElement, indent: string) => {
+    const type: BlockType = list.tagName === "UL" ? "ul" : "ol";
+    const counter = { n: 0 };
+    // Before any item, a nested list has nothing to be in: same level
+    let inner = indent;
+    const item = (nodes: Node[]) => {
+      for (const runs of inlineLines(nodes)) {
+        lines.push(indent + blockLine(type, runsToMarkdown(runs), ++counter.n));
+        const marker = type === "ul" ? 2 : `${counter.n}. `.length;
+        inner = indent + " ".repeat(marker);
+      }
+    };
+    const isList = (n: Node): n is HTMLElement =>
+      isBlock(n) && (n.tagName === "UL" || n.tagName === "OL");
+    /** An item's lines and the lists in it, as pasted HTML has them. */
+    const content = (parent: Node) => {
+      const nodes = [...parent.childNodes];
+      if (!nodes.some(isBlock)) return item(nodes);
+      let inline: Node[] = [];
+      const flush = () => {
+        const blank = inline.every(
+          (n) => n.nodeType === 3 && !(n.textContent ?? "").trim(),
+        );
+        if (!blank) item(inline);
+        inline = [];
+      };
+      for (const n of nodes) {
+        if (!isBlock(n)) {
+          inline.push(n);
+          continue;
+        }
+        flush();
+        if (isList(n)) walkList(n, inner);
+        else content(n);
+      }
+      flush();
+    };
+    list.childNodes.forEach((li) => {
+      if (isList(li)) walkList(li, inner);
+      else if (isBlock(li)) content(li);
+      else if ((li.textContent ?? "").trim()) item([li]);
+    });
+  };
   const walkBlocks = (parent: Node, type: BlockType | null) => {
     let inline: Node[] = [];
     const counter = { n: 0 };
@@ -686,18 +794,7 @@ export function domToMarkdown(root: Node): string {
         // Lists inside a quote stay quote lines
         walkBlocks(child, "quote");
       } else if (tag === "UL" || tag === "OL") {
-        const listType: BlockType = tag === "UL" ? "ul" : "ol";
-        const items = { n: 0 };
-        child.childNodes.forEach((li) => {
-          if (isBlock(li) && (li.tagName === "UL" || li.tagName === "OL"))
-            walkBlocks(li, li.tagName === "UL" ? "ul" : "ol");
-          else if (isBlock(li) && li.tagName === "LI") {
-            const inner = [...li.childNodes];
-            const nested = inner.filter(isBlock);
-            if (nested.length === 0) emit(listType, inner, items);
-            else walkBlocks(li, listType);
-          } else if ((li.textContent ?? "").trim()) emit(listType, [li], items);
-        });
+        walkList(child, "");
       } else if (/^H[1-6]$/.test(tag) && type !== "quote") {
         const level = Math.min(Number(tag[1]), 3);
         emit(`h${level}` as BlockType, [...child.childNodes]);
