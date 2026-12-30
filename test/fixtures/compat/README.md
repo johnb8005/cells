@@ -213,8 +213,11 @@ covers:
   at the margin.
 - Its Normal style's Perpetua as the document's font. Where the machine
   has no Perpetua, Times New Roman's widths stand in, as before.
-- Not yet: the tables' own indent from the margin (Word's "Indent from
-  left"), so Letter's tables start at the margin.
+- Each table's own width and alignment (Word's Table Properties): the
+  case tables are 5.5" to 5.6" wide and centred. Before the fix Letter
+  stretched every table across the full text width from the margin. Width
+  and centring survive saving as Word, and a table's indent from the
+  margin (w:tblInd) is read and saved the same way.
 
 ## city-population-table.xlsx
 
