@@ -1402,6 +1402,52 @@ export async function tidyDocx(
  * (a table inside a cell comes after the table holding it), from its grid.
  * Mammoth drops them, so every column came out the same width.
  */
+/** Where a Word table sits: its own width and its alignment or indent. */
+export interface TablePlacement {
+  /** Width in twips (w:tblW in dxa), when the table sets one */
+  width?: number;
+  /** Width as a percent of the text width (w:tblW in pct) */
+  percent?: number;
+  /** w:jc: centred or right, else at the margin */
+  align?: "center" | "right";
+  /** Indent from the margin in twips (w:tblInd), for a table at the margin */
+  indent?: number;
+}
+
+/**
+ * Each table's own width, alignment and indent (Word's Table Properties:
+ * preferred width, alignment, indent from left), in document order.
+ */
+export function tablePlacements(xml: string): TablePlacement[] {
+  const out: TablePlacement[] = [];
+  const re = /<w:tbl>|<w:tbl\s[^>]*>/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const rest = xml.slice(m.index + m[0].length);
+    const head = rest.slice(0, rest.search(/<w:tr[\s>]|<w:tbl[\s>]|$/));
+    const tblPr = inner(head, "tblPr") ?? "";
+    const place: TablePlacement = {};
+    const w = first(tblPr, "tblW");
+    const size = Number(w && attrOf(w, "w:w"));
+    const type = w && attrOf(w, "w:type");
+    if (size > 0 && type === "dxa") place.width = size;
+    // pct is in fiftieths of a percent, or written "80%"
+    if (w && type === "pct") {
+      const raw = attrOf(w, "w:w") ?? "";
+      const pct = raw.endsWith("%") ? parseFloat(raw) : Number(raw) / 50;
+      if (pct > 0 && pct < 100) place.percent = pct;
+    }
+    const jc = val(first(tblPr, "jc"));
+    if (jc === "center") place.align = "center";
+    else if (jc === "right" || jc === "end") place.align = "right";
+    const ind = first(tblPr, "tblInd");
+    const indent = Number(ind && attrOf(ind, "w:w"));
+    if (!place.align && indent && (attrOf(ind!, "w:type") ?? "dxa") === "dxa")
+      place.indent = indent;
+    out.push(place);
+  }
+  return out;
+}
+
 export function tableColumnWidths(xml: string): number[][] {
   const out: number[][] = [];
   const re = /<w:tbl>|<w:tbl\s[^>]*>/g;

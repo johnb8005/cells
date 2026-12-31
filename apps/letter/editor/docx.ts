@@ -78,6 +78,8 @@ import {
   readNumberLook,
   readThemeFonts,
   tableColumnWidths,
+  tablePlacements,
+  type TablePlacement,
   tidyDocx,
   type NumberLook,
 } from "./docxPackage";
@@ -585,6 +587,7 @@ function outlinePrefix(list: Element): string {
 function columnWidthsOf(
   tr: Element | undefined,
   table?: Element,
+  total = MAX_IMAGE_WIDTH * 15,
 ): number[] | undefined {
   const cols = table
     ? Array.from(table.children)
@@ -601,9 +604,7 @@ function columnWidthsOf(
         .reduce((n, c) => n + (Number(c.getAttribute("colspan")) || 1), 0)
     : 0;
   if (fromCols.length === spanned && fromCols.every((pct) => pct > 0))
-    return fromCols.map((pct) =>
-      Math.round((MAX_IMAGE_WIDTH * 15 * pct) / 100),
-    );
+    return fromCols.map((pct) => Math.round((total * pct) / 100));
   if (!tr) return undefined;
   const widths: number[] = [];
   for (const cell of Array.from(tr.children)) {
@@ -613,7 +614,7 @@ function columnWidthsOf(
     if (!(pct > 0)) return undefined;
     const span = Number(cell.getAttribute("colspan")) || 1;
     for (let i = 0; i < span; i++)
-      widths.push(Math.round((MAX_IMAGE_WIDTH * 15 * pct) / 100 / span));
+      widths.push(Math.round((total * pct) / 100 / span));
   }
   return widths.length ? widths : undefined;
 }
@@ -1327,12 +1328,26 @@ class Builder {
           }),
         );
     }
+    const place = tablePlacementOf(tableEl);
     if (rows.length)
       this.blocks.push(
         new Table({
           rows,
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          columnWidths: columnWidthsOf(trs[0], tableEl),
+          // A Word table's own width and place (tablePlacementOf), else
+          // the text's full width
+          width: place.width
+            ? { size: place.width, type: WidthType.DXA }
+            : { size: place.percent ?? 100, type: WidthType.PERCENTAGE },
+          ...(place.align && {
+            alignment:
+              place.align === "center"
+                ? AlignmentType.CENTER
+                : AlignmentType.RIGHT,
+          }),
+          ...(place.indent && {
+            indent: { size: place.indent, type: WidthType.DXA },
+          }),
+          columnWidths: columnWidthsOf(trs[0], tableEl, place.width),
           ...(tableEl.getAttribute("data-borders") === "none" && {
             borders: NO_BORDERS,
           }),
@@ -2210,15 +2225,61 @@ function importListNumbers(root: Element) {
 }
 
 /** Column widths of the tables in a .docx (none if it can't be read). */
-async function documentTableWidths(data: ArrayBuffer): Promise<number[][]> {
+async function documentTableWidths(
+  data: ArrayBuffer,
+): Promise<{ widths: number[][]; placements: TablePlacement[] }> {
   try {
     const { default: JSZip } = await import("jszip");
     const zip = await JSZip.loadAsync(data);
     const xml = await zip.file("word/document.xml")?.async("string");
-    return xml ? tableColumnWidths(xml) : [];
+    return xml
+      ? { widths: tableColumnWidths(xml), placements: tablePlacements(xml) }
+      : { widths: [], placements: [] };
   } catch {
-    return [];
+    return { widths: [], placements: [] };
   }
+}
+
+/**
+ * Each table's own width and where it sits (centred, right, or indented
+ * from the margin), as Word's Table Properties set them. A table narrower
+ * than the text no longer stretches across it. Skipped when the tables
+ * don't match up.
+ */
+function importTablePlacements(root: Element, placements: TablePlacement[]) {
+  const tables = Array.from(root.querySelectorAll("table"));
+  if (tables.length !== placements.length) return;
+  tables.forEach((table, i) => {
+    const place = placements[i]!;
+    // Tables inside a cell fill it, as Letter draws them
+    if (table.parentElement?.closest("table")) return;
+    if (place.width) addStyle(table, `width: ${place.width / 20}pt`);
+    else if (place.percent) addStyle(table, `width: ${place.percent}%`);
+    if (place.align === "center") {
+      addStyle(table, "margin-left: auto");
+      addStyle(table, "margin-right: auto");
+    } else if (place.align === "right") {
+      addStyle(table, "margin-left: auto");
+      addStyle(table, "margin-right: 0pt");
+    } else if (place.indent)
+      addStyle(table, `margin-left: ${place.indent / 20}pt`);
+  });
+}
+
+/** Where a table sits, back from its CSS (importTablePlacements), in twips. */
+export function tablePlacementOf(table: Element): TablePlacement {
+  const place: TablePlacement = {};
+  const width = styleOf(table, "width");
+  if (width?.endsWith("pt")) place.width = Math.round(parseFloat(width) * 20);
+  else if (width?.endsWith("%") && parseFloat(width) < 100)
+    place.percent = parseFloat(width);
+  const left = styleOf(table, "margin-left");
+  const right = styleOf(table, "margin-right");
+  if (left === "auto" && right === "auto") place.align = "center";
+  else if (left === "auto") place.align = "right";
+  else if (left?.endsWith("pt") && parseFloat(left))
+    place.indent = Math.round(parseFloat(left) * 20);
+  return place;
 }
 
 /**
@@ -2310,7 +2371,9 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   importCellMarks(parsed.body);
   importRunFormats(parsed.body);
   importParagraphFormats(parsed.body);
-  importColumnWidths(parsed.body, await documentTableWidths(arrayBuffer));
+  const tableLayout = await documentTableWidths(arrayBuffer);
+  importColumnWidths(parsed.body, tableLayout.widths);
+  importTablePlacements(parsed.body, tableLayout.placements);
   await importPictureSizes(parsed.body, arrayBuffer);
   importListNumbers(parsed.body);
   rejoinContinuedLists(parsed.body);

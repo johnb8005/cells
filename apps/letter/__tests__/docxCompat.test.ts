@@ -36,6 +36,7 @@ import {
   readNumbering,
   readStyles,
   tableColumnWidths,
+  tablePlacements,
   tidyDocumentXml,
 } from "../editor/docxPackage";
 
@@ -1977,5 +1978,103 @@ describe("printing Word's headers and footers as laid out", () => {
         document,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("Word tables' own width and place", () => {
+  const open = async (data: ArrayBuffer) =>
+    new DOMParser().parseFromString(
+      sanitizeHtml(await docxToHtml(data)),
+      "text/html",
+    );
+  const W_DOC = (tblPr: string) =>
+    `<w:document ${W}><w:body><w:tbl><w:tblPr>${tblPr}</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>`;
+
+  test("width, alignment and indent are read from each table", () => {
+    expect(
+      tablePlacements(
+        W_DOC('<w:tblW w:w="8100" w:type="dxa"/><w:jc w:val="center"/>'),
+      ),
+    ).toEqual([{ width: 8100, align: "center" }]);
+    expect(
+      tablePlacements(
+        W_DOC(
+          '<w:tblW w:w="2500" w:type="pct"/><w:tblInd w:w="360" w:type="dxa"/>',
+        ),
+      ),
+    ).toEqual([{ percent: 50, indent: 360 }]);
+    // Full width and auto widths are Letter's own
+    expect(tablePlacements(W_DOC('<w:tblW w:w="5000" w:type="pct"/>'))).toEqual(
+      [{}],
+    );
+    expect(tablePlacements(W_DOC('<w:tblW w:w="0" w:type="auto"/>'))).toEqual([
+      {},
+    ]);
+  });
+
+  test("the tax cases' tables are 5.6\" wide and centred, as in Word", async () => {
+    const doc = await open(await Bun.file(TAX).arrayBuffer());
+    const tables = Array.from(
+      doc.querySelectorAll<HTMLElement>("body > table"),
+    );
+    expect(tables.length).toBeGreaterThan(0);
+    expect(tables[0]!.style.width).toBe("405pt");
+    for (const table of tables) {
+      // 5.5" to 5.6", narrower than the text
+      expect(parseFloat(table.style.width)).toBeGreaterThan(390);
+      expect(parseFloat(table.style.width)).toBeLessThan(410);
+      expect(table.style.marginLeft).toBe("auto");
+      expect(table.style.marginRight).toBe("auto");
+    }
+  });
+
+  test("they save back to Word the same", async () => {
+    const doc = await open(await Bun.file(TAX).arrayBuffer());
+    const saved = await Packer.toBuffer(
+      await htmlToDocx(doc.body.innerHTML, "Tax", EMPTY_HEADER_FOOTER),
+    );
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(saved);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    const placed = tablePlacements(xml);
+    expect(placed.length).toBeGreaterThan(0);
+    expect(placed[0]).toEqual({ width: 8100, align: "center" });
+    // and the columns keep their shares of the table, not of the page
+    const grid = tableColumnWidths(xml)[0]!;
+    const again = await open(saved.buffer as ArrayBuffer);
+    expect(again.querySelector<HTMLElement>("table")!.style.width).toBe(
+      "405pt",
+    );
+    expect(grid.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 0);
+  });
+
+  test("an indented table keeps its indent; Letter's own tables fill the width", async () => {
+    const indented = new DOMParser().parseFromString(
+      '<table style="margin-left: 18pt; width: 300pt"><tr><td>A</td></tr></table>',
+      "text/html",
+    );
+    const saved = await Packer.toBuffer(
+      await htmlToDocx(indented.body.innerHTML, "T", EMPTY_HEADER_FOOTER),
+    );
+    const { default: JSZip } = await import("jszip");
+    const xml = await (
+      await JSZip.loadAsync(saved)
+    )
+      .file("word/document.xml")!
+      .async("string");
+    expect(tablePlacements(xml)[0]).toEqual({ width: 6000, indent: 360 });
+    const plain = await Packer.toBuffer(
+      await htmlToDocx(
+        "<table><tr><td>A</td></tr></table>",
+        "T",
+        EMPTY_HEADER_FOOTER,
+      ),
+    );
+    const plainXml = await (
+      await JSZip.loadAsync(plain)
+    )
+      .file("word/document.xml")!
+      .async("string");
+    expect(tablePlacements(plainXml)[0]).toEqual({});
   });
 });
