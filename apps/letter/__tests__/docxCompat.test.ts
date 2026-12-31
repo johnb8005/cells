@@ -2078,3 +2078,92 @@ describe("Word tables' own width and place", () => {
     expect(tablePlacements(plainXml)[0]).toEqual({});
   });
 });
+
+describe("Word footers with page numbers, printed as laid out", () => {
+  const bands = async (url: URL) =>
+    (await readDocxHeaderFooter(await Bun.file(url).arrayBuffer()))!;
+  /** One @page rule's margin boxes, by name. */
+  const boxesOf = (css: string, page = "@page {") => {
+    const start = css.indexOf(page);
+    const end = css.indexOf("\n}\n", start);
+    const rule = css.slice(start, end);
+    return Object.fromEntries(
+      Array.from(rule.matchAll(/@([a-z-]+) \{ (.*) \}/g), (m) => [m[1], m[2]]),
+    );
+  };
+
+  test("the clinic report's footer prints both lines in its own font", async () => {
+    const hf = await bands(CLINIC);
+    const boxes = boxesOf(printCss(hf, { footer: 1.25 }));
+    // Line 1 on the left, line 2 ("Page X of Y") on the right, under it
+    expect(boxes["bottom-left"]).toContain(
+      'content: "Confidential: patient information" "\\A" "\\00a0";',
+    );
+    expect(boxes["bottom-right"]).toContain(
+      'content: "\\00a0" "\\A" "Page " counter(page) " of " counter(pages);',
+    );
+    for (const box of [boxes["bottom-left"], boxes["bottom-right"]]) {
+      expect(box).toContain("font-family: Calibri, sans-serif");
+      expect(box).toContain("font-size: 8.5pt");
+      expect(box).toContain("padding-bottom: 1.25cm");
+      expect(box).not.toContain("#5f6368");
+    }
+  });
+
+  test("the statutes' page number sits beside the title, as Word's frame does", async () => {
+    const hf = await bands(STATUTES);
+    expect(hf.footerHtml).toContain('class="hf-frame-right"');
+    const css = printCss(hf);
+    const boxes = boxesOf(css);
+    expect(boxes["bottom-center"]).toContain(
+      'content: "Estatutos do Conselho Nacional da Indústria do Golfe";',
+    );
+    // Same line: no line break before the number
+    expect(boxes["bottom-right"]).toContain("content: counter(page);");
+    // Nothing on page 1, as in Word
+    expect(boxesOf(css, "@page :first {")).toEqual({
+      "bottom-center": "content: none;",
+      "bottom-right": "content: none;",
+    });
+  });
+
+  test("the statutes' frame saves back to Word", async () => {
+    const hf = await bands(STATUTES);
+    const saved = await Packer.toBuffer(
+      await htmlToDocx("<p>Artigo</p>", "Statutes", hf),
+    );
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(saved);
+    const footers = await Promise.all(
+      Object.keys(zip.files)
+        .filter((f) => /^word\/footer\d*\.xml$/.test(f))
+        .map((f) => zip.file(f)!.async("string")),
+    );
+    expect(footers.join("")).toMatch(
+      /<w:framePr [^>]*w:xAlign="right"[^>]*w:wrap="around"/,
+    );
+    const again = await readDocxHeaderFooter(saved.buffer as ArrayBuffer);
+    expect(again?.footerHtml).toContain('class="hf-frame-right"');
+  });
+
+  test("the referral letter prints its first page's own page number", async () => {
+    const hf = await bands(REFERRAL);
+    expect(hf.differentFirstPage).toBe(true);
+    const first = boxesOf(printCss(hf), "@page :first {");
+    expect(first["bottom-center"]).toContain('content: "Page " counter(page);');
+    expect(first["bottom-center"]).toContain("font-family: Calibri");
+    // The later pages' header isn't on page 1
+    expect(first["top-left"]).toBe("content: none;");
+  });
+
+  test("a band with a picture keeps Letter's line in the margins", () => {
+    const css = printCss({
+      ...EMPTY_HEADER_FOOTER,
+      footer: "Acme",
+      pageNumbers: "footer",
+      footerHtml:
+        '<p><img src="data:image/png;base64,AA=="></p><p>Acme <span class="hf-page">1</span></p>',
+    });
+    expect(css).toContain('@bottom-left { content: "Acme"; font-family: Arial');
+  });
+});

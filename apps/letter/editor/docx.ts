@@ -10,6 +10,10 @@
 import {
   AlignmentType,
   BorderStyle,
+  FrameAnchorType,
+  FrameWrap,
+  HorizontalPositionAlign,
+  VerticalPositionAlign,
   BookmarkEnd,
   BookmarkStart,
   CommentRangeEnd,
@@ -151,6 +155,8 @@ interface ParagraphProps {
   quote?: boolean;
   code?: boolean;
   runFormat?: RunFormat;
+  /** A Word frame to that side, the next line beside it (hf-frame-*) */
+  frame?: "left" | "right";
 }
 
 /** Word's tab leaders for Letter's leader classes (tab-dot …) */
@@ -842,6 +848,9 @@ class Builder {
       el.getAttribute("align") ||
       ""
     ).toLowerCase();
+    const frame = /\bhf-frame-(left|right)\b/.exec(el.className)?.[1];
+    if (frame) p.frame = frame as "left" | "right";
+    else delete p.frame;
     if (align === "center") p.alignment = AlignmentType.CENTER;
     else if (align === "right") p.alignment = AlignmentType.RIGHT;
     else if (align === "justify") p.alignment = AlignmentType.JUSTIFIED;
@@ -945,6 +954,26 @@ class Builder {
               ...(p.spaceAfter !== undefined ? { after: p.spaceAfter } : {}),
             }
           : undefined,
+      // Sized by its text, as Word's page number boxes are (no w:w, w:h)
+      frame: p.frame
+        ? {
+            type: "alignment",
+            alignment: {
+              x:
+                p.frame === "right"
+                  ? HorizontalPositionAlign.RIGHT
+                  : HorizontalPositionAlign.LEFT,
+              y: VerticalPositionAlign.TOP,
+            },
+            anchor: {
+              horizontal: FrameAnchorType.MARGIN,
+              vertical: FrameAnchorType.TEXT,
+            },
+            wrap: FrameWrap.AROUND,
+            width: undefined as unknown as number,
+            height: undefined as unknown as number,
+          }
+        : undefined,
       bullet: p.bullet !== undefined ? { level: p.bullet } : undefined,
       numbering: p.numbering
         ? {
@@ -2830,9 +2859,14 @@ async function bandPartHtml(
   ).replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/g, (pPr, props: string) => {
     // A frame (Word's page number box) floats to its side: align the line
     const x = /<w:framePr\b[^>]*w:xAlign="(\w+)"/.exec(props)?.[1];
-    if (!x || /<w:jc\b/.test(props)) return pPr;
+    if (!x) return pPr;
     const jc = x === "center" ? "center" : x === "left" ? "left" : "right";
-    return `<w:pPr>${props}<w:jc w:val="${jc}"/></w:pPr>`;
+    // Marked so the page view and print let the next line sit beside it
+    const mark =
+      jc === "center" ? "" : `<w:r><w:t>\uE00Bframe-${jc}\uE00C</w:t></w:r>`;
+    return /<w:jc\b/.test(props)
+      ? pPr + mark
+      : `<w:pPr>${props}<w:jc w:val="${jc}"/></w:pPr>${mark}`;
   });
   zip.file(
     "word/document.xml",
@@ -2874,6 +2908,15 @@ async function bandPartHtml(
       field.replaceWith(span);
       node = rest;
     }
+  }
+  // Word frames: the paragraph floats to its side
+  for (const text of marked) {
+    const m = /\uE00Bframe-(left|right)\uE00C/.exec(text.data);
+    if (!m) continue;
+    text.data = text.data.replace(m[0], "");
+    text.parentElement
+      ?.closest("p, h1, h2, h3, h4, h5, h6")
+      ?.classList.add(`hf-frame-${m[1]}`);
   }
   // Word ends every header with an empty paragraph
   for (

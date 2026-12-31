@@ -293,6 +293,9 @@ const KNOWN_CLASSES = new Set([
   // Page number fields in a header or footer from Word
   "hf-page",
   "hf-pages",
+  // A Word frame beside the next line (the page number box)
+  "hf-frame-left",
+  "hf-frame-right",
   "tab-dot",
   "tab-hyphen",
   "tab-underscore",

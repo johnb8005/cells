@@ -295,8 +295,11 @@ covers:
   its own place from the top margin and put it 0.15 cm from the edge, so
   the practice name sat high and the letter's text rose with it. The
   footer sits at its 0.5" too, and both survive saving as Word.
-- Not yet: heading colours set by the style, and the page number in a
-  first-page footer.
+- Printing and saving as PDF: page 1's own footer ("Page 1", centred, in
+  Calibri) prints on page 1, as in Word. Before the fix "Different first
+  page" left page 1 with no footer at all in print.
+- Not yet: heading colours set by the style, and the later pages' one-line
+  header and footer still print in Letter's grey 9pt Arial, not Calibri.
 
 ## invoice-template.xlsx
 
@@ -360,6 +363,10 @@ What it checks:
   first-page header).
 - "At least 1pt" line spacing on every paragraph shows as single lines,
   and saves back as the same "at least" spacing.
+- The page number's frame. Before the fix it showed on its own line above
+  the title on screen, and lost its frame when saved as Word. Now the title
+  sits beside it as in Word, on screen and in print (in Calibri, where
+  print used Letter's grey 9pt Arial), and it saves back as a frame.
 
 ## offboarding-checklist.xlsx
 
@@ -677,8 +684,11 @@ What it checks:
   rule) prints at the top of every page as in Word, from the 1 cm header
   distance, where Letter printed one grey line of text. The report still
   fits on one page.
-- Not yet: centre and right tab stops, and the footer still prints as one
-  line of text, since only the page margins can count "Page X of Y".
+- Printing the footer: "Confidential: patient information" and, on the line
+  under it on the right, "Page X of Y", both in 8.5pt Calibri as in Word,
+  with real page numbers. Before the fix print squeezed them onto one line
+  of grey 9pt Arial.
+- Not yet: centre and right tab stops.
   LibreOffice gives the table cells Normal's 1.15 lines; Word, like Letter,
   uses the table style's single lines.
 
