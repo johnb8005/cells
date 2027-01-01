@@ -111,7 +111,11 @@ export function PrintHeaderFooter() {
   const hf = useHeaderFooter();
   const setup = usePageSetup();
   const css =
-    printCss(hf) +
+    printCss(hf, {
+      header: setup.headerDistance,
+      footer: setup.footerDistance,
+      font: setup.font,
+    }) +
     sectionScreenCss(hf) +
     sheetsPageCss(setup, printedBands(hf));
   return css ? <style data-letter="header-footer">{css}</style> : null;

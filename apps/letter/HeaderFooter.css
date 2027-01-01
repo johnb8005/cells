@@ -243,6 +243,17 @@
   margin: 0 0 8pt;
 }
 
+/* A Word frame (the page number box): the next line sits beside it */
+.doc-band-doc .hf-frame-right {
+  float: right;
+  margin-bottom: 0;
+}
+
+.doc-band-doc .hf-frame-left {
+  float: left;
+  margin-bottom: 0;
+}
+
 .doc-band-doc > :last-child,
 .doc-band-doc td > p:last-child {
   margin-bottom: 0;

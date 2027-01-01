@@ -3,6 +3,7 @@
 // (CSS @page margin boxes) and the Word export/import (docx.ts).
 
 import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
+import { cssFontFamily, LETTER_BODY_FONT } from "./pageSetup";
 
 export const EMPTY_HEADER_FOOTER: HeaderFooter = {
   header: "",
@@ -245,10 +246,184 @@ export function sheetsPageCss(setup: PageSetup, bands: PrintedBands): string {
   return `@page { ${page.join(" ")} }\n${rules.join("\n")}\n`;
 }
 
+/** Where a band printed in the page margins sits, from the page edge. */
+export interface BandDistances {
+  /** Word's header distance, in cm. */
+  header?: number;
+  /** Word's footer distance, in cm. */
+  footer?: number;
+  /** The document's body font (PageSetup.font). */
+  font?: string;
+}
+
+const ALIGNS = ["left", "center", "right"] as const;
+
+/** One printed box's lines (CSS content, one per line) and its look. */
+interface WordSlot {
+  lines: (string | undefined)[];
+  look: string;
+}
+
+/** How a piece of a band's text looks, from its own and its parents' styles. */
+function lookOf(node: Node, block: Element, font: string): string {
+  let family = "";
+  let size = "";
+  let color = "";
+  let bold = false;
+  let italic = false;
+  for (
+    let el = node.parentElement;
+    el && el !== block.parentElement;
+    el = el.parentElement
+  ) {
+    const style = (el as HTMLElement).style;
+    family ||= style?.fontFamily ?? "";
+    size ||= style?.fontSize ?? "";
+    color ||= style?.color ?? "";
+    bold ||=
+      /^(B|STRONG)$/.test(el.tagName) ||
+      /bold|[6-9]00/.test(style?.fontWeight ?? "");
+    italic ||= /^(I|EM)$/.test(el.tagName) || style?.fontStyle === "italic";
+  }
+  const css = [
+    `font-family: ${safeCss(family) || cssFontFamily(font)}`,
+    `font-size: ${safeCss(size) || "11pt"}`,
+    `color: ${safeCss(color) || "#000"}`,
+  ];
+  if (bold) css.push("font-weight: bold");
+  if (italic) css.push("font-style: italic");
+  return css.join("; ");
+}
+
+/** A style value safe to put in a stylesheet: no braces, semicolons or quotes but in font names. */
+function safeCss(value: string): string {
+  return /[{};<>\\]/.test(value) ? "" : value;
+}
+
+/**
+ * A band Word laid out as lines of text (several lines, page fields,
+ * fonts of its own) as @page margin boxes: each line's pieces in the
+ * left, centre or right box by its alignment and tabs, line under line,
+ * in the band's own font, with "Page X of Y" counted by the browser.
+ * A Word frame (the page number box beside a line) shares the next line.
+ * Undefined for a band only the page view can show (a picture, a table).
+ */
+export function wordBandSlots(
+  html: string,
+  font: string = LETTER_BODY_FONT,
+): Partial<Record<PageNumberAlign, WordSlot>> | undefined {
+  const body = new DOMParser().parseFromString(
+    `<body>${html}</body>`,
+    "text/html",
+  ).body;
+  if (body.querySelector("img, table, br")) return undefined;
+  // Text, or a page counter
+  type Piece = { parts: (string | { text: string })[]; look?: string };
+  const rows: Partial<Record<PageNumberAlign, Piece>>[] = [];
+  const heights: string[] = [];
+  let joinNext = false;
+  for (const block of Array.from(body.children)) {
+    if (!/^(P|H[1-6])$/.test(block.tagName)) return undefined;
+    const pieces: Piece[] = [{ parts: [] }];
+    const visit = (node: Node) => {
+      const el = node as Element;
+      if (node.nodeType === 1 && /\bhf-pages?\b/.test(el.className)) {
+        const piece = pieces[pieces.length - 1]!;
+        piece.parts.push(
+          el.classList.contains("hf-page") ? "counter(page)" : "counter(pages)",
+        );
+        piece.look ??= lookOf(el.firstChild ?? el, block, font);
+        return;
+      }
+      if (node.nodeType === 3) {
+        (node.textContent ?? "").split("\t").forEach((text, i) => {
+          if (i > 0) pieces.push({ parts: [] });
+          if (!text) return;
+          const piece = pieces[pieces.length - 1]!;
+          // Text next to text is one CSS string
+          const last = piece.parts.length - 1;
+          if (typeof piece.parts[last] === "object")
+            (piece.parts[last] as { text: string }).text += text;
+          else piece.parts.push({ text });
+          if (text.trim()) piece.look ??= lookOf(node, block, font);
+        });
+        return;
+      }
+      for (const child of Array.from(node.childNodes)) visit(child);
+    };
+    visit(block);
+    const own = (block as HTMLElement).style.textAlign;
+    const align: PageNumberAlign =
+      own === "center" ? "center" : own === "right" ? "right" : "left";
+    const placed = pieces.filter((p) => p.parts.length);
+    if (!placed.length) {
+      rows.push({});
+      continue;
+    }
+    // Pieces between tabs: Word's left, centre and right stops
+    const at: readonly PageNumberAlign[] =
+      pieces.length === 1
+        ? [align]
+        : pieces.length === 2
+          ? ["left", "right"]
+          : ALIGNS;
+    const row: Partial<Record<PageNumberAlign, Piece>> = {};
+    pieces.forEach((piece, i) => {
+      if (!piece.parts.length) return;
+      const slot = at[Math.min(i, at.length - 1)]!;
+      const held = row[slot];
+      if (held) held.parts.push(...piece.parts);
+      else row[slot] = { ...piece, parts: [...piece.parts] };
+    });
+    const previous = rows[rows.length - 1];
+    if (
+      joinNext &&
+      previous &&
+      Object.keys(row).every((k) => !previous[k as PageNumberAlign])
+    )
+      Object.assign(previous, row);
+    else {
+      rows.push(row);
+      heights.push((block as HTMLElement).style.lineHeight);
+    }
+    joinNext = /\bhf-frame-(left|right)\b/.test(block.className);
+  }
+  // Word ends a band with its empty paragraphs trimmed (bandPartHtml)
+  while (rows.length && !Object.keys(rows[rows.length - 1]!).length) rows.pop();
+  if (!rows.length) return undefined;
+  const slots: Partial<Record<PageNumberAlign, WordSlot>> = {};
+  for (const align of ALIGNS) {
+    if (!rows.some((row) => row[align])) continue;
+    const first = rows.find((row) => row[align]?.look)?.[align];
+    slots[align] = {
+      lines: rows.map((row) =>
+        row[align]?.parts
+          .map((part) =>
+            typeof part === "string" ? part : cssString(part.text),
+          )
+          .join(" "),
+      ),
+      look: first?.look ?? lookOf(body, body, font),
+    };
+  }
+  return slots;
+}
+
+/** Whether a band's Word layout prints in the page margins (wordBandSlots). */
+function wordBand(hf: HeaderFooter, band: Band): string | undefined {
+  const html = band === "header" ? hf.headerHtml : hf.footerHtml;
+  if (!html) return undefined;
+  // Letter's own page number, added to a Word band, prints as Letter's
+  if (hf.pageNumbers === band && !/class="hf-pages?"/.test(html))
+    return undefined;
+  return html;
+}
+
 /** The @page margin boxes for a header and footer, and which boxes they fill. */
 function marginBoxes(
   hf: HeaderFooter,
   skip: PrintedBands = NO_BANDS,
+  place: BandDistances = {},
 ): { boxes: string[]; used: string[] } {
   const pageNumber =
     hf.pageNumberFormat === "pageOfTotal"
@@ -259,8 +434,31 @@ function marginBoxes(
   for (const band of ["header", "footer"] as const) {
     // A band printed as Word laid it out (printSheets) isn't in the margins
     if (skip[band]) continue;
+    const html = wordBand(hf, band);
+    const word = html ? wordBandSlots(html, place.font) : undefined;
+    if (word) {
+      // Word's lines, at its header or footer distance from the page edge
+      const distance = Number((place[band] ?? 1.25).toFixed(3));
+      const edge =
+        band === "header"
+          ? `vertical-align: top; padding-top: ${distance}cm;`
+          : `vertical-align: bottom; padding-bottom: ${distance}cm;`;
+      for (const align of ALIGNS) {
+        const slot = word[align];
+        if (!slot) continue;
+        const content = slot.lines
+          .map((line) => line || '"\\00a0"')
+          .join(' "\\A" ');
+        const box = BOX[band][align];
+        used.push(box);
+        boxes.push(
+          `  @${box} { content: ${content}; ${slot.look}; text-align: ${align}; ${edge} line-height: 1.2; white-space: pre; }`,
+        );
+      }
+      continue;
+    }
     const slots = bandSlots(hf, band);
-    for (const align of ["left", "center", "right"] as const) {
+    for (const align of ALIGNS) {
       const parts = slots[align];
       if (!parts) continue;
       const content = parts
@@ -284,17 +482,36 @@ const ALL_BOXES = [...Object.values(BOX.header), ...Object.values(BOX.footer)];
  * A Word file's later sections print on named pages of their own, from
  * their section break on.
  */
-export function printCss(hf: HeaderFooter | undefined): string {
+export function printCss(
+  hf: HeaderFooter | undefined,
+  place: BandDistances = {},
+): string {
   if (!hf || isEmptyHeaderFooter(hf)) return "";
   const skip = printedBands(hf);
-  const { boxes, used } = marginBoxes(hf, skip);
+  const { boxes, used } = marginBoxes(hf, skip, place);
   let css = `@page {\n${boxes.join("\n")}\n}\n`;
   if (hf.differentFirstPage) {
-    css += `@page :first {\n${used.map((b) => `  @${b} { content: none; }`).join("\n")}\n}\n`;
+    // Page 1's own bands, as Word laid them out, else nothing
+    const first = marginBoxes(
+      {
+        ...hf,
+        header: "",
+        footer: "",
+        pageNumbers: "none",
+        headerHtml: hf.firstHeaderHtml,
+        footerHtml: hf.firstFooterHtml,
+      },
+      NO_BANDS,
+      place,
+    );
+    const empty = used
+      .filter((b) => !first.used.includes(b))
+      .map((b) => `  @${b} { content: none; }`);
+    css += `@page :first {\n${[...first.boxes, ...empty].join("\n")}\n}\n`;
   }
   hf.sections?.forEach((_, i) => {
     const section = sectionHeaderFooter(hf, i + 1)!;
-    const own = marginBoxes(section, skip);
+    const own = marginBoxes(section, skip, place);
     const empty = ALL_BOXES.filter((b) => !own.used.includes(b)).map(
       (b) => `  @${b} { content: none; }`,
     );
