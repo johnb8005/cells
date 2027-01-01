@@ -11,6 +11,8 @@ export interface FakeZkServer {
   requests: string[];
   /** While true every call fails like fetch does without a network. */
   offline: boolean;
+  /** While set, every call waits for this promise before it is answered. */
+  hold: Promise<void> | null;
   /** Passkeys: credential id -> its token, wrapped key and bound vault. */
   credentials: Map<
     string,
@@ -66,12 +68,14 @@ export function fakeZkServer(): FakeZkServer {
   const server: FakeZkServer = {
     fetch: async (req) => {
       if (server.offline) throw new TypeError("Failed to fetch");
+      if (server.hold) await server.hold;
       return handle(req);
     },
     allBytes: () => [...blobs.values()].map((b) => b.data),
     blobIds: () => [...blobs.keys()].map((k) => k.split("/")[1]),
     requests,
     offline: false,
+    hold: null,
     credentials,
   };
 
