@@ -34,6 +34,11 @@ export interface Chat {
   v: 1;
   /** The conversation's own id, the same for everyone in it (signatures name it). */
   id?: string;
+  /**
+   * A one-to-one conversation started from someone's profile code (see
+   * hello.ts): shown under the other person's name.
+   */
+  direct?: true;
   messages: ChatMessage[];
   read: Record<string, ReadMarker>;
 }
@@ -48,8 +53,13 @@ export type ChatSignal = { typing: boolean; name: string; by: string };
 /** Longest message, so one always fits in a live channel message. */
 export const MAX_MESSAGE_LENGTH = 8000;
 
-export const emptyChat = (id?: string): Chat =>
-  id ? { v: 1, id, messages: [], read: {} } : { v: 1, messages: [], read: {} };
+export const emptyChat = (id?: string, direct = false): Chat => ({
+  v: 1,
+  ...(id ? { id } : {}),
+  ...(direct ? { direct: true as const } : {}),
+  messages: [],
+  read: {},
+});
 
 /**
  * What a sender signs: the conversation, the message and their key, so a
@@ -81,7 +91,10 @@ function isMessage(m: unknown): m is ChatMessage {
 export function parseChat(text: string): Chat {
   if (!text.trim()) return emptyChat();
   const raw = JSON.parse(text) as Partial<Chat>;
-  const chat = emptyChat(typeof raw.id === "string" ? raw.id : undefined);
+  const chat = emptyChat(
+    typeof raw.id === "string" ? raw.id : undefined,
+    raw.direct === true,
+  );
   for (const m of Array.isArray(raw.messages) ? raw.messages : [])
     if (isMessage(m)) chat.messages.push(m);
   chat.messages.sort(byTime);
@@ -107,7 +120,9 @@ export function mergeChats(a: Chat, b: Chat): Chat {
     read,
   };
   const id = a.id ?? b.id;
-  return id ? { ...merged, id } : merged;
+  if (id) merged.id = id;
+  if (a.direct || b.direct) merged.direct = true;
+  return merged;
 }
 
 /** Applies a live op; returns the same object when nothing changed. */

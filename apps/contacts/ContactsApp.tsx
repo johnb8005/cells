@@ -22,6 +22,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  QrCode,
   Search,
   StickyNote,
   Sun,
@@ -36,6 +37,7 @@ import {
   useZkState,
 } from "@desk/zk/ui/VaultConnect";
 import { IS_DESKTOP } from "@desk/platform/desktop";
+import { ROUTE_BASE } from "@desk/platform/config";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
@@ -721,6 +723,15 @@ export function ContactsApp() {
             >
               <Download size={18} />
             </button>
+            {/* Your code opens in Messages: scanning it starts a chat there */}
+            <a
+              className="ct-icon-btn"
+              href={`${ROUTE_BASE}/messages#me`}
+              title="My profile code: let someone scan it to add you and chat"
+              aria-label="My profile code"
+            >
+              <QrCode size={18} />
+            </a>
             <VaultButton appName="Contacts" iconOnly />
             <ThemeButton />
             <button

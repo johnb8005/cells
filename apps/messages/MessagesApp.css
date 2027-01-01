@@ -678,3 +678,83 @@ a.msg-btn {
   background: var(--bg-secondary);
   font-size: 13px;
 }
+
+/* ---- Profile code ---- */
+
+.msg-profile-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.msg-profile-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.msg-profile-name label {
+  margin-top: 0;
+}
+
+.msg-profile-title {
+  font-size: 17px;
+}
+
+.msg-qr-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  margin: 8px 0 2px;
+}
+
+.msg-qr {
+  width: min(260px, 70vw);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--border-primary);
+}
+
+.msg-profile-hint {
+  text-align: center;
+}
+
+.msg-profile-print {
+  text-align: center;
+}
+
+.msg-profile code,
+.msg-profile-print code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.msg-profile-joined {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--msg-accent) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.msg-profile-joined span {
+  flex: 1;
+}
+
+.msg-profile-joined svg:first-child {
+  color: var(--msg-accent);
+  flex-shrink: 0;
+}
+
+.msg-profile-app {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
