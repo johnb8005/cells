@@ -77,11 +77,17 @@ describe("Contacts in the vault", () => {
     await laptop.create();
     const a = contactsOn(laptop);
     expect(await a.vault.load()).toBe("created");
+    // Hold the server so the save stays in flight while the load comes in
+    let release!: () => void;
+    bed.server.hold = new Promise((r) => (release = r));
     a.store.create({ ...emptyContact(), name: "Robin" });
-    // The save starts (delay 0) and a load comes in before it lands
-    await new Promise((r) => setTimeout(r, 1));
+    for (let i = 0; i < 100 && a.vault.sync.getState().status !== "saving"; i++)
+      await new Promise((r) => setTimeout(r, 0));
     expect(a.vault.sync.getState().status).toBe("saving");
-    await a.vault.load();
+    const loading = a.vault.load();
+    bed.server.hold = null;
+    release();
+    await loading;
     expect(a.store.list().map((c) => c.name)).toEqual(["Robin"]);
   });
 });
