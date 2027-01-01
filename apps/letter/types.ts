@@ -74,6 +74,10 @@ export interface HeaderFooter {
   firstHeaderHtml?: string;
   /** Page 1's own footer with "Different first page" */
   firstFooterHtml?: string;
+  /** How a Word file's one-line header looks (Letter's grey 9pt Arial when absent) */
+  headerLook?: BandLook;
+  /** How a Word file's one-line footer looks (see headerLook) */
+  footerLook?: BandLook;
   /**
    * A Word file's later sections, each starting on a new page at its
    * section break (<div class="page-break" data-section="1">): their own
@@ -90,6 +94,21 @@ export interface SectionBands {
   footerAlign?: PageNumberAlign;
   headerHtml?: string;
   footerHtml?: string;
+  headerLook?: BandLook;
+  footerLook?: BandLook;
+}
+
+/**
+ * The font of a Word file's one-line header or footer: its name (the
+ * document's body font when absent), size in points (11 when absent) and
+ * colour as RRGGBB (black when absent).
+ */
+export interface BandLook {
+  font?: string;
+  size?: number;
+  color?: string;
+  bold?: boolean;
+  italic?: boolean;
 }
 
 export interface DocumentMetadata {

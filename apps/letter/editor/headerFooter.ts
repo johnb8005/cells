@@ -2,7 +2,12 @@
 // and bottom of every page. Pure helpers shared by the page view, printing
 // (CSS @page margin boxes) and the Word export/import (docx.ts).
 
-import type { HeaderFooter, PageNumberAlign, PageSetup } from "../types";
+import type {
+  BandLook,
+  HeaderFooter,
+  PageNumberAlign,
+  PageSetup,
+} from "../types";
 import { cssFontFamily, LETTER_BODY_FONT } from "./pageSetup";
 
 export const EMPTY_HEADER_FOOTER: HeaderFooter = {
@@ -137,6 +142,8 @@ export function sectionHeaderFooter(
     footerAlign: _f,
     headerHtml: _hh,
     footerHtml: _fh,
+    headerLook: _hl,
+    footerLook: _fl,
     ...rest
   } = hf;
   return { ...rest, ...own, differentFirstPage: false, sections: undefined };
@@ -244,6 +251,102 @@ export function sheetsPageCss(setup: PageSetup, bands: PrintedBands): string {
     );
   }
   return `@page { ${page.join(" ")} }\n${rules.join("\n")}\n`;
+}
+
+/** Letter's own band: 9pt Arial in grey, which its Word export writes. */
+const LETTER_LOOK: BandLook = { font: "Arial", size: 9, color: "5F6368" };
+
+/**
+ * How a one-line band from Word looks, from its HTML: the first text's
+ * font, size and colour. Undefined for Letter's own look (a file Letter
+ * saved), so it keeps following Letter.
+ */
+export function lookFromHtml(html: string): BandLook | undefined {
+  const body = new DOMParser().parseFromString(
+    `<body>${html}</body>`,
+    "text/html",
+  ).body;
+  const walker = body.ownerDocument.createTreeWalker(body, 4);
+  let text: Node | null = walker.nextNode();
+  while (text && !text.textContent?.trim()) text = walker.nextNode();
+  if (!text) return undefined;
+  const look: BandLook = {};
+  for (let el = text.parentElement; el && el !== body; el = el.parentElement) {
+    const style = (el as HTMLElement).style;
+    const family = style.fontFamily
+      .split(",")[0]
+      ?.trim()
+      .replace(/^["']|["']$/g, "");
+    if (family && !/^(sans-serif|serif|monospace)$/.test(family))
+      look.font ??= family;
+    const size = /^([\d.]+)pt$/.exec(style.fontSize)?.[1];
+    if (size) look.size ??= Number(size);
+    const color = hexColor(style.color);
+    if (color) look.color ??= color;
+    if (
+      /^(B|STRONG)$/.test(el.tagName) ||
+      /bold|[6-9]00/.test(style.fontWeight)
+    )
+      look.bold = true;
+    if (/^(I|EM)$/.test(el.tagName) || style.fontStyle === "italic")
+      look.italic = true;
+  }
+  // Letter writes Arial, which the import leaves out when it's the body font
+  const letters =
+    (look.font ?? LETTER_LOOK.font) === LETTER_LOOK.font &&
+    look.size === LETTER_LOOK.size &&
+    look.color === LETTER_LOOK.color &&
+    !look.bold &&
+    !look.italic;
+  return letters ? undefined : look;
+}
+
+/** "#5f6368" or "rgb(95, 99, 104)" (how browsers give it back) as RRGGBB. */
+function hexColor(css: string): string | undefined {
+  const hex = /^#([0-9a-f]{6})$/i.exec(css)?.[1];
+  if (hex) return hex.toUpperCase();
+  const rgb = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(css);
+  return rgb
+    ? rgb
+        .slice(1)
+        .map((n) => Math.min(255, Number(n)).toString(16).padStart(2, "0"))
+        .join("")
+        .toUpperCase()
+    : undefined;
+}
+
+/**
+ * A band look with only values safe in a stylesheet (it comes from a
+ * file): a plain font name, a size in points and a hex colour.
+ */
+export function safeLook(look: BandLook): BandLook {
+  return {
+    ...(typeof look.font === "string" &&
+      /^[\w .-]{1,64}$/.test(look.font) && { font: look.font }),
+    ...(typeof look.size === "number" &&
+      look.size > 0 &&
+      look.size < 200 && { size: look.size }),
+    ...(typeof look.color === "string" &&
+      /^[0-9A-F]{6}$/i.test(look.color) && { color: look.color }),
+    ...(look.bold === true && { bold: true }),
+    ...(look.italic === true && { italic: true }),
+  };
+}
+
+/** A band look as CSS declarations, with the document's font for none. */
+export function lookCss(
+  unsafe: BandLook,
+  font: string = LETTER_BODY_FONT,
+): string {
+  const look = safeLook(unsafe);
+  const css = [
+    `font-family: ${cssFontFamily(look.font ?? font)}`,
+    `font-size: ${look.size ?? 11}pt`,
+    `color: #${look.color ?? "000000"}`,
+  ];
+  if (look.bold) css.push("font-weight: bold");
+  if (look.italic) css.push("font-style: italic");
+  return css.join("; ");
 }
 
 /** Where a band printed in the page margins sits, from the page edge. */
@@ -419,6 +522,14 @@ function wordBand(hf: HeaderFooter, band: Band): string | undefined {
   return html;
 }
 
+/** A margin box at Word's header or footer distance from the page edge. */
+function edgeCss(band: Band, place: BandDistances): string {
+  const distance = Number((place[band] ?? 1.25).toFixed(3));
+  return band === "header"
+    ? `vertical-align: top; padding-top: ${distance}cm;`
+    : `vertical-align: bottom; padding-bottom: ${distance}cm;`;
+}
+
 /** The @page margin boxes for a header and footer, and which boxes they fill. */
 function marginBoxes(
   hf: HeaderFooter,
@@ -438,11 +549,7 @@ function marginBoxes(
     const word = html ? wordBandSlots(html, place.font) : undefined;
     if (word) {
       // Word's lines, at its header or footer distance from the page edge
-      const distance = Number((place[band] ?? 1.25).toFixed(3));
-      const edge =
-        band === "header"
-          ? `vertical-align: top; padding-top: ${distance}cm;`
-          : `vertical-align: bottom; padding-bottom: ${distance}cm;`;
+      const edge = edgeCss(band, place);
       for (const align of ALIGNS) {
         const slot = word[align];
         if (!slot) continue;
@@ -458,6 +565,11 @@ function marginBoxes(
       continue;
     }
     const slots = bandSlots(hf, band);
+    // A Word file's one-line band: its own font, at Word's distance
+    const look = band === "header" ? hf.headerLook : hf.footerLook;
+    const style = look
+      ? `${lookCss(look, place.font)}; ${edgeCss(band, place)} line-height: 1.2;`
+      : "font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #5f6368; vertical-align: middle;";
     for (const align of ALIGNS) {
       const parts = slots[align];
       if (!parts) continue;
@@ -467,7 +579,7 @@ function marginBoxes(
       const box = BOX[band][align];
       used.push(box);
       boxes.push(
-        `  @${box} { content: ${content}; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #5f6368; text-align: ${align}; vertical-align: middle; white-space: pre; }`,
+        `  @${box} { content: ${content}; ${style} text-align: ${align}; white-space: pre; }`,
       );
     }
   }
