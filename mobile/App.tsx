@@ -18,8 +18,8 @@ import {
   useLastNotificationResponse,
 } from "expo-notifications";
 
-import { shellUrl } from "./apps";
-import { startDeskServer } from "./modules/desk-server";
+import { openedFileRoute, shellUrl } from "./apps";
+import { onOpenedFiles, startDeskServer } from "./modules/desk-server";
 import { handleNotificationMessage, pathOf } from "./notifications/bridge";
 
 // Development fallback for Expo Go, which has no bundled server
@@ -76,6 +76,12 @@ export default function App() {
     const sub = Linking.addEventListener("url", (e) => take(e.url));
     return () => sub.remove();
   }, []);
+  // A PDF opened with Desk from another app ("Open with", Share) opens in
+  // Reader, once the server has it (it starts with the app)
+  useEffect(() => {
+    if (!deskUrl) return;
+    return onOpenedFiles((file) => setLinked(openedFileRoute(file)));
+  }, [deskUrl]);
   const [pageLoaded, setPageLoaded] = useState(false);
   useEffect(() => {
     if (!linked || !pageLoaded) return;
@@ -178,7 +184,8 @@ function pathFromLink(url: string): string | null {
  * the app reads it), once the shell is up.
  */
 function openInShell(path: string): string {
-  const focusApp = !path.includes("#");
+  // A file opened from another app gets a tab of its own too
+  const focusApp = !path.includes("#") && !path.includes("appFile=");
   return `(function open(tries) {
     var shell = window.__deskShell;
     if (shell) shell.open(${JSON.stringify(path)}, { focusApp: ${focusApp} });

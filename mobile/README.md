@@ -39,6 +39,16 @@ and no `google-services.json`.
 Tapping a notification opens its app's tab (the background job's open `desk://open?path=/mail`). The bridge between the pages and the app is
 `notifications/bridge.ts` here and `packages/platform/appNotifications.ts` on the web side.
 
+## Opening PDFs from other apps
+
+Desk is listed in Android's "Open with" choice and Share menu for PDFs
+(`plugins/withOpenFiles.js`). The native server copies the file Android hands over
+into the app's cache (`modules/desk-server`), and the app opens it in a Reader tab
+(`/reader?appFile=<id>`), which reads it back from `/opened/<id>`. Those copies are
+dropped when the app starts again. To make Desk the default for PDFs, pick Desk and
+**Always** the next time Android asks which app to use (clear another app's default
+first in Settings › Apps › that app › Open by default).
+
 ## Configuration
 
 `app.config.ts` reads these at build time:

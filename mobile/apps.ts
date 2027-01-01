@@ -7,3 +7,11 @@ export const SHELL_ROUTE = "apps";
 export function shellUrl(base: string): string {
   return `${base.replace(/\/+$/, "")}/${SHELL_ROUTE}`;
 }
+
+/**
+ * The Desk route that shows a file another app opened with Desk (see
+ * modules/desk-server): Reader, which reads it from the app's server.
+ */
+export function openedFileRoute(file: { id: string; name: string }): string {
+  return `/reader?${new URLSearchParams({ appFile: file.id, name: file.name })}`;
+}
