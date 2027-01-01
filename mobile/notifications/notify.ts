@@ -78,8 +78,16 @@ export async function show(note: Note): Promise<void> {
 /**
  * Clears the notifications of one channel (Mail was opened, say): the ones
  * shown here and the ones the background check posted (same "mail:" tags).
+ * With a key, only the notification shown for it (a conversation was read).
  */
-export async function dismiss(channel: Channel): Promise<void> {
+export async function dismiss(channel: Channel, key?: string): Promise<void> {
+  if (key !== undefined) {
+    // Just one: the notification shown for that key
+    await Notifications.dismissNotificationAsync(`${channel}:${key}`).catch(
+      () => {},
+    );
+    return;
+  }
   const shown = await Notifications.getPresentedNotificationsAsync();
   for (const n of shown)
     if (n.request.identifier.startsWith(`${channel}:`))

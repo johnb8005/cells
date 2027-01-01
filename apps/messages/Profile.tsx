@@ -16,10 +16,12 @@ import {
   Copy,
   MessageCircle,
   Nfc,
+  ScanLine,
   Share2,
   Smartphone,
 } from "lucide-react";
 import { encode } from "uqr";
+import { androidAppLink, onAndroidBrowser } from "@desk/platform/shareLink";
 import { loadTree, updateTree } from "@nexys/zk-store";
 import { fingerprint, saveToContacts } from "@desk/people/directory";
 import { deskContactKey } from "@desk/people/identity";
@@ -82,9 +84,12 @@ type Joined = { fileId: string; name: string };
 export function ProfileDialog({
   onClose,
   onOpenChat,
+  onScan,
 }: {
   onClose: () => void;
   onOpenChat: (fileId: string) => void;
+  /** Scan their code instead. */
+  onScan: () => void;
 }) {
   const state = useMessagesState();
   const [name, setName] = useState(state.myName);
@@ -275,10 +280,10 @@ export function ProfileDialog({
           )}
         </div>
         <p className="msg-hint msg-profile-hint">
-          Let someone scan this with their phone's camera. They add you to their
-          Contacts with your Desk key, and you're in a chat together, end-to-end
-          encrypted. Each code works once: after someone scans it you get a new
-          one.
+          Let someone scan this with Scan in their Desk Messages, or their
+          phone's camera. They add you to their Contacts with your Desk key, and
+          you're in a chat together, end-to-end encrypted. Each code works once:
+          after someone scans it you get a new one.
         </p>
         {print && (
           <p className="msg-hint msg-profile-print" title={print}>
@@ -323,7 +328,10 @@ export function ProfileDialog({
             once, like the QR code: write it again after someone used it.
           </p>
         )}
-        <div className="msg-actions">
+        <div className="msg-actions msg-actions-split">
+          <button className="msg-btn" onClick={onScan}>
+            <ScanLine size={16} /> Scan their code instead
+          </button>
           <button className="msg-btn" onClick={onClose}>
             Done
           </button>
@@ -363,9 +371,6 @@ function forgetHello() {
   if (location.hash.startsWith(HELLO_PREFIX))
     history.replaceState({}, "", location.pathname + location.search);
 }
-
-const onAndroid = () =>
-  typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
 export function HelloLinkDialog({
   onOpen,
@@ -497,10 +502,10 @@ export function HelloLinkDialog({
                 Connect your vault first, or make one: it's free.
               </p>
             )}
-            {onAndroid() && (
+            {onAndroidBrowser() && (
               <p className="msg-hint msg-profile-app">
-                <Smartphone size={14} aria-hidden /> On your phone, this works
-                in the Desk app too.
+                <Smartphone size={14} aria-hidden /> Have the Desk app?{" "}
+                <a href={androidAppLink(location.href)}>Open this in the app</a>
               </p>
             )}
           </>

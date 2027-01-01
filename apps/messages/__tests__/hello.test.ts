@@ -3,6 +3,7 @@ import { encode } from "uqr";
 import { newIdentityKeys, publicKeyValue } from "@desk/people/identity";
 import { HELLO_PREFIX, helloHash, helloLink, parseHello } from "../hello";
 import { emptyChat, mergeChats, parseChat, serializeChat } from "../chat";
+import { deskHashOf } from "../QrScanner";
 
 const SHARE = `#share:0123456789abcdef0123456789abcdef:${"A".repeat(43)}`;
 
@@ -64,5 +65,35 @@ describe("one-to-one conversations", () => {
     expect(parseChat(serializeChat(direct)).direct).toBe(true);
     expect(mergeChats(emptyChat("c1"), direct).direct).toBe(true);
     expect(parseChat(serializeChat(emptyChat("c2"))).direct).toBeUndefined();
+  });
+});
+
+describe("scanning a code", () => {
+  test("a profile code reads back from its QR image", async () => {
+    const { default: jsQR } = await import("jsqr");
+    const link = helloLink(await card("Sam"), "https://desk.nexys.io/messages");
+    const { data, size } = encode(link, { ecc: "M", border: 4 });
+    const px = 4; // pixels per module, like a photo of a screen
+    const w = size * px;
+    const rgba = new Uint8ClampedArray(w * w * 4);
+    for (let y = 0; y < w; y++)
+      for (let x = 0; x < w; x++) {
+        const v = data[Math.floor(y / px)]![Math.floor(x / px)] ? 0 : 255;
+        rgba.set([v, v, v, 255], (y * w + x) * 4);
+      }
+    const read = jsQR(rgba, w, w);
+    expect(read?.data).toBe(link);
+    expect(deskHashOf(read!.data)).toBe(link.slice(link.indexOf("#")));
+  });
+
+  test("only Desk codes open", () => {
+    expect(deskHashOf("https://desk.nexys.io/messages#hello:1.a.b.c.d.e")).toBe(
+      "#hello:1.a.b.c.d.e",
+    );
+    expect(deskHashOf("https://desk.nexys.io/cells#share:ab:cd")).toBe(
+      "#share:ab:cd",
+    );
+    expect(deskHashOf("https://example.com/#top")).toBeNull();
+    expect(deskHashOf("WIFI:S:home;T:WPA;P:secret;;")).toBeNull();
   });
 });

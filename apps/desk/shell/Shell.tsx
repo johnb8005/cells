@@ -190,6 +190,29 @@ export function Shell() {
   // ---- actions ----
 
   const open = useCallback((path: string, options: OpenOptions = {}) => {
+    // A conversation (a tapped notification): Messages' own tab moves to it
+    const existing =
+      options.focusApp && /^\/messages\/[^/?#]+/.test(path)
+        ? stateRef.current.tabs.find((t) => appOf(t.url) === "messages")
+        : undefined;
+    const win = existing && frames.current.get(existing.id)?.contentWindow;
+    if (existing && win) {
+      try {
+        win.history.pushState({}, "", ROUTE_BASE + path);
+        win.dispatchEvent(new PopStateEvent("popstate"));
+        setState((s) => activate(s, existing.id));
+        setOverview(false);
+        return;
+      } catch {
+        // Not reachable: open it the usual way
+      }
+    } else if (existing) {
+      // Not loaded yet this visit: it starts on the conversation
+      setState((s) => navigateTab(s, existing.id, path));
+      setLoaded((prev) => new Set(prev).add(existing.id));
+      setOverview(false);
+      return;
+    }
     setState((s) => openTab(s, path, options));
     setOverview(false);
   }, []);
@@ -258,6 +281,29 @@ export function Shell() {
       if (window.__deskShell === api) delete window.__deskShell;
     };
   }, [open, close]);
+
+  // New messages ring whichever tab is open (apps/messages/shellWatch.ts);
+  // loaded only once notifications are on
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void import("@desk/messages/shellWatch")
+      .then(({ startShellWatch }) => {
+        if (cancelled) return;
+        stop = startShellWatch({
+          activeRoute: () => activeTab(stateRef.current).url,
+          open: (path) => {
+            window.focus();
+            open(path, { focusApp: true });
+          },
+        });
+      })
+      .catch((e) => console.warn("Couldn't watch for messages:", e));
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [open]);
 
   // Back from signing in with ZK Store: finish it here; the tabs follow
   useEffect(() => {

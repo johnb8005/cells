@@ -8,6 +8,7 @@ import {
   newMessage,
   parseChat,
   participants,
+  receiptsFor,
   seenBy,
   serializeChat,
   signedText,
@@ -223,5 +224,88 @@ describe("signed messages", () => {
         signedText("c1", { ...m, text: "bye" }),
       ),
     ).toBe(false);
+  });
+});
+
+describe("ticks", () => {
+  const base = () => {
+    const chat = chatOf(
+      msg("m1", "Alex", "hello", 1),
+      msg("owner", "Sam", "hi both", 5),
+    );
+    chat.read.m1 = { name: "Alex", at: 1 };
+    chat.read.m2 = { name: "Kim", at: 1 };
+    return chat;
+  };
+  const mine = (chat: Chat) => chat.messages.find((m) => m.by === "owner")!;
+
+  test("sent until everyone's Desk has it", () => {
+    const chat = base();
+    const r = receiptsFor(chat, "owner", mine(chat));
+    expect(r.status).toBe("sent");
+    expect(r.others.sort()).toEqual(["m1", "m2"]);
+  });
+
+  test("delivered once everyone got it, read once everyone read it", () => {
+    let chat = applyOp(base(), {
+      t: "got",
+      by: "m1",
+      marker: { name: "Alex", at: 5 },
+    });
+    expect(receiptsFor(chat, "owner", mine(chat)).status).toBe("sent");
+    chat = applyOp(chat, {
+      t: "read",
+      by: "m2",
+      marker: { name: "Kim", at: 5 },
+    });
+    const r = receiptsFor(chat, "owner", mine(chat));
+    expect(r.status).toBe("delivered");
+    expect(r.read.map((x) => x.name)).toEqual(["Kim"]);
+    expect(r.delivered.map((x) => x.name)).toEqual(["Alex"]);
+    chat = applyOp(chat, {
+      t: "read",
+      by: "m1",
+      marker: { name: "Alex", at: 5 },
+    });
+    expect(receiptsFor(chat, "owner", mine(chat)).status).toBe("read");
+  });
+
+  test("alone in the conversation: just sent", () => {
+    const chat = chatOf(msg("owner", "Sam", "anyone?", 1));
+    expect(receiptsFor(chat, "owner", chat.messages[0]!).status).toBe("sent");
+  });
+
+  test("delivery markers only move forward, merge and survive a save", () => {
+    const a = applyOp(emptyChat(), {
+      t: "got",
+      by: "m1",
+      marker: { name: "Alex", at: 9 },
+    });
+    expect(
+      applyOp(a, { t: "got", by: "m1", marker: { name: "Alex", at: 3 } }),
+    ).toBe(a);
+    const b = applyOp(emptyChat(), {
+      t: "got",
+      by: "m2",
+      marker: { name: "Kim", at: 4 },
+    });
+    const merged = mergeChats(a, b);
+    expect(merged.got).toEqual({
+      m1: { name: "Alex", at: 9 },
+      m2: { name: "Kim", at: 4 },
+    });
+    expect(parseChat(serializeChat(merged)).got).toEqual(merged.got);
+  });
+
+  test("a file from an older Desk has no delivery markers", () => {
+    const chat = parseChat(JSON.stringify({ v: 1, messages: [], read: {} }));
+    expect(chat.got).toEqual({});
+  });
+
+  test("a malformed marker op changes nothing", () => {
+    const chat = emptyChat();
+    expect(applyOp(chat, { t: "got", by: "x", marker: null } as never)).toBe(
+      chat,
+    );
   });
 });

@@ -9,7 +9,12 @@ import React, {
 import {
   ArrowLeft,
   BadgeCheck,
+  Bell,
+  BellOff,
+  BellRing,
   Check,
+  CheckCheck,
+  Clock,
   Copy,
   Mail,
   LogOut,
@@ -17,6 +22,7 @@ import {
   Moon,
   Plus,
   QrCode,
+  ScanLine,
   Send,
   ShieldCheck,
   Sun,
@@ -24,7 +30,19 @@ import {
   X,
 } from "lucide-react";
 import { ROUTE_BASE as BASE_PATH } from "@desk/platform/config";
-import { followMessages } from "./phoneNotify";
+import { onScreen } from "@desk/platform/appNotifications";
+import {
+  isMuted,
+  notificationsOn,
+  notifySupport,
+  previewsOn,
+  setMuted,
+  setPreviews,
+  shellWatches,
+  turnOffNotifications,
+  turnOnNotifications,
+  watchMessages,
+} from "./notifications";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
@@ -51,8 +69,10 @@ import {
   formatDay,
   formatListTime,
   lastMessage,
+  receiptsFor,
   unreadCount,
   type ChatMessage,
+  type Delivery,
 } from "./chat";
 import {
   MESSAGES_LIBRARY,
@@ -62,6 +82,7 @@ import {
 } from "./messagesStore";
 import { Modal } from "./Modal";
 import { HelloLinkDialog, PROFILE_HASH, ProfileDialog } from "./Profile";
+import { QrScanner, SCAN_HASH } from "./QrScanner";
 import "./MessagesApp.css";
 
 // The open conversation comes from the address: /messages/<file id>
@@ -131,8 +152,9 @@ function usePeople(c: Conversation): (by: string, typed?: string) => Person {
       names.set(m.by, m.name);
       if (m.key && c.verified[m.id]) keys.set(m.by, m.key);
     }
-    for (const [by, r] of Object.entries(c.chat.read))
-      if (!names.has(by) && r.name) names.set(by, r.name);
+    for (const markers of [c.chat.read, c.chat.got ?? {}])
+      for (const [by, r] of Object.entries(markers))
+        if (!names.has(by) && r.name) names.set(by, r.name);
     const cache = new Map<string, Person>();
     return (by: string, typed?: string) => {
       const hit = cache.get(by);
@@ -159,9 +181,57 @@ function usePeople(c: Conversation): (by: string, typed?: string) => Person {
 function othersIn(c: Conversation): string[] {
   const ids = new Set<string>();
   for (const m of c.chat.messages) if (m.by !== c.me) ids.add(m.by);
-  for (const [by, r] of Object.entries(c.chat.read))
-    if (by !== c.me && r.name) ids.add(by);
+  for (const markers of [c.chat.read, c.chat.got ?? {}])
+    for (const [by, r] of Object.entries(markers))
+      if (by !== c.me && r.name) ids.add(by);
   return [...ids];
+}
+
+/** Where one of your messages is: a clock, one tick, two, two blue ones. */
+function deliveryOf(c: Conversation, m: ChatMessage): Delivery {
+  return c.pending[m.id] ? "pending" : receiptsFor(c.chat, c.me, m).status;
+}
+
+const DELIVERY_LABEL: Record<Delivery, string> = {
+  pending: "Sending…",
+  sent: "Sent",
+  delivered: "Delivered",
+  read: "Read",
+};
+
+function Ticks({ status }: { status: Delivery }) {
+  const label = DELIVERY_LABEL[status];
+  return (
+    <span
+      className={`msg-ticks is-${status}`}
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      {status === "pending" ? (
+        <Clock size={12} strokeWidth={2.5} />
+      ) : status === "sent" ? (
+        <Check size={15} strokeWidth={2.5} />
+      ) : (
+        <CheckCheck size={15} strokeWidth={2.5} />
+      )}
+    </span>
+  );
+}
+
+/** Follows the muted conversations on this device. */
+function useMuted(docId: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("desk-messages-muted", onChange);
+      window.addEventListener("storage", onChange);
+      return () => {
+        window.removeEventListener("desk-messages-muted", onChange);
+        window.removeEventListener("storage", onChange);
+      };
+    },
+    () => isMuted(docId),
+  );
 }
 
 /**
@@ -210,11 +280,13 @@ function ConversationRow({ c }: { c: Conversation }) {
   // Just one other person: their picture
   const face = others.length === 1 ? others[0]! : null;
   const title = titleOf(c, person);
+  const muted = useMuted(c.docId);
+  const mineLast = !!last && last.by === c.me;
   const preview = !last
     ? c.startedBy
       ? `Started by ${c.startedBy}`
       : "No messages yet"
-    : `${last.by === c.me ? "You" : person(last.by).name}: ${last.text.replace(/\s+/g, " ")}`;
+    : `${mineLast ? "" : `${person(last.by).name}: `}${last.text.replace(/\s+/g, " ")}`;
   return (
     <li>
       <button
@@ -238,9 +310,18 @@ function ConversationRow({ c }: { c: Conversation }) {
             )}
           </span>
           <span className="msg-item-bottom">
+            {mineLast && last && <Ticks status={deliveryOf(c, last)} />}
             <span className="msg-item-preview">{preview}</span>
+            {muted && (
+              <span className="msg-muted" title="Muted on this device">
+                <BellOff size={14} aria-label="Muted" />
+              </span>
+            )}
             {unread > 0 && (
-              <span className="msg-badge" aria-label={`${unread} unread`}>
+              <span
+                className={`msg-badge${muted ? " is-muted" : ""}`}
+                aria-label={`${unread} unread`}
+              >
                 {unread > 99 ? "99+" : unread}
               </span>
             )}
@@ -546,6 +627,65 @@ function liveLabel(c: Conversation): string {
   }
 }
 
+const timeOf = (at: number) =>
+  new Date(at).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** Desk's window has the keyboard (a tab's frame counts as the window). */
+function windowFocused(): boolean {
+  try {
+    return (window.top ?? window).document.hasFocus();
+  } catch {
+    return document.hasFocus();
+  }
+}
+
+/** Under one of your messages: who read it, who has it, who doesn't yet. */
+function ReceiptInfo({
+  c,
+  m,
+  name,
+}: {
+  c: Conversation;
+  m: ChatMessage;
+  name: (by: string, fallback?: string) => string;
+}) {
+  if (c.pending[m.id])
+    return (
+      <div className="msg-receipts">
+        Not sent yet: it goes out as soon as Desk reconnects.
+      </div>
+    );
+  const r = receiptsFor(c.chat, c.me, m);
+  const names = (list: { by: string; name: string }[]) =>
+    list.map((x) => name(x.by, x.name)).join(", ");
+  const got = new Set([...r.read, ...r.delivered].map((x) => x.by));
+  const waiting = r.others.filter((by) => !got.has(by));
+  return (
+    <div className="msg-receipts">
+      {r.others.length === 0 && "Sent. Nobody else is here yet."}
+      {r.read.length > 0 && (
+        <span>
+          <CheckCheck size={13} className="is-read" /> Read by {names(r.read)}
+        </span>
+      )}
+      {r.delivered.length > 0 && (
+        <span>
+          <CheckCheck size={13} /> Delivered to {names(r.delivered)}
+        </span>
+      )}
+      {waiting.length > 0 && (
+        <span>
+          <Check size={13} /> Not received yet by{" "}
+          {waiting.map((by) => name(by)).join(", ")}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function ChatView({
   c,
   myKey,
@@ -564,6 +704,9 @@ function ChatView({
   } | null>(initialInvite);
   const [manage, setManage] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
+  /** Your message whose "Read by / Delivered to" shows. */
+  const [info, setInfo] = useState<string | null>(null);
+  const muted = useMuted(c.docId);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastTyping = useRef(0);
@@ -572,10 +715,10 @@ function ChatView({
   const otherIds = othersIn(c);
   const others = otherIds.map((by) => person(by).name);
   const face = otherIds.length === 1 ? person(otherIds[0]!) : null;
-  // "Seen by" under your newest message
+  // "Seen by" under your newest message, in a group (ticks say it for two)
   const last = lastMessage(c.chat);
   const seen =
-    last && last.by === c.me
+    last && last.by === c.me && otherIds.length > 1
       ? Object.entries(c.chat.read)
           .filter(([by, r]) => by !== c.me && r.at >= last.at)
           .map(([by, r]) => person(by, r.name || undefined).name)
@@ -605,15 +748,24 @@ function ChatView({
     if (el) el.scrollTop = el.scrollHeight;
   }, [c.chat.messages.length, typing.length]);
 
-  // Seen while it's on screen
+  // Read only while you can see it: Desk in front, this tab the one shown
+  // (a Messages tab left open behind another one doesn't count)
   useEffect(() => {
     const mark = () => {
-      if (document.visibilityState === "visible")
-        messagesStore.markRead(c.fileId);
+      if (onScreen() && windowFocused()) messagesStore.markRead(c.fileId);
     };
     mark();
     document.addEventListener("visibilitychange", mark);
-    return () => document.removeEventListener("visibilitychange", mark);
+    window.addEventListener("focus", mark);
+    window.top?.addEventListener("focus", mark);
+    // Switching to this tab in the shell fires nothing here
+    const timer = setInterval(mark, 1500);
+    return () => {
+      document.removeEventListener("visibilitychange", mark);
+      window.removeEventListener("focus", mark);
+      window.top?.removeEventListener("focus", mark);
+      clearInterval(timer);
+    };
   }, [c.fileId, c.chat.messages.length]);
 
   const send = () => {
@@ -708,13 +860,28 @@ function ChatView({
         )}
         <div className="msg-bubble">
           <span className="msg-text">{m.text}</span>
-          <time className="msg-time" dateTime={new Date(m.at).toISOString()}>
-            {new Date(m.at).toLocaleTimeString(undefined, {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </time>
+          {mine ? (
+            <button
+              type="button"
+              className="msg-meta"
+              onClick={() => setInfo(info === m.id ? null : m.id)}
+              aria-expanded={info === m.id}
+              title="Who has it"
+            >
+              <time dateTime={new Date(m.at).toISOString()}>
+                {timeOf(m.at)}
+              </time>
+              <Ticks status={deliveryOf(c, m)} />
+            </button>
+          ) : (
+            <time className="msg-meta" dateTime={new Date(m.at).toISOString()}>
+              {timeOf(m.at)}
+            </time>
+          )}
         </div>
+        {mine && info === m.id && (
+          <ReceiptInfo c={c} m={m} name={(by, n) => person(by, n).name} />
+        )}
       </div>,
     );
     previous = m;
@@ -757,6 +924,19 @@ function ChatView({
             <UserPlus size={18} />
           </button>
         )}
+        <button
+          className="msg-icon-btn"
+          onClick={() => setMuted(c.docId, !muted)}
+          title={
+            muted
+              ? "Muted on this device: turn notifications back on"
+              : "Mute notifications for this conversation"
+          }
+          aria-label={muted ? "Unmute" : "Mute"}
+          aria-pressed={muted}
+        >
+          {muted ? <BellOff size={18} /> : <Bell size={18} />}
+        </button>
         <button
           className="msg-icon-btn"
           onClick={() => void leave()}
@@ -862,6 +1042,150 @@ function ChatView({
   );
 }
 
+// ---- Notifications ----
+
+const OFFERED_KEY = "desk.messages.notifyOffered";
+
+/** Whether notifications are on here; follows changes made in any tab. */
+function useNotificationsOn(): boolean {
+  const [on, setOn] = useState(notificationsOn);
+  useEffect(() => {
+    const check = () => setOn(notificationsOn());
+    window.addEventListener("storage", check);
+    window.addEventListener("focus", check);
+    window.addEventListener("desk-messages-notify", check);
+    return () => {
+      window.removeEventListener("storage", check);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("desk-messages-notify", check);
+    };
+  }, []);
+  return on;
+}
+
+const notifyChanged = () =>
+  window.dispatchEvent(new Event("desk-messages-notify"));
+
+function NotificationsDialog({ onClose }: { onClose: () => void }) {
+  const on = useNotificationsOn();
+  const [previews, setPreviewsState] = useState(previewsOn);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const support = notifySupport();
+  const toggle = async (want: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (want) await turnOnNotifications();
+      else turnOffNotifications();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+      notifyChanged();
+    }
+  };
+  return (
+    <Modal title="Notifications" onClose={onClose}>
+      <div className="msg-form">
+        <label className="msg-check">
+          <input
+            type="checkbox"
+            checked={on}
+            disabled={busy}
+            onChange={(e) => void toggle(e.target.checked)}
+          />
+          <span>
+            New messages on this {support === "android" ? "phone" : "device"}
+            <span className="msg-hint">
+              One notification per conversation, gone once you've read it.
+              Nothing rings for the conversation you're looking at.
+            </span>
+          </span>
+        </label>
+        <label className="msg-check">
+          <input
+            type="checkbox"
+            checked={previews}
+            disabled={busy}
+            onChange={(e) => {
+              setPreviews(e.target.checked);
+              setPreviewsState(e.target.checked);
+            }}
+          />
+          <span>
+            Show who wrote and what they said
+            <span className="msg-hint">
+              Off, a notification only says "New message".
+            </span>
+          </span>
+        </label>
+        {error && (
+          <p className="msg-error" role="alert">
+            {error}
+          </p>
+        )}
+        <p className="msg-hint">
+          Notifications are made here, from the message Desk decrypted: no push
+          service sees them. They come while Desk is open, in front or in the
+          background, not once it's closed. Mute one conversation with the bell
+          at its top.
+        </p>
+        <div className="msg-actions">
+          <button className="msg-btn msg-btn-primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** A one-time offer above the list to turn notifications on. */
+function NotificationOffer() {
+  const on = useNotificationsOn();
+  const [offered, setOffered] = useState(() => {
+    try {
+      return !!localStorage.getItem(OFFERED_KEY);
+    } catch {
+      return true;
+    }
+  });
+  const [error, setError] = useState<string | null>(null);
+  if (on || offered || notifySupport() === "none") return null;
+  const answer = () => {
+    try {
+      localStorage.setItem(OFFERED_KEY, "1");
+    } catch {
+      /* blocked storage */
+    }
+    setOffered(true);
+  };
+  return (
+    <div className="msg-offer" role="note">
+      <BellRing size={16} />
+      <span>{error ?? "Get notified when someone writes to you?"}</span>
+      <button
+        className="msg-btn msg-btn-primary"
+        onClick={async () => {
+          try {
+            await turnOnNotifications();
+            notifyChanged();
+            answer();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
+        }}
+      >
+        Turn on
+      </button>
+      <button className="msg-btn" onClick={answer}>
+        Not now
+      </button>
+    </div>
+  );
+}
+
 // ---- The app ----
 
 export function MessagesApp() {
@@ -870,7 +1194,10 @@ export function MessagesApp() {
   const openId = useOpenId();
   useContactsFromVault();
   const [creating, setCreating] = useState(false);
+  const [notifications, setNotifications] = useState(false);
+  const notifyOn = useNotificationsOn();
   const [profile, setProfile] = useState(() => location.hash === PROFILE_HASH);
+  const [scanning, setScanning] = useState(() => location.hash === SCAN_HASH);
   // Kept up here: a new vault's recovery phrase shows after it unlocks
   const [invite, setInvite] = useState<{
     fileId: string;
@@ -890,13 +1217,29 @@ export function MessagesApp() {
     const onHash = () => {
       if (location.hash.startsWith("#share:")) location.reload();
       if (location.hash === PROFILE_HASH) setProfile(true);
+      if (location.hash === SCAN_HASH) setScanning(true);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // On the Android app: ring for messages that arrive while Messages isn't on screen
-  useEffect(() => followMessages(messagesStore), []);
+  // Ring for messages in conversations you aren't looking at (in the Desk
+  // shell, the shell does it for every tab: see ./shellWatch)
+  useEffect(() => {
+    if (shellWatches()) return;
+    return watchMessages(messagesStore, {
+      onScreen: (fileId) => {
+        if (!onScreen() || !windowFocused()) return false;
+        const id = openIdFromPath();
+        return id === null || id === fileId;
+      },
+      open: (path) => {
+        window.focus();
+        const id = path.match(/^\/messages\/([^/?#]+)/)?.[1];
+        go(id ? decodeURIComponent(id) : null);
+      },
+    });
+  }, []);
 
   // An address for a conversation that's gone goes back to the list
   useEffect(() => {
@@ -966,6 +1309,16 @@ export function MessagesApp() {
             {unlocked && (
               <button
                 className="msg-icon-btn"
+                onClick={() => setScanning(true)}
+                title="Scan someone's profile code"
+                aria-label="Scan a code"
+              >
+                <ScanLine size={18} />
+              </button>
+            )}
+            {unlocked && (
+              <button
+                className="msg-icon-btn"
                 onClick={() => setProfile(true)}
                 title="My profile code: let someone scan it to chat with you"
                 aria-label="My profile code"
@@ -973,11 +1326,24 @@ export function MessagesApp() {
                 <QrCode size={18} />
               </button>
             )}
+            {unlocked && notifySupport() !== "none" && (
+              <button
+                className="msg-icon-btn"
+                onClick={() => setNotifications(true)}
+                title={
+                  notifyOn ? "Notifications are on" : "Notifications are off"
+                }
+                aria-label="Notifications"
+              >
+                {notifyOn ? <Bell size={18} /> : <BellOff size={18} />}
+              </button>
+            )}
             {unlocked && <VaultButton appName="Messages" iconOnly />}
             <ThemeButton />
           </div>
         </header>
       )}
+      {!open && unlocked && state.status === "ready" && <NotificationOffer />}
       {body}
       <footer className="msg-status-bar">
         <span>
@@ -990,6 +1356,9 @@ export function MessagesApp() {
           <ProductSwitcher currentProduct="messages" />
         </div>
       </footer>
+      {notifications && (
+        <NotificationsDialog onClose={() => setNotifications(false)} />
+      )}
       {creating && (
         <NewConversationDialog
           myName={state.myName}
@@ -1011,6 +1380,24 @@ export function MessagesApp() {
           onOpenChat={(fileId) => {
             setProfile(false);
             go(fileId);
+          }}
+          onScan={() => {
+            setProfile(false);
+            setScanning(true);
+          }}
+        />
+      )}
+      {scanning && unlocked && (
+        <QrScanner
+          onClose={() => {
+            setScanning(false);
+            if (location.hash === SCAN_HASH)
+              history.replaceState({}, "", location.pathname);
+          }}
+          onFound={(hash) => {
+            setScanning(false);
+            // Opens like a link would: the profile or invite dialog takes it
+            location.hash = hash;
           }}
         />
       )}

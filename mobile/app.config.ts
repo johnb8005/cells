@@ -47,6 +47,9 @@ const config: ExpoConfig = {
     // The camera app opens from file inputs with capture (Drawers' Scan
     // document): the <queries> entry Android 11+ needs to see it
     "./plugins/withCameraCapture",
+    // Desk in Android's "Open with" and Share menus for PDFs, which open
+    // in Reader (modules/desk-server)
+    "./plugins/withOpenFiles",
   ],
   extra: {
     // Development only: in Expo Go, which can't run the bundled server, open the
