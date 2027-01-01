@@ -1,0 +1,18 @@
+{
+  "name": "@desk/reader",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reader, a PDF reader: pages, thumbnails, outline, search and print",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@desk/platform": "workspace:*",
+    "@desk/shell": "workspace:*",
+    "@desk/zk": "workspace:*",
+    "lucide-react": "^0.563.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19"
+  }
+}

@@ -89,6 +89,7 @@
         "@desk/messages": "workspace:*",
         "@desk/notes": "workspace:*",
         "@desk/platform": "workspace:*",
+        "@desk/reader": "workspace:*",
         "@desk/zk": "workspace:*",
         "lucide-react": "^0.563.0",
         "react": "^19",
@@ -169,6 +170,18 @@
         "react": "^19",
       },
     },
+    "apps/reader": {
+      "name": "@desk/reader",
+      "version": "0.0.0",
+      "dependencies": {
+        "@desk/platform": "workspace:*",
+        "@desk/shell": "workspace:*",
+        "@desk/zk": "workspace:*",
+        "lucide-react": "^0.563.0",
+        "pdfjs-dist": "^6.5.438",
+        "react": "^19",
+      },
+    },
     "packages/people": {
       "name": "@desk/people",
       "version": "0.0.0",
@@ -189,6 +202,7 @@
         "@tauri-apps/plugin-fs": "^2",
         "@tauri-apps/plugin-http": "^2",
         "lucide-react": "^0.563.0",
+        "pdfjs-dist": "^6.5.438",
         "react": "^19",
         "sql.js": "^1.10.0",
       },
@@ -253,6 +267,8 @@
     "@desk/people": ["@desk/people@workspace:packages/people"],
 
     "@desk/platform": ["@desk/platform@workspace:packages/platform"],
+
+    "@desk/reader": ["@desk/reader@workspace:apps/reader"],
 
     "@desk/shell": ["@desk/shell@workspace:packages/shell"],
 

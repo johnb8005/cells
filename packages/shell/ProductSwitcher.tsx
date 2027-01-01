@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
+  BookOpen,
   BookUser,
   ChevronUp,
   FileSpreadsheet,
@@ -77,6 +78,12 @@ const PRODUCTS: Product[] = [
     path: `${BASE_PATH}/mail`,
     icon: <Mail size={14} />,
   },
+  {
+    id: "reader",
+    name: "Reader",
+    path: `${BASE_PATH}/reader`,
+    icon: <BookOpen size={14} />,
+  },
 ];
 
 interface ProductSwitcherProps {
@@ -89,7 +96,8 @@ interface ProductSwitcherProps {
     | "calendar"
     | "messages"
     | "contacts"
-    | "mail";
+    | "mail"
+    | "reader";
 }
 
 export function ProductSwitcher({ currentProduct }: ProductSwitcherProps) {

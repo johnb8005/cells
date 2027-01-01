@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
+  BookOpen,
   BookUser,
   CalendarDays,
   Check,
@@ -138,6 +139,15 @@ const APPS: AppEntry[] = [
     blurb:
       "Email on your own address, sealed in your vault. Search and spam filtering run on your device.",
     tags: ["Sealed inbox", "Private search", "Learns your spam"],
+  },
+  {
+    id: "reader",
+    path: "/reader",
+    icon: BookOpen,
+    kind: "PDF reader",
+    blurb:
+      "Read PDFs from your device, Drawers or your vault, with thumbnails, contents and search.",
+    tags: ["Search", "Contents", "Print"],
   },
 ];
 
@@ -340,7 +350,7 @@ export function Home({ onNavigate }: HomeProps) {
           <div className="hero-copy">
             <div className="hero-eyebrow">
               <span className="hero-eyebrow-dot" />
-              Nine apps · one private desk
+              Ten apps · one private desk
             </div>
             <h1>
               Your whole desk.
@@ -466,7 +476,7 @@ export function Home({ onNavigate }: HomeProps) {
         <section id="apps" className="home-section">
           <div className="section-header">
             <span className="section-kicker">The apps</span>
-            <h2>Nine apps, one desk</h2>
+            <h2>Ten apps, one desk</h2>
             <p>Pick a tool and start. Everything stays yours.</p>
           </div>
           <div className="apps-grid">

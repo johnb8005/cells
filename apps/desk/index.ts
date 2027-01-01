@@ -62,6 +62,8 @@ const server = Bun.serve<WSData>({
     "/contacts/*": index,
     "/mail": index,
     "/mail/*": index,
+    "/reader": index,
+    "/reader/*": index,
     "/terms": index,
     "/apps": index,
 

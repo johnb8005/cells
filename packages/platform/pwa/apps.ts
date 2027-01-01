@@ -11,7 +11,8 @@ export type PwaAppId =
   | "calendar"
   | "messages"
   | "contacts"
-  | "mail";
+  | "mail"
+  | "reader";
 
 export interface PwaApp {
   id: PwaAppId;
@@ -29,7 +30,8 @@ export interface PwaApp {
     | "/calendar"
     | "/messages"
     | "/contacts"
-    | "/mail";
+    | "/mail"
+    | "/reader";
   themeColor: string;
   backgroundColor: string;
   // Icon background, top-left to bottom-right
@@ -129,11 +131,21 @@ export const PWA_APPS: PwaApp[] = [
     gradient: ["#d946ef", "#a21caf"],
   },
   {
+    id: "reader",
+    name: "Reader",
+    shortName: "Reader",
+    description: "Read PDFs: pages, thumbnails, contents, search and print",
+    path: "/reader",
+    themeColor: "#b91c1c",
+    backgroundColor: "#ffffff",
+    gradient: ["#ef4444", "#b91c1c"],
+  },
+  {
     id: "desk",
     name: "Desk",
     shortName: "Desk",
     description:
-      "Spreadsheets, documents, files, whiteboards, notes, a calendar, messages, contacts and mail on your device",
+      "Spreadsheets, documents, files, whiteboards, notes, a calendar, messages, contacts, mail and a PDF reader on your device",
     path: "",
     themeColor: "#1a73e8",
     backgroundColor: "#ffffff",

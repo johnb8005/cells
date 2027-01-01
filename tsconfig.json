@@ -38,6 +38,7 @@
       "@desk/calendar/*": ["./apps/calendar/*"],
       "@desk/messages/*": ["./apps/messages/*"],
       "@desk/contacts/*": ["./apps/contacts/*"],
+      "@desk/reader/*": ["./apps/reader/*"],
       "@desk/mail/*": ["./apps/mail/*"],
       "@desk/desk/*": ["./apps/desk/*"]
     },

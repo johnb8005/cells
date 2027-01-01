@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  BookOpen,
   BookUser,
   CalendarDays,
   FileSpreadsheet,
@@ -45,6 +46,7 @@ const ICONS: Partial<Record<PwaAppId, typeof FileSpreadsheet>> = {
   messages: MessageCircle,
   contacts: BookUser,
   mail: Mail,
+  reader: BookOpen,
 };
 
 const APPS = PWA_APPS.filter((app) => app.path !== "");
@@ -63,7 +65,7 @@ export async function openFiles(
   const unknown = paths.filter((p) => !fileUrl(p));
   if (unknown.length)
     await showError(
-      `Desk can't open ${unknown.map((p) => `“${fileNameOf(p)}”`).join(", ")}. It opens spreadsheets (.xlsx, .csv) in Cells, documents (.docx, .txt) in Letter, Markdown (.md) in Notes, calendars (.ics) in Calendar and contacts (.vcf) in Contacts.`,
+      `Desk can't open ${unknown.map((p) => `“${fileNameOf(p)}”`).join(", ")}. It opens spreadsheets (.xlsx, .csv) in Cells, documents (.docx, .txt) in Letter, Markdown (.md) in Notes, calendars (.ics) in Calendar, contacts (.vcf) in Contacts and PDFs in Reader.`,
     );
   const urls = paths.map(fileUrl).filter((u): u is string => !!u);
   // In the shell every file gets a tab

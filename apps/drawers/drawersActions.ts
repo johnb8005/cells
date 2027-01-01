@@ -252,7 +252,7 @@ async function saveToDisk(files: DriveFile[]): Promise<void> {
 
 /**
  * Open a file in the app that edits it: spreadsheets in Cells, documents in
- * Letter, Markdown in Notes, .ics in Calendar. The app reads the file itself on load. From the vault, the app
+ * Letter, Markdown in Notes, .ics in Calendar, PDFs in Reader. The app reads the file itself on load. From the vault, the app
  * opens the vault entry and saves back to it; from this browser, it imports
  * a copy.
  */
@@ -269,6 +269,7 @@ const APP_PATHS: Record<OpenWithApp, string> = {
   letter: "docs",
   notes: "notes",
   calendar: "calendar",
+  reader: "reader",
 };
 
 export function openWithUrl(
