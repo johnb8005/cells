@@ -365,10 +365,128 @@
   line-height: 1.4;
 }
 
-.msg-time {
+.msg-meta {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 11px;
-  opacity: 0.65;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.75;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+}
+
+button.msg-meta {
+  cursor: pointer;
+}
+
+button.msg-meta:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Like WhatsApp: a clock, one tick, two, two coloured ones once read */
+.msg-ticks {
+  display: inline-flex;
+  align-items: center;
+}
+
+.msg-row.is-mine .msg-meta {
+  opacity: 0.8;
+}
+
+.msg-row.is-mine .msg-ticks {
+  opacity: 0.75;
+}
+
+.msg-row.is-mine .msg-ticks.is-read {
+  color: #86efac;
+  opacity: 1;
+}
+
+.msg-item-bottom .msg-ticks {
+  margin-right: -4px;
+  color: var(--text-tertiary);
+}
+
+.msg-item-bottom .msg-ticks.is-read {
+  color: var(--msg-accent);
+}
+
+.msg-receipts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 2px 6px;
+  text-align: right;
+}
+
+.msg-receipts span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.msg-receipts .is-read {
+  color: var(--msg-accent);
+}
+
+.msg-muted {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+
+.msg-badge.is-muted {
+  background: var(--text-tertiary);
+}
+
+.msg-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.msg-check input {
+  margin-top: 3px;
+  accent-color: var(--msg-accent);
+}
+
+.msg-check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.msg-offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.msg-offer > svg {
+  color: var(--msg-accent);
+  flex: none;
+}
+
+.msg-offer > span {
+  flex: 1;
+  min-width: 0;
 }
 
 .msg-seen,

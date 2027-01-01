@@ -126,7 +126,9 @@ export function handleNotificationMessage(
     case "notifications:dismiss":
       answer(async () => {
         const channel = msg.channel as Channel;
-        if (CHANNELS.includes(channel)) await dismiss(channel);
+        // With a key, only that one (a conversation that was read)
+        const key = typeof msg.key === "string" ? msg.key : undefined;
+        if (CHANNELS.includes(channel)) await dismiss(channel, key);
         return {};
       });
       break;
