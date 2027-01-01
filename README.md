@@ -1,6 +1,6 @@
 # EuroSheets
 
-[![CI](https://github.com/johnb8005/cells/actions/workflows/ci.yml/badge.svg)](https://github.com/johnb8005/cells/actions/workflows/ci.yml)
+[![CI](https://github.com/johnb8005/desk/actions/workflows/ci.yml/badge.svg)](https://github.com/johnb8005/desk/actions/workflows/ci.yml)
 
 A web-based spreadsheet application built with Bun, React 19, and Canvas rendering.
 
