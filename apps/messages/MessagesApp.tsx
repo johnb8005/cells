@@ -16,6 +16,7 @@ import {
   MessageCircle,
   Moon,
   Plus,
+  QrCode,
   Send,
   ShieldCheck,
   Sun,
@@ -59,6 +60,8 @@ import {
   messagesStore,
   type Conversation,
 } from "./messagesStore";
+import { Modal } from "./Modal";
+import { HelloLinkDialog, PROFILE_HASH, ProfileDialog } from "./Profile";
 import "./MessagesApp.css";
 
 // The open conversation comes from the address: /messages/<file id>
@@ -161,6 +164,23 @@ function othersIn(c: Conversation): string[] {
   return [...ids];
 }
 
+/**
+ * What to call a conversation: a one-to-one one from a profile code goes by
+ * the other person's name, the rest by their own.
+ */
+function titleOf(c: Conversation, person: (by: string) => Person): string {
+  if (!c.chat.direct) return c.title;
+  const other = othersIn(c)[0];
+  if (other) return person(other).name;
+  return c.me === "owner"
+    ? "Waiting for them to say hi"
+    : (c.startedBy ?? c.title);
+}
+
+/** Your profile code's conversation, before anyone has used it. */
+const isUnusedCode = (c: Conversation) =>
+  !!c.chat.direct && c.me === "owner" && c.chat.messages.length === 0;
+
 function Avatar({
   name,
   contact,
@@ -189,6 +209,7 @@ function ConversationRow({ c }: { c: Conversation }) {
   const others = othersIn(c).map((by) => person(by));
   // Just one other person: their picture
   const face = others.length === 1 ? others[0]! : null;
+  const title = titleOf(c, person);
   const preview = !last
     ? c.startedBy
       ? `Started by ${c.startedBy}`
@@ -201,12 +222,12 @@ function ConversationRow({ c }: { c: Conversation }) {
         onClick={() => go(c.fileId)}
       >
         <Avatar
-          name={face?.contact ? face.name : c.title}
+          name={face?.contact || c.chat.direct ? title : c.title}
           contact={face?.contact}
         />
         <span className="msg-item-text">
           <span className="msg-item-top">
-            <span className="msg-item-title">{c.title}</span>
+            <span className="msg-item-title">{title}</span>
             {last && (
               <time
                 className="msg-item-time"
@@ -241,6 +262,7 @@ function ConversationList({
   error: string | null;
   onNew: () => void;
 }) {
+  conversations = conversations.filter((c) => !isUnusedCode(c));
   return (
     <main className="msg-main">
       {error && (
@@ -258,7 +280,8 @@ function ConversationList({
           <p>No conversations yet</p>
           <span>
             Start one with +, then send its invite link to the people you want
-            in it.
+            in it. Or show someone your profile code (the QR button at the top)
+            so they can scan it and chat with you.
           </span>
         </div>
       ) : (
@@ -281,37 +304,6 @@ function ConversationList({
 }
 
 // ---- Dialogs ----
-
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="msg-overlay" onMouseDown={onClose}>
-      <div
-        className="msg-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
-      >
-        <div className="msg-dialog-header">
-          <h2>{title}</h2>
-          <button className="msg-icon-btn" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 /** Someone picked to invite, from Contacts. */
 interface Invitee {
@@ -740,12 +732,12 @@ function ChatView({
           <ArrowLeft size={20} />
         </button>
         <Avatar
-          name={face?.contact ? face.name : c.title}
+          name={face?.contact || c.chat.direct ? titleOf(c, person) : c.title}
           contact={face?.contact}
           size={34}
         />
         <div className="msg-chat-title">
-          <h1>{c.title}</h1>
+          <h1>{titleOf(c, person)}</h1>
           <span className="msg-chat-sub">
             {status ||
               (others.length
@@ -755,7 +747,7 @@ function ChatView({
                   : `Started by ${c.startedBy ?? "someone"}`)}
           </span>
         </div>
-        {owner && (
+        {owner && !c.chat.direct && (
           <button
             className="msg-icon-btn"
             onClick={() => void showInvite()}
@@ -878,6 +870,7 @@ export function MessagesApp() {
   const openId = useOpenId();
   useContactsFromVault();
   const [creating, setCreating] = useState(false);
+  const [profile, setProfile] = useState(() => location.hash === PROFILE_HASH);
   // Kept up here: a new vault's recovery phrase shows after it unlocks
   const [invite, setInvite] = useState<{
     fileId: string;
@@ -896,6 +889,7 @@ export function MessagesApp() {
     // reads the address as the page loads, so load it again
     const onHash = () => {
       if (location.hash.startsWith("#share:")) location.reload();
+      if (location.hash === PROFILE_HASH) setProfile(true);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -909,6 +903,7 @@ export function MessagesApp() {
     if (openId && state.status === "ready" && !open) go(null, true);
   }, [openId, open, state.status]);
 
+  const shown = state.conversations.filter((c) => !isUnusedCode(c)).length;
   const unread = state.conversations.reduce(
     (n, c) => n + (unreadCount(c.chat, c.me) ? 1 : 0),
     0,
@@ -968,6 +963,16 @@ export function MessagesApp() {
             <MessageCircle size={20} /> Messages
           </h1>
           <div className="msg-header-actions">
+            {unlocked && (
+              <button
+                className="msg-icon-btn"
+                onClick={() => setProfile(true)}
+                title="My profile code: let someone scan it to chat with you"
+                aria-label="My profile code"
+              >
+                <QrCode size={18} />
+              </button>
+            )}
             {unlocked && <VaultButton appName="Messages" iconOnly />}
             <ThemeButton />
           </div>
@@ -977,7 +982,7 @@ export function MessagesApp() {
       <footer className="msg-status-bar">
         <span>
           {unlocked
-            ? `${state.conversations.length} conversation${state.conversations.length === 1 ? "" : "s"}`
+            ? `${shown} conversation${shown === 1 ? "" : "s"}`
             : "Not connected"}
         </span>
         <div className="msg-status-right">
@@ -996,6 +1001,20 @@ export function MessagesApp() {
           }}
         />
       )}
+      {profile && unlocked && (
+        <ProfileDialog
+          onClose={() => {
+            setProfile(false);
+            if (location.hash === PROFILE_HASH)
+              history.replaceState({}, "", location.pathname);
+          }}
+          onOpenChat={(fileId) => {
+            setProfile(false);
+            go(fileId);
+          }}
+        />
+      )}
+      <HelloLinkDialog onOpen={(fileId) => go(fileId, true)} />
       <ShareLinkDialog
         appName="Messages"
         noun="conversation"

@@ -14,6 +14,7 @@
     "@desk/zk": "workspace:*",
     "@nexys/zk-store": "0.1.26",
     "lucide-react": "^0.563.0",
-    "react": "^19"
+    "react": "^19",
+    "uqr": "0.1.3"
   }
 }

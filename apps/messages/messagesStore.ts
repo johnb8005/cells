@@ -11,7 +11,7 @@
 //   saw), sent live and saved with the file the same way.
 //
 // There is no local-only mode: Messages needs the vault unlocked and online.
-import { loadTree } from "@nexys/zk-store";
+import { disableLink, loadTree } from "@nexys/zk-store";
 import { ROUTE_BASE } from "@desk/platform/config";
 import {
   CONFLICT_MESSAGE,
@@ -556,6 +556,7 @@ export class MessagesStore {
   async create(
     title: string,
     myName: string,
+    { direct = false }: { direct?: boolean } = {},
   ): Promise<{ fileId: string; link: string | null }> {
     const userKey = zkSession.getUserKey();
     if (!userKey) throw new Error("Connect to your vault to use Messages.");
@@ -564,7 +565,7 @@ export class MessagesStore {
     const doc = await library.save({
       docId: `chat_${crypto.randomUUID()}`,
       name,
-      data: new Blob([serializeChat(emptyChat(crypto.randomUUID()))], {
+      data: new Blob([serializeChat(emptyChat(crypto.randomUUID(), direct))], {
         type: CHAT_MIME,
       }),
     });
@@ -587,6 +588,75 @@ export class MessagesStore {
     const userKey = zkSession.getUserKey();
     if (!userKey || parseSharedFileId(fileId)) return null;
     return (await docShare(userKey, fileId, messagesAppUrl()))?.url ?? null;
+  }
+
+  // ---- Your profile code ----
+
+  /**
+   * The conversation your profile code (hello.ts) points at: a one-to-one
+   * conversation you started that nobody has joined yet, or a new one.
+   * Returns its file id and its #share: hash.
+   */
+  profileChat(myName: string): Promise<{ fileId: string; shareHash: string }> {
+    // One at a time, so two callers don't each make a conversation
+    this.pendingProfile ??= this.findProfileChat(myName).finally(() => {
+      this.pendingProfile = null;
+    });
+    return this.pendingProfile;
+  }
+
+  private pendingProfile: Promise<{
+    fileId: string;
+    shareHash: string;
+  }> | null = null;
+
+  private async findProfileChat(
+    myName: string,
+  ): Promise<{ fileId: string; shareHash: string }> {
+    const userKey = zkSession.getUserKey();
+    if (!userKey) throw new Error("Connect to your vault to use Messages.");
+    if (this.state.status !== "ready") await this.reload();
+    const hashOf = (url: string | null) =>
+      url ? url.slice(url.indexOf("#")) : null;
+    for (const c of this.state.conversations) {
+      if (c.me !== "owner" || !c.chat.direct) continue;
+      const share = await docShare(userKey, c.fileId, messagesAppUrl()).catch(
+        () => null,
+      );
+      if (!share) continue;
+      if (c.chat.messages.length > 0 || share.info.members.length > 0) {
+        // Someone's in it: nobody else may join through your code
+        if (share.url) await this.closeProfileChat(c.fileId).catch(() => {});
+        continue;
+      }
+      const hash = hashOf(share.url);
+      if (hash) return { fileId: c.fileId, shareHash: hash };
+    }
+    const { fileId, link } = await this.create(myName || "Chat", myName, {
+      direct: true,
+    });
+    const hash = hashOf(link);
+    if (!hash) throw new Error("Couldn't make a link for your code.");
+    return { fileId, shareHash: hash };
+  }
+
+  /**
+   * Someone joined through your code: turn its link off, so the
+   * conversation stays between the two of you.
+   */
+  async closeProfileChat(fileId: string): Promise<void> {
+    const userKey = zkSession.getUserKey();
+    if (!userKey) return;
+    const share = await docShare(userKey, fileId, messagesAppUrl());
+    if (share?.url) await disableLink(userKey, share.shareId);
+  }
+
+  /** Who has joined a conversation you started, by name. */
+  async membersOf(fileId: string): Promise<string[]> {
+    const userKey = zkSession.getUserKey();
+    if (!userKey || parseSharedFileId(fileId)) return [];
+    const share = await docShare(userKey, fileId, messagesAppUrl());
+    return share?.info.members.map((m) => m.name) ?? [];
   }
 
   /**
