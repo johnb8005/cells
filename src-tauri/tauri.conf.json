@@ -110,6 +110,15 @@
         "mimeType": "text/vcard",
         "contentTypes": ["public.vcard"],
         "rank": "Alternate"
+      },
+      {
+        "ext": ["pdf"],
+        "name": "PDF document",
+        "description": "PDF document",
+        "role": "Viewer",
+        "mimeType": "application/pdf",
+        "contentTypes": ["com.adobe.pdf"],
+        "rank": "Alternate"
       }
     ],
     "linux": {

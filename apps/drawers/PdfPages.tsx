@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { loadPdfJs } from "@desk/platform/pdf/pdfjs";
 
 // PDF previews drawn by pdf.js, for browsers with no PDF viewer of their own:
 // Android's web view (the Android app) and Chrome on Android show nothing in
@@ -10,31 +11,6 @@ export function hasPdfViewer(): boolean {
   return (
     typeof navigator === "undefined" || navigator.pdfViewerEnabled !== false
   );
-}
-
-type PdfJs = typeof import("pdfjs-dist");
-let pdfjs: Promise<PdfJs> | null = null;
-
-/**
- * pdf.js, loaded on first use (it's a chunk of its own). Its parser runs on
- * the page, not in a worker: a preview is one document at a time, and the
- * bundle then needs no separate worker file.
- */
-export function loadPdfJs(): Promise<PdfJs> {
-  pdfjs ??= Promise.all([
-    import("pdfjs-dist"),
-    // @ts-expect-error: the worker build ships no types
-    import("pdfjs-dist/build/pdf.worker.mjs"),
-  ])
-    .then(([lib, worker]) => {
-      (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
-      return lib as PdfJs;
-    })
-    .catch((e: unknown) => {
-      pdfjs = null;
-      throw e;
-    });
-  return pdfjs;
 }
 
 /** Pages shown at most; past that, Download has the whole file. */

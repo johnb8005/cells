@@ -40,6 +40,18 @@ describe("openWithApp", () => {
     }
     expect(opensInApp(file("x.ics", "folder"))).toBe(false);
   });
+  test("PDFs open in Reader, after the preview", () => {
+    for (const name of ["a.pdf", "b.PDF"]) {
+      expect(openWithApp(file(name))).toBe("reader");
+      expect(opensInApp(file(name))).toBe(false);
+    }
+    expect(openWithUrl(file("a.pdf"), "reader", "zk")).toBe(
+      "/reader?vaultFile=f1",
+    );
+    expect(openWithUrl(file("a.pdf"), "reader", "local")).toBe(
+      "/reader?drawersFile=f1",
+    );
+  });
   test("other files and folders open in neither", () => {
     expect(openWithApp(file("a.png"))).toBeNull();
     expect(openWithApp(file("notes"))).toBeNull();

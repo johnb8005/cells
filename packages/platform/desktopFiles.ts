@@ -38,10 +38,10 @@ export const FILE_APPS: Record<
  * manager), on the same `?file=` address; see takeFileFromAddress. Checked
  * before FILE_APPS: a Markdown file opens as a note (Notes reads it and saves
  * back to it), and the Open dialog in Letter still opens .md too. An .ics is
- * imported into Calendar, a .vcf into Contacts.
+ * imported into Calendar, a .vcf into Contacts; a PDF opens in Reader.
  */
 export const SYSTEM_OPEN_APPS: Record<
-  "notes" | "calendar" | "contacts",
+  "notes" | "calendar" | "contacts" | "reader",
   { name: string; route: string; extensions: string[] }
 > = {
   notes: { name: "Notes", route: "/notes", extensions: ["md", "markdown"] },
@@ -55,6 +55,7 @@ export const SYSTEM_OPEN_APPS: Record<
     route: "/contacts",
     extensions: ["vcf", "vcard"],
   },
+  reader: { name: "Reader", route: "/reader", extensions: ["pdf"] },
 };
 
 // ---------- paths ----------

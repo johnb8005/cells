@@ -17,6 +17,7 @@
     "@desk/messages": "workspace:*",
     "@desk/contacts": "workspace:*",
     "@desk/notes": "workspace:*",
+    "@desk/reader": "workspace:*",
     "@desk/platform": "workspace:*",
     "@desk/zk": "workspace:*",
     "lucide-react": "^0.563.0",

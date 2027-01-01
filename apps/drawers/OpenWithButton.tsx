@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  BookOpen,
   CalendarDays,
   FileSpreadsheet,
   FileText,
@@ -14,9 +15,10 @@ const APPS = {
   letter: { label: "Open with Letter", Icon: FileText },
   notes: { label: "Open with Notes", Icon: StickyNote },
   calendar: { label: "Open with Calendar", Icon: CalendarDays },
+  reader: { label: "Open with Reader", Icon: BookOpen },
 } as const;
 
-/** "Open with Cells" / "Letter" / "Notes" / "Calendar", or nothing for other files. */
+/** "Open with Cells" / "Letter" / "Notes" / "Calendar" / "Reader", or nothing for other files. */
 export function OpenWithButton({
   file,
   className,

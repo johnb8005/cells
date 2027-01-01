@@ -109,7 +109,7 @@ export function getFileKind(
 }
 
 /** The Desk app that opens a file, by extension. */
-export type OpenWithApp = "cells" | "letter" | "notes" | "calendar";
+export type OpenWithApp = "cells" | "letter" | "notes" | "calendar" | "reader";
 
 const OPEN_WITH: Record<string, OpenWithApp> = {
   xls: "cells",
@@ -122,11 +122,12 @@ const OPEN_WITH: Record<string, OpenWithApp> = {
   ics: "calendar",
   ical: "calendar",
   icalendar: "calendar",
+  pdf: "reader",
 };
 
 /**
  * Which app can open this file: spreadsheets in Cells, Word documents in
- * Letter, Markdown in Notes, .ics calendars in Calendar.
+ * Letter, Markdown in Notes, .ics calendars in Calendar, PDFs in Reader.
  */
 export function openWithApp(file: DriveFile): OpenWithApp | null {
   if (file.type !== "file") return null;

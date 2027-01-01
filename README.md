@@ -71,9 +71,9 @@ In the desktop app, Cells and Letters work on real files, like any desktop app:
   changes, and closing a window with unsaved changes asks to save them.
 - Each new or opened file gets its own tab; the new tab page lists recent files.
 - The installers register Desk for `.xlsx`, `.xls`, `.csv`, `.tsv`, `.docx`, `.md`,
-  `.txt`, `.ics` and `.vcf`, so double-clicking one in the file manager (or
+  `.txt`, `.ics`, `.vcf` and `.pdf`, so double-clicking one in the file manager (or
   "Open with Desk") opens it: spreadsheets in Cells, documents in Letter,
-  Markdown as a note in Notes, and calendars and contacts are imported into
+  Markdown as a note in Notes, PDFs in Reader, and calendars and contacts are imported into
   Calendar and Contacts. With Desk already open, the file opens as a new tab in the running window. On the
   Mac the types are declared in the app (`CFBundleDocumentTypes`), and Finder
   hands files over as an open event rather than on the command line.
@@ -102,6 +102,7 @@ A Bun workspace: one package per app, plus the shared packages they build on.
 | `apps/messages`     | `@desk/messages` | Messages: end-to-end encrypted chats between Desk users on ZK Store (`/messages`)           |
 | `apps/contacts`     | `@desk/contacts` | Contacts: address book with public keys and vCard import/export, in the vault (`/contacts`) |
 | `apps/mail`         | `@desk/mail`     | Mail: the Postbox email client, end-to-end encrypted in the vault (`/mail`)                 |
+| `apps/reader`       | `@desk/reader`   | Reader: PDF reader with thumbnails, contents, search, links and print (`/reader`)           |
 | `packages/platform` | `@desk/platform` | Config and base path, PWA and service worker, theme, auth, cloud, Drawers file store        |
 | `packages/shell`    | `@desk/shell`    | App chrome every app shows: product switcher, sign-in, cloud sidebar, shared styles         |
 | `packages/ui`       | `@desk/ui`       | UI primitives (button, input, select…) and `cn()`                                           |

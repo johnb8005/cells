@@ -69,6 +69,9 @@ describe("paths", () => {
     expect(fileUrl("/home/ann/Sam.vcf")).toBe(
       "/contacts?file=%2Fhome%2Fann%2FSam.vcf",
     );
+    expect(fileUrl("/home/ann/Lease.pdf")).toBe(
+      "/reader?file=%2Fhome%2Fann%2FLease.pdf",
+    );
     expect(appUrl("letter")).toBe("/docs");
   });
 

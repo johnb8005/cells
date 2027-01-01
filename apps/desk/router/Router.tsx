@@ -65,6 +65,12 @@ const MailApp = lazy(() =>
   })),
 );
 
+const ReaderApp = lazy(() =>
+  import("@desk/reader/ReaderApp").then((m) => ({
+    default: m.ReaderApp,
+  })),
+);
+
 type Route =
   | "home"
   | "cells"
@@ -76,6 +82,7 @@ type Route =
   | "messages"
   | "contacts"
   | "mail"
+  | "reader"
   | "apps"
   | "terms";
 
@@ -92,6 +99,7 @@ function getRouteFromPath(path: string): Route {
   if (routePath.startsWith("/messages")) return "messages";
   if (routePath.startsWith("/contacts")) return "contacts";
   if (routePath.startsWith("/mail")) return "mail";
+  if (routePath.startsWith("/reader")) return "reader";
   if (routePath.startsWith("/terms")) return "terms";
   if (routePath === "/apps" || routePath.startsWith("/apps/")) return "apps";
   return "home";
@@ -196,6 +204,7 @@ function AppRouter() {
       {route === "messages" && <MessagesApp />}
       {route === "contacts" && <ContactsApp />}
       {route === "mail" && <MailApp />}
+      {route === "reader" && <ReaderApp />}
       {/* The shell shows the vault dialog; this is for a shell that can't */}
       <VaultDialogHost />
     </Suspense>
