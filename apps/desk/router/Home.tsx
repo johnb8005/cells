@@ -151,6 +151,48 @@ const APPS: AppEntry[] = [
   },
 ];
 
+/** The apps in the order the page groups them: what you make, what you keep, who you talk to */
+const APP_GROUPS: { title: string; blurb: string; ids: PwaAppId[] }[] = [
+  {
+    title: "Create",
+    blurb: "Sheets, documents, boards and notes for the work itself.",
+    ids: ["cells", "letters", "boards", "notes"],
+  },
+  {
+    title: "Organize",
+    blurb: "Your files, PDFs and days, in one place.",
+    ids: ["drawers", "reader", "calendar"],
+  },
+  {
+    title: "Connect",
+    blurb: "Chat, mail and the people behind them, end-to-end encrypted.",
+    ids: ["messages", "mail", "contacts"],
+  },
+];
+
+const APP_BY_ID = new Map(APPS.map((app) => [app.id, app]));
+
+const ORDERED_APPS = APP_GROUPS.flatMap((group) =>
+  group.ids.flatMap((id) => APP_BY_ID.get(id) ?? []),
+);
+
+const NUMBER_WORDS = [
+  "Zero",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+  "Eleven",
+  "Twelve",
+];
+const APP_COUNT = NUMBER_WORDS[APPS.length] ?? String(APPS.length);
+
 const FEATURES = [
   {
     icon: Shield,
@@ -160,7 +202,7 @@ const FEATURES = [
   {
     icon: Zap,
     title: "Fast where it counts",
-    text: "A WebAssembly engine runs spreadsheet calculations at native speed, right in the app.",
+    text: "Everything runs on your device, and a WebAssembly engine calculates spreadsheets at native speed.",
   },
   {
     icon: Globe,
@@ -215,6 +257,38 @@ function AppIcon({
     >
       <Icon size={size} strokeWidth={2} />
     </span>
+  );
+}
+
+function AppCard({
+  app,
+  onNavigate,
+}: {
+  app: AppEntry;
+  onNavigate: (path: string) => void;
+}) {
+  const pwa = getPwaApp(app.id);
+  return (
+    <button
+      className="app-card"
+      style={{ "--app-tint": pwa.gradient[0] } as React.CSSProperties}
+      onClick={() => onNavigate(app.path)}
+    >
+      <div className="app-card-head">
+        <AppIcon id={app.id} icon={app.icon} />
+        <div>
+          <h3>{pwa.name}</h3>
+          <span className="app-card-kind">{app.kind}</span>
+        </div>
+        <ArrowRight className="app-card-arrow" size={18} />
+      </div>
+      <p>{app.blurb}</p>
+      <ul className="app-card-tags">
+        {app.tags.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </button>
   );
 }
 
@@ -326,11 +400,11 @@ export function Home({ onNavigate }: HomeProps) {
           <a href="#apps" className="home-nav-link">
             Apps
           </a>
-          <a href="#download" className="home-nav-link">
-            Download
-          </a>
           <a href="#why" className="home-nav-link">
             Why Desk
+          </a>
+          <a href="#download" className="home-nav-link">
+            Download
           </a>
           <InstallButton appId="desk" variant="header" />
           <button
@@ -350,7 +424,7 @@ export function Home({ onNavigate }: HomeProps) {
           <div className="hero-copy">
             <div className="hero-eyebrow">
               <span className="hero-eyebrow-dot" />
-              Ten apps · one private desk
+              {APP_COUNT} apps · one private desk
             </div>
             <h1>
               Your whole desk.
@@ -358,15 +432,15 @@ export function Home({ onNavigate }: HomeProps) {
               <span className="hero-accent">Private by default.</span>
             </h1>
             <p className="hero-subtitle">
-              Spreadsheets, documents, files, whiteboards, notes, calendar,
-              chat, contacts and mail. They live on your device or in your own
-              encrypted vault. No sign-up, no subscription.
+              Spreadsheets, documents, whiteboards, notes, files, PDFs,
+              calendar, chat, mail and contacts. They live on your device or in
+              your own encrypted vault. No sign-up, no subscription.
             </p>
             <div className="hero-cta">
               <PrimaryDownload entry={mine} />
               <button
                 className="btn btn-ghost btn-lg"
-                onClick={() => onNavigate("/cells")}
+                onClick={() => onNavigate("/apps")}
               >
                 Open in your browser
                 <ArrowRight size={18} />
@@ -461,7 +535,7 @@ export function Home({ onNavigate }: HomeProps) {
                 <span>Desk</span>
               </div>
               <div className="mock-phone-grid">
-                {APPS.map((app) => (
+                {ORDERED_APPS.map((app) => (
                   <div key={app.id} className="mock-phone-app">
                     <AppIcon id={app.id} icon={app.icon} size={16} />
                     <span>{getPwaApp(app.id).shortName}</span>
@@ -472,44 +546,56 @@ export function Home({ onNavigate }: HomeProps) {
           </div>
         </section>
 
-        {/* Apps */}
+        {/* Apps, grouped */}
         <section id="apps" className="home-section">
           <div className="section-header">
             <span className="section-kicker">The apps</span>
-            <h2>Ten apps, one desk</h2>
-            <p>Pick a tool and start. Everything stays yours.</p>
+            <h2>{APP_COUNT} apps, one desk</h2>
+            <p>
+              Pick a tool and start. They share one vault, so your files,
+              contacts and keys follow you from app to app.
+            </p>
           </div>
-          <div className="apps-grid">
-            {APPS.map((app) => {
-              const name = getPwaApp(app.id).name;
-              return (
-                <button
-                  key={app.id}
-                  className="app-card"
-                  style={
-                    {
-                      "--app-tint": getPwaApp(app.id).gradient[0],
-                    } as React.CSSProperties
-                  }
-                  onClick={() => onNavigate(app.path)}
+          <div className="app-groups">
+            {APP_GROUPS.map((group) => (
+              <div key={group.title} className="app-group">
+                <div className="app-group-head">
+                  <h3>{group.title}</h3>
+                  <p>{group.blurb}</p>
+                </div>
+                <div
+                  className="apps-grid"
+                  data-cols={group.ids.length}
+                  style={{ "--cols": group.ids.length } as React.CSSProperties}
                 >
-                  <div className="app-card-head">
-                    <AppIcon id={app.id} icon={app.icon} />
-                    <div>
-                      <h3>{name}</h3>
-                      <span className="app-card-kind">{app.kind}</span>
-                    </div>
-                    <ArrowRight className="app-card-arrow" size={18} />
-                  </div>
-                  <p>{app.blurb}</p>
-                  <ul className="app-card-tags">
-                    {app.tags.map((t) => (
-                      <li key={t}>{t}</li>
-                    ))}
-                  </ul>
-                </button>
-              );
-            })}
+                  {group.ids.map((id) => {
+                    const app = APP_BY_ID.get(id);
+                    return app ? (
+                      <AppCard key={id} app={app} onNavigate={onNavigate} />
+                    ) : null;
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Why */}
+        <section id="why" className="home-section">
+          <div className="section-header">
+            <span className="section-kicker">Why Desk</span>
+            <h2>Built for people who value ownership</h2>
+          </div>
+          <div className="features-grid">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="feature-card">
+                <span className="feature-icon">
+                  <Icon size={20} />
+                </span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -529,7 +615,7 @@ export function Home({ onNavigate }: HomeProps) {
             ))}
             <button
               className="dl-card dl-card-web"
-              onClick={() => onNavigate("/cells")}
+              onClick={() => onNavigate("/apps")}
             >
               <div className="dl-card-top">
                 <span className="dl-card-icon">
@@ -553,25 +639,6 @@ export function Home({ onNavigate }: HomeProps) {
           </p>
         </section>
 
-        {/* Why */}
-        <section id="why" className="home-section">
-          <div className="section-header">
-            <span className="section-kicker">Why Desk</span>
-            <h2>Built for people who value ownership</h2>
-          </div>
-          <div className="features-grid">
-            {FEATURES.map(({ icon: Icon, title, text }) => (
-              <div key={title} className="feature-card">
-                <span className="feature-icon">
-                  <Icon size={20} />
-                </span>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* Closing call to action */}
         <section className="home-section">
           <div className="cta-band">
@@ -583,7 +650,7 @@ export function Home({ onNavigate }: HomeProps) {
             <div className="cta-band-actions">
               <button
                 className="btn btn-light btn-lg"
-                onClick={() => onNavigate("/cells")}
+                onClick={() => onNavigate("/apps")}
               >
                 Open Desk
                 <ArrowRight size={18} />
@@ -608,8 +675,8 @@ export function Home({ onNavigate }: HomeProps) {
           </div>
           <div className="footer-links">
             <a href="#apps">Apps</a>
-            <a href="#download">Download</a>
             <a href="#why">Why Desk</a>
+            <a href="#download">Download</a>
             <button
               className="footer-link-btn"
               onClick={() => onNavigate("/terms")}
