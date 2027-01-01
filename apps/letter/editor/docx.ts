@@ -110,6 +110,8 @@ import {
   EMPTY_HEADER_FOOTER,
   bandSlots,
   isEmptyHeaderFooter,
+  lookFromHtml,
+  safeLook,
   sectionHeaderFooter,
 } from "./headerFooter";
 
@@ -1527,13 +1529,13 @@ async function documentSections(
   };
   const starts = builder.sectionStarts;
   const out = section({
-    ...(await docxHeaderFooter(hf, width)),
+    ...(await docxHeaderFooter(hf, width, page.font)),
     children: children(0, starts[0]?.at),
   });
   for (const [i, start] of starts.entries()) {
     const own = hf && sectionHeaderFooter(hf, start.index);
     const [next] = section({
-      ...(await docxHeaderFooter(own ?? hf, width)),
+      ...(await docxHeaderFooter(own ?? hf, width, page.font)),
       children: children(start.at, starts[i + 1]?.at),
     });
     out.push({
@@ -2474,10 +2476,22 @@ function bandParagraph(
   hf: HeaderFooter,
   band: Band,
   width: number,
+  bodyFont: string = LETTER_BODY_FONT,
 ): Paragraph | null {
   const slots = bandSlots(hf, band);
   if (!slots.left && !slots.center && !slots.right) return null;
-  const style = { font: "Arial", size: 18, color: "5F6368" };
+  // Letter's grey 9pt Arial, or the Word file's own look
+  const own = band === "header" ? hf.headerLook : hf.footerLook;
+  const look = own && safeLook(own);
+  const style = look
+    ? {
+        font: look.font ?? bodyFont,
+        size: Math.round((look.size ?? 11) * 2),
+        color: look.color ?? "000000",
+        ...(look.bold && { bold: true }),
+        ...(look.italic && { italics: true }),
+      }
+    : { font: "Arial", size: 18, color: "5F6368" };
   const number =
     hf.pageNumberFormat === "pageOfTotal"
       ? ["Page ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES]
@@ -2523,13 +2537,14 @@ async function bandBlocks(html: string): Promise<Block[]> {
 async function docxHeaderFooter(
   hf: HeaderFooter | undefined,
   width: number,
+  bodyFont?: string,
 ): Promise<{
   headers?: { default: Header; first?: Header };
   footers?: { default: Footer; first?: Footer };
 }> {
   if (!hf || isEmptyHeaderFooter(hf)) return {};
   const line = (band: Band) => {
-    const p = bandParagraph(hf, band, width);
+    const p = bandParagraph(hf, band, width, bodyFont);
     return p ? [p] : null;
   };
   const header = hf.headerHtml
@@ -3006,11 +3021,21 @@ export async function readDocxHeaderFooter(
       });
       return html && (always || isRichBand(html)) ? html : undefined;
     };
+    const headerHtml = await layout("headerReference", "default");
+    const footerHtml = await layout("footerReference", "default");
+    // A one-line band keeps Letter's line, in the file's own font
+    const look = async (tag: string, rich: string | undefined) => {
+      if (rich) return undefined;
+      const html = await layout(tag, "default", true);
+      return html ? lookFromHtml(html) : undefined;
+    };
     return {
       header: await read("headerReference"),
       footer: await read("footerReference"),
-      headerHtml: await layout("headerReference", "default"),
-      footerHtml: await layout("footerReference", "default"),
+      headerHtml,
+      footerHtml,
+      headerLook: await look("headerReference", headerHtml),
+      footerLook: await look("footerReference", footerHtml),
       layout,
     };
   };
@@ -3023,6 +3048,10 @@ export async function readDocxHeaderFooter(
       b.footer.textAlign !== "left" && { footerAlign: b.footer.textAlign }),
     ...(b.headerHtml && { headerHtml: b.headerHtml }),
     ...(b.footerHtml && { footerHtml: b.footerHtml }),
+    ...((b.header?.text || b.header?.pageNumber) &&
+      b.headerLook && { headerLook: b.headerLook }),
+    ...((b.footer?.text || b.footer?.pageNumber) &&
+      b.footerLook && { footerLook: b.footerLook }),
   });
   const first = await bandsOf(0);
   const { header, footer } = first;

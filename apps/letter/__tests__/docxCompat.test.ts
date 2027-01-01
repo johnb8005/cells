@@ -2167,3 +2167,83 @@ describe("Word footers with page numbers, printed as laid out", () => {
     expect(css).toContain('@bottom-left { content: "Acme"; font-family: Arial');
   });
 });
+
+describe("Word's one-line headers and footers in their own font", () => {
+  const bands = async (url: URL) =>
+    (await readDocxHeaderFooter(await Bun.file(url).arrayBuffer()))!;
+
+  test("each band keeps the font, size and colour Word gives it", async () => {
+    const offer = await bands(OFFER);
+    expect(offer.footerLook).toEqual({ size: 9, color: "494A4B" });
+    expect(offer.sections?.[0]?.footerLook).toEqual(offer.footerLook);
+    const contractor = await bands(FIXTURE);
+    expect(contractor.headerLook).toEqual({
+      size: 9,
+      color: "107087",
+      bold: true,
+    });
+    expect(contractor.footerLook).toEqual({ size: 6.5 });
+    expect((await bands(REFERRAL)).footerLook).toEqual({ font: "Calibri" });
+    expect((await bands(MSA)).footerLook).toEqual({
+      font: "Times New Roman",
+      size: 8,
+    });
+    // Bands Word laid out keep their HTML instead
+    expect((await bands(CLINIC)).footerLook).toBeUndefined();
+  });
+
+  test("they print in that font at Word's distance, not Letter's grey Arial", async () => {
+    const css = printCss(await bands(FIXTURE), { header: 1.27, footer: 1.27 });
+    expect(css).toContain(
+      '@top-right { content: "SOW"; font-family: Arial, sans-serif; font-size: 9pt; color: #107087; font-weight: bold; vertical-align: top; padding-top: 1.27cm;',
+    );
+    expect(css).toMatch(
+      /@bottom-left \{ content: "Common Paper[^"]*"; font-family: Arial, sans-serif; font-size: 6.5pt; color: #000000;/,
+    );
+    expect(css).not.toContain("#5f6368");
+    // The body font stands in for a band without a font of its own
+    expect(printCss(await bands(OFFER), { font: "Calibri" })).toContain(
+      '"Page " counter(page) " of " counter(pages); font-family: Calibri, sans-serif; font-size: 9pt; color: #494A4B;',
+    );
+  });
+
+  test("they save back to Word with that font", async () => {
+    const hf = await bands(FIXTURE);
+    const saved = await Packer.toBuffer(
+      await htmlToDocx("<p>SOW</p>", "SOW", hf),
+    );
+    const again = await readDocxHeaderFooter(saved.buffer as ArrayBuffer);
+    expect(again?.headerLook).toEqual(hf.headerLook);
+    expect(again?.footerLook).toEqual(hf.footerLook);
+    expect(again?.header).toBe("SOW");
+  });
+
+  test("Letter's own band stays Letter's", async () => {
+    const hf = {
+      ...EMPTY_HEADER_FOOTER,
+      header: "Acme Ltd",
+      pageNumbers: "footer" as const,
+    };
+    const saved = await Packer.toBuffer(
+      await htmlToDocx("<p>Hi</p>", "Hi", hf),
+    );
+    const again = await readDocxHeaderFooter(saved.buffer as ArrayBuffer);
+    expect(again?.headerLook).toBeUndefined();
+    expect(again?.footerLook).toBeUndefined();
+    expect(printCss(again)).toContain("color: #5f6368");
+  });
+});
+
+test("a band look from a file can't write its own CSS", () => {
+  const css = printCss({
+    ...EMPTY_HEADER_FOOTER,
+    header: "Acme",
+    headerLook: {
+      font: 'X"; } body { display: none',
+      color: "red; x: y",
+      size: 9,
+    },
+  });
+  expect(css).not.toContain("display: none");
+  expect(css).toContain("font-size: 9pt; color: #000000;");
+});

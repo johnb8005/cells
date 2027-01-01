@@ -121,6 +121,9 @@ The file is a Google Docs export, and Letter tests it with
   CONDITIONS" from page 1. It now starts the terms on a new page with their
   own header, on screen, in print and when saved as Word. Not yet: the
   terms restart their page numbers at 1.
+- The headers and footers in their own font: "SOW" in bold 9pt teal and
+  the licence line in 6.5pt, on screen, in print and saved back to Word.
+  Before the fix both showed in Letter's grey 9pt Arial.
 - The terms' clause numbers in 8pt Arial, as their numbering level sets,
   next to 8pt text. Before the fix they took the list's default size. They
   save back to Word the same way.
@@ -176,9 +179,12 @@ covers:
 - Printing and saving as PDF: each section's header prints on every page
   of that section in Word's teal capitals with its rule, as in Word. Before
   the fix printing showed no header at all, only the footer line.
+- The footer in its own 9pt dark grey (#494A4B), in the document's body
+  font since it sets none, on screen, in print and saved back to Word,
+  where Letter used its own lighter grey Arial. LibreOffice shows both the
+  body and the footer in Arial here.
 - Not yet: a later section's header shows on screen as one grey line, not
-  in Word's teal capitals with its rule (page 1's does). The footer with
-  "Page X of Y" prints as one line of text. Small capitals.
+  in Word's teal capitals with its rule (page 1's does). Small capitals.
 
 ## tax-illustrative-cases.docx
 
@@ -298,8 +304,10 @@ covers:
 - Printing and saving as PDF: page 1's own footer ("Page 1", centred, in
   Calibri) prints on page 1, as in Word. Before the fix "Different first
   page" left page 1 with no footer at all in print.
-- Not yet: heading colours set by the style, and the later pages' one-line
-  header and footer still print in Letter's grey 9pt Arial, not Calibri.
+- The later pages' one-line header and page number in Calibri, as the file
+  sets, on screen, in print and saved back to Word. Before the fix they
+  were Letter's grey 9pt Arial.
+- Not yet: heading colours set by the style.
 
 ## invoice-template.xlsx
 
@@ -512,6 +520,8 @@ What it checks:
   over the theme's Calibri; text with no font of its own (empty lines, new
   typing) was in Letter's Arial. It now takes Times New Roman, and saving
   as Word writes it as the default font.
+- The footer's "|" in 8pt Times New Roman, as the file sets, where Letter
+  used its grey 9pt Arial. It saves back to Word the same way.
 - Not yet: the document's default size (12pt). Letter keeps its own 11pt
   for text with no size of its own, so empty lines are a little short.
 

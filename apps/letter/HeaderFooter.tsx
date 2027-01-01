@@ -16,6 +16,7 @@ import {
   printCss,
   printedBands,
   printSheets,
+  safeLook,
   sectionScreenCss,
   sheetsPageCss,
   withDefaults,
@@ -27,7 +28,7 @@ import type {
   PageNumberPosition,
 } from "./types";
 import { sanitizeHtml } from "./editor/html";
-import { pageStyle } from "./editor/pageSetup";
+import { cssFontFamily, pageStyle } from "./editor/pageSetup";
 import { usePageSetup } from "./PageSetup";
 import "./HeaderFooter.css";
 
@@ -79,9 +80,22 @@ export function HeaderFooterBand({
   }
   if (band === "header" && hf.differentFirstPage) return null;
   const slots = bandSlots(hf, band);
+  // A Word file's one-line band in its own font, else Letter's grey line
+  const own = band === "header" ? hf.headerLook : hf.footerLook;
+  const look = own && safeLook(own);
+  const style: React.CSSProperties | undefined = look && {
+    fontFamily: look.font
+      ? cssFontFamily(look.font)
+      : "var(--page-font, Arial, sans-serif)",
+    fontSize: `${look.size ?? 11}pt`,
+    color: `#${look.color ?? "000000"}`,
+    fontWeight: look.bold ? "bold" : undefined,
+    fontStyle: look.italic ? "italic" : undefined,
+  };
   return (
     <button
       type="button"
+      style={style}
       className={`doc-band doc-band-${band}`}
       contentEditable={false}
       title={`${label}: click to edit`}
