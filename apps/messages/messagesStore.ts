@@ -12,7 +12,7 @@
 //
 // There is no local-only mode: Messages needs the vault unlocked and online.
 import { disableLink, loadTree } from "@nexys/zk-store";
-import { ROUTE_BASE } from "@desk/platform/config";
+import { publicAppUrl } from "@desk/platform/shareLink";
 import {
   CONFLICT_MESSAGE,
   REOPEN_MESSAGE,
@@ -106,10 +106,12 @@ export interface MessagesState {
 const TYPING_MS = 5000;
 const READ_SAVE_DELAY = 1500;
 
-export const messagesAppUrl = () =>
-  typeof location === "undefined"
-    ? ""
-    : `${location.origin}${ROUTE_BASE}/messages`;
+/**
+ * The Messages page others open links on: this site's in a browser, the
+ * public site from the Android and desktop apps (their own address means
+ * nothing on someone else's phone).
+ */
+export const messagesAppUrl = () => publicAppUrl("messages");
 
 const sortByActivity = (list: Conversation[]) =>
   [...list].sort(
