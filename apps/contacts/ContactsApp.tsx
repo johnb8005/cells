@@ -23,6 +23,7 @@ import {
   Phone,
   Plus,
   QrCode,
+  ScanLine,
   Search,
   StickyNote,
   Sun,
@@ -723,7 +724,15 @@ export function ContactsApp() {
             >
               <Download size={18} />
             </button>
-            {/* Your code opens in Messages: scanning it starts a chat there */}
+            {/* Codes live in Messages: scanning one starts a chat there */}
+            <a
+              className="ct-icon-btn"
+              href={`${ROUTE_BASE}/messages#scan`}
+              title="Scan someone's profile code to add them and chat"
+              aria-label="Scan a code"
+            >
+              <ScanLine size={18} />
+            </a>
             <a
               className="ct-icon-btn"
               href={`${ROUTE_BASE}/messages#me`}

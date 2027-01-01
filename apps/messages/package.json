@@ -13,6 +13,7 @@
     "@desk/shell": "workspace:*",
     "@desk/zk": "workspace:*",
     "@nexys/zk-store": "0.1.26",
+    "jsqr": "1.4.0",
     "lucide-react": "^0.563.0",
     "react": "^19",
     "uqr": "0.1.3"

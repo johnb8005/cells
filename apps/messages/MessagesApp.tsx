@@ -17,6 +17,7 @@ import {
   Moon,
   Plus,
   QrCode,
+  ScanLine,
   Send,
   ShieldCheck,
   Sun,
@@ -62,6 +63,7 @@ import {
 } from "./messagesStore";
 import { Modal } from "./Modal";
 import { HelloLinkDialog, PROFILE_HASH, ProfileDialog } from "./Profile";
+import { QrScanner, SCAN_HASH } from "./QrScanner";
 import "./MessagesApp.css";
 
 // The open conversation comes from the address: /messages/<file id>
@@ -871,6 +873,7 @@ export function MessagesApp() {
   useContactsFromVault();
   const [creating, setCreating] = useState(false);
   const [profile, setProfile] = useState(() => location.hash === PROFILE_HASH);
+  const [scanning, setScanning] = useState(() => location.hash === SCAN_HASH);
   // Kept up here: a new vault's recovery phrase shows after it unlocks
   const [invite, setInvite] = useState<{
     fileId: string;
@@ -890,6 +893,7 @@ export function MessagesApp() {
     const onHash = () => {
       if (location.hash.startsWith("#share:")) location.reload();
       if (location.hash === PROFILE_HASH) setProfile(true);
+      if (location.hash === SCAN_HASH) setScanning(true);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -966,6 +970,16 @@ export function MessagesApp() {
             {unlocked && (
               <button
                 className="msg-icon-btn"
+                onClick={() => setScanning(true)}
+                title="Scan someone's profile code"
+                aria-label="Scan a code"
+              >
+                <ScanLine size={18} />
+              </button>
+            )}
+            {unlocked && (
+              <button
+                className="msg-icon-btn"
                 onClick={() => setProfile(true)}
                 title="My profile code: let someone scan it to chat with you"
                 aria-label="My profile code"
@@ -1011,6 +1025,24 @@ export function MessagesApp() {
           onOpenChat={(fileId) => {
             setProfile(false);
             go(fileId);
+          }}
+          onScan={() => {
+            setProfile(false);
+            setScanning(true);
+          }}
+        />
+      )}
+      {scanning && unlocked && (
+        <QrScanner
+          onClose={() => {
+            setScanning(false);
+            if (location.hash === SCAN_HASH)
+              history.replaceState({}, "", location.pathname);
+          }}
+          onFound={(hash) => {
+            setScanning(false);
+            // Opens like a link would: the profile or invite dialog takes it
+            location.hash = hash;
           }}
         />
       )}
