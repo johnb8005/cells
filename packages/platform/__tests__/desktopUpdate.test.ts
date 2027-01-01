@@ -63,13 +63,12 @@ describe("semver", () => {
 
   test("the .deb of a release", () => {
     expect(debUrl("v0.14.20")).toBe(
-      "https://github.com/johnb8005/cells/releases/download/v0.14.20/Desk_0.14.20_amd64.deb",
+      "https://github.com/johnb8005/desk/releases/download/v0.14.20/Desk_0.14.20_amd64.deb",
     );
   });
 
   test("the installer of a release for each system", () => {
-    const base =
-      "https://github.com/johnb8005/cells/releases/download/v0.14.20";
+    const base = "https://github.com/johnb8005/desk/releases/download/v0.14.20";
     expect(installerUrl("v0.14.20", "linux")).toBe(
       `${base}/Desk_0.14.20_amd64.deb`,
     );

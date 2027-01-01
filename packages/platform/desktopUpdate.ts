@@ -13,7 +13,7 @@
 import { useSyncExternalStore } from "react";
 
 export const HEALTH_URL = "https://desk.nexys.io/health.json";
-const RELEASES_URL = "https://github.com/johnb8005/cells/releases";
+const RELEASES_URL = "https://github.com/johnb8005/desk/releases";
 
 /** What health.json holds. */
 export interface Health {

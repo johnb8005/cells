@@ -694,7 +694,7 @@ export function Home({ onNavigate }: HomeProps) {
               <>
                 Version{" "}
                 <a
-                  href={`https://github.com/johnb8005/cells/releases/tag/${APP_RELEASE}`}
+                  href={`https://github.com/johnb8005/desk/releases/tag/${APP_RELEASE}`}
                   target="_blank"
                   rel="noreferrer"
                   title="View this release"
@@ -703,7 +703,7 @@ export function Home({ onNavigate }: HomeProps) {
                 </a>
                 {" · "}
                 <a
-                  href={`https://github.com/johnb8005/cells/commit/${APP_VERSION}`}
+                  href={`https://github.com/johnb8005/desk/commit/${APP_VERSION}`}
                   target="_blank"
                   rel="noreferrer"
                   title="View this build's commit"

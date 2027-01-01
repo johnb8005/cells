@@ -22,7 +22,7 @@ export interface Download {
   href: string | null;
 }
 
-export const RELEASES_URL = "https://github.com/johnb8005/cells/releases";
+export const RELEASES_URL = "https://github.com/johnb8005/desk/releases";
 
 const isTag = (tag: string) => /^v\d+\.\d+\.\d+$/.test(tag);
 
