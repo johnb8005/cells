@@ -152,9 +152,12 @@ describe("addresses", () => {
       { kind: "drawers", id: "f_1" },
       { kind: "vault", id: "abc/def" },
       { kind: "file", path: "/home/ann/Lease agreement.pdf" },
+      { kind: "app", id: "0123456789abcdef0123456789abcdef", name: "Bill.pdf" },
     ] as const)
       expect(sourceFromSearch(searchFor(source))).toEqual(source);
     expect(sourceFromSearch("")).toBeNull();
+    // Only the app server's own ids
+    expect(sourceFromSearch("?appFile=../download/x")).toBeNull();
   });
 });
 

@@ -1,6 +1,11 @@
 package expo.modules.deskserver
 
+import android.content.Context
+import android.content.Intent
 import android.content.res.AssetManager
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.BufferedInputStream
@@ -30,9 +35,38 @@ class DeskServerModule : Module() {
     AsyncFunction("start") {
       val context = appContext.reactContext
         ?: throw IllegalStateException("No application context")
-      DeskServer.start(context.assets, File(context.cacheDir, "downloads"))
+      DeskServer.start(
+        context.assets,
+        File(context.cacheDir, "downloads"),
+        File(context.cacheDir, "opened"),
+      )
+    }
+
+    // A PDF another app asked Desk to open ("Open with", Share), see
+    // plugins/withOpenFiles.js: the one Desk was started with, once
+    Events("onOpenFile")
+
+    AsyncFunction("takeOpenedFile") {
+      val activity = appContext.currentActivity ?: return@AsyncFunction null
+      val intent = activity.intent ?: return@AsyncFunction null
+      synchronized(this@DeskServerModule) {
+        if (intent === taken) return@AsyncFunction null
+        taken = intent
+      }
+      DeskServer.takeOpenedFile(activity, intent)
+    }
+
+    // One handed over while Desk is running
+    OnNewIntent { intent ->
+      val context = appContext.reactContext ?: return@OnNewIntent
+      synchronized(this@DeskServerModule) { taken = intent }
+      thread(isDaemon = true) {
+        DeskServer.takeOpenedFile(context, intent)?.let { sendEvent("onOpenFile", it) }
+      }
     }
   }
+
+  @Volatile private var taken: Intent? = null
 }
 
 object DeskServer {
@@ -41,12 +75,17 @@ object DeskServer {
   private var socket: ServerSocket? = null
 
   @Synchronized
-  fun start(assets: AssetManager, downloadsDir: File): String {
+  fun start(assets: AssetManager, downloadsDir: File, openedDir: File): String {
     if (socket == null) {
       // Files handed over for an earlier download are of no use any more
       downloadsDir.deleteRecursively()
       downloadsDir.mkdirs()
       downloads = downloadsDir
+      // Nor files opened from other apps in an earlier run (a Reader tab
+      // that comes back says to open the file again)
+      openedDir.deleteRecursively()
+      openedDir.mkdirs()
+      opened = openedDir
       val server = ServerSocket()
       server.reuseAddress = true
       server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT))
@@ -82,6 +121,10 @@ object DeskServer {
         if (route == "/connect-return" || route == "/connect-answer") {
           val body = if (method == "POST") readText(input, length, 65536) else ""
           connect(method, route, body, out)
+          return
+        }
+        if (route.startsWith("/opened/")) {
+          serveOpened(method, route, out)
           return
         }
         if (route == "/download" || route.startsWith("/download/")) {
@@ -221,6 +264,77 @@ object DeskServer {
         }
       }
       else -> out.write(head(405, "text/plain", 0))
+    }
+    out.flush()
+  }
+
+  // ---- Files other apps open with Desk (plugins/withOpenFiles.js) ----
+  // Android hands over a content:// address that only this app may read, and
+  // only for a while. The file is copied to the cache under a random id, and
+  // the page reads it from /opened/<id> (Reader, ?appFile=<id>). Other sites
+  // can't read it: the server sends no CORS header, and ids can't be guessed.
+  @Volatile private var opened: File? = null
+  private const val OPENED_LIMIT = 512L shl 20 // 512 MiB
+
+  /** Copies the file an intent hands over; its id, name and type, or null. */
+  fun takeOpenedFile(context: Context, intent: Intent): Map<String, String>? {
+    val uri: Uri = when (intent.action) {
+      Intent.ACTION_VIEW -> intent.data
+      Intent.ACTION_SEND -> streamOf(intent)
+      else -> null
+    } ?: return null
+    val dir = opened ?: File(context.cacheDir, "opened").also { opened = it }
+    return try {
+      val resolver = context.contentResolver
+      var name: String? = null
+      if (uri.scheme == "content") {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+          ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0) }
+      }
+      val type = intent.type ?: resolver.getType(uri) ?: "application/pdf"
+      val fileName = (name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Document")
+        .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+        .ifBlank { "Document" }
+        .let { if (type == "application/pdf" && !it.lowercase().endsWith(".pdf")) "$it.pdf" else it }
+      dir.mkdirs()
+      val id = ByteArray(16).also { random.nextBytes(it) }
+        .joinToString("") { "%02x".format(it) }
+      val file = File(dir, id)
+      val input = resolver.openInputStream(uri) ?: return null
+      var total = 0L
+      input.use { source ->
+        file.outputStream().use { sink ->
+          val buf = ByteArray(64 * 1024)
+          while (true) {
+            val n = source.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > OPENED_LIMIT) throw IllegalStateException("File too large")
+            sink.write(buf, 0, n)
+          }
+        }
+      }
+      mapOf("id" to id, "name" to fileName, "type" to type)
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun streamOf(intent: Intent): Uri? =
+    if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+    else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+
+  private fun serveOpened(method: String, route: String, out: OutputStream) {
+    val id = route.removePrefix("/opened/")
+    val file = opened?.let { File(it, id) }
+    if (method != "GET" && method != "HEAD") {
+      out.write(head(405, "text/plain", 0))
+    } else if (!ID.matches(id) || file == null || !file.isFile) {
+      out.write(head(404, "text/plain", 0))
+    } else {
+      out.write(head(200, "application/pdf", file.length()))
+      if (method == "GET") file.inputStream().use { it.copyTo(out, 64 * 1024) }
     }
     out.flush()
   }

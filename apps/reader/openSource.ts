@@ -5,6 +5,9 @@
 //   /reader?drawersFile=<id>   a file Drawers keeps in this browser
 //   /reader?vaultFile=<id>     a file in the vault (Drawers, or the list here)
 //   /reader?file=<path>        a file on disk (desktop app: a double-click)
+//   /reader?appFile=<id>&name= a PDF another app opened with Desk (Android
+//                              app: "Open with", Share), kept by the app's
+//                              server until it restarts
 //
 // A PDF picked with Open or dropped on the window has no address: it's read
 // from memory, and a reload goes back to the start screen.
@@ -15,7 +18,8 @@ import { fileNameOf } from "@desk/platform/desktopFiles";
 export type Source =
   | { kind: "drawers"; id: string }
   | { kind: "vault"; id: string }
-  | { kind: "file"; path: string };
+  | { kind: "file"; path: string }
+  | { kind: "app"; id: string; name: string };
 
 /** A file Reader couldn't get; the message is for the user. */
 export class OpenError extends Error {}
@@ -31,6 +35,9 @@ export function sourceFromSearch(search: string): Source | null {
   if (vault) return { kind: "vault", id: vault };
   const path = params.get("file");
   if (path) return { kind: "file", path };
+  const app = params.get("appFile");
+  if (app && /^[0-9a-f]{32}$/.test(app))
+    return { kind: "app", id: app, name: params.get("name") || "Document.pdf" };
   return null;
 }
 
@@ -41,7 +48,9 @@ export function searchFor(source: Source): string {
       ? { drawersFile: source.id }
       : source.kind === "vault"
         ? { vaultFile: source.id }
-        : { file: source.path },
+        : source.kind === "app"
+          ? { appFile: source.id, name: source.name }
+          : { file: source.path },
   );
   return `?${params}`;
 }
@@ -66,6 +75,17 @@ export async function readSource(source: Source): Promise<File> {
           "Couldn't read this file from your vault. It may have been moved or deleted, or you're offline and it was never opened on this device.",
         );
       return new File([opened.data], opened.doc.name, {
+        type: "application/pdf",
+      });
+    }
+    case "app": {
+      // The Android app's server, on this page's own origin
+      const res = await fetch(`/opened/${source.id}`).catch(() => null);
+      if (!res?.ok)
+        throw new OpenError(
+          `“${source.name}” isn't available any more. Open it with Desk again from the app it's in.`,
+        );
+      return new File([await res.blob()], source.name, {
         type: "application/pdf",
       });
     }
