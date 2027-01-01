@@ -47,6 +47,26 @@ interface ServiceWorkerScope {
     type: "message",
     cb: (e: ExtendableMessageEvent) => void,
   ): void;
+  addEventListener(
+    type: "notificationclick",
+    cb: (e: NotificationClickEvent) => void,
+  ): void;
+}
+interface NotificationClickEvent extends ExtendableEvent {
+  notification: { data: unknown; close(): void };
+}
+interface WindowClientLike {
+  url: string;
+  frameType?: string;
+  focus(): Promise<unknown>;
+  postMessage(message: unknown): void;
+}
+interface ClientsLike {
+  matchAll(options: {
+    type: "window";
+    includeUncontrolled: boolean;
+  }): Promise<WindowClientLike[]>;
+  openWindow(url: string): Promise<unknown>;
 }
 
 const sw = self as unknown as ServiceWorkerScope;
@@ -131,6 +151,32 @@ sw.addEventListener("activate", (event) => {
       // First install: control the open page right away so it works offline.
       // Updates only get here after the page asked for skipWaiting.
       await sw.clients.claim();
+    })(),
+  );
+});
+
+// A tapped notification (Messages shows them from here where the page
+// can't, as in Chrome on Android): bring Desk forward on that route
+sw.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data as { path?: unknown } | null;
+  const path =
+    typeof data?.path === "string" && data.path.startsWith("/")
+      ? data.path
+      : "/";
+  const clients = (sw as unknown as { clients: ClientsLike }).clients;
+  event.waitUntil(
+    (async () => {
+      const open = await clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      // The window itself, not a tab's frame: it's the one that opens routes
+      const client = open.find((c) => c.frameType === "top-level") ?? open[0];
+      if (client) {
+        await client.focus().catch(() => {});
+        client.postMessage({ type: "desk-notification-click", path });
+      } else await clients.openWindow(toUrl(path.slice(1)));
     })(),
   );
 });

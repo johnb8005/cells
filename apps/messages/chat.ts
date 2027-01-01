@@ -4,7 +4,7 @@
 //
 // Everyone's copy is a set of messages keyed by id, so copies merge by
 // union: whoever saves after someone else just adds what they have. Read
-// markers are per person and only move forward.
+// and delivery markers are per person and only move forward.
 
 export const CHAT_EXTENSION = ".chat";
 export const CHAT_MIME = "application/vnd.desk.chat+json";
@@ -41,12 +41,18 @@ export interface Chat {
   direct?: true;
   messages: ChatMessage[];
   read: Record<string, ReadMarker>;
+  /**
+   * Delivery markers: the newest message each person's Desk has received,
+   * read or not (the second grey tick). Older copies of Desk leave it out.
+   */
+  got: Record<string, ReadMarker>;
 }
 
 /** What goes over the live channel. */
 export type ChatOp =
   | { t: "msg"; message: ChatMessage }
-  | { t: "read"; by: string; marker: ReadMarker };
+  | { t: "read"; by: string; marker: ReadMarker }
+  | { t: "got"; by: string; marker: ReadMarker };
 
 export type ChatSignal = { typing: boolean; name: string; by: string };
 
@@ -59,6 +65,7 @@ export const emptyChat = (id?: string, direct = false): Chat => ({
   ...(direct ? { direct: true as const } : {}),
   messages: [],
   read: {},
+  got: {},
 });
 
 /**
@@ -98,9 +105,10 @@ export function parseChat(text: string): Chat {
   for (const m of Array.isArray(raw.messages) ? raw.messages : [])
     if (isMessage(m)) chat.messages.push(m);
   chat.messages.sort(byTime);
-  for (const [by, r] of Object.entries(raw.read ?? {}))
-    if (r && typeof r.at === "number")
-      chat.read[by] = { name: String(r.name ?? ""), at: r.at };
+  for (const key of ["read", "got"] as const)
+    for (const [by, r] of Object.entries(raw[key] ?? {}))
+      if (r && typeof r.at === "number")
+        chat[key][by] = { name: String(r.name ?? ""), at: r.at };
   return chat;
 }
 
@@ -111,13 +119,20 @@ export function mergeChats(a: Chat, b: Chat): Chat {
   const messages = new Map<string, ChatMessage>();
   for (const m of a.messages) messages.set(m.id, m);
   for (const m of b.messages) if (!messages.has(m.id)) messages.set(m.id, m);
-  const read: Record<string, ReadMarker> = { ...a.read };
-  for (const [by, r] of Object.entries(b.read))
-    if (!read[by] || r.at > read[by]!.at) read[by] = r;
+  const newest = (
+    x: Record<string, ReadMarker>,
+    y: Record<string, ReadMarker>,
+  ) => {
+    const out = { ...x };
+    for (const [by, r] of Object.entries(y))
+      if (!out[by] || r.at > out[by]!.at) out[by] = r;
+    return out;
+  };
   const merged: Chat = {
     v: 1,
     messages: [...messages.values()].sort(byTime),
-    read,
+    read: newest(a.read, b.read),
+    got: newest(a.got ?? {}, b.got ?? {}),
   };
   const id = a.id ?? b.id;
   if (id) merged.id = id;
@@ -135,10 +150,13 @@ export function applyOp(chat: Chat, op: ChatOp): Chat {
       messages: [...chat.messages, op.message].sort(byTime),
     };
   }
-  if (op.t === "read") {
-    const current = chat.read[op.by];
+  if (op.t === "read" || op.t === "got") {
+    if (typeof op.by !== "string" || typeof op.marker?.at !== "number")
+      return chat;
+    const markers = chat[op.t] ?? {};
+    const current = markers[op.by];
     if (current && current.at >= op.marker.at) return chat;
-    return { ...chat, read: { ...chat.read, [op.by]: op.marker } };
+    return { ...chat, [op.t]: { ...markers, [op.by]: op.marker } };
   }
   return chat;
 }
@@ -171,6 +189,57 @@ export function seenBy(chat: Chat, me: string): string[] {
   return Object.entries(chat.read)
     .filter(([by, r]) => by !== me && r.at >= last.at)
     .map(([, r]) => r.name || "Someone");
+}
+
+/** The newest message from someone else, which `me` can say it received. */
+export function newestFromOthers(chat: Chat, me: string): ChatMessage | null {
+  for (let i = chat.messages.length - 1; i >= 0; i--)
+    if (chat.messages[i]!.by !== me) return chat.messages[i]!;
+  return null;
+}
+
+/** Where one of your messages is, like WhatsApp's ticks. */
+export type Delivery = "pending" | "sent" | "delivered" | "read";
+
+export interface Receipts {
+  /** Everyone else known to be in the conversation, by id. */
+  others: string[];
+  read: { by: string; name: string }[];
+  /** Received but not read yet. */
+  delivered: { by: string; name: string }[];
+  status: Exclude<Delivery, "pending">;
+}
+
+/**
+ * Who has read and who has received message `m` (one of `me`'s). Read by
+ * everyone is "read" (blue ticks), received by everyone "delivered" (grey
+ * ticks), else "sent". "Everyone" is the people this conversation has heard
+ * from: someone who joined and never opened it isn't counted yet.
+ */
+export function receiptsFor(chat: Chat, me: string, m: ChatMessage): Receipts {
+  const names = new Map<string, string>();
+  for (const x of chat.messages) if (x.by !== me) names.set(x.by, x.name);
+  for (const markers of [chat.read, chat.got ?? {}])
+    for (const [by, r] of Object.entries(markers))
+      if (by !== me && (!names.has(by) || r.name))
+        names.set(by, r.name || names.get(by) || "");
+  const others = [...names.keys()];
+  const read: Receipts["read"] = [];
+  const delivered: Receipts["delivered"] = [];
+  for (const by of others) {
+    const name = names.get(by) || "Someone";
+    if ((chat.read[by]?.at ?? -1) >= m.at) read.push({ by, name });
+    else if ((chat.got?.[by]?.at ?? -1) >= m.at) delivered.push({ by, name });
+  }
+  const status =
+    others.length === 0
+      ? "sent"
+      : read.length === others.length
+        ? "read"
+        : read.length + delivered.length === others.length
+          ? "delivered"
+          : "sent";
+  return { others, read, delivered, status };
 }
 
 /** Everyone who has written here or read it, except `me`. */
