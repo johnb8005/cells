@@ -23,7 +23,16 @@ import type { VaultDoc } from "@desk/zk/zkLibrary";
 import { FileText } from "lucide-react";
 import { documentStore } from "./documentStore";
 import { LETTER_LIBRARY, letterSync, openVaultDocument } from "./vault";
-import { openDrawersFile, UnsupportedFileError } from "./openFromDrawers";
+import {
+  openDrawersFile,
+  openFileAsDocument,
+  UnsupportedFileError,
+} from "./openFromDrawers";
+import {
+  OpenedFileGoneError,
+  openedFileFromSearch,
+  readOpenedFile,
+} from "@desk/platform/openedFiles";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { useDesktopFile } from "@desk/platform/useDesktopFile";
 import * as desktopFile from "./desktopFile";
@@ -241,6 +250,42 @@ export function DocsApp() {
         );
       },
     );
+  }, []);
+
+  // /docs?appFile=<id>&name=: a Word document another app opened with Desk
+  // on Android ("Open with", Share). It opens as a new document, like one
+  // from Drawers.
+  const appFileHandled = useRef(false);
+  useEffect(() => {
+    const opened = openedFileFromSearch(location.search, "Document.docx");
+    if (!opened || appFileHandled.current) return;
+    appFileHandled.current = true;
+    setShowWelcomeModal(false);
+    const clearUrl = () => window.history.replaceState({}, "", documentUrl());
+    if (
+      !letterSync.isLinked() &&
+      !documentStore.isNewDocument() &&
+      !confirm(
+        `Open “${opened.name}”? The document open now is only on this device and will be replaced. Save it to your vault first to keep it.`,
+      )
+    ) {
+      clearUrl();
+      return;
+    }
+    readOpenedFile(opened)
+      .then(openFileAsDocument)
+      .then(
+        () => window.location.replace(documentUrl()),
+        (e) => {
+          clearUrl();
+          alert(
+            e instanceof UnsupportedFileError ||
+              e instanceof OpenedFileGoneError
+              ? e.message
+              : `Couldn't open “${opened.name}”.`,
+          );
+        },
+      );
   }, []);
 
   const handleEditorReady = useCallback(() => {

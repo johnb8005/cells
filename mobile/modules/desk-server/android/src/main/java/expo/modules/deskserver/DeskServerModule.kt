@@ -295,7 +295,7 @@ object DeskServer {
       val fileName = (name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Document")
         .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
         .ifBlank { "Document" }
-        .let { if (type == "application/pdf" && !it.lowercase().endsWith(".pdf")) "$it.pdf" else it }
+        .let { withExtension(it, type) }
       dir.mkdirs()
       val id = ByteArray(16).also { random.nextBytes(it) }
         .joinToString("") { "%02x".format(it) }
@@ -320,6 +320,27 @@ object DeskServer {
     }
   }
 
+  // The extensions each type Desk opens goes by (plugins/withOpenFiles.js),
+  // the first one the usual: the page picks the app by the name's extension
+  // (apps.ts), so a name without one gets it
+  private val EXTENSIONS = mapOf(
+    "application/pdf" to listOf("pdf"),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to listOf("xlsx"),
+    "application/vnd.ms-excel" to listOf("xls", "xlsx", "csv"),
+    "text/csv" to listOf("csv"),
+    "text/comma-separated-values" to listOf("csv"),
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to listOf("docx"),
+    "text/markdown" to listOf("md", "markdown"),
+    "text/x-markdown" to listOf("md", "markdown"),
+    "text/plain" to listOf("txt", "md", "markdown", "csv", "tsv"),
+  )
+
+  private fun withExtension(name: String, type: String): String {
+    val extensions = EXTENSIONS[type.lowercase().substringBefore(';').trim()] ?: return name
+    val lower = name.lowercase()
+    return if (extensions.any { lower.endsWith(".$it") }) name else "$name.${extensions[0]}"
+  }
+
   @Suppress("DEPRECATION")
   private fun streamOf(intent: Intent): Uri? =
     if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -333,7 +354,8 @@ object DeskServer {
     } else if (!ID.matches(id) || file == null || !file.isFile) {
       out.write(head(404, "text/plain", 0))
     } else {
-      out.write(head(200, "application/pdf", file.length()))
+      // The page gives it its type (Reader, Cells, Letter, Notes)
+      out.write(head(200, "application/octet-stream", file.length()))
       if (method == "GET") file.inputStream().use { it.copyTo(out, 64 * 1024) }
     }
     out.flush()

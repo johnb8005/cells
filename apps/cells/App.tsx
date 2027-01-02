@@ -23,6 +23,11 @@ import { formulaEngine } from "./engine/formulas";
 import { renameSheet } from "./engine/sheetOps";
 import { storage } from "./engine/storage";
 import {
+  OpenedFileGoneError,
+  openedFileFromSearch,
+  readOpenedFile,
+} from "@desk/platform/openedFiles";
+import {
   importSpreadsheetFile,
   sheetNameFromFile,
   UnsupportedSpreadsheetError,
@@ -100,6 +105,7 @@ export function App() {
       params.has("drawersFile") ||
       params.has("vaultFile") ||
       params.has("file") ||
+      params.has("appFile") ||
       window.location.hash.startsWith("#share:")
     ) {
       return false;
@@ -589,7 +595,30 @@ export function App() {
         if (signingIn) await restoring;
 
         const diskFile = IS_DESKTOP ? params.get("file") : null;
-        if (IS_DESKTOP && !vaultFileId && !drawersFileId) {
+        // Android app: a spreadsheet another app opened with Desk
+        const appFile = openedFileFromSearch(window.location.search);
+        if (appFile) {
+          // A new workbook of its own; the file there stays as it is
+          const workbookId = `wb_${crypto.randomUUID()}`;
+          store.createNewWorkbook(workbookId);
+          await formulaEngine.initialize();
+          formulaEngine.loadWorkbook();
+          const file = await readOpenedFile(appFile).catch((e) => {
+            alert(
+              e instanceof OpenedFileGoneError
+                ? e.message
+                : `Couldn't open “${appFile.name}”.`,
+            );
+            return null;
+          });
+          if (file) await importFileIntoWorkbook(file);
+          else await storage.save();
+          window.history.replaceState(
+            {},
+            "",
+            `${window.location.pathname}?id=${workbookId}`,
+          );
+        } else if (IS_DESKTOP && !vaultFileId && !drawersFileId) {
           // Desktop app: open a file from disk (always fresh from the
           // file), or start a new untitled workbook
           const workbookId = diskFile
@@ -907,6 +936,11 @@ async function importDrawersFile(fileId: string): Promise<void> {
     console.error("Drawers file not found:", fileId);
     return;
   }
+  await importFileIntoWorkbook(file);
+}
+
+/** Imports a spreadsheet file into the (new) workbook open now, and saves it. */
+async function importFileIntoWorkbook(file: File): Promise<void> {
   try {
     await importSpreadsheetFile(file);
     const sheet = store.getActiveSheet();
@@ -914,6 +948,9 @@ async function importDrawersFile(fileId: string): Promise<void> {
     await storage.save();
   } catch (err) {
     if (err instanceof UnsupportedSpreadsheetError) alert(err.message);
-    else console.error("Failed to open Drawers file in Cells:", err);
+    else {
+      console.error("Failed to open the file in Cells:", err);
+      alert(`Couldn't read “${file.name}”.`);
+    }
   }
 }

@@ -61,6 +61,15 @@ export async function openDrawersFile(id: string): Promise<void> {
   const file = await readDrawersFile(id);
   if (!file)
     throw new UnsupportedFileError("Couldn't find this file in Drawers.");
+  await openFileAsDocument(file);
+}
+
+/**
+ * Open a file as a new document (a copy: the file doesn't change): one from
+ * Drawers, or one another app opened with Desk on Android. Throws
+ * UnsupportedFileError with a message for the user.
+ */
+export async function openFileAsDocument(file: File): Promise<void> {
   let content: string;
   let headerFooter: HeaderFooter | undefined;
   let pageSetup: PageSetup | undefined;
@@ -68,7 +77,7 @@ export async function openDrawersFile(id: string): Promise<void> {
     ({ content, headerFooter, pageSetup } = await fileToDocument(file));
   } catch (e) {
     if (e instanceof UnsupportedFileError) throw e;
-    console.error("Failed to open Drawers file in Letter:", e);
+    console.error("Failed to open the file in Letter:", e);
     throw new UnsupportedFileError(`Couldn't read “${file.name}”.`);
   }
   const now = Date.now();
