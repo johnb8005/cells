@@ -41,6 +41,12 @@ import {
   openVaultFile,
 } from "./openFromDrawers";
 import { backToList, go, noteIdFromPath } from "./notesNav";
+import {
+  OpenedFileGoneError,
+  clearOpenedFileFromAddress,
+  openedFileFromSearch,
+  readOpenedFile,
+} from "@desk/platform/openedFiles";
 import "./NotesApp.css";
 
 function useNotes(): Note[] {
@@ -411,6 +417,27 @@ export function NotesApp() {
       .catch((e) => {
         console.error("Couldn't open the Markdown file:", e);
         setToast("Couldn't open that file.");
+      });
+  }, []);
+
+  // Android app: a Markdown file another app opened with Desk ("Open with",
+  // Share) arrives as ?appFile=. It opens as a new note, a copy.
+  useEffect(() => {
+    const opened = openedFileFromSearch(window.location.search, "Note.md");
+    if (!opened) return;
+    clearOpenedFileFromAddress();
+    readOpenedFile(opened, "text/markdown")
+      .then(async (file) =>
+        openFilesRef.current([{ name: file.name, text: await file.text() }]),
+      )
+      .catch((e) => {
+        if (!(e instanceof OpenedFileGoneError))
+          console.error("Couldn't open the Markdown file:", e);
+        setToast(
+          e instanceof OpenedFileGoneError
+            ? e.message
+            : "Couldn't open that file.",
+        );
       });
   }, []);
 

@@ -39,15 +39,20 @@ and no `google-services.json`.
 Tapping a notification opens its app's tab (the background job's open `desk://open?path=/mail`). The bridge between the pages and the app is
 `notifications/bridge.ts` here and `packages/platform/appNotifications.ts` on the web side.
 
-## Opening PDFs from other apps
+## Opening files from other apps
 
-Desk is listed in Android's "Open with" choice and Share menu for PDFs
+Desk is listed in Android's "Open with" choice and Share menu for PDFs, Excel
+workbooks (.xlsx, .xls, .csv), Word documents (.docx) and Markdown (.md)
 (`plugins/withOpenFiles.js`). The native server copies the file Android hands over
-into the app's cache (`modules/desk-server`), and the app opens it in a Reader tab
-(`/reader?appFile=<id>`), which reads it back from `/opened/<id>`. Those copies are
-dropped when the app starts again. To make Desk the default for PDFs, pick Desk and
-**Always** the next time Android asks which app to use (clear another app's default
-first in Settings › Apps › that app › Open by default).
+into the app's cache (`modules/desk-server`), and the app opens it in a tab of the
+app for it (`apps.ts`): Reader for a PDF, Cells for a spreadsheet, Letter for a Word
+document, Notes for Markdown, each on `?appFile=<id>`. Reader reads it back from
+`/opened/<id>` each time; the others take it in once as a new workbook, document or
+note of their own (`packages/platform/openedFiles.ts`), and the file in the other app
+doesn't change. Those copies are dropped when the app starts again. To make Desk the
+default for a kind of file, pick Desk and **Always** the next time Android asks which
+app to use (clear another app's default first in Settings › Apps › that app › Open by
+default).
 
 ## Configuration
 
