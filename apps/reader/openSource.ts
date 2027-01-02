@@ -12,8 +12,9 @@
 // A PDF picked with Open or dropped on the window has no address: it's read
 // from memory, and a reload goes back to the start screen.
 import { readDrawersFile } from "@desk/platform/storage/drawersBlobs";
-import { sessionLibrary, type VaultDoc } from "@desk/zk/zkLibrary";
+import { sessionLibrary } from "@desk/zk/zkLibrary";
 import { fileNameOf } from "@desk/platform/desktopFiles";
+import { READER_LIBRARY } from "./readerVault";
 
 export type Source =
   | { kind: "drawers"; id: string }
@@ -23,8 +24,6 @@ export type Source =
 
 /** A file Reader couldn't get; the message is for the user. */
 export class OpenError extends Error {}
-
-export const READER_LIBRARY = { folderName: "Drawers", extensions: [".pdf"] };
 
 /** The document an address names, or null for the start screen. */
 export function sourceFromSearch(search: string): Source | null {
@@ -99,11 +98,4 @@ export async function readSource(source: Source): Promise<File> {
       });
     }
   }
-}
-
-/** The PDFs in the vault, newest first; null while it's locked. */
-export async function vaultPdfs(): Promise<VaultDoc[] | null> {
-  const lib = sessionLibrary(READER_LIBRARY);
-  if (!lib) return null;
-  return lib.list();
 }
