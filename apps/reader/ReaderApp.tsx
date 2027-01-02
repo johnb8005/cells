@@ -12,6 +12,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Cloud,
+  CloudCheck,
+  CloudOff,
+  CloudUpload,
   Download,
   FileText,
   FolderOpen,
@@ -24,6 +28,7 @@ import {
   RotateCw,
   Search,
   Sun,
+  TriangleAlert,
   X,
   ZoomIn,
   ZoomOut,
@@ -32,6 +37,7 @@ import { ROUTE_BASE } from "@desk/platform/config";
 import { IS_DESKTOP } from "@desk/platform/desktop";
 import { InstallButton } from "@desk/platform/pwa/PwaControls";
 import { saveBlob } from "@desk/platform/saveFile";
+import { fileNameOf } from "@desk/platform/desktopFiles";
 import { themeStore } from "@desk/platform/theme/themeStore";
 import { useTheme } from "@desk/platform/theme/useTheme";
 import { ProductSwitcher } from "@desk/shell/ProductSwitcher";
@@ -43,7 +49,6 @@ import {
   readSource,
   searchFor,
   sourceFromSearch,
-  vaultPdfs,
   type Source,
 } from "./openSource";
 import {
@@ -54,6 +59,20 @@ import {
 } from "./pdfDoc";
 import { ReaderPage, ReaderThumb } from "./ReaderPage";
 import { printDocument } from "./print";
+import {
+  drawersVaultId,
+  hashOf,
+  linkKey,
+  newDocId,
+  readLinks,
+  readVaultPdf,
+  saveToVault,
+  syncAction,
+  vaultDoc,
+  vaultPdfs,
+  writeLink,
+  type VaultLink,
+} from "./readerVault";
 import {
   PAGE_MARGIN,
   PDF_TO_CSS,
@@ -103,6 +122,22 @@ type Status =
   | { kind: "locked" }
   | { kind: "error"; message: string };
 
+/** How the PDF on screen stands with the vault. */
+type VaultState =
+  /** Only on this device. */
+  | { kind: "none" }
+  /** Opened from the vault. */
+  | { kind: "vault" }
+  /** Linked to a vault copy, and the same as it. */
+  | { kind: "linked" }
+  /** Drawers keeps this file in sync with the vault itself. */
+  | { kind: "drawers" }
+  /** Linked, but the vault is locked: it syncs once it's open. */
+  | { kind: "paused" }
+  | { kind: "busy"; text: string }
+  /** Changed here and in the vault since the last sync. */
+  | { kind: "conflict"; key: string; link: VaultLink; vaultId: string };
+
 const ZOOM_CHOICES = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 function isTyping(target: EventTarget | null): boolean {
@@ -151,6 +186,9 @@ export function ReaderApp() {
   const [dragging, setDragging] = useState(false);
   const [printing, setPrinting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [vault, setVault] = useState<VaultState>({ kind: "none" });
+  const [vaultDialog, setVaultDialog] = useState(false);
+  const [pendingSave, setPendingSave] = useState(false);
 
   // Search
   const [searchOpen, setSearchOpen] = useState(false);
@@ -295,6 +333,164 @@ export function ReaderApp() {
   }, [status.kind, zk.status, openSource]);
 
   useEffect(() => () => opened?.doc.destroy(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------- the vault ----------
+
+  const unlocked = zk.status === "unlocked";
+  const openedRef = useRef(opened);
+  openedRef.current = opened;
+
+  /** Shows the vault's copy of a linked PDF (and keeps it on disk). */
+  const takeVaultCopy = useCallback(
+    async (key: string, link: VaultLink, vaultId: string) => {
+      const current = openedRef.current;
+      if (!current) return;
+      setVault({ kind: "busy", text: "Getting the copy from your vault…" });
+      const file = await readVaultPdf(vaultId);
+      if (!file) throw new Error("Couldn't read the copy in your vault.");
+      const named = new File([file], current.file.name, { type: file.type });
+      const doc = await vaultDoc(link.docId);
+      writeLink(key, {
+        ...link,
+        hash: await hashOf(named),
+        vaultUpdatedAt: doc?.updatedAt ?? link.vaultUpdatedAt,
+        syncedAt: Date.now(),
+      });
+      let where = "";
+      if (current.source?.kind === "file" && IS_DESKTOP) {
+        const { writeFileBytes } = await import("@desk/platform/desktopFiles");
+        await writeFileBytes(
+          current.source.path,
+          new Uint8Array(await named.arrayBuffer()),
+        );
+        where = ", and saved it over the file on this computer";
+      }
+      setToast(
+        `This PDF was replaced in your vault: showing the new one${where}.`,
+      );
+      await openFile(named, current.source);
+    },
+    [openFile],
+  );
+
+  /** Sends this device's copy of a linked PDF up to the vault. */
+  const sendToVault = useCallback(async (key: string, link: VaultLink) => {
+    const current = openedRef.current;
+    if (!current) return;
+    setVault({ kind: "busy", text: "Updating your vault…" });
+    const saved = await saveToVault(link.docId, current.file);
+    writeLink(key, {
+      ...link,
+      hash: await hashOf(current.file),
+      vaultUpdatedAt: saved.updatedAt,
+      syncedAt: Date.now(),
+    });
+    setVault({ kind: "linked" });
+    setToast("Updated the copy in your vault.");
+  }, []);
+
+  // Each time a PDF opens (and when the vault opens): where it stands with
+  // the vault, and a linked one is brought in step
+  useEffect(() => {
+    if (!opened) return;
+    const { source, file } = opened;
+    let cancelled = false;
+    (async () => {
+      if (source?.kind === "vault") return setVault({ kind: "vault" });
+      if (source?.kind === "drawers" && drawersVaultId(source.id))
+        return setVault({ kind: "drawers" });
+      const key = linkKey(source);
+      const link = key ? readLinks()[key] : undefined;
+      if (!key || !link) return setVault({ kind: "none" });
+      if (!unlocked) return setVault({ kind: "paused" });
+      const [hash, doc] = await Promise.all([
+        hashOf(file),
+        vaultDoc(link.docId),
+      ]);
+      if (cancelled || openedRef.current !== opened) return;
+      switch (syncAction(link, hash, doc)) {
+        case "none":
+          return setVault({ kind: "linked" });
+        case "missing":
+          writeLink(key, null);
+          setToast(
+            "Its copy in your vault was deleted, so this PDF is only on this device now.",
+          );
+          return setVault({ kind: "none" });
+        case "push":
+          return sendToVault(key, link);
+        case "pull":
+          return takeVaultCopy(key, link, doc!.id);
+        case "conflict":
+          return setVault({ kind: "conflict", key, link, vaultId: doc!.id });
+      }
+    })().catch((e) => {
+      console.error("Couldn't sync with the vault:", e);
+      if (cancelled) return;
+      setVault({ kind: "paused" });
+      setToast(
+        "Couldn't reach your vault. It syncs next time you open this PDF.",
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [opened, unlocked, sendToVault, takeVaultCopy]);
+
+  /** "Save to vault": a copy goes up, linked when Reader can reopen it. */
+  const saveCurrent = useCallback(async () => {
+    const current = openedRef.current;
+    if (!current) return;
+    if (!unlocked) {
+      setPendingSave(true);
+      openVault(APP_NAME);
+      return;
+    }
+    setPendingSave(false);
+    try {
+      setVault({ kind: "busy", text: "Saving to your vault…" });
+      const docId = newDocId();
+      const saved = await saveToVault(docId, current.file);
+      const key = linkKey(current.source);
+      if (key) {
+        writeLink(key, {
+          docId,
+          hash: await hashOf(current.file),
+          vaultUpdatedAt: saved.updatedAt,
+          syncedAt: Date.now(),
+        });
+        setVault({ kind: "linked" });
+        setToast(
+          current.source?.kind === "file"
+            ? `Saved to your vault. “${fileNameOf(current.source.path)}” stays in sync with it each time you open it here.`
+            : "Saved to your vault. This file stays in sync with it each time you open it here.",
+        );
+      } else {
+        // Nothing to reopen here later: from now on it's the vault's copy
+        const source: Source = { kind: "vault", id: saved.id };
+        history.replaceState(
+          history.state,
+          "",
+          `${ROUTE_BASE}/reader${searchFor(source)}`,
+        );
+        setOpened((o) => (o ? { ...o, source } : o));
+        setToast("Saved to your vault, in its Reader folder.");
+      }
+    } catch (e) {
+      console.error("Couldn't save to the vault:", e);
+      setVault({ kind: "none" });
+      setToast(
+        e instanceof Error && e.message
+          ? `Couldn't save to your vault: ${e.message}`
+          : "Couldn't save to your vault.",
+      );
+    }
+  }, [unlocked]);
+
+  // Saving waits for the vault when it was locked
+  useEffect(() => {
+    if (pendingSave && unlocked) void saveCurrent();
+  }, [pendingSave, unlocked, saveCurrent]);
 
   const pickFile = useCallback(async () => {
     if (IS_DESKTOP) {
@@ -698,6 +894,15 @@ export function ReaderApp() {
           <span>Open a PDF, or drop one here</span>
           {footerRight}
         </footer>
+        {vaultDialog && (
+          <VaultDialog
+            onClose={() => setVaultDialog(false)}
+            onOpen={(d) => {
+              setVaultDialog(false);
+              goToSource({ kind: "vault", id: d.id });
+            }}
+          />
+        )}
         {password && <PasswordDialog request={password} />}
         {hidden}
         {dragging && <div className="rd-drop-hint">Drop a PDF to read it</div>}
@@ -732,6 +937,14 @@ export function ReaderApp() {
           aria-label="Open a PDF"
         >
           <FolderOpen size={18} />
+        </button>
+        <button
+          className="rd-icon-btn"
+          onClick={() => setVaultDialog(true)}
+          title="Open a PDF from your vault"
+          aria-label="Open a PDF from your vault"
+        >
+          <Cloud size={18} />
         </button>
         <h1 className="rd-title" title={opened.file.name}>
           <FileText size={16} aria-hidden /> <span>{title}</span>
@@ -849,6 +1062,11 @@ export function ReaderApp() {
           >
             <Printer size={18} />
           </button>
+          <VaultButton
+            state={vault}
+            onSave={() => void saveCurrent()}
+            onOpenVault={() => openVault(APP_NAME)}
+          />
           <button
             className="rd-icon-btn"
             onClick={download}
@@ -862,6 +1080,36 @@ export function ReaderApp() {
           </span>
         </div>
       </header>
+
+      {vault.kind === "conflict" && (
+        <div className="rd-vaultbar" role="alert">
+          <TriangleAlert size={16} aria-hidden />
+          <span>
+            This PDF changed here and in your vault since they were last in
+            step. Which one do you keep?
+          </span>
+          <button
+            onClick={() => {
+              const { key, link } = vault;
+              void sendToVault(key, link).catch(() =>
+                setToast("Couldn't update your vault."),
+              );
+            }}
+          >
+            This device's
+          </button>
+          <button
+            onClick={() => {
+              const { key, link, vaultId } = vault;
+              void takeVaultCopy(key, link, vaultId).catch(() =>
+                setToast("Couldn't get the copy from your vault."),
+              );
+            }}
+          >
+            The vault's
+          </button>
+        </div>
+      )}
 
       {searchOpen && (
         <div className="rd-searchbar" role="search">
@@ -1031,6 +1279,15 @@ export function ReaderApp() {
           )}
         </div>
       )}
+      {vaultDialog && (
+        <VaultDialog
+          onClose={() => setVaultDialog(false)}
+          onOpen={(d) => {
+            setVaultDialog(false);
+            goToSource({ kind: "vault", id: d.id });
+          }}
+        />
+      )}
       {password && <PasswordDialog request={password} />}
       {hidden}
       {dragging && <div className="rd-drop-hint">Drop a PDF to read it</div>}
@@ -1103,22 +1360,6 @@ function StartScreen({
   onPick: () => void;
   onVaultFile: (doc: VaultDoc) => void;
 }) {
-  const zk = useZkState();
-  const [pdfs, setPdfs] = useState<VaultDoc[] | null>(null);
-  useEffect(() => {
-    if (zk.status !== "unlocked") {
-      setPdfs(null);
-      return;
-    }
-    let cancelled = false;
-    vaultPdfs()
-      .then((list) => !cancelled && setPdfs(list))
-      .catch(() => !cancelled && setPdfs(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [zk.status]);
-
   return (
     <div className="rd-start-inner">
       <div className="rd-start-card">
@@ -1126,7 +1367,7 @@ function StartScreen({
         <h2>Read a PDF</h2>
         <p>
           Pages, thumbnails, the table of contents and search, right here. The
-          file stays on your device.
+          file stays on your device unless you save it to your vault.
         </p>
         {error && (
           <p className="rd-error" role="alert">
@@ -1141,26 +1382,231 @@ function StartScreen({
           Reader”.
         </p>
       </div>
-      {pdfs && pdfs.length > 0 && (
-        <section className="rd-vault-list" aria-label="PDFs in your vault">
-          <h3>In your vault</h3>
-          <ul>
-            {pdfs.slice(0, 30).map((d) => (
-              <li key={d.id}>
-                <button onClick={() => onVaultFile(d)}>
-                  <FileText size={16} aria-hidden />
-                  <span className="rd-vault-name">{d.name}</span>
-                  <span className="rd-vault-date">
-                    {new Date(d.updatedAt).toLocaleDateString()}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section className="rd-vault-list" aria-label="PDFs in your vault">
+        <h3>
+          <Cloud size={14} aria-hidden /> In your vault
+        </h3>
+        <VaultList onOpen={onVaultFile} />
+      </section>
     </div>
   );
+}
+
+/** The PDFs in the vault, with a filter; asks to open the vault if locked. */
+function VaultList({
+  onOpen,
+  autoFocus,
+}: {
+  onOpen: (doc: VaultDoc) => void;
+  autoFocus?: boolean;
+}) {
+  const zk = useZkState();
+  const [pdfs, setPdfs] = useState<VaultDoc[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState("");
+  useEffect(() => {
+    if (zk.status !== "unlocked") {
+      setPdfs(null);
+      return;
+    }
+    let cancelled = false;
+    setFailed(false);
+    vaultPdfs()
+      .then((list) => !cancelled && setPdfs(list ?? []))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [zk.status]);
+
+  if (zk.status !== "unlocked")
+    return (
+      <div className="rd-vault-empty">
+        <p>Open your vault to read the PDFs in it, on any device.</p>
+        <button
+          className="rd-secondary-btn"
+          onClick={() => openVault(APP_NAME)}
+        >
+          Open vault
+        </button>
+      </div>
+    );
+  if (failed)
+    return (
+      <p className="rd-vault-empty">Couldn't list the PDFs in your vault.</p>
+    );
+  if (!pdfs)
+    return (
+      <p className="rd-vault-empty">
+        <Loader2 className="rd-spin" size={16} /> Looking in your vault…
+      </p>
+    );
+  if (!pdfs.length)
+    return (
+      <p className="rd-vault-empty">
+        No PDFs in your vault yet. Open one here and use “Save to vault”, or add
+        one in Drawers.
+      </p>
+    );
+  const needle = filter.trim().toLowerCase();
+  const shown = needle
+    ? pdfs.filter((d) => d.name.toLowerCase().includes(needle))
+    : pdfs;
+  return (
+    <>
+      {pdfs.length > 6 && (
+        <input
+          className="rd-vault-filter"
+          type="search"
+          placeholder="Find a PDF"
+          aria-label="Find a PDF in your vault"
+          value={filter}
+          autoFocus={autoFocus}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      )}
+      <ul>
+        {shown.slice(0, 200).map((d) => (
+          <li key={d.id}>
+            <button onClick={() => onOpen(d)}>
+              <FileText size={16} aria-hidden />
+              <span className="rd-vault-name">{d.name}</span>
+              {d.sharedBy && (
+                <span className="rd-vault-date">from {d.sharedBy}</span>
+              )}
+              <span className="rd-vault-date">
+                {new Date(d.updatedAt).toLocaleDateString()}
+              </span>
+            </button>
+          </li>
+        ))}
+        {!shown.length && (
+          <li className="rd-vault-empty">
+            No PDF in your vault has that name.
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+/** "Open from vault", over the PDF on screen. */
+function VaultDialog({
+  onClose,
+  onOpen,
+}: {
+  onClose: () => void;
+  onOpen: (doc: VaultDoc) => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="rd-dialog-backdrop"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="rd-dialog rd-vault-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rd-vault-title"
+      >
+        <div className="rd-dialog-head">
+          <h2 id="rd-vault-title">
+            <Cloud size={18} /> Open from your vault
+          </h2>
+          <button
+            className="rd-icon-btn"
+            onClick={onClose}
+            aria-label="Close"
+            title="Close (Esc)"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <div className="rd-vault-list">
+          <VaultList onOpen={onOpen} autoFocus />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Where the PDF on screen stands with the vault, and "Save to vault". */
+function VaultButton({
+  state,
+  onSave,
+  onOpenVault,
+}: {
+  state: VaultState;
+  onSave: () => void;
+  onOpenVault: () => void;
+}) {
+  switch (state.kind) {
+    case "none":
+      return (
+        <button
+          className="rd-icon-btn"
+          onClick={onSave}
+          title="Save to vault"
+          aria-label="Save to vault"
+        >
+          <CloudUpload size={18} />
+        </button>
+      );
+    case "busy":
+      return (
+        <span
+          className="rd-icon-btn"
+          title={state.text}
+          aria-label={state.text}
+        >
+          <Loader2 className="rd-spin" size={18} />
+        </span>
+      );
+    case "paused":
+      return (
+        <button
+          className="rd-icon-btn"
+          onClick={onOpenVault}
+          title="Saved in your vault: syncs once your vault is open"
+          aria-label="Open vault to sync"
+        >
+          <CloudOff size={18} />
+        </button>
+      );
+    case "conflict":
+      return (
+        <span
+          className="rd-icon-btn rd-vault-warn"
+          title="Changed here and in your vault"
+          aria-label="Changed here and in your vault"
+        >
+          <TriangleAlert size={18} />
+        </span>
+      );
+    default: {
+      const title =
+        state.kind === "vault"
+          ? "In your vault"
+          : state.kind === "drawers"
+            ? "In your vault: Drawers keeps it in sync"
+            : "In your vault, and in sync with it";
+      return (
+        <span
+          className="rd-icon-btn rd-vault-ok"
+          title={title}
+          aria-label={title}
+          role="img"
+        >
+          <CloudCheck size={18} />
+        </span>
+      );
+    }
+  }
 }
 
 function PasswordDialog({ request }: { request: PasswordRequest }) {

@@ -877,3 +877,125 @@
     page-break-after: auto;
   }
 }
+
+/* The vault: status, conflict bar, list and dialog */
+.rd-vault-ok {
+  color: var(--accent-success);
+  cursor: default;
+}
+
+.rd-vault-warn {
+  color: var(--accent-warning);
+  cursor: default;
+}
+
+.rd-vaultbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-secondary);
+  background: color-mix(in srgb, var(--accent-warning) 14%, var(--bg-primary));
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.rd-vaultbar span {
+  flex: 1;
+  min-width: 200px;
+}
+
+.rd-vaultbar button,
+.rd-secondary-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rd-vaultbar button:hover,
+.rd-secondary-btn:hover {
+  background: var(--bg-hover);
+}
+
+.rd-vault-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rd-vault-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 16px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+p.rd-vault-empty {
+  flex-direction: row;
+  align-items: center;
+}
+
+.rd-vault-empty p {
+  margin: 0;
+}
+
+.rd-vault-filter {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 0 16px 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.rd-vault-filter:focus {
+  outline: none;
+  border-color: var(--rd-accent);
+}
+
+.rd-vault-dialog {
+  width: min(520px, 100%);
+  max-height: min(640px, 90%);
+  padding: 16px 0 8px;
+  gap: 8px;
+}
+
+.rd-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 16px;
+}
+
+.rd-vault-dialog .rd-vault-list {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.rd-vault-list .rd-vault-empty .rd-secondary-btn {
+  display: inline-flex;
+  width: auto;
+  padding: 0 14px;
+  border: 1px solid var(--border-primary);
+}
